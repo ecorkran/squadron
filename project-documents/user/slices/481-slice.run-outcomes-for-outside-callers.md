@@ -59,9 +59,7 @@ and `sq pipelines` gets a JSON form.
   default `sq runs prune` therefore keeps finished runs of a project's own pipeline that it removes today
   when it is run from another directory (D8).
 - `sq pipelines list` and `show`: `--json` and `--cwd DIR`.
-- `docs/COMMANDS.md`, `docs/PIPELINES.md` and `CHANGELOG.md`.
-- If 480 is built first: the passage of `docs/AGENT-OVERVIEW.md` on answering a pause points at
-  `resume_options`. If not, 480 writes it that way.
+- `docs/COMMANDS.md` and `CHANGELOG.md`.
 
 ### Excluded
 
@@ -71,6 +69,7 @@ and `sq pipelines` gets a JSON form.
   the filter that #343 can build on.
 - The rules `/sq:monitor` follows for each pause. They say when an agent may answer, which is more than
   how.
+- What `sq pipelines list` does with a broken pipeline file (#428).
 - Changes to Amoeba, and reporting the new fields to it. The plan lists that for after this slice.
 
 ## Dependencies
@@ -98,7 +97,7 @@ None. No new package.
 | `pipeline/run_outcome.py` | Adds `kind`, `resume_options`, `untrusted_text` and `checkpoint.message` |
 | `pipeline/run_listing.py` | Adds the same keys and `project_root` to each entry; the project filter |
 | `review/git_utils.py` | `checkout_root(directory)`, beside `find_git_root()` |
-| `pipeline/loader.py` | `project_pipelines_dir(directory)`; a broken file no longer reveals the one it hides (D9) |
+| `pipeline/loader.py` | `project_pipelines_dir(directory)` |
 | `pipeline/pause_hook.py` | `pause_command_configured(cwd)`, sharing one lookup with `start_pause_command()` |
 | `pipeline/state.py` | `RunState.project_root`, `CheckpointState.has_pause_command`, and the correction in D6 |
 | `pipeline/pipeline_listing.py` (new) | The JSON for a pipeline |
@@ -174,12 +173,15 @@ Status: decided
 | Paused, `usage_limit` | `resume` Resume after the limit resets |
 | Paused, `awaits_human` | `resume` Resume once the blocker is resolved |
 | Paused, `interactive_checkpoint` | `resume` Resume and answer the checkpoint at a terminal, with `needs_terminal` |
-| Paused, `other`; failed; orphaned | `resume` Resume the run |
+| Failed, `cost_cap` | `resume` Resume and spend up to the cost cap again |
+| Paused, `other`; any other failure; orphaned | `resume` Resume the run |
 | Completed batch with open items | `retry_flagged` Retry the flagged and unfinished items |
 
 - No new way to resume is added. Accepting a single batch item (`--item N --decision accept`) is not
   listed, because it needs an item.
 - `accept` is listed only when the paused step is a `loop` step, because `sq run` refuses it elsewhere.
+- **Cost cap.** Each `sq run --resume` counts its spending from zero, so a plain resume continues past the
+  cap. Its description says so, and `failure.kind` is `cost_cap` for a caller that must ask first.
 - **A resume that died.** An answer is not saved in the run record, so a run that is killed or halted
   before its paused step finishes still needs that answer. A failed or orphaned run whose latest record
   of the step it resumes at is still the pause therefore offers that pause's options.
@@ -204,9 +206,8 @@ whether to resume, and a yes is a plain resume.
 
 - Over the size limit, the text still says to split the slice and prints no command.
 - If the state cannot be read back, an error says so. No command is guessed.
-- The resume command itself is built in one function. The messages that contain it (`cf_op`, the
-  blocked-tasks event, the checkpoint prompt, the prompt renderer, the interrupt message) use it too.
-  Their wording does not change.
+- The resume command itself is built in one function. Every other message that contains it
+  uses that function too, with its wording unchanged.
 
 ### D4 — `checkpoint.message`
 Status: decided
@@ -225,8 +226,8 @@ key so that `checkpoint` and `failure` keep their shape, and 483 passes it on.
 ### D5 — `kind`
 Status: decided
 
-The outcome document and each listing entry carry `"kind": "run"`, from an enum that 484 extends with
-`review`. A `not_found` or `unreadable` outcome keeps its documented two keys, since nothing is known
+The outcome document and each listing entry carry `"kind": "run"`, one constant until 484 adds `review`.
+A `not_found` or `unreadable` outcome keeps its documented two keys, since nothing is known
 about what the id refers to.
 
 ### D6 — `checkpoint.has_pause_command`
@@ -240,16 +241,23 @@ record. The command itself is not shown: it can hold private arguments.
   nobody.
 - `_run_pipeline_sdk()` and `_run_pipeline()` take `pause_hook`, default `False`. The fresh, `--resume`
   and implicit-resume paths of `run()` pass them the same value they pass to `_finish_run()`; the item
-  paths pass nothing. `_run_pipeline()` gives the run's observer a check that is called when a step
-  pauses. `_append_step()` puts the answer in the `CheckpointState` it is about to save. That write is the first one that shows the pause, so no reader can see one without the other.
-- The config is read at the pause, as it is today, so a command configured during a long run counts.
-  The check and `start_pause_command()` share one lookup.
+  paths pass nothing.
+- `_run_pipeline()` gives the check to `StateManager.observer()`. The recorder passes it to
+  `record_step_completed()`, which calls it when a step pauses and saves the answer in the
+  `CheckpointState`. That write is the first one that shows the pause, so no reader can see one without
+  the other. The check is optional in both functions, and without it a pause is saved with `false`,
+  because only `_finish_run()` starts a command.
+- The config is read when the step pauses, so a command configured during a long run counts.
+  `_finish_run()` starts the command only when the saved flag is `true`. A command configured in between
+  is not started, so a pause recorded `false` never has a second handler. The check and
+  `start_pause_command()` share one lookup.
 - That lookup catches `OSError`, `UnicodeDecodeError` and `tomllib.TOMLDecodeError`, logs a warning and
   reports no command. The pause is saved with `false`, and nothing is started.
 - **A command that does not start.** When `start_pause_command()` returns `False` for a pause recorded
   `true`, `_finish_run()` rewrites the flag to `false`, if the run is still paused.
-- A process killed between the pause and the start leaves `true` with no command. The architecture's
-  rule covers it: an agent that finds the pause still there at a later check tells the Project Manager.
+- If that rewrite fails, a warning is logged and the flag stays `true`. A process killed between the pause
+  and the start also leaves `true` with no command. The architecture's rule covers both: an agent that
+  finds the pause still there at a later check tells the Project Manager.
 
 ### D7 — `project_root` and `sq runs list --project DIR`
 Status: decided
@@ -280,16 +288,21 @@ project's own pipeline, checked from anywhere else, `max_rounds` is `null` and t
 `null` in the same case, which is the normal one for a server.
 
 `load_run_definition(state, unrecorded_directory)` loads by the recorded path if there is one, else by
-name. The project's pipelines are then in `project_pipelines_dir(working_directory)`, the one function
+name. The project's pipelines are then in `project_pipelines_dir(directory)`, where the directory is the
+recorded `working_directory` if there is one, whatever directory the caller is in. It is the one function
 that turns a directory into its `project-documents/user/pipelines`; the loader's own default uses it too.
 `DefinitionLoader` takes the `RunState` instead of a name, and the cache key includes the directory.
 
-- **Records without a directory.** The function never reads the current directory. The caller says what to
-  use: the `sq` commands pass the shell's directory, which their user chose, so old runs list as they do
-  now. 483 passes `None`, and such a run's pipeline then counts as unavailable. That is the
-  architecture's rule for tools: never the server's own directory.
+- **Records without a directory.** The function never reads the current directory. The `sq` commands pass
+  the shell's directory as `unrecorded_directory`, so old runs list as they do now. A caller that passes
+  `None`, as 483 does, gets `RunDirectoryUnknownError`, whose message asks for the directory. It is not
+  treated as a missing pipeline. The outcome document lets it through, so 483 can refuse as the
+  architecture requires and accept a directory instead. The listing records it as a new `ResumeProblem`,
+  `directory_unknown`, so one old run does not fail the list.
 - **Prune.** `sq runs prune` shares the cache, so it stops counting such runs as `unavailable`, a category
   it removes by default. A run whose pipeline is found nowhere is still removed.
+- `RunListing.unavailable` stays keyed by pipeline name, so the summary line counts as it does today. Two
+  projects whose pipeline of the same name fails to load share one entry.
 - **Cost.** `max_rounds` in the listing loads the pipeline once per paused run today, outside the cache.
   It goes through the cache too, so a command loads each pipeline of each directory at most once.
 
@@ -303,8 +316,6 @@ Status: decided
   "name": "p4",
   "description": "...",
   "source": "built-in",
-  "path": "/abs/path/P4.yaml",
-  "shadows": null,
   "params": [
     {"name": "slice", "required": true, "default": null},
     {"name": "model", "required": false, "default": "opus-high"}
@@ -313,7 +324,7 @@ Status: decided
 ```
 
 - `params` keep the order of the file, because `sq run NAME TARGET` gives `TARGET` to the first required
-  one. `shadows` is the source of the pipeline this one hides, or `null`.
+  one.
 - In the YAML, a parameter whose value is the word `required` has no default. That word is compared in
   four modules; it becomes one constant.
 - `--cwd DIR` finds project pipelines in `project_pipelines_dir(DIR)`, as if `sq` ran in `DIR`, for
@@ -321,10 +332,8 @@ Status: decided
   do that either.
 - `show --json` resolves the name as `sq run` does. A file that does not load is an error on stderr with
   exit 1 and nothing on stdout, never the built-in it hides. `--json` with `--path` is a usage error.
-- Today a listing skips a broken project file with a warning and shows the built-in it hides, although
-  `sq run` would fail on the broken file. `discover_pipelines()` now leaves the name out, so the table and
-  the JSON offer only what runs. The warning still names the file. One broken file does not fail the
-  whole list.
+- `list --json` has the same pipelines as the table. Both show the built-in that a broken project file
+  hides, which #428 fixes separately.
 
 ## Integration Points
 
@@ -334,8 +343,7 @@ Status: decided
   names. A background worker passes `pause_hook` like a foreground run.
 - **483:** the outcome document, the listing with its filter, and the pipeline JSON, each from a
   function that takes the directory. `has_pause_command` tells an agent to leave a pause alone.
-- **484:** the `kind` enum.
-- **480:** `resume_options`, for the overview's passage on answering a pause.
+- **484:** the `kind` key.
 - **Amoeba:** its models of both documents ignore unknown keys, so nothing breaks. The DEVLOG entry for the
   implementation lists each new key and its meaning, ready for the plan's report to Amoeba.
 
@@ -349,21 +357,23 @@ Nothing.
 
 - For every kind of pause, the commands in `resume_options` are the commands the end of the run prints,
   in the same order. The same holds for a failed run and a batch with flagged items.
-- `sq runs wait --json` gives the same document from any directory.
+- `sq runs wait --json` gives the same document from any directory for a run that recorded its own. For an
+  older run without one, project pipelines are looked up in the shell's directory, as today.
 - A run paused on a `BLOCKED:` line has the blocker's text in `checkpoint.message`.
 - `sq runs list --project DIR` gives the same runs for a checkout, a subdirectory of it and a symlink to
   it, and none of them for a separate worktree.
 - `sq pipelines list --json --cwd DIR` includes the pipelines of the project in `DIR`.
-- If `docs/AGENT-OVERVIEW.md` exists, its passage on answering a pause names `resume_options`.
 
 ### Technical Requirements
 
-- Existing keys of `sq runs wait --json` and `sq runs list --json` keep their names and values.
+- Existing keys of `sq runs wait --json` and `sq runs list --json` keep their names. A value
+  changes only where it was `null` because the pipeline was looked up in the wrong directory (D8). The
+  CHANGELOG entry says so.
 - Existing tests change only as follows:
   - Imports of the moved names, and loaders that now take a `RunState`.
   - `test_run.py`: the tests of the end-of-run commands (recovery command, agent question, parent
     conflict, not converging) get a saved state and the new labels.
-  - `test_run_pause_hook.py`: its run gets a saved state.
+  - `test_run_pause_hook.py`: its run gets a saved state with the flag set.
   - `test_runs_command.py`: the exact key set of a listing entry gains the four new keys.
 - A state file written before this slice loads. `has_pause_command` and `project_root` read `null`.
 - `sq runs wait --json --timeout 0`, and `sq runs list --all --json` with 100 runs, each finish within 2
@@ -373,7 +383,7 @@ Nothing.
   has `has_pause_command` set.
 - `ruff format`, `ruff check`, `pyright` and the full test suite are clean.
 - `docs/COMMANDS.md` describes each new key and option. The CHANGELOG has an entry for the JSON, one for
-  the project filter, and under Fixed one for D8 and one for the broken file in D9.
+  the project filter, and one under Fixed for D8.
 
 ### Integration Requirements
 
@@ -498,6 +508,9 @@ Expected: all pass, with one agreement case per `CheckpointKind`; then `Removed 
 - The config file is broken when the step pauses: the pause is saved with `has_pause_command` `false`,
   and a warning is logged.
 - The configured command does not exist: the flag ends as `false`.
+- A command configured after the pause was saved and before the run ends: not started, and the flag stays
+  `false`.
+- A pause recorded through `record_step_completed()` with no check given: `false`.
 - A resumed run that pauses again with a command configured: `true`, and the command starts.
 - An item retried with `--item` pauses while a pause command is configured: `false` wherever a pause is
   recorded.
@@ -505,13 +518,12 @@ Expected: all pass, with one agreement case per `CheckpointKind`; then `Removed 
   directory finds it.
 - An older record whose working directory is gone: left out by `--project` and counted on stderr.
 - Two projects with different pipelines of the same name: each run is resolved with its own.
-- A record without a directory, loaded with no directory given: its pipeline is unavailable, even when
-  the current directory has it.
+- A record without a directory, loaded with no directory given: `RunDirectoryUnknownError`, even when the
+  current directory has the pipeline. In a listing, the other runs are still returned.
 - A default prune from another directory: keeps a completed run whose project pipeline loads from its
   recorded directory, and removes one whose pipeline is found nowhere.
 - A listing of several paused runs of one pipeline: the pipeline is loaded once.
-- A project pipeline that hides a built-in and is invalid YAML: `show --json` exits 1 and names the file,
-  and `list` has no entry of that name.
+- A project pipeline that hides a built-in and is invalid YAML: `show --json` exits 1 and names the file.
 
 ## Implementation Notes
 
