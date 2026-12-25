@@ -100,14 +100,16 @@ Architecture-level. The architecture expects four slices. This plan has five, be
    - **Relative Effort:** 3/5
 
 5. [ ] **(484) Background Reviews and Review Tools** - A review can be started, followed and found again like a run.
-   - `sq review` gains a background form for the slice, tasks, architecture, code and pull request reviews. It uses 482's worker start and prints the same kind of receipt or failure.
+   - `sq review` gains a background form for the slice, tasks, architecture, code and pull request reviews. It uses 482's worker start and prints the same kind of receipt or failure. `--max` stays a foreground command.
+   - A second background review of the same target is refused while the first is running, because both write the same file.
+   - A review that has no name to be saved under, such as one of a plain diff, is saved in the per-user reviews directory when it runs in the background.
    - A background review keeps a small record: id, owner, heartbeat, state, directory, log and saved file. The owner and heartbeat part is shared with the run record, so liveness means the same thing.
-   - `sq runs list`, `wait` and `prune` accept both kinds. The outcome document for a review gives its verdict, counts and file.
+   - `sq runs list`, `wait` and `prune` accept both kinds. `list` and `prune` cover runs only unless `--kind` asks for reviews, because Amoeba and `/sq:monitor` read the plain listing. The outcome document for a review gives its verdict, counts and file.
    - An MCP tool starts a review. Posting to a pull request happens only when the call asks for it. The list and check tools cover reviews.
    - **Value:** An agent can ask for a review of its work and carry on, and the review is not lost when its session ends.
    - **Success Criteria:**
-     - A review started in the background finishes after its caller is gone, and writes the same file a foreground review writes for the same input settings.
-     - Listing shows runs and background reviews with their kind. Every existing caller that asks for runs only still gets only runs.
+     - A review started in the background finishes after its caller is gone, and writes the same file a foreground review writes for the same input settings, where a foreground review writes one.
+     - Listing shows runs and background reviews with their kind when asked for both. Every existing caller that asks for runs only still gets only runs.
      - Pruning removes an old review record and its log, and never the saved review.
      - The tool does not post to a pull request unless the call asks. A test checks the default, and a live check on a test pull request covers the explicit case.
      - A foreground review writes no record.

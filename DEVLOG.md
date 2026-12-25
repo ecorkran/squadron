@@ -13,6 +13,20 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261224
 
+### Slice 484: Background Reviews and Review Tools — Design Complete
+
+- **Document:** `project-documents/user/slices/484-slice.background-reviews-and-review-tools.md`; `cf validate design` passes. No `pending-pm` decision. No code written.
+- **Decided:** `sq review <type> --background` uses 482's launcher and worker. Each background review has a record and a log in `~/.config/squadron/background-reviews/`, apart from the runs, because every reader of the runs directory takes a JSON file there for a run.
+- **Decided:** `sq runs list` and `prune` cover runs only unless `--kind` says otherwise. Amoeba requires a pipeline name in every listing entry and would reject the whole list over one review.
+- **Decided:** a second background review of the same target is refused while the first runs (`review_running`). Both would write the same file.
+- **Decided:** a review with no name to save under (`--diff main` without a slice) saves nothing in the foreground. In the background it goes to `~/.config/squadron/reviews/unnamed/`, or its findings would be lost.
+- **Decided:** a review with a FAIL verdict is `completed`; `UNKNOWN`, an unsaved file or a failed post is `failed`. `--max` and `--from` stay in the foreground.
+- **Decided:** one MCP tool, `start_review`, for all five types. Posting needs `"post": true`.
+- **Tried:** a decorator around a Typer command keeps its options, usage errors and exit codes. A pull request resolves and fetches in 1.9 seconds here, but a fetch may take 300, so a pull request review counts as started before its fetch.
+- **Plan entry updated** for these points. Initiative 480 now has a design for every slice.
+- **Still uncommitted from earlier sessions:** changes to `480-arch.agent-facing-interface.md`, `480-slice.agent-overview.md` and `482-slice.background-runs.md`, left as they were.
+- **Pending:** 482 and 483 have to be built first. Nothing blocks the task breakdown.
+
 ### Slice 483: MCP Server for Pipelines — Design Complete
 
 - **Document:** `project-documents/user/slices/483-slice.mcp-server-for-pipelines.md`; `cf validate design` passes. No `pending-pm` decision. No code written.
