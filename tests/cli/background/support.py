@@ -39,6 +39,8 @@ LOCKING = "locking"
 PAUSING = "pausing"
 NEEDS_CF = "needs-cf"
 WITH_WORD = "with-word"
+TWO_CALLS = "two-calls"
+OWN_MODEL = "own-model"
 
 PIPELINES = {
     # One model call.
@@ -53,6 +55,12 @@ PIPELINES = {
     NEEDS_CF: f"description: d\nparams: {{}}\nsteps:\n  - {_DISPATCH}"
     "  - commit:\n      message: m\n      paths: [README.md]\n",
     WITH_WORD: f"description: d\nparams:\n  word: required\nsteps:\n  - {_DISPATCH}",
+    # Its second step is named ``again``.
+    TWO_CALLS: f"description: d\nparams: {{}}\nsteps:\n  - {_DISPATCH}"
+    f"  - {_DISPATCH.replace('name: ask', 'name: again')}",
+    # Runs on the model of ``--model``.
+    OWN_MODEL: f"description: d\nparams:\n  model: {ALIAS}\nsteps:\n"
+    '  - dispatch:\n      name: ask\n      model: "{model}"\n      prompt: hello\n',
 }
 
 

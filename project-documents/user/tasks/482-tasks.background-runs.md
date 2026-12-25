@@ -318,20 +318,21 @@ usageByModel:
 
 ## Task 16 — Background starts with real processes
 
-- [ ] **16.1 Test a new run** in `tests/cli/test_run_background.py`
-  - [ ] The caller and its whole process group are killed after the receipt, with a pseudo-terminal that is closed: the run completes
-  - [ ] Exactly one worker process, though its command line has `--background`
-  - [ ] A caller that captures the output gets it while the model's answer is still held back
-  - [ ] `cf` hangs: the launcher is killed with SIGKILL, and the worker and its `cf` end without a record. The log that is left does not stop a new start with the same id
-  - [ ] `cf` hangs: Ctrl-C ends the launcher, with no worker, record or log left
-  - [ ] Two starts of a pipeline that takes the lock, at the same moment: one receipt, one `checkout_locked` with the other's process. A third start after the receipt gets its process and its run id
-  - [ ] The lock is held by a process that is no run, as with `sq review --max`: `run_id` is `null` in `holder`
-  - [ ] `--until` with a valid step stops there. `--producer-only` on a pipeline without a producer step, and with `--until`: `invalid_parameter`
-  - [ ] `--from` with a step the pipeline does not have: `invalid_parameter`, and no record
-  - [ ] A run that pauses with a pause command configured: the command starts
-- [ ] **16.2 Every kind has a case**: a table from each `StartFailureKind` to how it is caused. Each case checks the document, exit 1, that no worker is left and, except for `start_unconfirmed`, that a new start leaves no record and no log. A test requires a case for each member. The kinds of a resume and `paused_run_exists` are left out, by name, until Tasks 17 and 18 add them
-  - [ ] `start_timeout`, `start_unconfirmed` and a worker that dies after `ready` or after `go` use a stand-in worker, with `sys.argv` set and the constants shortened
-  - [ ] An exception before `ready`: `start_failed`, with the exception in `message`
+- [x] **16.1 Test a new run** in `tests/cli/test_run_background.py`
+  - [x] The caller and its whole process group are killed after the receipt, with a pseudo-terminal that is closed: the run completes
+  - [x] Exactly one worker process, though its command line has `--background`
+  - [x] A caller that captures the output gets it while the model's answer is still held back
+  - [x] `cf` hangs: the launcher is killed with SIGKILL, and the worker and its `cf` end without a record. The log that is left does not stop a new start with the same id
+  - [x] `cf` hangs: Ctrl-C ends the launcher, with no worker, record or log left
+  - [x] Two starts of a pipeline that takes the lock, at the same moment: one receipt, one `checkout_locked` with the other's process. A third start after the receipt gets its process and its run id
+  - [x] The lock is held by a process that is no run, as with `sq review --max`: `run_id` is `null` in `holder`
+  - [x] `--until` with a valid step stops there. `--producer-only` on a pipeline without a producer step, and with `--until`: `invalid_parameter`
+  - [x] `--from` with a step the pipeline does not have: `invalid_parameter`, and no record
+  - [x] A run that pauses with a pause command configured: the command starts
+- [x] **16.2 Every kind has a case**: a table from each `StartFailureKind` to how it is caused. Each case checks the document, exit 1, that no worker is left and, except for `start_unconfirmed`, that a new start leaves no record and no log. A test requires a case for each member. The kinds of a resume and `paused_run_exists` are left out, by name, until Tasks 17 and 18 add them
+  - [x] `start_timeout`, `start_unconfirmed` and a worker that dies after `ready` or after `go` use a stand-in worker, with `sys.argv` set and the constants shortened
+  - [x] An exception before `ready`: `start_failed`, with the exception in `message`
+  - Decided: the tests of 16.1 are in `tests/cli/test_run_background_processes.py` and the table is in `tests/cli/background/test_failures.py`, to keep the files small
 
 **Commit**: `test: cover background starts with real processes`
 
