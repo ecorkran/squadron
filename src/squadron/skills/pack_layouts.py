@@ -22,7 +22,7 @@ import yaml
 
 from squadron.documents.frontmatter import split_document
 from squadron.skills.models import InstallResult, PackEntry, SkillSourceError, SurfaceType
-from squadron.skills.targets import CommandTarget, write_skill_dirs
+from squadron.skills.targets import CommandTarget, agents_twin_name, write_skill_dirs
 
 #: Directory in a pack's source that holds its agents (Codex) skills (D2).
 AGENTS_SOURCE_DIR = "agents"
@@ -111,35 +111,35 @@ def _claude_installed_path(entry: PackEntry, root: Path) -> Path | None:
 
 def dispatch_skill_name(dispatch_file: str) -> str:
     """The agents counterpart of ``/sq:<dispatch_file>``."""
-    return f"sq-{dispatch_file}"
+    return agents_twin_name("sq", dispatch_file)
 
 
 def _agents_source_has_content(source: Path) -> bool:
     return (source / AGENTS_SOURCE_DIR).is_dir()
 
 
-class _FrontmatterProblem(Exception):
+class SkillFrontmatterError(Exception):
     """A SKILL.md's frontmatter is absent or unusable; the message says which."""
 
 
-def _skill_frontmatter(skill_md: Path) -> dict[str, object]:
+def read_skill_frontmatter(skill_md: Path) -> dict[str, object]:
     """Parse a SKILL.md's frontmatter, tolerating a leading HTML comment.
 
     Forked skills carry an attribution comment above the fence (squadron's own
     ``analysis-tech-debt-audit`` does), so the fence need not be on line 1.
-    Raises ``_FrontmatterProblem`` distinguishing a missing block from broken YAML,
+    Raises ``SkillFrontmatterError`` distinguishing a missing block from broken YAML,
     so the pack author is told the real cause.
     """
     text = _LEADING_HTML_COMMENT.sub("", skill_md.read_text(encoding="utf-8"), count=1)
     split = split_document(text)
     if split is None:
-        raise _FrontmatterProblem("has no YAML frontmatter")
+        raise SkillFrontmatterError("has no YAML frontmatter")
     try:
         loaded = yaml.safe_load(split[1])
     except yaml.YAMLError as exc:
-        raise _FrontmatterProblem(f"has invalid YAML frontmatter: {exc}") from exc
+        raise SkillFrontmatterError(f"has invalid YAML frontmatter: {exc}") from exc
     if not isinstance(loaded, dict):
-        raise _FrontmatterProblem("frontmatter is not a mapping of keys to values")
+        raise SkillFrontmatterError("frontmatter is not a mapping of keys to values")
     return {str(k): v for k, v in cast("dict[object, object]", loaded).items()}
 
 
@@ -158,8 +158,8 @@ def _skill_dir_problems(skill_dir: Path) -> list[str]:
     if not skill_md.is_file():
         return [f"{label}/{SKILL_FILE} is missing"]
     try:
-        frontmatter = _skill_frontmatter(skill_md)
-    except _FrontmatterProblem as problem:
+        frontmatter = read_skill_frontmatter(skill_md)
+    except SkillFrontmatterError as problem:
         return [f"{label}/{SKILL_FILE} {problem}"]
     problems: list[str] = []
     name = frontmatter.get("name")

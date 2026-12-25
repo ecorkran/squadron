@@ -9,6 +9,7 @@ import pytest
 from squadron.skills.targets import (
     DELIVERIES,
     CommandTarget,
+    agents_twin_name,
     bundled_skill_names,
     normalize_target,
     receipt_name,
@@ -212,6 +213,14 @@ def test_bundled_skill_names_reads_the_agents_tree(tmp_path: Path) -> None:
     (bundle / "agents" / "not-a-skill").mkdir()
 
     assert bundled_skill_names(bundle) == {"sq-review", "analysis-understand"}
+
+
+@pytest.mark.parametrize(
+    ("subdir", "command", "expected"),
+    [("sq", "review", "sq-review"), ("analysis", "understand", "analysis-understand")],
+)
+def test_agents_twin_name(subdir: str, command: str, expected: str) -> None:
+    assert agents_twin_name(subdir, command) == expected
 
 
 def test_bundled_skill_names_is_empty_without_an_agents_tree(tmp_path: Path) -> None:

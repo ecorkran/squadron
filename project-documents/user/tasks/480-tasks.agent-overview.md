@@ -70,16 +70,16 @@ usageByModel:
 
 ## Task 2 — Share the skill parser and the twin rule
 
-- [ ] **2.1 Make the frontmatter parser public** (`skills/pack_layouts.py`)
-  - [ ] `_skill_frontmatter()` becomes `read_skill_frontmatter()` and `_FrontmatterProblem` becomes `SkillFrontmatterError`, with behavior and messages unchanged
-  - [ ] The caller `_skill_dir_problems()` uses the new names
-- [ ] **2.2 Add the twin rule** to `skills/targets.py`, beside `bundled_skill_names`
-  - [ ] `agents_twin_name(subdir: str, command: str) -> str` returns `{subdir}-{command}`: `sq` and `review` give `sq-review`
-  - [ ] `dispatch_skill_name()` in `pack_layouts.py` calls it, since it states the same rule for `sq`
-- [ ] **2.3 Test both, and drop the copies in the tests**
-  - [ ] `tests/cli/test_install_commands.py` loses its own `_skill_frontmatter()` and uses `read_skill_frontmatter()`; `_claude_twins()` uses `agents_twin_name()`. What its tests assert does not change
-  - [ ] `tests/skills/test_targets.py` covers `agents_twin_name()` for `sq` and `analysis`
-  - [ ] `tests/skills/test_pack_layouts.py` covers `read_skill_frontmatter()` directly on a description folded over several lines and on a file with a leading HTML comment
+- [x] **2.1 Make the frontmatter parser public** (`skills/pack_layouts.py`)
+  - [x] `_skill_frontmatter()` becomes `read_skill_frontmatter()` and `_FrontmatterProblem` becomes `SkillFrontmatterError`, with behavior and messages unchanged
+  - [x] The caller `_skill_dir_problems()` uses the new names
+- [x] **2.2 Add the twin rule** to `skills/targets.py`, beside `bundled_skill_names`
+  - [x] `agents_twin_name(subdir: str, command: str) -> str` returns `{subdir}-{command}`: `sq` and `review` give `sq-review`
+  - [x] `dispatch_skill_name()` in `pack_layouts.py` calls it, since it states the same rule for `sq`
+- [x] **2.3 Test both, and drop the copies in the tests**
+  - [x] `tests/cli/test_install_commands.py` loses its own `_skill_frontmatter()` and uses `read_skill_frontmatter()`; `_claude_twins()` uses `agents_twin_name()`. What its tests assert does not change
+  - [x] `tests/skills/test_targets.py` covers `agents_twin_name()` for `sq` and `analysis`
+  - [x] `tests/skills/test_pack_layouts.py` covers `read_skill_frontmatter()` directly on a description folded over several lines and on a file with a leading HTML comment
 
 **Commit**: `refactor(skills): share the skill frontmatter parser and the twin rule`
 

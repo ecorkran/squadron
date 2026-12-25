@@ -14,7 +14,8 @@ from squadron.cli.app import app
 from squadron.cli.commands import install as install_module
 from squadron.cli.commands.install import get_commands_source
 from squadron.pipeline.run_outcome import CheckpointKind
-from squadron.skills.targets import DELIVERIES, CommandTarget
+from squadron.skills.pack_layouts import read_skill_frontmatter
+from squadron.skills.targets import DELIVERIES, CommandTarget, agents_twin_name
 
 runner = CliRunner()
 
@@ -501,31 +502,13 @@ def _agents_skill(skill_name: str) -> Path:
     return _agents_roots()[0] / skill_name
 
 
-def _skill_frontmatter(skill_md: Path) -> dict[str, object]:
-    """Parse the YAML frontmatter of a SKILL.md.
-
-    Tolerates a leading HTML comment: the forked analysis skills carry an attribution
-    line above the frontmatter, and a parser requiring the fence on line 1 would report
-    those two skills as having no frontmatter at all.
-    """
-    text = skill_md.read_text()
-    fence_start = text.find("---\n")
-    assert fence_start != -1, f"{skill_md} has no frontmatter"
-    body = text[fence_start + 4 :]
-    fence_end = body.find("\n---")
-    assert fence_end != -1, f"{skill_md} has an unterminated frontmatter block"
-    parsed = yaml.safe_load(body[:fence_end])
-    assert isinstance(parsed, dict), f"{skill_md} frontmatter is not a mapping"
-    return parsed  # type: ignore[return-value]
-
-
 def _claude_twins() -> list[tuple[str, Path]]:
     """Every Claude command file, paired with the agents skill name it requires."""
     source = install_module.get_commands_source()  # type: ignore[attr-defined]
     pairs: list[tuple[str, Path]] = []
     for sub in DELIVERIES[CommandTarget.CLAUDE].bundle_subdirs:
         for md_file in sorted((source / sub).glob("*.md")):
-            pairs.append((f"{sub}-{md_file.stem}", md_file))
+            pairs.append((agents_twin_name(sub, md_file.stem), md_file))
     return pairs
 
 
@@ -549,7 +532,7 @@ def test_every_agents_skill_has_a_claude_twin() -> None:
 
 def test_agents_skill_name_matches_its_directory() -> None:
     for skill_dir in _agents_skill_dirs():
-        frontmatter = _skill_frontmatter(skill_dir / "SKILL.md")
+        frontmatter = read_skill_frontmatter(skill_dir / "SKILL.md")
         name = frontmatter.get("name")
         # Codex requires only non-empty and <=64 chars, but the agentskills.io spec
         # requires the directory and the name to agree (D4).
@@ -562,7 +545,7 @@ def test_agents_skill_name_matches_its_directory() -> None:
 
 def test_agents_skill_has_a_nonempty_description() -> None:
     for skill_dir in _agents_skill_dirs():
-        frontmatter = _skill_frontmatter(skill_dir / "SKILL.md")
+        frontmatter = read_skill_frontmatter(skill_dir / "SKILL.md")
         description = frontmatter.get("description")
         # Codex selects skills on the description, so an empty one is unreachable.
         assert isinstance(description, str) and description.strip(), (

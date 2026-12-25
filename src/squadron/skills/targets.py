@@ -143,6 +143,11 @@ class TargetDelivery:
         return root / self.check_subdir if self.check_subdir else root
 
 
+def agents_twin_name(subdir: str, command: str) -> str:
+    """The agents skill that carries the Claude command ``<subdir>/<command>.md``."""
+    return f"{subdir}-{command}"
+
+
 def bundled_skill_names(source: Path) -> set[str]:
     """The skill directory names squadron itself ships for the agents target.
 
