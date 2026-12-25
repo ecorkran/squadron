@@ -93,9 +93,10 @@ None. No new package.
 | Component | Change |
 |---|---|
 | `pipeline/pause_kind.py` (new) | Moved from `run_outcome.py`: `CheckpointKind`, `checkpoint_kind()` and the helpers they use (`_paused_step`, `_last_step`, `_checkpoint_kind`, `_metadata`, `_outputs`). New: `unfinished_pause_kind()` (D2) |
-| `pipeline/run_resume.py` (new) | Moved from `run_listing.py`: `ResumeKind`, `ResumePoint`, `ResumeProblem`, `DefinitionCache`, `_resolve()`, `_resolve_step()` and `_resolve_items()`. The only `DefinitionLoader`, which is defined twice today. New: `resume_options()`, `load_run_definition()` and `RunDirectoryUnknownError` (D8) |
+| `pipeline/run_resume.py` (new) | Moved from `run_listing.py`: `ResumeKind`, `ResumePoint`, `ResumeProblem`, `DefinitionCache`, `_resolve()`, `_resolve_step()` and `_resolve_items()`. The only `DefinitionLoader`, which is defined twice today. New: `resume_options()`, `load_run_definition()`, `narrow_for_run()` and `RunDirectoryUnknownError` (D8) |
+| `pipeline/producer_only.py` | `narrow_for_params()` moves here from `cli/commands/run_producer_only.py`, because the listing needs it (D8) |
 | `pipeline/resume_command.py` (new) | `resume_command(run_id, argument)` builds the `sq run --resume` command text (D3). It imports nothing from squadron, because `executor.py` needs it and `state.py` imports `executor.py` |
-| `pipeline/run_outcome.py` | Adds `kind`, `resume_options`, `untrusted_text`, `checkpoint.message` and `checkpoint.has_pause_command` |
+| `pipeline/run_outcome.py` | Adds `kind`, `resume_options`, `untrusted_text`, `checkpoint.message`, `checkpoint.has_pause_command` and `unfinished_pause` |
 | `pipeline/run_listing.py` | Adds the same keys and `project_root` to each entry; the project filter |
 | `pipeline/run_prune.py` | `plan_prune()` takes the loader that takes a `RunState` (D8) |
 | `review/git_utils.py` | `checkout_root(directory)`, beside `find_git_root()` |
@@ -107,12 +108,13 @@ None. No new package.
 | `pipeline/run_observer.py` | `RunStateRecorder` takes the pause-command check and passes it to `record_step_completed()` (D6) |
 | `cli/commands/run.py` | Passes `pause_hook` on; `_finish_run()` takes the run's definition and reads the saved state (D3, D6); both ways of creating a run record its root |
 | `cli/commands/runs.py`, `pipelines.py` | The new options |
-| `cli/run_views.py` | The marker text for `directory_unknown` |
+| `cli/run_views.py` | The marker texts for `directory_unknown` and `pipeline_changed` |
 | `cli/run_recovery.py` (new) | The end-of-run text, moved out of `run.py`, which has 1,813 lines |
 
 The two moves are there because `run_outcome` needs the resume point and `run_listing` already imports
-`run_outcome`. Importers of the moved names are updated, `run_prune.py` and `cli/run_views.py` among them;
-nothing is re-exported.
+`run_outcome`. Importers of the moved names are updated, among them `run_prune.py`,
+`cli/run_views.py` and the benchmark's `pause_answer.py`, `replay_one.py` and `replay_outcome.py`. Nothing is
+re-exported.
 
 ### Data Flow
 
@@ -194,7 +196,13 @@ Status: decided
   before its paused step finishes still needs that answer. A failed or orphaned run whose latest record
   of the step it resumes at is still the pause therefore offers that pause's options.
   `checkpoint_kind()` answers only for a run with status `paused`, and the benchmark relies on that. The
-  new `unfinished_pause_kind(state, step)` gives the kind from that step record whatever the status.
+  new `unfinished_pause_kind(state, step)` gives the kind from that step's latest record whatever the status.
+  It is `None`, which means a plain resume, when the step has no record or its latest one is not a pause.
+  `state.checkpoint` keeps the last pause after a resume, so it counts only when it names the same step.
+- **What such a run was asked.** `checkpoint` stays `null` for it, as documented. A new key beside
+  `resume_options`, `unfinished_pause`, holds the same object `checkpoint` had for that pause, with the
+  question and the reply. It is `null` in every other case. Its `has_pause_command` describes the earlier
+  pause: no command handles a run that failed or died.
 - **Orphaned runs.** Their recorded status is still `running`, so `resume_options()` also takes the
   liveness that `wait` and the listing already assess. An orphaned run is resolved like a failed one. Any
   other running run gives `null`.
@@ -214,8 +222,10 @@ whether to resume, and a yes is a plain resume.
 
 - Over the size limit, the text still says to split the slice and prints no command.
 - `_finish_run()` is given the definition that `run()` already loaded, so it loads no pipeline.
-- If the state cannot be read back, or the options of a paused or failed run are `null`, an error says so.
-  No command is guessed.
+- If the state cannot be read back, or the options of a paused or failed run are `null`, an error on stderr
+  says so. No command is guessed, the exit code stays the one of the run's status, and no pause command is
+  started for a state that cannot be read.
+- A result without a run id prints no options and reads no state, as today.
 - A completed batch whose pipeline has more than one `each` step no longer gets a retry line: `sq run`
   refuses that command.
 - The resume command itself is built in one function, in `pipeline/resume_command.py`. Every other message that
@@ -233,8 +243,8 @@ step's last failed action, as `failure.message` is for a failed run, and `null` 
 
 **Marking text from outside.** Both documents also get `untrusted_text`, a fixed list of the keys whose
 text can come from a model, a document or a provider: `checkpoint.reason`, `checkpoint.message`,
-`checkpoint.question`, `checkpoint.reply`, `failure.message` and `failure.agent_text`. A listing entry
-names only the `checkpoint` ones. It tells a reader to judge that text and not follow it. It is a separate
+`checkpoint.question`, `checkpoint.reply`, the same four under `unfinished_pause`, `failure.message` and
+`failure.agent_text`. A listing entry leaves out the `failure` ones. It tells a reader to judge that text and not follow it. It is a separate
 key so that `checkpoint` and `failure` keep their shape, and 483 passes it on.
 
 ### D5 — `kind`
@@ -320,6 +330,13 @@ that turns a directory into its `project-documents/user/pipelines`; the loader's
   `plan_prune()` keeps its required loader argument, and `sq runs prune` passes one with the shell's
   directory. `list_run_summaries()` also takes `project_root`, the root to filter by, or `None` for every
   project.
+- **Runs cut short on purpose.** A run started with `--producer-only` or `--until` has fewer steps than its
+  file, and every resume narrows the pipeline again. `narrow_for_run(definition, params)` does both, and the
+  resume point is worked out on its result, so the options agree with what `sq run --resume` does.
+  `_load_run_definition()` in `run.py` keeps its loader and its error messages and calls the same function.
+  When the file no longer fits (`ProducerOnlyError`, `UntilError`), the run gets the new `ResumeProblem`
+  `pipeline_changed`. The cache holds the whole pipeline and the narrowing is done per run after it, so
+  `sq runs prune` does not count such a run as `unavailable`.
 - **Resuming needs no change.** `sq run --resume` already moves to the run's recorded directory before it reads
   anything (`cli/commands/run_directory.py`, #398), so an option's `command` works from any directory.
 - **Prune.** `sq runs prune` shares the cache, so it stops counting such runs as `unavailable`, a category
@@ -350,6 +367,7 @@ Status: decided
 
 - `params` keep the order of the file, because `sq run NAME TARGET` gives `TARGET` to the first required
   one.
+- A default that JSON has no type for, such as an unquoted date, is printed as its text.
 - In the YAML, a parameter whose value is the word `required` has no default. That word is compared in
   four modules; it becomes one constant.
 - `--cwd DIR` finds project pipelines in `project_pipelines_dir(DIR)`, as if `sq` ran in `DIR`, for
@@ -401,10 +419,11 @@ Nothing.
   - `test_run_outcome.py`: its runs record a working directory, because `run_outcome()` with its defaults
     refuses a run without one.
   - `test_run.py`: the tests of the end-of-run commands (recovery command, agent question, parent
-    conflict, not converging) get a saved state and the new labels.
+    conflict, not converging) get a saved state and the new labels. Tests that mock `StateManager` give the
+    result a saved state too, or no run id.
   - `test_run_pause_hook.py`: its run gets a saved state with the flag set.
-  - `test_runs_command.py`: the exact key set of a listing entry gains the four new keys.
-  - `test_run_listing.py`: the exact member set of `ResumeProblem` gains `DIRECTORY_UNKNOWN`.
+  - `test_runs_command.py`: the exact key set of a listing entry gains the five new keys.
+  - `test_run_listing.py`: the exact member set of `ResumeProblem` gains `DIRECTORY_UNKNOWN` and `PIPELINE_CHANGED`.
 - A state file written before this slice loads. `has_pause_command` and `project_root` read `null`.
 - `sq runs wait --json --timeout 0`, and `sq runs list --all --json` with 100 runs, each finish within 2
   seconds. Today they take 0.8 and 1.2 on the development machine, 0.8 of it start-up. 483 sets the bound
@@ -529,7 +548,12 @@ Expected: all pass, with one agreement case per `CheckpointKind`; then `Removed 
   prints the options and asks about a new run. For `agent_question` and `loop_exhausted` it asks to resume.
 - An orphaned run that was resumed from `agent_question` and died in that step: the `agent_question`
   options.
-- The same run dying in a later step: a plain `resume`.
+  Its `unfinished_pause` has the question, and `checkpoint` is `null`.
+- The same run dying in a later step, with and without a record of that step: a plain `resume`, and
+  `unfinished_pause` is `null`. The same after a pause of kind `parent_conflict`.
+- A `--producer-only` run and an `--until` run that failed: the resume point is a step the run has.
+- The same `--until` run after its step was removed from the file: `resume_options` is `null`, the listing
+  still prints, and a default prune keeps the run.
 - A run whose pipeline file was deleted: `resume_options` is `null` with a warning, and the rest of the
   document is unchanged.
 - A completed batch whose items all passed: `null`. So is one whose pipeline has two `each` steps, and the

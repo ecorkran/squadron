@@ -8,7 +8,7 @@ rulesSource: project
 conventionsSource: none
 projectRules: []
 project: squadron
-verdict: FAIL
+verdict: CONCERNS
 verdictSource: stated
 sourceDocument: project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md
 aiModel: claude-haiku-5-5
@@ -16,316 +16,265 @@ aiProfile: sdk
 status: complete
 dateCreated: 20261225
 dateUpdated: 20261225
-reviewedSha: c48b89582194c8467709be165b8f19c611872e49
-reviewedBlob: eb7f5ea3506b8469203427d34ab39453461849fe
+reviewedSha: 3d8a171d05b112336ad546365fe9c93d46f67240
+reviewedBlob: ec0519e883291d2e5494c9e2dedd5781b719a941
 reviewedBlobCurrent: true
 toolsGiven: [read_file, list_files, grep]
-toolCallsMade: 80
+toolCallsMade: 66
 injected:
   - key: input
     path: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md"
-    chars: 30166
-    sha256: 3180cb664aead13c7f487b539b49de65a93f9ddbe7cad179af8fa4ac054c4561
+    chars: 32135
+    sha256: dca9e4ebe4797693a6356104d616cf9ea22efec74119611326ca81f54dd26aa7
     whole: true
   - key: against
     path: "project-documents/user/architecture/480-arch.agent-facing-interface.md"
-    chars: 20305
-    sha256: 67b8a28bffc2c941f68dbef015747eee70766c7c5fe33dbd4ae5eef8de5e8137
+    chars: 20304
+    sha256: 6523b54e8f662f76778cf4fc9fe15dbac79b6888e272cf2265584e0d6f216afc
     whole: true
 filesRead:
   - "src/squadron/pipeline/run_outcome.py"
   - "src/squadron/pipeline/run_listing.py"
   - "src/squadron/pipeline/state.py"
   - "src/squadron/pipeline/pause_hook.py"
+  - "src/squadron/pipeline/run_prune.py"
   - "src/squadron/pipeline/run_observer.py"
-  - "src/squadron/cli/commands/run.py"
   - "src/squadron/pipeline/loader.py"
-  - "src/squadron/cli/commands/run_directory.py"
-  - "src/squadron/cli/commands/run_item.py"
   - "src/squadron/review/git_utils.py"
-  - "src/squadron/cli/commands/runs.py"
-  - "src/squadron/cli/run_views.py"
-  - "src/squadron/events/builtin/blocked_tasks.py"
+  - "src/squadron/cli/commands/run.py"
+  - "src/squadron/cli/commands/run_directory.py"
   - "src/squadron/pipeline/executor.py"
-  - "src/squadron/pipeline/item_eligibility.py"
-  - "src/squadron/pipeline/failure_kind.py"
-  - "tests/pipeline/test_state.py"
-  - "tests/pipeline/test_pause_hook.py"
-  - "tests/pipeline/test_run_outcome.py"
-  - "src/squadron/cli/commands/pipelines.py"
-  - "src/squadron/config/manager.py"
-  - "project-documents/user/architecture/480-slices.agent-facing-interface.md"
-  - "tests/cli/test_runs_command.py"
-  - "src/squadron/pipeline/prompt_renderer.py"
+  - "src/squadron/pipeline/actions/cf_op.py"
   - "src/squadron/cli/commands/review_revise.py"
+  - "src/squadron/cli/commands/pipelines.py"
   - "src/squadron/pipeline/steps/loop.py"
-  - "project-documents/user/slices/483-slice.mcp-server-for-pipelines.md"
-  - "project-documents/user/slices/482-slice.background-runs.md"
-  - "src/squadron/cli/commands/cwd_resolution.py"
+  - "tests/pipeline/test_pause_hook.py"
+  - "project-documents/user/architecture/480-slices.agent-facing-interface.md"
+  - "src/squadron/cli/commands/run_producer_only.py"
+  - "tests/cli/test_runs_command.py"
+  - "tests/cli/commands/test_run.py"
 searches:
-  - "list_files src/squadron/pipeline/{state,run_outcome,run_listing,pause_hook,loader,run_observer,executor,prompt_renderer,pipeline_listing,pause_kind,run_resume,resume_command,run_recovery}.py in ."
-  - "list_files src/squadron/**/{git_utils,run,runs,pipelines,run_views,run_recovery,run_directory,pipelines}.py in ."
-  - "grep run_outcome|run_listing|pause_hook|checkout_root|find_git_root|DefinitionLoader|_finish_run|checkpoint_kind in /Users/manta/source/repos/manta/squadron"
-  - "grep def |start_pause_command|pause_hook|no_pause_hook|working_directory|init_run\\(|claim\\(|find_matching_run|finalize\\(|record_step_completed|observer\\(|checkpoint_kind|checkpoint_document|run_outcome\\(|accept|--decision|--instructions in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
-  - "grep def handle_flagged_resume|def handle_item_resume|def enter_run_directory|pause_hook|_finish_run|sq run --resume|--resume \\{|Resume with|resume  in /Users/manta/source/repos/manta/squadron/src"
-  - "grep from squadron\\.pipeline\\.(run_outcome|run_listing|pause_hook|loader|run_observer|state) import|import squadron\\.pipeline\\.(run_outcome|run_listing) in /Users/manta/source/repos/manta/squadron"
-  - "grep ^def |^class |_logger|return None|except in /Users/manta/source/repos/manta/squadron/src/squadron/review/git_utils.py"
-  - "grep resume|load_definition|unavailable|def |import in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/run_prune.py"
-  - "grep resume|sq run|def |class |import|WaitOutcome\\.|_logger in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/run_wait.py"
-  - "grep awaits_human|BLOCKED:|DEFAULT_CATEGORIES =|UNAVAILABLE|PauseReason|design decision|Status: decided in /Users/manta/source/repos/manta/squadron/src"
-  - "grep def pauses_run|AWAITS_ANSWER_KINDS|class FailureKind|USAGE_LIMIT =|AGENT_QUESTION|COST_CAP|AGENT_TEXT_KEY =|FAILURE_KIND_KEY = in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/failure_kind.py"
-  - "grep ExecutionStatus\\.PAUSED|checkpoint == \"paused\"|\"checkpoint\"|\\.error in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
-  - "grep set\\(doc\\)|doc\\.keys\\(\\)|\\.keys\\(\\) ==|== \\{\\s*$|\"run_id\", \"outcome\"|\"working_directory\", \"checkpoint\"|DIRECTORY|ResumeProblem\\)|list\\(ResumeProblem|_display_recovery|_parent_conflict_text|_not_converging_text|_held_pause_text|from squadron\\.cli\\.commands\\.run import|_agent_question\\b|_parent_confli\u2026 in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep assert doc ==|assert doc\\[|== \\{$|load_definition=|lambda name|lambda _|def _load|start_pause_command|pause_hook|on_pause_command in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep reason|awaits_human|BLOCKED|\"message\"|\\.message in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_run_outcome.py"
-  - "grep \"required\"|== \"required\"|REQUIRED in /Users/manta/source/repos/manta/squadron/src"
-  - "grep ^params:|^  [a-z_]+:|^description in /Users/manta/source/repos/manta/squadron/src/squadron/data/pipelines/p4.yaml"
-  - "grep def get_config|def set_config|TOMLDecodeError|UnicodeDecodeError|OSError|tomllib|--project|ON_PAUSE_COMMAND_KEY =|def _read|project: bool in /Users/manta/source/repos/manta/squadron/src/squadron/config"
-  - "grep \"--project\"|project: bool|def set_cmd|def config_set|@config_app\\.command|\"set\" in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands"
-  - "list_files project-documents/user/**/480-* in ."
-  - "list_files project-documents/user/**/*agent-facing-interface* in ."
-  - "grep 481|482|483|484|run outcome|outcome|project filter|pipelines in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/480-slices.agent-facing-interface.md"
-  - "grep working_directory|init_run\\( in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep working_directory in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep observer\\(|record_step_completed\\(|step_completed\\( in /Users/manta/source/repos/manta/squadron/src"
-  - "grep init_run\\(|working_directory|def _run|def _list|def _listing|run_outcome\\(|list_run_summaries\\( in /Users/manta/source/repos/manta/squadron/tests/pipeline"
-  - "grep def test_|reason|checkpoint\\\"\\]|keys|== \\{ in /Users/manta/source/repos/manta/squadron/tests/cli/test_runs_command.py"
-  - "grep monkeypatch\\.setattr\\(|patch\\(\\s*\"squadron\\.(cli\\.commands\\.(runs|pipelines|run)|pipeline\\.(run_outcome|run_listing|run_prune|loader|state|pause_hook))\\.[a-z_]+|\"squadron\\.(pipeline|cli)\\.[a-z_.]*(load_pipeline|discover_pipelines|resolve_pipeline|start_pause_command|find_git_root|run_outcome|list_ru\u2026 in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep Resume with|Answer with|--resume|Run one more round|Accept the|Retry flagged|Start a new run|Agent is waiting in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep checkpoint_kind\\(|CheckpointKind\\.|usage_limit_resets_at\\( in /Users/manta/source/repos/manta/squadron/src"
-  - "grep ^class RunLiveness|^    [A-Z_]+ = \"|def assess_liveness|def is_live|def process_alive in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/run_liveness.py"
-  - "grep ^from squadron|^import squadron|^    from squadron in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
-  - "grep \\.init_run\\( in /Users/manta/source/repos/manta/squadron/src"
-  - "grep until|on_exhaust|known_keys|def validate|review\\.pass|no review|needs a review in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/loop.py"
-  - "grep def _validate_verdict_count in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/loop.py"
-  - "grep 481|resume_options|has_pause_command|project_root|untrusted|kind|pipelines_dir|checkout|run_outcome|list_run_summaries|resume_command|pause_hook|unrecorded|directory in /Users/manta/source/repos/manta/squadron/project-documents/user/slices/482-slice.background-runs.md"
-  - "grep 481|resume_options|has_pause_command|project_root|untrusted|kind|pipelines_dir|run_outcome|list_run_summaries|resume_command|unrecorded|directory|pipeline_listing|pipelines list|pipelines show in /Users/manta/source/repos/manta/squadron/project-documents/user/slices/483-slice.mcp-server-for-pipelines.md"
-  - "list_files {docs/COMMANDS.md,CHANGELOG.md,project-documents/user/archive/devlog/DEVLOG-2026-Q4.md,project-documents/user/devlog/*.md,DEVLOG.md} in /Users/manta/source/repos/manta/squadron"
-  - "grep run_resume|pause_kind|resume_command|pipeline_listing|run_recovery|RunDirectoryUnknownError|load_run_definition|project_pipelines_dir in /Users/manta/source/repos/manta/squadron/project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md"
-  - "grep checkpoint_document\\(|list_run_summaries\\(|run_outcome\\(|plan_prune\\(|DefinitionCache\\(|listing_document\\(|find_git_root\\( in /Users/manta/source/repos/manta/squadron/src"
-  - "grep . in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
-  - "grep def (checkout_root|project_root|project_pipelines_dir|pause_command_configured|resume_options|unfinished_pause_kind|load_run_definition|resume_command)\\b|class RunDirectoryUnknownError|DIRECTORY_UNKNOWN|has_pause_command|untrusted_text in /Users/manta/source/repos/manta/squadron"
-  - "grep def _prompt_checkpoint_interactive|input\\(|typer\\.prompt|Prompt\\.ask|isatty in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
+  - "list_files project-documents/user/**/*480* in ."
+  - "list_files **/pipeline/{state,run_outcome,run_listing,run_prune,pause_hook,loader,run_observer,executor}.py in ."
+  - "list_files **/{review/git_utils,cli/commands/run,cli/commands/runs,cli/commands/pipelines,cli/commands/run_directory,cli/run_views,cli/run_recovery,prompt_renderer,actions/cf_op,events/builtin/blocked_tasks}.py in ."
+  - "grep 481|run-outcomes|outcome in project-documents/user/architecture/480-slices.agent-facing-interface.md"
+  - "grep def |project_dir|DefinitionLoader|cwd\\(\\)|Path\\.cwd|DEFAULT|pipelines\" in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/loader.py"
+  - "grep def |git_root|rev-parse|subprocess|return None in /Users/manta/source/repos/manta/squadron/src/squadron/review/git_utils.py"
+  - "grep validate_pipeline\\(|cwd=|cwd:|Path\\.cwd|getcwd|os\\.getcwd in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/loader.py"
+  - "grep def |start_pause_command|working_directory|find_matching_run|pause_hook|no.pause.hook|observer\\(|_finish_run|find_git_root|load_pipeline|discover_pipelines|resolve_pipeline|checkpoint\\.reason|\\.reason\\b in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
+  - "grep def handle_flagged_resume|def handle_item_resume|_finish_run|observer=|_run_pipeline\\(|def chdir|os\\.chdir|recorded|working_directory|def _run_recorded|def move in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep enter_run_directory|def handle_flagged_resume|def handle_item_resume|def narrow_for_params|def narrow_until_for_params in /Users/manta/source/repos/manta/squadron/src"
+  - "grep BLOCKED|awaits_human|pending design decision|design decision in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep def pauses_run|AWAITS_ANSWER_KINDS|class FailureKind|COST_CAP|USAGE_LIMIT =|AGENT_QUESTION|GIT_ENVIRONMENT|= \\\" in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/failure_kind.py"
+  - "grep checkpoint\\s*=\\s*None|\\.checkpoint = |init_run\\( in /Users/manta/source/repos/manta/squadron"
+  - "grep run_outcome import|run_listing import|checkpoint_kind|CheckpointKind|DefinitionCache|ResumeProblem|ResumePoint|ResumeKind|DefinitionLoader|checkpoint_document|list_run_summaries|plan_prune\\(|run_outcome\\( in /Users/manta/source/repos/manta/squadron"
+  - "grep _parent_conflict|_not_converging|_agent_question|_display_recovery|_finish_run|_held_pause_text|_run_pipeline_sdk|_display_result|_command_line in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep from squadron\\.pipeline\\.(run_outcome|run_listing) import|checkpoint\\s*=\\s*None|init_run\\( in /Users/manta/source/repos/manta/squadron/src"
+  - "grep plan_prune\\(|list_run_summaries\\(|run_outcome\\(|DefinitionCache\\(|checkpoint_document\\(|listing_document\\(|checkpoint_kind\\( in /Users/manta/source/repos/manta/squadron/src"
+  - "grep def item_decisions|def single_each_step|class ItemDecision|ACCEPT|RETRY|class ItemResumeUnsupportedError|def check_decision|decision.*accept|accept.*loop in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep typer\\.Option\\(|\"--[a-z-]+\"|\"required\"|\\\"required\\\"|'required'|REQUIRED in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep == ?\"required\"|\"required\"\\)|REQUIRED in /Users/manta/source/repos/manta/squadron/src"
+  - "list_files {docs/COMMANDS.md,CHANGELOG.md,DEVLOG*,project-documents/user/DEVLOG*,project-documents/user/**/DEVLOG*} in /Users/manta/source/repos/manta/squadron"
+  - "grep \"required\" in /Users/manta/source/repos/manta/squadron/src"
+  - "grep review\\.pass|on_exhaust|def _validate_gate_references|until in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/loader.py"
+  - "grep Removed \\{|Removed .*run|def config_set|\"set\"|--project in /Users/manta/source/repos/manta/squadron/src/squadron/cli"
+  - "grep ^params:|^  slice|^  [a-z_]+: required|^  \\w+: \\w+ in /Users/manta/source/repos/manta/squadron/src/squadron/data/pipelines/p4.yaml"
+  - "grep review\\.pass|ON_EXHAUST|on_exhaust|UNTIL_KEY|def _validate_until|no review|without a review in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/loop.py"
+  - "grep _display_result|_display_recovery|print_stop_line|_run_pipeline\\(|_finish_run|start_pause_command|pause_hook in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep --resume in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep start_pause_command|record_step_completed|observer\\(|assert_called_once_with\\(.*_run_pipeline|assert_called_with\\(.*init_run|init_run.*assert_called|model_dump\\(\\) ==|CheckpointState\\(|COMMANDS\\.md|\"working_directory\"|ResumeProblem\\) in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep def get_config|TOMLDecodeError|UnicodeDecodeError|OSError|tomllib|def _load|except in /Users/manta/source/repos/manta/squadron/src/squadron/config/manager.py"
+  - "grep from squadron\\.cli\\.commands\\.run import|import squadron\\.cli\\.commands\\.run|_parent_conflict\\(|_not_converging\\(|_agent_question\\(|_display_recovery|_finish_run in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep pipeline unavailable|RESUME_PROBLEM_MARKERS|PIPELINE_UNAVAILABLE|max_rounds in /Users/manta/source/repos/manta/squadron/src/squadron/cli/run_views.py"
+  - "grep narrow_for_params|def apply_producer_only|keep|skipped in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run_producer_only.py"
+  - "grep from squadron\\.cli|import squadron\\.cli in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep ^from |^import |def narrow_for_params|def producer_only_record|ProducerOnlyError in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run_producer_only.py"
+  - "grep set\\(ResumeProblem\\)|ResumeProblem\\.|== \\{\\s*$|CheckpointState\\(|checkpoint ==|assert .*checkpoint.* ==  in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep patch\\(\\s*[\"']squadron\\.(pipeline\\.(run_listing|run_outcome|run_prune|state|loader|pause_hook)|cli\\.(commands\\.run|run_views|commands\\.runs))\\.[a-zA-Z_]+|from squadron\\.review\\.git_utils|from squadron\\.review import in /Users/manta/source/repos/manta/squadron"
+  - "grep params:\\s*dict|params:\\s*Dict|class PipelineSchema|description:\\s*str in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep ON_PAUSE_COMMAND_KEY|on_pause_command|def set_config|_TRUE_SPELLINGS|def _coerce|isinstance\\(value, str\\)|tomllib\\.loads|CONFIG_KEYS\\s*[:=] in /Users/manta/source/repos/manta/squadron/src/squadron/config"
 sectionsInDocument: 34
-sectionsCovered: 34
+sectionsCovered: 32
+sectionsNotCovered:
+  - "D6 \u2014 `checkpoint.has_pause_command`"
+  - "D7 \u2014 `project_root` and `sq runs list --project DIR`"
 effort: xhigh
-turns: 81
-promptTokens: 9495745
-cachedTokens: 9155112
-cacheWriteTokens: 340537
-completionTokens: 180520
-durationSeconds: 733.9
-costUsd: 1.124095
+turns: 67
+promptTokens: 5740304
+cachedTokens: 5437205
+cacheWriteTokens: 303029
+completionTokens: 187574
+durationSeconds: 765.1
+costUsd: 0.906338
 costBasis: provider
 squadronVersion: 0.26.2
 findings:
   - id: F001
-    severity: fail
-    category: testing
-    summary: "Default `None` for `unrecorded_directory` breaks existing `run_outcome` tests the allow-list does not cover"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:303-311"
+    severity: concern
+    category: state-sequence
+    summary: "A run that dies in a later step can inherit another step's pause kind"
+    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:196-197"
   - id: F002
     severity: concern
-    category: correctness
-    summary: "The unrecorded-directory error has no defined outcome on the `run_outcome` and listing paths"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:305-308"
+    category: outcome-contract
+    summary: "A dead resume offers `answer` but the outcome carries no question"
+    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:193-195"
   - id: F003
     severity: concern
-    category: integration
-    summary: "Interfaces that 482, 483 and 484 import are not placed in any module"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:93-109"
+    category: architecture
+    summary: "The listing's loader does not apply producer-only or `--until` narrowing"
+    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:305-309"
   - id: F004
     severity: concern
-    category: integration
-    summary: "Callers of the changed signatures are not all named"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:309-318"
+    category: error-handling
+    summary: "`_finish_run()` failure paths are unspecified, and mock-based `run()` tests reach them"
+    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:216-218"
   - id: F005
     severity: concern
-    category: state
-    summary: "The pause-flag rewrite is a check-then-save outside the claim lock"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:263-265"
+    category: proportionality
+    summary: "The design carries work this slice does not need"
+    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:221-224"
   - id: F006
-    severity: concern
-    category: testing
-    summary: "Existing end-of-run tests patch a loader that the new end-of-run text does not use"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:384-390"
+    severity: note
+    category: design-accuracy
+    summary: "D4's `reason` already reads `checkpoint` for BLOCKED and pending-decision pauses"
+    location: "src/squadron/pipeline/executor.py:1358"
   - id: F007
-    severity: concern
-    category: proportionality
-    summary: "Proportionality: the command rewrite in five other modules is beyond what the slice needs"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:214-217"
+    severity: note
+    category: completeness
+    summary: "The component table omits the benchmark importers of moved names"
+    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:113-115"
   - id: F008
-    severity: concern
-    category: proportionality
-    summary: "Proportionality: unifying the `\"required\"` literal is a refactor the slice does not need"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:338-341"
+    severity: note
+    category: naming
+    summary: "Top-level `kind` collides with `checkpoint.kind` and `failure.kind`"
+    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:240-245"
   - id: F009
     severity: note
-    category: correctness
-    summary: "D4 presents `reason` as changing, but for BLOCKED pauses it already reads `checkpoint`"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:222-225"
+    category: unverified
+    summary: "Amoeba's tolerance of unknown keys is asserted, not checked"
+    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:372-373"
   - id: F010
     severity: note
-    category: architecture
-    summary: "`has_pause_command` departs from the architecture's wording"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:243-248"
-    conflictsWith: "project-documents/user/architecture/480-arch.agent-facing-interface.md"
+    category: nfr
+    summary: "The NFR does not cover `--project` on older records"
+    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:409-411"
   - id: F011
     severity: note
-    category: correctness
-    summary: "The D1 example shows a literal `<run id>` in `command`"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:138-149"
+    category: contract
+    summary: "`show --json` does not define how non-string defaults serialize"
+    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:344-347"
   - id: F012
     severity: note
-    category: correctness
-    summary: "The null rules do not cover every listing problem, or a paused run whose options cannot load at finish"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:161-164"
+    category: test-coverage
+    summary: "Test Cases omit states the design decides in prose"
+    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:539-548"
   - id: F013
     severity: note
-    category: correctness
-    summary: "`--cwd DIR` has no existence check"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:342-344"
+    category: verification
+    summary: "The verification walkthrough is a draft with unverified expected output"
+    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:424-425"
   - id: F014
-    severity: note
-    category: error-handling
-    summary: "Old runs that cannot be placed because git failed are reported as having no directory"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:282-285"
+    severity: pass
+    category: verified-claim
+    summary: "The loader's `project_dir` contract matches the design"
+    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:305-308"
   - id: F015
-    severity: note
-    category: correctness
-    summary: "A fresh run's SDK interrupt message prints `unknown` as its run id"
-    location: "src/squadron/cli/commands/run.py:581-585"
+    severity: pass
+    category: verified-claim
+    summary: "The git contract for `checkout_root` is implementable as written"
+    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:279-283"
   - id: F016
-    severity: note
-    category: docs
-    summary: "Component Structure omits two changes the text relies on"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:98-105"
-  - id: F017
-    severity: note
-    category: integration
-    summary: "`kind` is absent on `not_found` and `unreadable` documents, and 484 needs it"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:236-238"
-  - id: F018
-    severity: note
-    category: testing
-    summary: "The interactive-checkpoint agreement case needs its prompt driven"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:553-555"
-  - id: F019
-    severity: note
-    category: docs
-    summary: "Development Approach step 1 mixes a pure move with a behavior change"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:545"
-  - id: F020
     severity: pass
-    category: testing
-    summary: "Verification walkthrough runs as written from a clean start"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:405-505"
-  - id: F021
-    severity: pass
-    category: correctness
-    summary: "Existing-code claims the design relies on hold"
-    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:81-87"
+    category: verified-claim
+    summary: "The broken-config handling in D6 is a real change"
+    location: "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md:268-269"
 ---
 
 # Review: slice — slice 481
 
-**Verdict:** FAIL
+**Verdict:** CONCERNS
 **Model:** claude-haiku-5-5
 
 ## Findings
 
-### [FAIL] Default `None` for `unrecorded_directory` breaks existing `run_outcome` tests the allow-list does not cover
+### [CONCERN] A run that dies in a later step can inherit another step's pause kind
 
-D8 gives `run_outcome()` and `list_run_summaries()` a default of `None` and passes it to `load_run_definition()`, which raises `RunDirectoryUnknownError` for a record with no directory (lines 305-306). D1 needs the pipeline for every paused, failed and orphaned run (lines 161-164; Data Flow, lines 117-118). `tests/pipeline/test_run_outcome.py` builds its runs with `sm.init_run("outcome", {})` and no `working_directory` (lines 82, 200, 336, 365, 476, 525, 551). Seven calls use the default loader on unrecorded paused or failed runs and would raise: lines 135, 156, 181, 223, 288, 319 and 373. The allow-list (lines 384-390) covers only imports and loaders that take a `RunState`, and Success Criteria line 397 requires a clean suite. Fix in the design: either default the argument to the shell directory at the CLI call sites, or list these tests and their change. Also state which calls bypass `load_run_definition()`. The injected-loader calls at lines 101, 236, 352 and 478 only keep working if they do.
+Description: D2 says `unfinished_pause_kind(state, step)` "gives the kind from that step record whatever the status." The existing helper `_checkpoint_kind(step, recorded)` (`src/squadron/pipeline/run_outcome.py:223-241`) reads `parent_conflict` and `not_converging` from `state.checkpoint`, not from the step's own record. `state.checkpoint` is set only by a new pause (`src/squadron/pipeline/state.py:704`). `claim()` (`state.py:541-561`) and `finalize()` never clear it, and nothing in `src/` sets it to `None`. So if step A paused as a parent conflict, was resumed and completed, and a later step B is then killed or fails, `state.checkpoint.step == "A"` with `parent_conflict` true. A direct call `_checkpoint_kind(B_record, state.checkpoint)` returns `PARENT_CONFLICT` for B, and the test case at line 532 ("the same run dying in a later step: a plain `resume`") fails. The design also does not say what B's kind is when B has no record at all, which is the usual case when a process dies mid-step. Fix: use the checkpoint only when `checkpoint.step == step`, return the plain-resume kind when the step has no record, and say so in D2.
 
-### [CONCERN] The unrecorded-directory error has no defined outcome on the `run_outcome` and listing paths
+### [CONCERN] A dead resume offers `answer` but the outcome carries no question
 
-Three gaps:
-- D8 says the outcome "lets it through" but not whether `run_outcome()` raises, which drops `kind`, `status`, `reviews` and the rest of the document, or returns a document with `checkpoint` and `resume_options` absent. 483 needs one of these, since it refuses `check_run` with `directory_unknown` (483 slice lines 174-175, 490).
-- The listing's `directory_unknown` row needs `DefinitionCache.get()` to catch the new error, but it catches only `_DEFINITION_ERRORS` (run_listing.py:61, 142). The design does not add it.
-- `checkpoint_document()` reaches the loader through `_max_rounds()`, which catches a different set (run_outcome.py:286-295). `checkpoint_document()` is called from both `run_outcome()` (run_outcome.py:85) and the listing (run_listing.py:220). Unless the design says how `_max_rounds()` reaches the cache, the two paths can disagree for a paused loop run. The Test Case "In a listing, the other runs are still returned" (lines 534-535) then cannot pass as written.
+Description: For an orphaned or failed run whose paused step was resumed and then killed, D2 offers `answer` (`--instructions`). `run_outcome()` fills `checkpoint` only when the status is `paused` (`src/squadron/pipeline/run_outcome.py:84-85`), so such a run has `checkpoint: null`. The caller is told which argument answers the pause but not what the agent asked, and `checkpoint.kind`, `question` and `reply` are all absent. The architecture says a paused run's outcome "says why and which argument resumes it" (`480-arch.agent-facing-interface.md` line 78), and the plan's 481 entry says a pause also says what it is waiting for (`480-slices.agent-facing-interface.md` line 40). The design should state whether `checkpoint` (or at least `question`, `reply` and `kind`) is filled from the unfinished pause record, and add a Test Cases line for it.
 
-### [CONCERN] Interfaces that 482, 483 and 484 import are not placed in any module
+### [CONCERN] The listing's loader does not apply producer-only or `--until` narrowing
 
-483 imports `RunDirectoryUnknownError`, `project_pipelines_dir()` and the pipeline JSON from 481 (483 slice lines 79-80). The design names the error (line 305), but no Component Structure row places it, and `load_run_definition()` (line 297) is not placed either. 482 expects "the rule that places an older run in a project" (482 slice line 76). D7 describes that rule (lines 280-282) with no function name. `pipeline/pipeline_listing.py` (line 104) and `pipeline/resume_command.py` (line 97) name no function, though D3 (line 214) calls the command builder "one function". Name each function and its module so 482 and 483 can import them.
+Description: `load_run_definition()` loads by recorded path or name and says nothing about narrowing. Every reload path must narrow. `narrow_for_params` (`src/squadron/cli/commands/run_producer_only.py:84-94`) says so itself: "Every path that reloads a pipeline for a run ... calls this." `run.py::_load_run_definition` (`src/squadron/cli/commands/run.py:253-280`) applies it with `narrow_until_for_params`. The new loader would not, which causes three problems:
+1. `first_unfinished_step_of(state, full_definition)` can return a skipped step that comes before the producer. For a failed or orphaned producer-only run, `resume_options` then differs from `sq run --resume` and from `_finish_run()`, which both use the narrowed definition. That breaks the functional criterion at lines 383-384.
+2. `UntilError` and `ProducerOnlyError` raised by narrowing are not in `DefinitionCache`'s error set (`src/squadron/pipeline/run_listing.py:61`), so `sq runs list` can crash on a pipeline that changed shape.
+3. Layering: `narrow_for_params` lives in the CLI layer, and no module under `src/squadron/pipeline/` imports from `squadron.cli` today. The loader cannot call it without an inversion. `narrow_for_params` only calls pipeline functions (`producer_only_definition`), so it can move to `pipeline/`.
+The design also has two loaders with near-identical names (`load_run_definition` here, `_load_run_definition` in `run.py`) and should say which survives. Fix: move `narrow_for_params` to the pipeline layer, have `load_run_definition` apply both narrowings, add the two errors to the cache's set, and add a Test Cases line for a producer-only run that failed in a later step.
 
-### [CONCERN] Callers of the changed signatures are not all named
+### [CONCERN] `_finish_run()` failure paths are unspecified, and mock-based `run()` tests reach them
 
-D8 names the new parameter for `run_outcome()` and `list_run_summaries()`, and says prune "shares the cache" (line 314). `plan_prune()` (run_prune.py:104-121) takes its own `DefinitionLoader` and builds its own `DefinitionCache`, and its change is not named. `runs.py` passes the name-based `load_pipeline` to all three: runs.py:58 (`list_run_summaries`), runs.py:111 (`run_outcome`) and runs.py:182 (`plan_prune`). `run_prune.py:20` and `run_views.py:22` import moved names from `run_listing`. Name these in the "importers are updated" note (lines 111-112).
+Description: D3 says an unreadable saved state or a null option "says so" with "an error," but gives no exit code and does not say what happens when `result.run_id` is `None`. Today `_finish_run` uses the run id only for the pause hook (`run.py:792-793`), and `_display_recovery` returns early when it is `None` (`run.py:799-800`). Existing `run()` tests reach `_finish_run` with a mocked `StateManager` and a MagicMock result whose `run_id` is `None`: `tests/cli/commands/test_run.py:637-664` (`test_resume_calls_first_unfinished_step`, which asserts exit 0) and the implicit-resume tests from line 681. Under D3 those paths read state through the mock. The design's mechanical list (lines 402-404) names only the end-of-run command tests, so these tests may fail without anyone having planned for it. Fix: state that `run_id is None` prints nothing and exits as today; state the exit code for an unreadable saved state (a change for a paused run, so it must be explicit); and add these tests to the mechanical list.
 
-### [CONCERN] The pause-flag rewrite is a check-then-save outside the claim lock
+### [CONCERN] The design carries work this slice does not need
 
-`_finish_run()` rewrites the flag to `false` "if the run is still paused" (lines 263-264). That is a read, a check and a whole-file save (`StateManager._save`, state.py:606-610) with no lock. It runs after the run lock is released (run.py:787). If a resume claims the run in between, the save writes the old paused record over the claim: `status` reverts to `paused` and `owner` is dropped, so a live resume looks paused and can be resumed a second time. The architecture requires the claim's check and write under one lock (480-arch line 101). `claim()` takes no lock today (state.py:541-561), so the rewrite needs the same lock, or a write conditioned on the pause still being the same (`paused_at`). None of the Test Cases (lines 521-529) covers this.
+Description: The slice's requirement is that resume options and the end-of-run text agree. Four parts go beyond it:
+1. D3 (lines 221-224) routes the resume command through `resume_command.py` in five more places (`executor.py`, `prompt_renderer.py`, `actions/cf_op.py`, `events/builtin/blocked_tasks.py`, and the `run.py` interrupt messages), "wording unchanged." Nothing this slice requires depends on those messages. Keep `resume_command()` for `resume_options` and the end-of-run text.
+2. D8's `directory_unknown` problem, `RunDirectoryUnknownError`, and the `None` default (lines 311-322, test at 553-554) exist only for 483, the one caller that passes `None`. This slice's CLI always passes the shell directory. Defer these to 483, which can check `working_directory is None` before calling.
+3. The `cli/run_recovery.py` move (table row, line 111) changes no behavior. Leave the text in `run.py` unless the file is being edited anyway.
+4. D9's constant for the `"required"` sentinel (lines 353-354) is a cleanup across four unrelated modules. Cut it.
 
-### [CONCERN] Existing end-of-run tests patch a loader that the new end-of-run text does not use
+### [NOTE] D4's `reason` already reads `checkpoint` for BLOCKED and pending-decision pauses
 
-`tests/cli/commands/test_run.py` patches `squadron.cli.commands.run.load_pipeline` in dozens of places (for example lines 216, 408, 645, 691). Its end-of-run assertions run through `run()`: lines 763, 814 and 899 assert `sq run --resume ... --instructions`, `--decision accept` and `sq run --resume`. After D3 the options' definition comes from the D8 loader, which lives outside `run.py`, so those patches do not reach it and the lines fail. The allow-list says only "get a saved state and the new labels". Name the seam the tests use for the definition: write the pipeline into the scratch project, or patch the new loader.
+Description: `StepResult.error` is set only when the failure is waiting (`error=result.error if waiting else None`). A BLOCKED hand-off (`events/builtin/blocked_tasks.py:95`, `awaits_human=True`, no failure kind) and a pending design decision (`actions/cf_op.py:189`) are not waiting, so `_append_step` stores `reason = "checkpoint"` (`state.py:705`). The blocker text sits only on the action's `error`, which `message` reads. D4's `message` is the real addition. The rationale at lines 230-231 ("a caller learns ... not what for") describes a gap that is not there. Reword it, and pin `reason == "checkpoint"` in the BLOCKED test so no one changes it.
 
-### [CONCERN] Proportionality: the command rewrite in five other modules is beyond what the slice needs
+### [NOTE] The component table omits the benchmark importers of moved names
 
-The plan asks only that the terminal text come from the same data as the JSON (480-slices lines 40, 48). D3 also rewrites the command text in `executor.py`, `prompt_renderer.py`, `actions/cf_op.py`, `events/builtin/blocked_tasks.py` and the `run.py` interrupts, "with its wording unchanged". Those messages are not part of the JSON/terminal agreement. Cut them: keep `resume_command.py` for `run_recovery.py`, `_finish_run()` and the listing, and leave the other messages alone. That also removes the import-leaf constraint in line 97, which exists only because `executor.py` would import the builder. Nothing else needs to change: tests/events/builtin/test_blocked_tasks.py:99 and tests/pipeline/actions/test_cf_op.py:428 pass as they are.
+Description: The paragraph names `run_prune.py` and `cli/run_views.py` "among them." Not named: `src/squadron/benchmark/pause_answer.py:10` (`CheckpointKind`), `src/squadron/benchmark/replay_one.py:56` (`checkpoint_kind`), and `src/squadron/benchmark/replay_outcome.py:23` (`CheckpointKind`, `checkpoint_kind`; `usage_limit_resets_at` stays in `run_outcome`). Tests import these names too. The blanket rule covers them, but list them so an implementer does not miss one; nothing is re-exported.
 
-### [CONCERN] Proportionality: unifying the `"required"` literal is a refactor the slice does not need
+### [NOTE] Top-level `kind` collides with `checkpoint.kind` and `failure.kind`
 
-The sentinel is compared in four modules: review_revise.py:227, run.py:146, 206 and 707, executor.py:607, and classification.py:711. None of them is on the JSON or agreement path, and `pipeline_listing.py` can use the literal that `loader.py:101` already documents. Cut the constant from this slice. If it is wanted, make it a separate change.
+Description: The document would hold `kind: "run"` at the top level, `checkpoint.kind` (the pause kind, `run_outcome.py:194`) and `failure.kind`. The architecture fixes the purpose (run or review) but not the key name. Name the top-level key for what it is, or document the three in `docs/COMMANDS.md`.
 
-### [NOTE] D4 presents `reason` as changing, but for BLOCKED pauses it already reads `checkpoint`
+### [NOTE] Amoeba's tolerance of unknown keys is asserted, not checked
 
-For `awaits_human` pauses, `executor.py:1350-1359` passes `error` into the step result only when `waiting` is true, so `_append_step` stores `reason = step_result.error or "checkpoint"` (state.py:705), which is `checkpoint`. The blocker text sits on the failed action (blocked_tasks.py:94-95, cf_op.py:189). D4 therefore needs only `message`, and it should say `reason` is unchanged. Otherwise an implementer may change `reason`, which the plan (480-slices line 49) and the architecture (480-arch line 97) forbid.
+Description: "Its models of both documents ignore unknown keys" describes Amoeba, which is not in this workspace, so I could not check it. Verify it before the report, since D8 also changes `max_rounds` from `null` to a value.
 
-### [NOTE] `has_pause_command` departs from the architecture's wording
+### [NOTE] The NFR does not cover `--project` on older records
 
-The architecture says the paused state records that a command "is configured" (480-arch line 101). The design, and the plan (480-slices line 42), record whether the pause "will be started", which is false for `--no-pause-hook`, `--item` and `--flagged`. The design's meaning is the right one: an agent that left such a pause alone would wait for nobody, and 483 relies on the flag (483 slice lines 307-310). The architecture's wording should be amended to match.
+Description: The 2-second target covers `--all --json` with no filter. With `--project`, each older record in a new directory costs a `git rev-parse` (`run_git`, 30 s timeout, `src/squadron/review/git_utils.py:30`). That is up to one call per old run in a different directory, and no target is stated. State a target or a bound.
 
-### [NOTE] The D1 example shows a literal `<run id>` in `command`
+### [NOTE] `show --json` does not define how non-string defaults serialize
 
-The example (line 146) has `sq run --resume <run id>`. The table (line 158) says `command` is "exactly as the terminal prints it", and the walkthrough expects the real id (lines 443-445). Show a real id in the example, or say the placeholder is replaced. An agent that runs the example literally runs a bad command.
+Description: `PipelineDefinition.params` is `dict[str, object]` (`src/squadron/pipeline/models.py:162`), so an unquoted YAML date or float default reaches `json.dumps` as a non-JSON type. One such default would fail the whole `list --json`, and 483 depends on this shape. Define the serialization.
 
-### [NOTE] The null rules do not cover every listing problem, or a paused run whose options cannot load at finish
+### [NOTE] Test Cases omit states the design decides in prose
 
-The null list names a pipeline that no longer loads and an unreadable batch report. The listing also has `NO_UNFINISHED_STEP` (run_listing.py:245) and `ITEM_RESUME_UNSUPPORTED` (run_listing.py:267), and D8 adds `directory_unknown`. D3 gives rules only for an unreadable state and an over-size pause, so a paused run whose options come back null prints nothing. A batch with two `each` steps and flagged items is a case where today's terminal prints the retry line (run.py:815-821), and the design would print nothing. Say what null means for each problem, and add the case to Test Cases.
+Description: A process killed between the pause write and the command start leaves `has_pause_command` true (lines 270-274), with no test line. The window is small, so this is a NOTE. The BLOCKED `checkpoint.message` criterion (line 387) also has no test line. Add one for each.
 
-### [NOTE] `--cwd DIR` has no existence check
+### [NOTE] The verification walkthrough is a draft with unverified expected output
 
-`--project` must name an existing directory and exits 2 otherwise (line 284). `--cwd` says nothing, so a mistyped directory silently gives only the built-in and user pipelines. Specify the same rule and add a Test Case line.
+Description: The walkthrough says it "is a draft, to be refined with real output in Phase 6." Its expected lines are predictions for code that does not exist yet. I checked the parts that exist: `pipeline.on_pause_command` is a string key (`src/squadron/config/keys.py:210-212`), so `set ... true` stores a string; `sq runs prune --yes` prints `Removed N run(s).` (`src/squadron/cli/commands/runs.py:199`); p4 has `slice: required` and `model: opus-high`; and the demo's `until: review.pass` with no review step passes validation (`src/squadron/pipeline/steps/loop.py:133-136`). Make the Phase 6 reference concrete, or mark the expected lines as unverified.
 
-### [NOTE] Old runs that cannot be placed because git failed are reported as having no directory
+### [PASS] The loader's `project_dir` contract matches the design
 
-For `DIR`, a git failure exits 1 (line 285). For an old run, a git failure gives `checkout_root()` = None, and the run is counted with the "no directory" stderr line. That line names the wrong cause. Use the same exit or a distinct stderr line.
+Description: `_project_dir()` is `Path.cwd() / project-documents/user/pipelines` (`src/squadron/pipeline/loader.py:45-46`), and `resolve_pipeline` and `discover_pipelines` take the pipelines directory itself (`loader.py:210-270`). So `project_pipelines_dir(directory)` is one join, as D8 says. Today `sq runs wait` and `list` load by name from the caller's directory (`run_listing.py:36`), which is the bug D8 describes.
 
-### [NOTE] A fresh run's SDK interrupt message prints `unknown` as its run id
+### [PASS] The git contract for `checkout_root` is implementable as written
 
-For a fresh run `run_id` is None, so `_run_id` becomes "unknown" and the message reads `Resume with: sq run --resume unknown`. D3's list of messages (lines 214-217) does not mention it. Either pass the id from `init_run` or list it as a known gap.
+Description: `run_git` returns `None` only when git cannot run or times out, and a non-repository gives a non-zero return code (`src/squadron/review/git_utils.py:33-47`, `114-120`). `find_git_root` returns `None` for both cases (`git_utils.py:398-407`). So `checkout_root` returning `None` only when git cannot run is implementable, and both functions can share one call.
 
-### [NOTE] Component Structure omits two changes the text relies on
+### [PASS] The broken-config handling in D6 is a real change
 
-`checkpoint.has_pause_command` is added in `checkpoint_document()` (run_outcome.py:172-210), which the `run_outcome.py` row (line 98) does not list. `StateManager.observer()` (state.py:530) and `RunStateRecorder` (run_observer.py:36) need a new parameter, and the design does not say how `_run_pipeline()` withholds the check when `--no-pause-hook` is set (lines 253-256 imply it). Line 103 refers to "the correction in D6", which D6 does not describe.
-
-### [NOTE] `kind` is absent on `not_found` and `unreadable` documents, and 484 needs it
-
-Keeping two keys is right: `tests/pipeline/test_run_outcome.py:192` pins that exact dict. But a review id that is not found also gets no `kind`, so 484 must tell a missing run from a missing review without that key. Say so in the 484 slice, or give 484 an id-kind rule.
-
-### [NOTE] The interactive-checkpoint agreement case needs its prompt driven
-
-The agreement test runs fake actions for each kind (lines 553-555). An `interactive_checkpoint` pause is reached only by answering `input()` (executor.py:481, 489), and only when the terminal check passes (executor.py:404). The design should say how the test drives the prompt, for example by patching `input` and `SQUADRON_NO_INTERACTIVE`.
-
-### [NOTE] Development Approach step 1 mixes a pure move with a behavior change
-
-Step 1 says "The two moves ... with no change in behavior, and D8." D8 changes behavior: listings and prune resolve a run's pipeline from its own directory. Split it so the moves can be reviewed as moves.
-
-### [PASS] Verification walkthrough runs as written from a clean start
-
-Each command traced exists as written: `sq config set ... --project` (config.py:35-39), `--no-pause-hook` (run.py:1401-1405), `sq runs prune <ids> --yes` (runs.py:148-152), `runs wait --timeout` (runs.py:84-91), and `enter_run_directory` for the `eval` in step 7 (run_directory.py:43-45). The demo loop validates, since the verdict-count check rejects more than one verdict action and allows zero (loop.py:537-559). `max` is null from `/` (run_outcome.py:286-295), as step 2 says.
-
-### [PASS] Existing-code claims the design relies on hold
-
-Checked against the code: `DefinitionLoader` is defined twice (run_outcome.py:41, run_listing.py:56); the `project_dir` arguments name the pipelines directory, not the checkout (loader.py:163-233); `checkpoint_kind()` is None for a non-paused run, and the benchmark relies on it (replay_one.py:150); `accept` is valid only on loop steps (run.py:334-343); item and flagged resumes call the SDK runner with no hook and never reach `_finish_run()` (run_item.py:144-153); `sq run --resume` moves to the recorded directory first (run_directory.py:43-45); the schema is 5 and reads versions 3 to 5 (state.py:49-50); the two `init_run` callers in run.py record the root, and the third (review_revise.py:254) is a scratch run that `sq runs` never lists.
+Description: `get_config` calls `tomllib.load` with no catch (`src/squadron/config/manager.py:56`, `111-115`), so a broken config file raises after a pause today. The lookup catching `TOMLDecodeError` and logging is a real behavior change, and D6 states it correctly.
 
 ### Run Digest
 
-- Response length: 29285 chars
+- Response length: 26965 chars
 - Response is newline-free: no
-- Tool calls made: 80
+- Tool calls made: 66
 - Tool calls failed: 0
 - Stop reason: end_turn
 - Output budget: backend default
@@ -333,13 +282,13 @@ Checked against the code: `DefinitionLoader` is defined twice (run_outcome.py:41
 - Settings sources: none
 - Reasoning characters: 0
 - Effort: xhigh
-- Turns: 81
-- Tokens — prompt / cached / cache write / completion / reasoning: 9495745 / 9155112 / 340537 / 180520 / not computed
-- Duration: 733.9 s
-- Cost: $1.12 (provider)
+- Turns: 67
+- Tokens — prompt / cached / cache write / completion / reasoning: 5740304 / 5437205 / 303029 / 187574 / not computed
+- Duration: 765.1 s
+- Cost: $0.91 (provider)
 - `## Summary` located: yes
 - `## Findings` located: yes
-- Finding-shaped matches — whole response: 21
+- Finding-shaped matches — whole response: 16
 - Finding-shaped matches — inside fences: 0
-- Finding-shaped matches — in findings section: 21
-- Finding-shaped matches — surviving validation: 21
+- Finding-shaped matches — in findings section: 16
+- Finding-shaped matches — surviving validation: 16
