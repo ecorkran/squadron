@@ -152,37 +152,42 @@ usageByModel:
 
 ## Task 7 — Failure kinds and the hook
 
-- [ ] **7.1 `pipeline/start_failure_kind.py`**: `StartFailureKind`, a `StrEnum` with every kind of D4's first table
-- [ ] **7.2 `cli/background/start_failure.py`**: `StartFailure(typer.Exit)` with `kind`, `message`, the exit code, and optional `holder` and `paused_run` dicts
-- [ ] **7.3 `cli/background/start_hook.py`** (D3)
-  - [ ] `StartHook` with `run_id`, `log_path`, `async ready()`, `started()` and `failed(failure)`. It is built on a small protocol defined here: `send(message)`, `wait_for_go() -> bool` and `close()`. Task 10's worker and a test's fake implement it
-  - [ ] `ready()` sends `ready` and awaits `wait_for_go()` in a thread. The hook never reads the socket. `False` means that the other side is gone, and `ready()` raises `StartFailure` with `start_failed`
-  - [ ] `started()` sends and closes. After that, and after a first `failed()`, every call of `failed()` does nothing: a run that has started reports through its record
-  - [ ] A send to a side that is gone is not an error. After `go` the run goes on
-  - [ ] `current_start_hook() -> StartHook | None` reads Click's context object; `None` without a context
-  - [ ] `reports_start_failure`, a decorator for a command that keeps its signature: it gives the hook a `StartFailure`, or the kind of an exception whose exact type is in the small mapping it is given, and raises the same exception again. Without a hook it changes nothing. `run()` passes three types and no others: `typer.BadParameter`, and Task 8's `MissingTargetError` and `PipelineInvalidError`
-  - [ ] `report_start_failure(kind, exc)` for a place that lets its own exception through
-- [ ] **7.4 Test it** in `tests/cli/background/test_start_hook.py`, with a fake for the other side
-  - [ ] Only the first failure is sent, and none after `started()`
-  - [ ] The other side is gone before `go`, and after it
-  - [ ] A decorated Typer command keeps its options, help, usage errors and exit codes, with a hook and without
-  - [ ] A plain `typer.Exit`, a `RuntimeError`, a `ValueError` and an `OSError` are not reported
+- [x] **7.1 `pipeline/start_failure_kind.py`**: `StartFailureKind`, a `StrEnum` with every kind of D4's first table
+- [x] **7.2 `cli/background/start_failure.py`**: `StartFailure(typer.Exit)` with `kind`, `message`, the exit code, and optional `holder` and `paused_run` dicts
+- [x] **7.3 `cli/background/start_hook.py`** (D3)
+  - [x] `StartHook` with `run_id`, `log_path`, `async ready()`, `started()` and `failed(failure)`. It is built on a small protocol defined here: `send(message)`, `wait_for_go() -> bool` and `close()`. Task 10's worker and a test's fake implement it
+  - [x] `ready()` sends `ready` and awaits `wait_for_go()` in a thread. The hook never reads the socket. `False` means that the other side is gone, and `ready()` raises `StartFailure` with `start_failed`
+  - [x] `started()` sends and closes. After that, and after a first `failed()`, every call of `failed()` does nothing: a run that has started reports through its record
+  - [x] A send to a side that is gone is not an error. After `go` the run goes on
+  - [x] `current_start_hook() -> StartHook | None` reads Click's context object; `None` without a context
+  - [x] `reports_start_failure`, a decorator for a command that keeps its signature: it gives the hook a `StartFailure`, or the kind of an exception whose exact type is in the small mapping it is given, and raises the same exception again. Without a hook it changes nothing. `run()` passes three types and no others: `typer.BadParameter`, and Task 8's `MissingTargetError` and `PipelineInvalidError`
+  - [x] `report_start_failure(kind, exc)` for a place that lets its own exception through
+- [x] **7.4 Test it** in `tests/cli/background/test_start_hook.py`, with a fake for the other side
+  - [x] Only the first failure is sent, and none after `started()`
+  - [x] The other side is gone before `go`, and after it
+  - [x] A decorated Typer command keeps its options, help, usage errors and exit codes, with a hook and without
+  - [x] A plain `typer.Exit`, a `RuntimeError`, a `ValueError` and an `OSError` are not reported
+- Decided: `messages.py` (10.1) is written here, because the hook sends its messages. Its tests stay in Task 10.
+- Decided: `printed_failure()` in `start_failure.py` prints the error and builds the exit, so that no exit words its message twice.
 
 ## Task 8 — The exits before the start raise `StartFailure` (D4)
 
-- [ ] **8.1 `run.py`**: `run()` gets the decorator, and each exit in D4's second table first prints what it prints today, to the same stream, and then raises `StartFailure` with today's exit code. This holds for 8.2 to 8.4 too
-  - [ ] `_load_run_definition()`, `_check_cf()`, `_refuse_live_run()` with `run_holder()`, Task 4.4's exit, `_resume_params()`, the classification exit and "Nothing to resume" (exit 0)
-  - [ ] `_take_run_lock()`: `checkout_locked` with `lock_holder()`, `git_missing`, `git_failed`. A `RunLockError` of any other type stays a plain exit
-  - [ ] The two option checks of `run()` that a background start can reach: `--resume` with `--from`, and `--verdict` without `--step-done`
-  - [ ] `_resolve_target()` raises `MissingTargetError`, a subclass of `typer.BadParameter`, with the same message
-- [ ] **8.2 A pipeline that is not valid**: `PipelineInvalidError(ValueError)` in `pipeline/loader.py`, raised by `_run_pipeline()` and `_run_pipeline_sdk()` in place of `ValueError`
-  - [ ] The new-run path of `run()` raises `StartFailure` for it and for `FileExistsError`. Any other `ValueError` stays a plain exit
-- [ ] **8.3 A new run's pipeline that does not load**: `FileNotFoundError` raises `StartFailure`. For `ValidationError`, `YAMLError`, `OSError` and `UnicodeDecodeError`, `run()` calls `report_start_failure()` and lets the exception through, as today
-- [ ] **8.4 The helpers**: `enter_run_directory()`, `_error_exit()` in `run_producer_only.py`, and `check_item_flags()` in `run_item.py`
-- [ ] **8.5 Test it** in `tests/cli/commands/test_run_start_failures.py`
-  - [ ] One case for each row of D4's second table that this task converts, with a fake hook: the kind, and the exit code, stdout and stderr of the plain command, which are those from before this task
-  - [ ] The holder is filled for a locked checkout and for a live run
-  - [ ] The existing tests of `sq run` pass with what they assert unchanged
+- [x] **8.1 `run.py`**: `run()` gets the decorator, and each exit in D4's second table first prints what it prints today, to the same stream, and then raises `StartFailure` with today's exit code. This holds for 8.2 to 8.4 too
+  - [x] `_load_run_definition()`, `_check_cf()`, `_refuse_live_run()` with `run_holder()`, Task 4.4's exit, `_resume_params()`, the classification exit and "Nothing to resume" (exit 0)
+  - [x] `_take_run_lock()`: `checkout_locked` with `lock_holder()`, `git_missing`, `git_failed`. A `RunLockError` of any other type stays a plain exit
+  - [x] The two option checks of `run()` that a background start can reach: `--resume` with `--from`, and `--verdict` without `--step-done`
+  - [x] `_resolve_target()` raises `MissingTargetError`, a subclass of `typer.BadParameter`, with the same message
+- [x] **8.2 A pipeline that is not valid**: `PipelineInvalidError(ValueError)` in `pipeline/loader.py`, raised by `_run_pipeline()` and `_run_pipeline_sdk()` in place of `ValueError`
+  - [x] The new-run path of `run()` raises `StartFailure` for it and for `FileExistsError`. Any other `ValueError` stays a plain exit
+- [x] **8.3 A new run's pipeline that does not load**: `FileNotFoundError` raises `StartFailure`. For `ValidationError`, `YAMLError`, `OSError` and `UnicodeDecodeError`, `run()` calls `report_start_failure()` and lets the exception through, as today
+- [x] **8.4 The helpers**: `enter_run_directory()`, `_error_exit()` in `run_producer_only.py`, and `check_item_flags()` in `run_item.py`
+- [x] **8.5 Test it** in `tests/cli/commands/test_run_start_failures.py`
+  - [x] One case for each row of D4's second table that this task converts, with a fake hook: the kind, and the exit code, stdout and stderr of the plain command, which are those from before this task
+  - [x] The holder is filled for a locked checkout and for a live run
+  - [x] The existing tests of `sq run` pass with what they assert unchanged
+- Decided: four more exits that a background start can reach get their kind: `run_not_found` and `run_unreadable` on the resume path, `invalid_run_id`, and `--resume` with `--run-id`.
+- Decided: the holder of a locked checkout is looked up only with a hook. The lookup reads every run record and warns of unreadable ones, which a plain command never did here.
+- Checked: the plain-command cases of `test_run_start_failures.py` also pass on the code from before this task.
 
 **Commit**: `refactor(cli): give every failure before a run starts a kind`
 
