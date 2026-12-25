@@ -37,10 +37,11 @@ Architecture-level. The architecture expects four slices. This plan has five, be
    - **Relative Effort:** 2/5
 
 2. [ ] **(481) Run Outcomes for Outside Callers** - Everything an agent needs to follow a run and act on a pause is in the JSON, not only in terminal text.
-   - The outcome document gains what resumes the run: the argument that answers this kind of pause (`--instructions`, `--decision`, `--flagged`, or a plain resume) and the command. The terminal text is made from the same data.
+   - The outcome document gains what resumes the run: the argument that answers this kind of pause (`--instructions`, `--decision`, `--flagged`, or a plain resume) and the command. The terminal text is made from the same data. A pause for a person also says what it is waiting for, which today only the terminal does.
    - It also gains a marker that says it describes a run, so reviews can be added in 484.
-   - A paused state records whether a pause command is configured, in the same write as the pause.
+   - A paused state records whether the pause starts a configured command, in the same write as the pause. A run started with `--no-pause-hook` records that it does not.
    - A run records its checkout root when it starts. `sq runs list` can be limited to one project; an older record is matched by its working directory.
+   - A run's pipeline is looked up from the directory the run started in, so the JSON is the same wherever the caller is.
    - `sq pipelines list` and `show` gain a JSON form with each pipeline's purpose, parameters and source, for a directory the caller names.
    - **Value:** Amoeba, scripts and agents stop working out what to do from messages written for people.
    - **Success Criteria:**

@@ -13,6 +13,17 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261224
 
+### Slice 481: Run Outcomes for Outside Callers — Design Complete
+
+- **Document:** `project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md`; `cf validate design` passes. No `pending-pm` decision. No code written.
+- **Decided:** `resume_options` at the top level of the outcome document and of each `sq runs list --json` entry: every documented way to continue the run, with its command. An empty list means do not resume; `null` means nothing to continue or not known. The end-of-run text is built from the same list.
+- **Decided:** `checkpoint.has_pause_command` means the command will start, so `--no-pause-hook` and item resumes record `false`. `sq runs list --project DIR` compares checkout roots. The default scope stays all projects (#343 is separate).
+- **Found:** a run of a project's own pipeline, checked from another directory, reports `max_rounds: null` and `<pipeline unavailable>`, because the pipeline is looked up from the caller's directory. Reproduced on 0.26.2; the slice fixes it (D8).
+- **Found:** an `awaits_human` pause has only the word `checkpoint` as its JSON `reason`; the blocker text is printed in the terminal alone. New key `checkpoint.message`.
+- **Plan entry updated** for these points. Amoeba ignores unknown keys, so the additions do not break it.
+- **Uncommitted from slice 480:** one paragraph of `480-arch.agent-facing-interface.md` ("One source for descriptions"), changed before this session and left as it was.
+- **Pending:** nothing blocks the task breakdown.
+
 ### Slice 480: Agent Overview — Design Complete
 
 - **Document:** `project-documents/user/slices/480-slice.agent-overview.md`; `cf validate design` passes. No `pending-pm` decision. No code written.
