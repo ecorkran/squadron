@@ -1,0 +1,313 @@
+"""Real ``sq`` processes without a real model (slice 482).
+
+A background run is only itself in processes of its own, so its tests start them. What
+the processes meet is made here: a model server on localhost whose answers can be held
+back, a ``HOME`` that names it, a stand-in ``cf``, and a project with small pipelines.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from enum import StrEnum
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from squadron.pipeline.run_liveness import process_alive
+from squadron.pipeline.state import RunState, StateManager
+
+SQ = Path(sys.executable).parent / "sq"
+WORKER_MODULE = "squadron.cli.background.worker"
+ALIAS = "stub"
+#: Long enough for a loaded machine; a test that reaches it has failed.
+PATIENCE_S = 60.0
+_POLL_S = 0.05
+
+_DISPATCH = f"dispatch:\n      name: ask\n      model: {ALIAS}\n      prompt: hello\n"
+_LOOP = "steps:\n  - loop:\n      name: rounds\n      max: 1\n"
+_BODY = f"      steps:\n        - dispatch:\n            model: {ALIAS}\n            prompt: hello\n"
+
+ONE_CALL = "one-call"
+LOCKING = "locking"
+PAUSING = "pausing"
+NEEDS_CF = "needs-cf"
+WITH_WORD = "with-word"
+
+PIPELINES = {
+    # One model call.
+    ONE_CALL: f"description: d\nparams: {{}}\nsteps:\n  - {_DISPATCH}",
+    # Takes the run lock and holds it while the model answers. Then it fails, as it has no
+    # review to commit for; only the lock matters.
+    LOCKING: f"description: d\nparams: {{}}\n{_LOOP}      commit_each_iteration: true\n{_BODY}",
+    # Pauses after one model call, as ``loop_exhausted``.
+    PAUSING: "description: d\nparams:\n  word: hello\n"
+    f"{_LOOP}      until: review.pass\n      on_exhaust: checkpoint\n{_BODY}",
+    # Asks ``cf`` for the project before the run is recorded.
+    NEEDS_CF: f"description: d\nparams: {{}}\nsteps:\n  - {_DISPATCH}"
+    "  - commit:\n      message: m\n      paths: [README.md]\n",
+    WITH_WORD: f"description: d\nparams:\n  word: required\nsteps:\n  - {_DISPATCH}",
+}
+
+
+def wait_until[T](probe: Callable[[], T | None], what: str, timeout_s: float = PATIENCE_S) -> T:
+    """The first result of *probe* that is true; an assertion error when none comes."""
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if result := probe():
+            return result
+        time.sleep(_POLL_S)
+    raise AssertionError(f"timed out waiting for {what}")
+
+
+class StubModel:
+    """``chat/completions`` on localhost, as ``providers/openai/agent.py`` reads it."""
+
+    def __init__(self) -> None:
+        self.requests = 0
+        self._count_lock = threading.Lock()
+        self._answer = threading.Event()
+        self._answer.set()
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
+        self._server.daemon_threads = True
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self._server.server_address[1]}/v1"
+
+    def hold(self) -> None:
+        """Keep every answer back until ``release()``."""
+        self._answer.clear()
+
+    def release(self) -> None:
+        self._answer.set()
+
+    def wait_for_request(self, count: int = 1) -> None:
+        wait_until(lambda: self.requests >= count, f"model request {count}")
+
+    def close(self) -> None:
+        self.release()
+        self._server.shutdown()
+        self._server.server_close()
+
+    def _handler(self) -> type[BaseHTTPRequestHandler]:
+        stub = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                self.rfile.read(int(self.headers["Content-Length"]))
+                with stub._count_lock:
+                    stub.requests += 1
+                stub._answer.wait()
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.end_headers()
+                    self.wfile.write(_answer_stream())
+                except OSError:
+                    pass  # a test killed the process that asked
+
+            def log_message(self, format: str, *args: object) -> None:
+                """Say nothing on the test's stderr."""
+
+        return Handler
+
+
+def _answer_stream() -> bytes:
+    common = {"id": "1", "object": "chat.completion.chunk", "created": 1, "model": "stub-model"}
+    choice = {"index": 0, "delta": {"role": "assistant", "content": "hello"}, "finish_reason": None}
+    stop = {"index": 0, "delta": {}, "finish_reason": "stop"}
+    usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+    chunks = [
+        {**common, "choices": [choice]},
+        {**common, "choices": [stop]},
+        {**common, "choices": [], "usage": usage},
+    ]
+    events = [json.dumps(chunk) for chunk in chunks] + ["[DONE]"]
+    return "".join(f"data: {event}\n\n" for event in events).encode()
+
+
+class CfMode(StrEnum):
+    ANSWER = "answer"
+    FAIL = "fail"
+    HANG = "hang"
+
+
+_CF_SCRIPT = """#!/bin/sh
+here=$(dirname "$0")
+case "$(cat "$here/mode")" in
+  hang) echo $$ >> "$here/hanging"; exec sleep 600 ;;
+  fail) echo "no project here" >&2; exit 1 ;;
+esac
+case "$*" in
+  "get --json") echo '{"name": "scratch", "developmentPhase": "6"}' ;;
+  "config get "*) echo '{"value": ""}' ;;
+  *) echo "stand-in cf: unexpected arguments: $*" >&2; exit 64 ;;
+esac
+"""
+
+
+class StandInCf:
+    """A ``cf`` for ``PATH`` that answers ``cf get --json``, fails, or hangs."""
+
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+        directory.mkdir()
+        script = directory / "cf"
+        script.write_text(_CF_SCRIPT)
+        script.chmod(0o755)
+        self.set(CfMode.ANSWER)
+
+    def set(self, mode: CfMode) -> None:
+        (self.directory / "mode").write_text(mode.value)
+
+    def wait_for_hanging(self) -> int:
+        """The process id of the ``cf`` that hangs, once one does."""
+        return wait_until(self._last_hanging, "cf to hang")
+
+    def kill_hanging(self) -> None:
+        for pid in self._hanging():
+            _kill(pid)
+
+    def _last_hanging(self) -> int | None:
+        return next(reversed(self._hanging()), None)
+
+    def _hanging(self) -> list[int]:
+        path = self.directory / "hanging"
+        return [int(line) for line in path.read_text().split()] if path.exists() else []
+
+
+@dataclass(frozen=True)
+class Finished:
+    code: int
+    stdout: str
+    stderr: str
+
+    @property
+    def document(self) -> dict[str, object]:
+        """Standard output, which must be one JSON object and nothing else."""
+        return json.loads(self.stdout)
+
+
+@dataclass
+class Scratch:
+    """A project, its model and its ``cf``, for ``sq`` processes."""
+
+    project: Path
+    model: StubModel
+    cf: StandInCf
+    _started: list[subprocess.Popen[str]] = field(default_factory=list)
+
+    @property
+    def manager(self) -> StateManager:
+        return StateManager()
+
+    @property
+    def runs_dir(self) -> Path:
+        return self.manager.runs_dir
+
+    def files(self) -> set[str]:
+        """The records and logs in the runs directory."""
+        return {path.name for path in self.runs_dir.iterdir() if path.suffix in (".json", ".log")}
+
+    def start_sq(self, *arguments: str, cwd: Path | None = None) -> subprocess.Popen[str]:
+        """Start ``sq`` in a session of its own; it is killed when the test ends."""
+        process = subprocess.Popen(
+            [str(SQ), *arguments],
+            cwd=cwd or self.project,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        )
+        self._started.append(process)
+        return process
+
+    def run_sq(
+        self, *arguments: str, cwd: Path | None = None, timeout_s: float = PATIENCE_S
+    ) -> Finished:
+        """Run ``sq`` to its end."""
+        return finish(self.start_sq(*arguments, cwd=cwd), timeout_s)
+
+    def workers(self) -> list[int]:
+        """The background workers of this test, by the runs directory in their arguments."""
+        listing = subprocess.run(
+            ["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True, check=True
+        )
+        mine = [
+            line.split(None, 1)[0]
+            for line in listing.stdout.splitlines()
+            if WORKER_MODULE in line and str(self.runs_dir) in line
+        ]
+        return [int(pid) for pid in mine]
+
+    def wait_for_status(self, run_id: str, status: str) -> RunState:
+        def reached() -> RunState | None:
+            if not self.manager.has_record(run_id):
+                return None
+            state = self.manager.load(run_id)
+            return state if state.status == status else None
+
+        return wait_until(reached, f"{run_id} to be {status}")
+
+    def clean_up(self) -> None:
+        """End every process the test started, so a failing test leaves none."""
+        for process in self._started:
+            if process.poll() is None:
+                _kill_group(process.pid)
+            process.communicate()
+        for pid in self.workers():
+            _kill_group(pid)
+        self.cf.kill_hanging()
+        self.model.close()
+
+
+def finish(process: subprocess.Popen[str], timeout_s: float = PATIENCE_S) -> Finished:
+    stdout, stderr = process.communicate(timeout=timeout_s)
+    return Finished(process.returncode, stdout, stderr)
+
+
+def wait_for_end(pid: int) -> None:
+    """Wait until *pid* is gone; it is no child of the test, so nobody has to reap it."""
+    wait_until(lambda: process_alive(pid) is False, f"process {pid} to end")
+
+
+def write_home(home: Path, model: StubModel) -> None:
+    """Name the stub server as a profile and give it an alias. Localhost needs no key."""
+    config = home / ".config" / "squadron"
+    config.mkdir(parents=True)
+    (config / "providers.toml").write_text(
+        f'[profiles.{ALIAS}]\nprovider = "openai"\nbase_url = "{model.url}"\n'
+    )
+    (config / "models.toml").write_text(
+        f'[aliases.{ALIAS}]\nprofile = "{ALIAS}"\nmodel = "stub-model"\n'
+    )
+
+
+def write_pipelines(project: Path) -> None:
+    directory = project / "project-documents" / "user" / "pipelines"
+    directory.mkdir(parents=True)
+    for name, text in PIPELINES.items():
+        (directory / f"{name}.yaml").write_text(text)
+
+
+def _kill(pid: int) -> None:
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass  # it ended by itself
+
+
+def _kill_group(leader: int) -> None:
+    try:
+        os.killpg(leader, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass  # nothing is left; macOS says so with PermissionError

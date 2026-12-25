@@ -193,15 +193,15 @@ usageByModel:
 
 ## Task 9 — Test support: real processes without a real model
 
-- [ ] **9.1 Create `tests/cli/background/support.py`** and its fixtures in `tests/cli/background/conftest.py`
-  - [ ] A stub model server on localhost, in a thread of the test. It answers `chat/completions` as `providers/openai/agent.py` reads it, a stream of server-sent events, and can hold an answer back until the test releases it. It counts its requests
-  - [ ] A temporary `HOME` with a profile for that server in `providers.toml` and an alias in `models.toml`. An address on localhost needs no key
-  - [ ] A stand-in `cf` first on `PATH`, which answers `cf get --json`, and can be told to fail or to hang. The fixture sets `PATH` itself, because CI's `hermetic` job has no `cf`
-  - [ ] It builds on the autouse `hermetic_environment` fixture in `tests/conftest.py`, which pins `HOME` and `COLUMNS` and removes keys, `CLAUDECODE` and `FORCE_COLOR`. The processes inherit that
-  - [ ] Scratch projects with small pipelines: one model call; one that takes the run lock; one that pauses; one that needs `cf`. A git repository where the lock needs one
-  - [ ] `run_sq(*arguments)` runs the `sq` beside `sys.executable` as a process, with a time limit, and returns its output and exit code. Not with `python -c`: that puts the current directory on the import path
-  - [ ] A cleanup that kills every worker the test started, so a failing test leaves none
-  - [ ] One smoke test: a plain `sq run` of the one-call pipeline completes with one request to the server; with the answer held back it reads `running` and `live`
+- [x] **9.1 Create `tests/cli/background/support.py`** and its fixtures in `tests/cli/background/conftest.py`
+  - [x] A stub model server on localhost, in a thread of the test. It answers `chat/completions` as `providers/openai/agent.py` reads it, a stream of server-sent events, and can hold an answer back until the test releases it. It counts its requests
+  - [x] A temporary `HOME` with a profile for that server in `providers.toml` and an alias in `models.toml`. An address on localhost needs no key
+  - [x] A stand-in `cf` first on `PATH`, which answers `cf get --json`, and can be told to fail or to hang. The fixture sets `PATH` itself, because CI's `hermetic` job has no `cf`
+  - [x] It builds on the autouse `hermetic_environment` fixture in `tests/conftest.py`, which pins `HOME` and `COLUMNS` and removes keys, `CLAUDECODE` and `FORCE_COLOR`. The processes inherit that
+  - [x] Scratch projects with small pipelines: one model call; one that takes the run lock; one that pauses; one that needs `cf`. A git repository where the lock needs one
+  - [x] `run_sq(*arguments)` runs the `sq` beside `sys.executable` as a process, with a time limit, and returns its output and exit code. Not with `python -c`: that puts the current directory on the import path
+  - [x] A cleanup that kills every worker the test started, so a failing test leaves none
+  - [x] One smoke test: a plain `sq run` of the one-call pipeline completes with one request to the server; with the answer held back it reads `running` and `live`
 
 **Commit**: `test: add real-process support for background runs`
 
