@@ -286,32 +286,33 @@ usageByModel:
 
 ## Task 14 — What every background command shares (`cli/background/start.py`)
 
-- [ ] **14.1 The platform check**: `unsupported_platform` unless macOS or Linux, from one constant (D2)
-- [ ] **14.2 The message of a failed start**: the last 20 lines of the log from a given offset, so a resume does not quote an earlier start. When the worker wrote nothing, a sentence with its exit code
-- [ ] **14.3 Printing the start document**: one function that takes the command's own keys and prints one JSON object, indented by 2, on stdout and nothing else there. It adds `started`, `pid` and `failure` and raises the exit, 0 or 1 (D4)
-- [ ] **14.4 Test it** in `tests/cli/background/test_start.py`: another platform; an offset, fewer than 20 lines, more, none, and bytes that are not UTF-8; the keys and exit codes of a receipt and of a failure
+- [x] **14.1 The platform check**: `unsupported_platform` unless macOS or Linux, from one constant (D2)
+- [x] **14.2 The message of a failed start**: the last 20 lines of the log from a given offset, so a resume does not quote an earlier start. When the worker wrote nothing, a sentence with its exit code
+- [x] **14.3 Printing the start document**: one function that takes the command's own keys and prints one JSON object, indented by 2, on stdout and nothing else there. It adds `started`, `pid` and `failure` and raises the exit, 0 or 1 (D4)
+- [x] **14.4 Test it** in `tests/cli/background/test_start.py`: another platform; an offset, fewer than 20 lines, more, none, and bytes that are not UTF-8; the keys and exit codes of a receipt and of a failure
 
 ## Task 15 — `sq run --background` for a new run (`cli/commands/run_background.py`)
 
-- [ ] **15.1 The checks before a worker is started** (D1, D8), in this order. Each raises `StartFailure`, and the module turns it into the document
-  1. [ ] The platform
-  2. [ ] The options D8 refuses, from one table, and no pipeline: `invalid_parameter`, naming the option. `--resume` is in the table until Task 17
-  3. [ ] The id of `--run-id` with `check_run_id()`, before a path is built from it: `invalid_run_id`
-  4. [ ] The runs directory can be created: `log_failed`
-- [ ] **15.2 The log** (D9). A new run gets `new_run_id()` when it was given no id
-  - [ ] No record has the id, lock the log, no record has the id still, empty the log. A record or a held lock is `run_exists`. An `OSError` is `log_failed`. The launcher keeps the lock until it exits
-  - [ ] The lock has a handle of its own, which the worker never gets. `start_worker()` gets a second open of the same path, for appending
-- [ ] **15.3 The start**: `start_worker()` with `sys.argv[1:]` unchanged, then the document
-  - [ ] When `go` was sent and there is no receipt, read the record. If its owner is the worker on this host, the failure is `start_unconfirmed` with the run id and the log, and both files stay
-  - [ ] Any other failure removes the log, after the message was read from it and while the lock is held. A `KeyboardInterrupt` follows the same two rules
-  - [ ] The keys of a failure are those D4 lists: `run_id` and `log_path` are `null`, except for `start_unconfirmed`
-- [ ] **15.4 The option in `run()`**: `--background`. It asks for the hook first. With the option and no hook it calls `run_background.py`, before any other check, and never comes back. With a hook it goes on as an ordinary run
-- [ ] **15.5 Test it** in `tests/cli/test_run_background.py`. In all but the first, `start_worker()` is replaced by one that fails the test
-  - [ ] With real processes: a receipt with every key of D4; the record exists with the same id, directory, log and process; the run completes, and its output is in the log. After the launcher has exited and while the run goes on, its log can be locked. `sq runs wait <id> --json` needs no new argument
-  - [ ] Each refused option, one by one: `invalid_parameter`, exit 1. An unknown option and `--max-cost 0`: exit 2, nothing on stdout
-  - [ ] `--run-id ../x`: `invalid_run_id`, and nothing is read or created
-  - [ ] An existing run id, with a log and without one: `run_exists`, and that run's record and log are untouched. The same while another start holds the log
-  - [ ] A runs directory that is not writable: `log_failed`
+- [x] **15.1 The checks before a worker is started** (D1, D8), in this order. Each raises `StartFailure`, and the module turns it into the document
+  1. [x] The platform
+  2. [x] The options D8 refuses, from one table, and no pipeline: `invalid_parameter`, naming the option. `--resume` is in the table until Task 17
+  3. [x] The id of `--run-id` with `check_run_id()`, before a path is built from it: `invalid_run_id`
+  4. [x] The runs directory can be created: `log_failed`
+- [x] **15.2 The log** (D9). A new run gets `new_run_id()` when it was given no id
+  - [x] No record has the id, lock the log, no record has the id still, empty the log. A record or a held lock is `run_exists`. An `OSError` is `log_failed`. The launcher keeps the lock until it exits
+  - [x] The lock has a handle of its own, which the worker never gets. `start_worker()` gets a second open of the same path, for appending
+- [x] **15.3 The start**: `start_worker()` with `sys.argv[1:]` unchanged, then the document
+  - [x] When `go` was sent and there is no receipt, read the record. If its owner is the worker on this host, the failure is `start_unconfirmed` with the run id and the log, and both files stay
+  - [x] Any other failure removes the log, after the message was read from it and while the lock is held. A `KeyboardInterrupt` follows the same two rules
+  - [x] The keys of a failure are those D4 lists: `run_id` and `log_path` are `null`, except for `start_unconfirmed`
+  - Decided: Ctrl-C and a worker process that cannot be created also print a document, `start_failed` with exit 1. The lock on the log ends just before the document is printed, so that a caller whose output is closed cannot be mistaken for a log that cannot be written
+- [x] **15.4 The option in `run()`**: `--background`. It asks for the hook first. With the option and no hook it calls `run_background.py`, before any other check, and never comes back. With a hook it goes on as an ordinary run
+- [x] **15.5 Test it** in `tests/cli/test_run_background.py`. In all but the first, `start_worker()` is replaced by one that fails the test
+  - [x] With real processes: a receipt with every key of D4; the record exists with the same id, directory, log and process; the run completes, and its output is in the log. After the launcher has exited and while the run goes on, its log can be locked. `sq runs wait <id> --json` needs no new argument
+  - [x] Each refused option, one by one: `invalid_parameter`, exit 1. An unknown option and `--max-cost 0`: exit 2, nothing on stdout
+  - [x] `--run-id ../x`: `invalid_run_id`, and nothing is read or created
+  - [x] An existing run id, with a log and without one: `run_exists`, and that run's record and log are untouched. The same while another start holds the log
+  - [x] A runs directory that is not writable: `log_failed`
 
 **Commit**: `feat: start a pipeline in the background with sq run --background`
 

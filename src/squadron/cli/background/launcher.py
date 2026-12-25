@@ -48,6 +48,10 @@ class WorkerStart:
     failure: dict[str, object] | None = None  # set for FAILED
     exit_code: int | None = None  # None while the worker runs
 
+    @property
+    def receipt(self) -> bool:
+        return self.result is StartResult.STARTED
+
 
 class StartInterruptedError(KeyboardInterrupt):
     """Ctrl-C while the worker was starting. The worker is stopped."""

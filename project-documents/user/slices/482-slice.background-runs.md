@@ -265,7 +265,7 @@ One JSON object on stdout, indented like the other `--json` output, always with 
 | `cf_missing`, `cf_failed` | The pipeline needs Context Forge, and it is not installed or refuses the project |
 | `log_failed` | The log cannot be created or opened |
 | `start_timeout`, `start_unconfirmed` | D3 |
-| `start_failed` | Anything else. `message` is the last 20 lines of what the worker wrote |
+| `start_failed` | Anything else. `message` is the last 20 lines of what the worker wrote. Ctrl-C in the launcher and a worker process that cannot be created have a message of their own |
 
 **How a kind gets there.** Every place that prints an error and exits before the start, in `run.py` or in a
 helper it calls, raises `StartFailure`. It is a `typer.Exit` with the same code, so a plain `sq run` prints and

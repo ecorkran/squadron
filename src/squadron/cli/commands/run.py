@@ -15,6 +15,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn, TextIO
 
+import click
 import typer
 import yaml
 from pydantic import ValidationError
@@ -33,6 +34,7 @@ from squadron.cli.background.start_hook import (
     reports_start_failure,
 )
 from squadron.cli.commands.param_parsing import param_pairs
+from squadron.cli.commands.run_background import run_in_background
 from squadron.cli.commands.run_background_checks import (
     check_credentials,
     check_from_step,
@@ -1417,8 +1419,21 @@ def run(
         metavar="STEP",
         help="Run the pipeline's top-level steps up to and including STEP, then stop.",
     ),
+    background: bool = typer.Option(
+        False,
+        "--background",
+        help="Start the run in a process of its own, print a JSON object about the start, "
+        "and return. macOS and Linux.",
+    ),
 ) -> None:
     """Execute, inspect, and manage pipeline runs."""
+    # The worker has the option on its command line too; its hook tells it apart.
+    if background and current_start_hook() is None:
+        recorded_name = (
+            None if pipeline is None else _run_record_identity(_normalize_pipeline_arg(pipeline))[0]
+        )
+        run_in_background(click.get_current_context().params, recorded_name)
+
     # Both are enforced by the SDK executor; a prompt-only run cannot honor them.
     if max_cost is not None and prompt_only:
         rprint("[red]Error: --max-cost cannot be combined with --prompt-only.[/red]")
