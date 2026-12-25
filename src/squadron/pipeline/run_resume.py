@@ -36,7 +36,13 @@ from squadron.pipeline.loader import (
 )
 from squadron.pipeline.models import PipelineDefinition
 from squadron.pipeline.producer_only import ProducerOnlyError, narrow_for_params
-from squadron.pipeline.state import RESUMABLE_STATUSES, RunState, first_unfinished_step_of
+from squadron.pipeline.run_liveness import RunLiveness
+from squadron.pipeline.state import (
+    RESUMABLE_STATUSES,
+    RUNNING_STATUS,
+    RunState,
+    first_unfinished_step_of,
+)
 from squadron.pipeline.until import UntilError, narrow_until_for_params
 
 _logger = logging.getLogger(__name__)
@@ -164,18 +170,25 @@ def run_definition_loader(unrecorded_directory: Path | None) -> DefinitionLoader
 
 
 def resolve_resume(
-    state: RunState, runs_dir: Path, definitions: DefinitionCache, load_report: ReportLoader
+    state: RunState,
+    runs_dir: Path,
+    definitions: DefinitionCache,
+    load_report: ReportLoader,
+    liveness: RunLiveness | None,
 ) -> _Resolution:
     """Where *state* resumes, or why that cannot be told; neither when nothing is open.
 
+    *liveness* is that of a run still ``running``: an orphaned one resumes like a failed
+    one, and any other may still be worked on. ``None`` for a run that has ended.
     Raises ``RunDirectoryUnknownError`` when *definitions* cannot tell where to look.
     """
-    if state.status in RESUMABLE_STATUSES:
+    orphaned = state.status == RUNNING_STATUS and liveness is RunLiveness.ORPHANED
+    if state.status in RESUMABLE_STATUSES or orphaned:
         resume, problem = _resolve_step(state, definitions)
     elif state.status == ExecutionStatus.COMPLETED.value:
         resume, problem = _resolve_items(state, runs_dir, definitions, load_report)
     else:
-        return _NOTHING_TO_RESUME  # an unknown status has no resume point
+        return _NOTHING_TO_RESUME  # still running, or an unknown status
     if resume is not None and _directory_is_gone(state):
         return None, ResumeProblem.DIRECTORY_GONE
     return resume, problem
@@ -200,7 +213,7 @@ def _steps_of_run(
 
 
 def _resolve_step(state: RunState, definitions: DefinitionCache) -> _Resolution:
-    """A paused or failed run resumes at the step ``--resume`` would pick (D4)."""
+    """A paused, failed or orphaned run resumes at the step ``--resume`` would pick (D4)."""
     definition, problem = _steps_of_run(state, definitions)
     if definition is None:
         return None, problem

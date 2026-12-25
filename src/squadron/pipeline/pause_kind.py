@@ -50,6 +50,30 @@ def checkpoint_kind(state: RunState) -> CheckpointKind | None:
     return _checkpoint_kind(step, state.checkpoint) if step is not None else None
 
 
+def unfinished_pause(state: RunState, step_name: str) -> StepState | None:
+    """The pause of *step_name* that the run has not finished since, whatever its status.
+
+    An answer is not saved, so a resume that died before the step was recorded again
+    still owes it (481 D2). ``None`` when the step's latest record is not a pause.
+    """
+    latest = next((s for s in reversed(state.completed_steps) if s.step_name == step_name), None)
+    if latest is None or latest.status != ExecutionStatus.PAUSED.value:
+        return None
+    return latest
+
+
+def recorded_pause_of(state: RunState, step_name: str) -> CheckpointState | None:
+    """The run's saved checkpoint, if it is *step_name*'s: a resume keeps the last one."""
+    recorded = state.checkpoint
+    return recorded if recorded is not None and recorded.step == step_name else None
+
+
+def unfinished_pause_kind(state: RunState, step_name: str) -> CheckpointKind | None:
+    """Why *step_name* paused, while that pause is still its latest record; else ``None``."""
+    step = unfinished_pause(state, step_name)
+    return _checkpoint_kind(step, recorded_pause_of(state, step_name)) if step is not None else None
+
+
 def _checkpoint_kind(step: StepState, recorded: CheckpointState | None) -> CheckpointKind:
     actions = step.action_results
     kinds = {action_metadata(a).get(FAILURE_KIND_KEY) for a in actions}

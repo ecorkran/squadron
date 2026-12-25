@@ -95,21 +95,24 @@ def list_run_summaries(
     host = socket.gethostname() if hostname is None else hostname
     summaries: list[RunSummary] = []
     for state in runs:
-        if state.status == RUNNING_STATUS:
-            liveness = assess_liveness(
-                state, now=assessed_at, hostname=host, process_alive=process_alive
-            )
-            summaries.append(_summary(state, None, None, liveness, None))
-            continue
+        running = state.status == RUNNING_STATUS
         paused = state.status == ExecutionStatus.PAUSED.value
+        assessment = (
+            assess_liveness(state, now=assessed_at, hostname=host, process_alive=process_alive)
+            if running
+            else None
+        )
+        liveness = assessment.liveness if assessment is not None else None
         try:
-            resume, problem = resolve_resume(state, state_manager.runs_dir, definitions, load_report)
+            resume, problem = resolve_resume(
+                state, state_manager.runs_dir, definitions, load_report, liveness
+            )
             definition = definitions.get(state) if paused else None
         except RunDirectoryUnknownError:
             # One old run must not fail the list; its row says what is missing (481 D8).
             resume, problem, definition = None, ResumeProblem.DIRECTORY_UNKNOWN, None
-        if include_all or resume is not None or problem is not None:
-            summaries.append(_summary(state, resume, problem, None, definition))
+        if include_all or running or resume is not None or problem is not None:
+            summaries.append(_summary(state, resume, problem, assessment, definition))
     return RunListing(summaries, definitions.failures)
 
 

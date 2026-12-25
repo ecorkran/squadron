@@ -14,8 +14,9 @@ from squadron.pipeline.pause_kind import (
     checkpoint_kind,
     failed_action,
     failure_kind_of,
+    unfinished_pause_kind,
 )
-from squadron.pipeline.state import RunState, StateManager
+from squadron.pipeline.state import RUNNING_STATUS, RunState, StateManager
 from tests.pipeline.pause_support import over_limit_run, paused_run
 
 
@@ -86,3 +87,38 @@ def test_the_over_limit_run_advises_a_split(tmp_path: Path) -> None:
     assert state.checkpoint is not None
     pause = state.checkpoint.not_converging_pause()
     assert pause is not None and pause.split_advised
+
+
+@pytest.mark.parametrize("kind", [CheckpointKind.AGENT_QUESTION, CheckpointKind.PARENT_CONFLICT])
+def test_a_resumed_run_owes_the_pause_until_its_step_is_recorded_again(
+    tmp_path: Path, kind: CheckpointKind
+) -> None:
+    """The run died after a resume: in the paused step, or in a later one (481 D2)."""
+    sm = StateManager(runs_dir=tmp_path / "runs")
+    run_id, definition = paused_run(sm, kind)
+    step, later = definition.steps[0].name, "later"
+    state = sm.load(run_id)
+    state.status = RUNNING_STATUS
+
+    assert checkpoint_kind(state) is None
+    assert unfinished_pause_kind(state, step) is kind
+    assert unfinished_pause_kind(state, later) is None  # died in the later step, no record
+
+    # The paused step finished, and the later one failed with a record.
+    for name, status in ((step, ExecutionStatus.COMPLETED), (later, ExecutionStatus.FAILED)):
+        done = StepResult(step_name=name, step_type="phase", status=status, action_results=[])
+        sm.record_step_completed(run_id, done)
+    recorded = sm.load(run_id)
+
+    assert unfinished_pause_kind(recorded, step) is None
+    assert unfinished_pause_kind(recorded, later) is None
+
+
+def test_the_checkpoint_of_another_step_does_not_count(tmp_path: Path) -> None:
+    sm = StateManager(runs_dir=tmp_path / "runs")
+    run_id, definition = paused_run(sm, CheckpointKind.PARENT_CONFLICT)
+    state = sm.load(run_id)
+    assert state.checkpoint is not None
+    state.checkpoint.step = "another"
+
+    assert unfinished_pause_kind(state, definition.steps[0].name) is CheckpointKind.OTHER

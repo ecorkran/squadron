@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from squadron.cli.run_views import at_cell
 from squadron.pipeline import item_resume
 from squadron.pipeline.batch_report import (
     BatchItemRecord,
@@ -488,14 +489,32 @@ class TestLivenessRows:
         assert row.active_step == EACH_STEP
         assert row.active_item == item
 
-    def test_running_rows_load_no_definition_or_report(self, sm: StateManager, pipelines: Path) -> None:
-        begin_owned(sm, "gone", exited_pid())
+    def test_a_live_row_loads_nothing_and_an_orphaned_one_its_pipeline(
+        self, sm: StateManager, pipelines: Path
+    ) -> None:
+        begin_owned(sm, "steps", os.getpid())
         loader = Counting(definition_loader(pipelines))
+        assert _listing(sm, pipelines, load_definition=loader).unavailable == {}
+        assert loader.calls == []
 
+        begin_owned(sm, "gone", exited_pid())
         listing = _listing(sm, pipelines, load_definition=loader)
 
-        assert loader.calls == []
-        assert listing.unavailable == {}
+        assert loader.calls == ["gone"]
+        assert set(listing.unavailable) == {"gone"}
+        assert listing.unavailable_runs == 1
+
+    def test_an_orphaned_row_has_a_resume_point_and_shows_its_active_step(
+        self, sm: StateManager, pipelines: Path
+    ) -> None:
+        run_id = begin_owned(sm, "steps", exited_pid())
+        complete_steps(sm, run_id, STEP_NAMES[:1])
+        sm.record_step_started(run_id, STEP_NAMES[1])
+
+        row = _only(_list(sm, pipelines))
+
+        assert row.resume == ResumePoint(ResumeKind.STEP, STEP_NAMES[1])
+        assert at_cell(row) == STEP_NAMES[1]
 
     def test_unavailable_has_one_entry_per_pipeline(
         self, sm: StateManager, pipelines: Path, caplog: pytest.LogCaptureFixture

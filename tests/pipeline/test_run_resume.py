@@ -9,6 +9,7 @@ import pytest
 from squadron.pipeline.batch_report import BatchReport
 from squadron.pipeline.control_params import RUN_PRODUCER_ONLY, RUN_UNTIL
 from squadron.pipeline.loader import project_pipelines_dir
+from squadron.pipeline.run_liveness import RunLiveness
 from squadron.pipeline.run_resume import (
     DefinitionCache,
     ResumeKind,
@@ -167,7 +168,7 @@ class TestRunsCutShortOnPurpose:
         self, sm: StateManager, state: RunState
     ) -> tuple[ResumePoint | None, ResumeProblem | None]:
         cache = DefinitionCache(run_definition_loader(None))
-        return resolve_resume(state, sm.runs_dir, cache, BatchReport.load)
+        return resolve_resume(state, sm.runs_dir, cache, BatchReport.load, None)
 
     def test_a_producer_only_run_resumes_at_its_producer(
         self, sm: StateManager, tmp_path: Path, elsewhere: Path
@@ -199,3 +200,17 @@ class TestRunsCutShortOnPurpose:
         state = self._failed(sm, project, {RUN_UNTIL: "removed"}, STEP_NAMES[0])
 
         assert self._resolve(sm, state) == (None, ResumeProblem.PIPELINE_CHANGED)
+
+
+@pytest.mark.parametrize("liveness", list(RunLiveness))
+def test_only_an_orphaned_running_run_has_a_resume_point(
+    sm: StateManager, tmp_path: Path, elsewhere: Path, liveness: RunLiveness
+) -> None:
+    state = _run_in(sm, _step_project(tmp_path / "one"))
+    loader = Counting(run_definition_loader(None))
+
+    found = resolve_resume(state, sm.runs_dir, DefinitionCache(loader), BatchReport.load, liveness)
+
+    orphaned = liveness is RunLiveness.ORPHANED
+    assert found == (ResumePoint(ResumeKind.STEP, STEP_NAMES[0]) if orphaned else None, None)
+    assert len(loader.calls) == int(orphaned)

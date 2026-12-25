@@ -171,16 +171,17 @@ usageByModel:
 
 ## Task 8 — Where an orphaned run resumes (D2)
 
-- [ ] **8.1 Add `unfinished_pause_kind(state, step)`** to `pause_kind.py` ("A resume that died")
-  - [ ] The kind from the latest record of `step`, whatever the run's status. `None` when there is no record or the latest one is not a pause
-  - [ ] `state.checkpoint` counts only when it names the same step
-- [ ] **8.2 Resolve orphaned runs**: `resolve_resume(state, runs_dir, definitions, load_report, liveness)` takes the run's `RunLiveness | None` as its new last argument. A running run that is `orphaned` is resolved like a failed one; any other running run has no resume point and loads no pipeline
-  - [ ] The listing passes the liveness it assessed for a running run, and `None` otherwise. Orphaned rows get their resume point, and their table row still shows the active step
-- [ ] **8.3 Test it** in `test_pause_kind.py`, `test_run_resume.py` and `test_run_listing.py`
-  - [ ] `unfinished_pause_kind()` for an orphaned run resumed from `agent_question` that died in that step: that kind. The same run dying in a later step, with and without a record of that step: `None`. The same two after a `parent_conflict` pause
-  - [ ] An orphaned run has the resume point of a failed one. `stale`, `live` and `unowned` runs have none
-  - [ ] `test_running_rows_load_no_definition_or_report` uses an orphaned run, which D2 now resolves. It becomes: a live run loads nothing, and an orphaned run of a missing pipeline is reported as unavailable
-  - [ ] `test_io_is_bounded_per_pipeline_and_per_batch_run` passes with its counts unchanged
+- [x] **8.1 Add `unfinished_pause_kind(state, step)`** to `pause_kind.py` ("A resume that died")
+  - [x] The kind from the latest record of `step`, whatever the run's status. `None` when there is no record or the latest one is not a pause
+  - [x] `state.checkpoint` counts only when it names the same step
+- [x] **8.2 Resolve orphaned runs**: `resolve_resume(state, runs_dir, definitions, load_report, liveness)` takes the run's `RunLiveness | None` as its new last argument. A running run that is `orphaned` is resolved like a failed one; any other running run has no resume point and loads no pipeline
+  - [x] The listing passes the liveness it assessed for a running run, and `None` otherwise. Orphaned rows get their resume point, and their table row still shows the active step
+- [x] **8.3 Test it** in `test_pause_kind.py`, `test_run_resume.py` and `test_run_listing.py`
+  - [x] `unfinished_pause_kind()` for an orphaned run resumed from `agent_question` that died in that step: that kind. The same run dying in a later step, with and without a record of that step: `None`. The same two after a `parent_conflict` pause
+  - [x] An orphaned run has the resume point of a failed one. `stale`, `live` and `unowned` runs have none
+  - [x] `test_running_rows_load_no_definition_or_report` uses an orphaned run, which D2 now resolves. It becomes: a live run loads nothing, and an orphaned run of a missing pipeline is reported as unavailable
+  - [x] `test_io_is_bounded_per_pipeline_and_per_batch_run` passes with its counts unchanged
+- Note: `test_running_rows_load_no_definition_or_report` became `test_a_live_row_loads_nothing_and_an_orphaned_one_its_pipeline`: D2 reverses the half of it that used an orphaned run.
 
 **Commit**: `feat(pipeline): work out where an orphaned run resumes`
 
