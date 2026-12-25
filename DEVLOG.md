@@ -53,7 +53,7 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 - **Behavior to know:** a pause command configured after a run paused is not started for that pause. A default `sq runs prune` keeps finished runs of a project's own pipeline that it removed from another directory before.
 - **Checked:** the listing of 99 real runs by the old and the new code has no changed value; `wait` takes 0.8 seconds and a listing of 198 runs 0.9. The walkthrough's output is in the design.
 - **For later slices:** `docs/AGENT-OVERVIEW.md` is at its limit of 1,200 words.
-- **Pending:** code review and merge (Phase 7). The report to Amoeba follows 482, as the slice plan says.
+- **Reviewed and merged:** the code review ended at CONCERNS with its three findings fixed or answered; merged into local `main` at cb7961fb. The report to Amoeba follows 482, as the slice plan says.
 
 **p6: devlog-4**
 - branch-0:branch-0: PASS
