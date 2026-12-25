@@ -13,6 +13,22 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261225
 
+
+**p6: devlog-4**
+- branch-0:branch-0: PASS
+- implement-1:cf-op-0: PASS
+- implement-1:cf-op-1: PASS
+- implement-1:cf-op-2: PASS
+- implement-1:cf-op-3: PASS
+- implement-1:dispatch-4: PASS
+- implement-1:review-5: PASS (verdict: CONCERNS)
+- implement-1:checkpoint-6: PASS
+- implement-1:commit-7: PASS
+- close-out:dispatch-0: PASS
+- revise-code:dispatch-0: PASS
+- revise-code:review-1: PASS (verdict: PASS)
+- revise-code:commit-2: PASS
+
 ### Slice 480: Agent Overview — Implementation Complete
 
 - **Delivered:** `sq overview` prints `docs/AGENT-OVERVIEW.md` unchanged from a wheel or a checkout, and `sq --help` points to it. `src/squadron/data/capabilities.toml` holds what each of the 11 capabilities does and when to use it. The README, the page, the `/sq:` commands and the Codex skills carry those sentences, and `tests/docs/test_capability_texts.py` names every text that differs.
@@ -877,4 +893,3 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 - **Revised after review (FAIL, 24 findings):** summary capture bypasses the ceiling pre-check and a blank summary fails the step; the context report is a step-local accumulator; `ContextCeilingError` and replay classification named; SDK floor raised to 0.2.179. Deferred: #399 (rerun notice about uncommitted work), #400 (one-shot SDK dispatch).
 - **Revised after a second review (FAIL, 15 findings):** a fresh connection gets what is left of the run's budget (every rotation re-granted the full cap); the gauge is one required object that also holds the stop flags; an unreadable window fails the dispatch; fixed summary instructions replace the `minimal-sdk` template; `compact()` refuses a blank summary. The probe is `scripts/probes/context_ceiling.py`.
 - **Next:** Phase 5 task breakdown.
-
