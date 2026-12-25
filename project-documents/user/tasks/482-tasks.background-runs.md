@@ -84,6 +84,7 @@ usageByModel:
 - [x] **2.3 Test it**
   - [x] `test_state.py`: the path is saved in the first write; a file without the key loads and reads `None`; two calls of `new_run_id()` differ and pass `check_run_id()`; `has_record()` is true for a file that cannot be parsed
   - [x] `test_run_outcome.py` and `test_run_listing.py`: the key with a path and with `null`. The exact key set in `test_runs_command.py` gains `log_path`
+  - Decided: the listing's key, with a path and with `null`, is tested in `test_runs_command.py`, through the JSON that `sq runs list` prints, not in `test_run_listing.py`
 
 ## Task 3 — Prunes remove the log (D9)
 
@@ -118,6 +119,7 @@ usageByModel:
   - [x] A claim with a path and one without, over a record that has one
   - [x] `sq runs list` and `sq runs prune` ignore `claim.flock`
 - [x] **4.6 Test the plain resume** in `tests/cli/commands/test_run_resume_live.py`: the claim is refused, with an owner and without: exit 1, one error line, no traceback, and the record is not finalized
+- Changed: one existing assertion in `test_state.py` expects `RunLiveError` and its new wording where it expected `RuntimeError` with "already running"
 
 **Commit**: `fix: let only one of two simultaneous resumes take a run`
 
@@ -202,6 +204,7 @@ usageByModel:
   - [x] `run_sq(*arguments)` runs the `sq` beside `sys.executable` as a process, with a time limit, and returns its output and exit code. Not with `python -c`: that puts the current directory on the import path
   - [x] A cleanup that kills every worker the test started, so a failing test leaves none
   - [x] One smoke test: a plain `sq run` of the one-call pipeline completes with one request to the server; with the answer held back it reads `running` and `live`
+  - Decided: the fixtures are in `tests/cli/conftest.py`, because the `test_run_background*.py` files in `tests/cli/` use them too
 
 **Commit**: `test: add real-process support for background runs`
 
@@ -360,6 +363,7 @@ usageByModel:
   - Decided: the cases of the table are in `failure_cases.py` and `resume_failure_cases.py` in `tests/cli/background/`; `test_failures.py` runs both
   - Decided: the message for a stale run also names the plain resume, which takes it over
   - Found: `--resume --model` does not reach a step whose model is `"{model}"`, in a plain resume too. Filed as #429; the test here uses a step that names no model
+  - Close-out: the case of a paused run with `--model` was missing, and two receipts were not checked for the run's directory. Both are tested now
 
 **Commit**: `feat: resume a run in the background`
 

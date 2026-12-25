@@ -144,6 +144,13 @@ def _log(scratch: Scratch) -> Path:
     return scratch.runs_dir / f"{RUN}.log"
 
 
+def _assert_resumed_in_its_project(receipt: dict[str, object], scratch: Scratch) -> None:
+    """The receipt is for a resume in the run's own directory, not in the caller's."""
+    assert receipt["failure"] is None
+    assert (receipt["started"], receipt["resumed"]) == (True, True)
+    assert receipt["working_directory"] == str(scratch.project)
+
+
 def test_an_accepted_pause_goes_on_from_another_directory(scratch: Scratch, tmp_path: Path) -> None:
     _pause(scratch)
     earlier = _log(scratch).read_text()
@@ -170,12 +177,20 @@ def test_an_accepted_pause_goes_on_from_another_directory(scratch: Scratch, tmp_
     assert f"Resuming {RUN} in {scratch.project}" in log[len(earlier) :]
 
 
-def test_the_old_pause_is_gone_with_the_receipt(scratch: Scratch) -> None:
+def test_a_paused_run_with_another_model(scratch: Scratch, tmp_path: Path) -> None:
+    _pause(scratch)
+    resume = ["run", "--resume", RUN, "--model", "stub", "--background"]
+    _assert_resumed_in_its_project(scratch.run_sq(*resume, cwd=tmp_path).document, scratch)
+    assert _wait(scratch)["status"] == "paused"  # the loop ran again and is exhausted again
+    assert scratch.model.requests == 2
+
+
+def test_the_old_pause_is_gone_with_the_receipt(scratch: Scratch, tmp_path: Path) -> None:
     _pause(scratch)
     scratch.model.hold()
     resume = ["run", "--resume", RUN, "--instructions", "try again", "--background"]
-    receipt = scratch.run_sq(*resume).document
-    assert (receipt["started"], receipt["resumed"]) == (True, True)
+    receipt = scratch.run_sq(*resume, cwd=tmp_path).document
+    _assert_resumed_in_its_project(receipt, scratch)
     now = _wait(scratch, "--timeout", "0")
     assert (now["status"], now["liveness"], now["checkpoint"]) == ("running", "live", None)
     scratch.model.wait_for_request(2)
@@ -190,14 +205,16 @@ def test_the_old_pause_is_gone_with_the_receipt(scratch: Scratch) -> None:
     assert str(after["updated_at"]) > str(now["updated_at"])
 
 
-def test_a_failed_run_with_another_model_and_then_a_plain_resume(scratch: Scratch) -> None:
+def test_a_failed_run_with_another_model_and_then_a_plain_resume(
+    scratch: Scratch, tmp_path: Path
+) -> None:
     manager = scratch.manager
     manager.init_run(NO_MODEL, {}, RUN, working_directory=str(scratch.project))
     manager.finalize(RUN, PipelineResult(NO_MODEL, ExecutionStatus.FAILED, []))
     scratch.model.hold()
     resume = ["run", "--resume", RUN, "--model", "stub"]
-    receipt = scratch.run_sq(*resume, "--background").document
-    assert receipt["failure"] is None
+    receipt = scratch.run_sq(*resume, "--background", cwd=tmp_path).document
+    _assert_resumed_in_its_project(receipt, scratch)
     assert receipt["pipeline"] == NO_MODEL
     scratch.model.wait_for_request()
     os.kill(int(str(receipt["pid"])), signal.SIGKILL)
