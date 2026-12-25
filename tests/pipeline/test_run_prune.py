@@ -301,6 +301,7 @@ def _write_run_with_reports(runs_dir: Path, run_id: str) -> list[Path]:
         runs_dir / f"{run_id}.json",
         runs_dir / f"{run_id}.slices.report.json",
         runs_dir / f"{run_id}.slices.report.md",
+        runs_dir / f"{run_id}.log",
     ]
     for path in paths:
         path.write_text("x")
@@ -323,7 +324,7 @@ def _plan_for(runs_dir: Path, *run_ids: str) -> PrunePlan:
 
 
 class TestApplyPrune:
-    def test_removes_state_and_reports_and_keeps_other_runs(self, tmp_path: Path) -> None:
+    def test_removes_state_reports_and_log_and_keeps_other_runs(self, tmp_path: Path) -> None:
         gone = _write_run_with_reports(tmp_path, "run-a")
         kept = _write_run_with_reports(tmp_path, "run-ab")
 
@@ -357,6 +358,17 @@ class TestApplyPrune:
         assert not any(p.exists() for p in free)
         errors = [r for r in caplog.records if r.levelno == logging.ERROR]
         assert len(errors) == 1 and str(stuck[0]) in errors[0].getMessage()
+
+    def test_a_log_path_in_the_record_is_never_deleted(self, tmp_path: Path) -> None:
+        elsewhere = tmp_path / "elsewhere.log"
+        elsewhere.write_text("mine")
+        sm = StateManager(runs_dir=tmp_path / "runs")
+        run_id = sm.init_run("p", {}, log_path=str(elsewhere))
+
+        result = apply_prune(_plan_for(sm.runs_dir, run_id), sm.runs_dir)
+
+        assert result == PruneResult(removed=1, failed=0)
+        assert elsewhere.exists()
 
     def test_never_deletes_outside_the_runs_dir(self, tmp_path: Path) -> None:
         outside = tmp_path / "elsewhere" / "run-x.json"

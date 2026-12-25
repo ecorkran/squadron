@@ -74,28 +74,28 @@ usageByModel:
 
 ## Task 2 — The log and the id in the run record
 
-- [ ] **2.1 `pipeline/state.py`**
-  - [ ] `RunState.log_path: str | None = None`. The schema version stays 5
-  - [ ] `init_run()` takes `log_path: str | None = None` and writes it with the owner
-  - [ ] `new_run_id(pipeline_name) -> str`, taken out of `init_run()`, which calls it when it is given no id
-  - [ ] `StateManager.has_record(run_id) -> bool`: whether the state file exists, readable or not. `init_run()` uses it
-- [ ] **2.2 The JSON key**: `log_path` in `run_outcome()` and in each entry of `listing_document()`, `null` for a run that was never in the background
-  - [ ] A `not_found` or `unreadable` outcome keeps its two keys
-- [ ] **2.3 Test it**
-  - [ ] `test_state.py`: the path is saved in the first write; a file without the key loads and reads `None`; two calls of `new_run_id()` differ and pass `check_run_id()`; `has_record()` is true for a file that cannot be parsed
-  - [ ] `test_run_outcome.py` and `test_run_listing.py`: the key with a path and with `null`. The exact key set in `test_runs_command.py` gains `log_path`
+- [x] **2.1 `pipeline/state.py`**
+  - [x] `RunState.log_path: str | None = None`. The schema version stays 5
+  - [x] `init_run()` takes `log_path: str | None = None` and writes it with the owner
+  - [x] `new_run_id(pipeline_name) -> str`, taken out of `init_run()`, which calls it when it is given no id
+  - [x] `StateManager.has_record(run_id) -> bool`: whether the state file exists, readable or not. `init_run()` uses it
+- [x] **2.2 The JSON key**: `log_path` in `run_outcome()` and in each entry of `listing_document()`, `null` for a run that was never in the background
+  - [x] A `not_found` or `unreadable` outcome keeps its two keys
+- [x] **2.3 Test it**
+  - [x] `test_state.py`: the path is saved in the first write; a file without the key loads and reads `None`; two calls of `new_run_id()` differ and pass `check_run_id()`; `has_record()` is true for a file that cannot be parsed
+  - [x] `test_run_outcome.py` and `test_run_listing.py`: the key with a path and with `null`. The exact key set in `test_runs_command.py` gains `log_path`
 
 ## Task 3 — Prunes remove the log (D9)
 
-- [ ] **3.1 `apply_prune()`** (`pipeline/run_prune.py`) adds `run_log_path()` of each candidate to the files it deletes, under the same rules as the reports
-- [ ] **3.2 `StateManager.prune()`** removes the log of each run it deletes. An `OSError` there is logged as a warning and does not stop the new run
-- [ ] **3.3 Neither reads the path from the record**. `init_run()` calls `remove_stray_logs()` with `has_record()` after its prune
-- [ ] **3.4 Test it** in `test_run_prune.py` and `test_state.py`
-  - [ ] A pruned run's log is gone, and another run's log is not. A run without a log is pruned as before
-  - [ ] The eleventh finished run of a pipeline: the oldest one's log goes with its record
-  - [ ] A record whose `log_path` names a file elsewhere: that file stays
-  - [ ] A log that cannot be deleted: `sq runs prune` counts the run as failed and exits 1; the automatic prune logs a warning
-  - [ ] A new run removes an old log without a record
+- [x] **3.1 `apply_prune()`** (`pipeline/run_prune.py`) adds `run_log_path()` of each candidate to the files it deletes, under the same rules as the reports
+- [x] **3.2 `StateManager.prune()`** removes the log of each run it deletes. An `OSError` there is logged as a warning and does not stop the new run
+- [x] **3.3 Neither reads the path from the record**. `init_run()` calls `remove_stray_logs()` with `has_record()` after its prune
+- [x] **3.4 Test it** in `test_run_prune.py` and `test_state.py`
+  - [x] A pruned run's log is gone, and another run's log is not. A run without a log is pruned as before
+  - [x] The eleventh finished run of a pipeline: the oldest one's log goes with its record
+  - [x] A record whose `log_path` names a file elsewhere: that file stays
+  - [x] A log that cannot be deleted: `sq runs prune` counts the run as failed and exits 1; the automatic prune logs a warning
+  - [x] A new run removes an old log without a record
 
 **Commit**: `feat: record a run's log and remove it with the run`
 

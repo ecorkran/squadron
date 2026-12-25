@@ -23,6 +23,7 @@ from squadron.pipeline.convergence import ComparedReview, NotConvergingPause
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.parent_conflict import ParentConflictPause
+from squadron.pipeline.run_log import STRAY_LOG_AGE_S, run_log_path
 from squadron.pipeline.state import (
     RUNNING_STATUS,
     ActiveItem,
@@ -34,7 +35,9 @@ from squadron.pipeline.state import (
     SchemaVersionError,
     StateManager,
     StepState,
+    check_run_id,
     first_unfinished_step_of,
+    new_run_id,
 )
 from tests.pipeline.liveness_support import exited_pid
 
@@ -231,6 +234,51 @@ class TestInitRun:
         run_id = state_manager.init_run("Test-Pipeline", {})
         state = state_manager.load(run_id)
         assert state.pipeline == "test-pipeline"
+
+
+class TestNewRunId:
+    def test_two_ids_differ_and_are_valid(self) -> None:
+        first, second = new_run_id("My Pipeline"), new_run_id("My Pipeline")
+
+        assert first != second
+        assert "-my-pipeline-" in first
+        check_run_id(first)
+
+    def test_a_file_that_cannot_be_parsed_is_a_record(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        (tmp_path / "broken.json").write_text("{")
+
+        assert state_manager.has_record("broken")
+        assert not state_manager.has_record("absent")
+
+
+class TestLogPath:
+    """RunState.log_path names a background run's log (slice 482 D9)."""
+
+    def test_it_is_saved_in_the_first_write(
+        self, state_manager: StateManager, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        saved: list[RunState] = []
+        save = state_manager._save
+
+        def record(state: RunState) -> None:
+            saved.append(state.model_copy())
+            save(state)
+
+        monkeypatch.setattr(state_manager, "_save", record)
+        run_id = state_manager.init_run("pipe", {}, owner=RunOwner.current(30), log_path="/runs/x.log")
+
+        assert saved[0].log_path == "/runs/x.log" and saved[0].owner is not None
+        assert state_manager.load(run_id).log_path == "/runs/x.log"
+
+    def test_a_file_without_it_reads_as_none(self, state_manager: StateManager, tmp_path: Path) -> None:
+        path = tmp_path / f"{state_manager.init_run('pipe', {}, log_path='/runs/x.log')}.json"
+        raw = json.loads(path.read_text())
+        del raw["log_path"]
+        path.write_text(json.dumps(raw))
+
+        assert state_manager.load(path.stem).log_path is None
 
 
 class TestWorkingDirectory:
@@ -1053,6 +1101,56 @@ class TestPrune:
         # newest 3 should remain
         for rid in run_ids[2:]:
             assert state_manager.load(rid) is not None
+
+    def test_the_oldest_runs_log_goes_with_its_record(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        run_ids: list[str] = []
+        for _ in range(11):
+            run_ids.append(self._create_completed_run(state_manager, "pipe"))
+            run_log_path(tmp_path, run_ids[-1]).write_text("output")
+            time.sleep(0.01)
+
+        state_manager.init_run("pipe", {})
+
+        assert not state_manager.has_record(run_ids[0])
+        assert [run_log_path(tmp_path, r).exists() for r in run_ids] == [False] + [True] * 10
+
+    def test_a_log_path_in_the_record_is_never_deleted(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.write_text("mine")
+        run_id = state_manager.init_run("pipe", {}, log_path=str(elsewhere))
+        state_manager.finalize(run_id, PipelineResult("pipe", ExecutionStatus.COMPLETED, []))
+
+        assert state_manager.prune("pipe", keep=0) == 1
+        assert elsewhere.exists()
+
+    def test_a_log_that_cannot_be_deleted_is_a_warning(
+        self, state_manager: StateManager, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        stuck, free = (self._create_completed_run(state_manager, "pipe") for _ in range(2))
+        run_log_path(tmp_path, stuck).mkdir()  # unlink() of a directory is an OSError
+        run_log_path(tmp_path, free).write_text("output")
+
+        assert state_manager.prune("pipe", keep=0) == 2
+
+        assert not run_log_path(tmp_path, free).exists()
+        [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
+        assert stuck in warning.getMessage()
+
+    def test_a_new_run_removes_an_old_log_without_a_record(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        stray = run_log_path(tmp_path, "run-killed-launcher")
+        stray.write_text("output")
+        old = time.time() - 2 * STRAY_LOG_AGE_S
+        os.utime(stray, (old, old))
+
+        state_manager.init_run("pipe", {})
+
+        assert not stray.exists()
 
     def test_paused_run_never_pruned(self, state_manager: StateManager) -> None:
         paused_id = self._create_paused_run(state_manager, "pipe")
