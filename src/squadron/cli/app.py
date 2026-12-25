@@ -21,6 +21,7 @@ from squadron.cli.commands.install import install_commands, uninstall_commands
 from squadron.cli.commands.metrology import metrology_app
 from squadron.cli.commands.models import models_app
 from squadron.cli.commands.onboard import onboard_app
+from squadron.cli.commands.overview import overview
 from squadron.cli.commands.param_parsing import STRAY_PARAM_COMMAND
 from squadron.cli.commands.pipelines import pipelines_app
 from squadron.cli.commands.pools import pools_app
@@ -43,9 +44,14 @@ from squadron.cli.commands.summary_instructions import summary_instructions
 from squadron.cli.commands.summary_run import summary_run
 from squadron.cli.commands.tools import tools
 
+_HELP = """Review work with AI models and run multi-step agent workflows from the terminal.
+
+AI agents: run `sq overview` to learn what squadron does and when to use it.
+"""
+
 app = typer.Typer(
     name="squadron",
-    help="Multi-agent squadron CLI",
+    help=_HELP,
     no_args_is_help=True,
 )
 
@@ -66,6 +72,7 @@ app.add_typer(stats_app, name="stats")
 app.add_typer(replay_app, name="replay")
 app.add_typer(benchmark_app, name="benchmark")
 app.add_typer(onboard_app, name="onboard")
+app.command("overview")(overview)
 app.command("run", **STRAY_PARAM_COMMAND)(run_command)
 app.command("doctor")(doctor)
 app.command("tools")(tools)
@@ -105,5 +112,5 @@ def main(
         help="Show version and exit.",
     ),
 ) -> None:
-    """Multi-agent squadron CLI."""
+    # No docstring: typer would show it as the help text in place of _HELP.
     _load_env_file()

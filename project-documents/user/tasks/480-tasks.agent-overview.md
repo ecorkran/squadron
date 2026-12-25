@@ -212,22 +212,22 @@ usageByModel:
 
 ## Task 9 — `sq overview`
 
-- [ ] **9.1 Ship the page in the wheel**: add `"docs/AGENT-OVERVIEW.md" = "squadron/docs/AGENT-OVERVIEW.md"` under `[tool.hatch.build.targets.wheel.force-include]` in `pyproject.toml`
-- [ ] **9.2 Add the command** in `cli/commands/overview.py` (D7)
-  - [ ] It finds the page with `bundled_path()`, reads it as bytes and writes them to `sys.stdout.buffer`. It takes no options
-  - [ ] A missing page prints an error on stderr and exits 1, with nothing on stdout
-  - [ ] In `cli/app.py`, `overview` is registered before `run`, so it heads the command list
-- [ ] **9.3 Write the top-level help once** (D7)
-  - [ ] One text, passed as `Typer(help=...)`. The callback's docstring goes; a plain comment may say why
-  - [ ] It has one sentence on what squadron does, then a second paragraph that begins "AI agents: run `sq overview`", so that the command stays on one line in an 80-column terminal
-- [ ] **9.4 Test it** in `tests/cli/test_overview.py`
-  - [ ] `sq overview` through the test runner prints exactly the bytes of `docs/AGENT-OVERVIEW.md`, with exit 0
-  - [ ] The same bytes from a real process with its output piped, at a terminal width of 40
-  - [ ] With the page missing: exit 1, a message on stderr, nothing on stdout
-  - [ ] `sq --help` contains `sq overview` once the output's whitespace is collapsed, and `overview` is the first command listed
-  - [ ] The wheel entry in `pyproject.toml` names a file that exists
-- [ ] **9.5 Check a real wheel**: run step 1 of the design's Verification Walkthrough
-  - [ ] It prints `exit 0`, then `same`
+- [x] **9.1 Ship the page in the wheel**: add `"docs/AGENT-OVERVIEW.md" = "squadron/docs/AGENT-OVERVIEW.md"` under `[tool.hatch.build.targets.wheel.force-include]` in `pyproject.toml`
+- [x] **9.2 Add the command** in `cli/commands/overview.py` (D7)
+  - [x] It finds the page with `bundled_path()`, reads it as bytes and writes them to `sys.stdout.buffer`. It takes no options
+  - [x] A missing page prints an error on stderr and exits 1, with nothing on stdout
+  - [x] In `cli/app.py`, `overview` is registered before `run`, so it heads the command list
+- [x] **9.3 Write the top-level help once** (D7)
+  - [x] One text, passed as `Typer(help=...)`. The callback's docstring goes; a plain comment may say why
+  - [x] It has one sentence on what squadron does, then a second paragraph that begins "AI agents: run `sq overview`", so that the command stays on one line in an 80-column terminal
+- [x] **9.4 Test it** in `tests/cli/test_overview.py`
+  - [x] `sq overview` through the test runner prints exactly the bytes of `docs/AGENT-OVERVIEW.md`, with exit 0
+  - [x] The same bytes from a real process with its output piped, at a terminal width of 40
+  - [x] With the page missing: exit 1, a message on stderr, nothing on stdout
+  - [x] `sq --help` contains `sq overview` once the output's whitespace is collapsed, and `overview` is the first command listed
+  - [x] The wheel entry in `pyproject.toml` names a file that exists
+- [x] **9.5 Check a real wheel**: run step 1 of the design's Verification Walkthrough
+  - [x] It prints `exit 0`, then `same`
 
 **Commit**: `feat: add sq overview`
 
