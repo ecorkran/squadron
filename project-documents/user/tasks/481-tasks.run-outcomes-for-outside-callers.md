@@ -67,6 +67,7 @@ usageByModel:
   - [x] With and without an argument
   - [x] A fresh run that loses its session prints the command with the id its state file has (`tests/cli/commands/test_run_pipeline_lazy.py`)
   - [x] The existing tests of the changed messages pass with the text they assert unchanged
+  - Note: targeted run of the touched test files, including `tests/cli/commands/test_run.py` and `test_run_pipeline.py`: 2775 passed.
 - Note: when a lost session carries no run id, the message leaves the resume line out instead of naming a run that does not exist.
 
 **Commit**: `refactor(pipeline): build the resume command in one function`
@@ -84,6 +85,7 @@ usageByModel:
 - [x] **2.4 Test the helpers** in `tests/pipeline/test_pause_kind.py`. The `checkpoint_kind` tests stay in `test_run_outcome.py`, with the helpers they call
   - [x] `failure_kind_of()` for a cost cap, for an untagged failure (`None`), and for a run halted by git whose last failed step has another kind
   - [x] The tests of `run_outcome` and of the benchmark pass with what they assert unchanged
+  - Note: targeted run of `tests/pipeline/test_run_outcome.py` and `tests/benchmark`: passed.
 - Note: `_metadata` and `_outputs` became `action_metadata` and `action_outputs`, because the bare names would be shadowed by local variables of the same name.
 
 ## Task 3 — Move the resume point to `pipeline/run_resume.py`
@@ -95,6 +97,7 @@ usageByModel:
 - [x] **3.3 Update the importers**: `run_prune.py`, `run_outcome.py`, `cli/run_views.py`, and tests such as `test_run_listing.py`, `test_run_views.py` and `test_run_resume_path.py`
   - [x] Tests that check a warning by logger name use the new module's name
 - [x] **3.4 Check the moves**: `tests/pipeline`, `tests/cli` and `tests/benchmark` pass with what they assert unchanged
+  - Note: targeted run of the touched files in those directories, including the importers and `test_run_listing.py`, `test_run_views.py`, `test_run_resume_path.py`: 2775 passed.
 
 **Commit**: `refactor(pipeline): move pause kinds and resume points to their own modules`
 
@@ -105,6 +108,7 @@ usageByModel:
   - [x] `paused_run(sm, kind)` returns the run id and the definition of a run paused as `kind`, for every `CheckpointKind`. It records a working directory. `parent_conflict`, `not_converging` and `other` may be recorded with `record_step_completed()`, as `test_run_outcome.py` does today; the others run the pipeline
   - [x] A variant gives a `not_converging` pause over the size limit
   - [x] The tests of `test_run_outcome.py` pass on the moved helpers
+  - Note: targeted run of `tests/pipeline/test_run_outcome.py`: passed.
 - Note: `paused_run()` also writes the pipeline as a file into the run's recorded directory, so tests that reload it by name find it. `paused_run()` runs the pipeline itself, so it is called from plain tests, not coroutines.
 
 **Commit**: `test: add a paused run of every kind as shared support`
@@ -157,6 +161,7 @@ usageByModel:
   - [x] `RESUME_PROBLEM_MARKERS` in `cli/run_views.py` gets `<directory unknown>`, `<directory gone>` and `<pipeline changed>`
 - [x] **7.2 Load each pipeline once per command**
   - [x] `checkpoint_document(state, step, recorded, kind, definition)` takes the paused step, its recorded checkpoint, the kind of pause, and the loaded definition or `None` instead of a loader. `max_rounds` comes from that definition
+    - Note: in the final code this five-argument form is the private `_pause_document()` in `run_document.py`; the public `checkpoint_document(state, definition)` calls it.
   - [x] `run_outcome()` and the listing get the definition from their one `DefinitionCache`
   - [x] A pipeline that cannot be loaded gives one warning, logged in `run_outcome()`, with the run and the cause. It replaces the one `_max_rounds()` logs today
 - [x] **7.3 Test the resume point** (`test_run_resume.py`): for a `--producer-only` and an `--until` run that failed, it is a step the run has
@@ -181,6 +186,7 @@ usageByModel:
   - [x] An orphaned run has the resume point of a failed one. `stale`, `live` and `unowned` runs have none
   - [x] `test_running_rows_load_no_definition_or_report` uses an orphaned run, which D2 now resolves. It becomes: a live run loads nothing, and an orphaned run of a missing pipeline is reported as unavailable
   - [x] `test_io_is_bounded_per_pipeline_and_per_batch_run` passes with its counts unchanged
+  - Note: targeted run of `tests/pipeline/test_run_listing.py`: passed.
 - Note: `test_running_rows_load_no_definition_or_report` became `test_a_live_row_loads_nothing_and_an_orphaned_one_its_pipeline`: D2 reverses the half of it that used an orphaned run.
 
 **Commit**: `feat(pipeline): work out where an orphaned run resumes`
@@ -214,6 +220,7 @@ usageByModel:
   - [x] `kind`: `run`, from one constant
   - [x] `resume_options`: the options as dicts, or `null`. `run_outcome()` gets the required keyword `runs_dir` for the batch report, and `sq runs wait` passes the state manager's. It works them out with the liveness it was given
   - [x] `unfinished_pause`: the checkpoint object of the pause a failed or orphaned run still answers for, else `null`. `checkpoint_document()` builds both
+    - Note: `unfinished_pause_document()` builds the second one; both go through `_pause_document()`.
   - [x] `untrusted_text`: D4's list of ten key paths, one constant
   - [x] `checkpoint.message`: the error text of the paused step's `failed_action()`, or `null`
   - [x] A `not_found` or `unreadable` outcome keeps its two keys
@@ -239,6 +246,7 @@ usageByModel:
   - [x] An entry has the same `resume_options`, `checkpoint` and `unfinished_pause` as `sq runs wait --json` for the same run: paused, failed, orphaned, a completed batch, and a failed `--until` run whose step was removed from the file (`resume_options` `null`)
   - [x] The exact key set in `test_runs_command.py` gains these four
   - [x] `test_unavailable_has_one_entry_per_pipeline` still finds no warning
+  - Note: targeted run of `tests/pipeline/test_run_listing.py`: passed.
 - [x] **11.3 Load test** in `tests/load/test_run_outcome_latency.py`: with 100 runs in a temporary runs directory (paused, failed, orphaned and completed batches), `sq runs list --all --json` and `sq runs wait --json --timeout 0` through the test runner each finish within 2 seconds
   - [x] CI needs no change: it runs the whole suite. The time of the whole process, start-up included, is measured in Task 19.3
 
@@ -278,6 +286,7 @@ usageByModel:
   - [x] A plain `sq run` at a terminal that matches a run paused as `parent_conflict` or `not_converging` prints the options and asks about a new run. For `agent_question` and `loop_exhausted` it asks to resume
   - [x] Tests that mock `StateManager` and reach `_finish_run()`, such as those in `test_run.py`, `test_run_pipeline.py` and `test_run_pause_hook.py`, give the result a saved state or no run id
   - [x] `grep -rn 'sq run --resume {' src/squadron --include='*.py'` finds only `resume_command.py`
+  - Note: ran the grep; its one match is `src/squadron/pipeline/resume_command.py:12`.
 - Note: The agreement test for a run of another checkout ends the resumed run failed while it still answers for its pause: only then do two pipelines of one name give different options.
 - Note: `test_run_resume_path.py` had a fake loader that took a name; Task 6 changed the argument to the run, and the test now follows.
 
@@ -351,6 +360,7 @@ usageByModel:
   - [x] A run started outside any repository is found with that directory
   - [x] Runs of other projects load no pipeline
   - [x] Without `--project`, the same runs as before. The exact key set gains `project_root`
+  - Note: targeted run of `tests/cli/test_runs_command.py` and `tests/pipeline/test_run_listing.py`: passed.
 
 **Commit**: `feat: limit sq runs list to one project`
 
@@ -361,6 +371,7 @@ usageByModel:
   - [x] `params` keep the order of the file. A required one has `default` `null`
 - [x] **17.3 Test it** in `tests/pipeline/test_pipeline_listing.py`: the order of the params, a required param, a default, and a pipeline without params
   - [x] `grep -rnE "(==|!=) \"required\"" src/squadron` finds nothing
+  - Note: ran the grep; no match, exit 1.
 - [x] **17.4 `list`**: `--json` prints the array sorted by name, and `--cwd DIR` takes project pipelines from `project_pipelines_dir(DIR)`, for the table too
 - [x] **17.5 `show`**: `--json` prints one object, and `--cwd DIR` applies to the YAML and `--path` output too
   - [x] The name is resolved by `resolve_pipeline()`, as `show` does today; a path is not a name. A file that does not load prints an error that names it on stderr and exits 1, with nothing on stdout
@@ -372,6 +383,7 @@ usageByModel:
   - [x] A project pipeline that hides a built-in and is invalid YAML: exit 1, the file is named, stdout is empty
   - [x] `--cwd` with a missing directory: exit 2, for both. `--json --path`: exit 2
   - [x] The output without the new options is unchanged
+  - Note: targeted run of `tests/cli/test_pipelines_command.py`: passed, including the existing list and show tests.
 
 **Commit**: `feat: add JSON output and --cwd to sq pipelines`
 
@@ -395,12 +407,16 @@ usageByModel:
 ## Task 19 — Validation
 
 - [x] **19.1 Full checks**: `uv run ruff format --check`, `uv run ruff check`, `uv run pyright` and `uv run pytest` are clean, and `cf validate frontmatter` passes
+  - Note: ran all five. Format, lint, types and frontmatter are clean; the full suite gave 13773 passed, 9 skipped, 4 deselected.
 - [x] **19.2 Run the design's Verification Walkthrough**, steps 1 to 8, and replace the draft's expected output with the real output
   - [x] The design no longer calls the walkthrough a draft
   - [x] Step 8 removed the three demo runs and the scratch directory
+  - Note: ran steps 1 to 8 as one script. Each gave the output in the design, `Removed 3 run(s).` included, and no `demo-481` run or scratch directory was left.
 - [x] **19.3 Check the time limits**: `sq runs wait --json --timeout 0`, and `sq runs list --all --json` with at least 100 runs, each finish within 2 seconds. Record the figures in the design. The runs of the second one are copies of real ones under a temporary `HOME`, never the user's own directory
+  - Note: timed three times each with copies of 100 real runs under a temporary `HOME`, on a busy machine: the listing took at most 1.09 seconds and `wait` 1.01. The design has the earlier figures.
 - [x] **19.4 Read the design's Success Criteria** and confirm that each was met by the task that covers it. Note any difference in the design
+  - Note: each criterion was compared with the walkthrough, the time limits and the tests that cover it. The differences are under Results in the design.
 - [x] **19.5 Write the DEVLOG entry**: it lists each new key and its meaning, ready for the report to Amoeba
-- Note: The checks, the walkthrough and the time limits were run a second time before the check-off, on a busy machine: the full suite passed, the walkthrough printed the same output, and with 100 copied runs the listing took 1.09 seconds and `wait` 1.01.
+  - Note: the entry is in `DEVLOG.md` under 20261225 and describes each new key.
 
 **Commit**: `docs: close slice 481 validation and walkthrough`
