@@ -258,9 +258,9 @@ usageByModel:
 
 ## Task 12 — The fresh-agent check (D9)
 
-- [ ] **12.1 Run step 5 of the Verification Walkthrough** from the repository root and compare the six answers with D9's table
-  - [ ] All six are accepted answers. Extra flags are fine
-  - [ ] Every run, including the ones that missed, is recorded below step 5 in the slice design with its date and its six answers
+- [x] **12.1 Run step 5 of the Verification Walkthrough** from the repository root and compare the six answers with D9's table
+  - [x] All six are accepted answers. Extra flags are fine
+  - [x] Every run, including the ones that missed, is recorded below step 5 in the slice design with its date and its six answers
 
   On a miss, correct the page and run the check again. Do not copy the task's wording into the page, and do not change the task or the accepted answer. If a capability sentence is what misled, change it in `capabilities.toml`, in D3's table and in every text the comparison names. After any change, run `uv run pytest tests/docs tests/test_capabilities.py tests/cli/test_overview.py` before the next check. `CHECK DID NOT RUN` is a failed page or model call: fix the cause and record nothing.
 

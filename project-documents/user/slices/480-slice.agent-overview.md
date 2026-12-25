@@ -427,6 +427,17 @@ EOF
 Expected: the accepted answer of D9 for every task. `CHECK DID NOT RUN` means the page or the model call
 failed, and nothing is recorded. The answers are recorded below this step.
 
+Runs:
+
+- **20261225, `haiku`: passed, 6 of 6.** It was the first run, so the page was not changed after it.
+  The answers, without the model's remarks:
+  1. `sq review pr 42`
+  2. `sq run P6 152 -p merge=false` (an extra option; it said nobody had asked for the merge)
+  3. `sq runs wait build-7 --timeout 0 --json`
+  4. `sq run --resume build-7 --instructions "8080"`
+  5. `/sq:summary` (then `/sq:summary --restore` in the new session)
+  6. `none`
+
 ### Test Cases
 
 - A command file whose sentence wraps over two lines: fails, since Claude Code shows only the first line.
