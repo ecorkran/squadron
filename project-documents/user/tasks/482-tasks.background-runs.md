@@ -394,15 +394,16 @@ usageByModel:
 
 ## Task 20 — Documentation
 
-- [ ] **20.1 `docs/COMMANDS.md`**: a section `## run --background` above `## runs list`
-  - [ ] The two options, what can be combined and what is refused; the document with every key; exit codes; every kind with its cause; the log; that it works on macOS and Linux; and the limit in D2
-  - [ ] `log_path` in the tables of `runs list` and `runs wait`; `runs prune` removes logs. The text on `--after` says that a background resume does not need it
-  - [ ] A test compares the kinds in the section with `StartFailureKind`
-- [ ] **20.2 `docs/PIPELINES.md`**: "Launching from another program" names `--background` and links to the section; what a prune removes; "Run lock" says that the file holds the process id
-- [ ] **20.3 `docs/AGENT-OVERVIEW.md`**: how to start and resume a run that outlives its session, in "Following a run", and the limit on runs that end with their window now names `--background`. The page keeps its word limit, and its examples parse (480's tests)
-- [ ] **20.4 `CHANGELOG.md`**, under `[Unreleased]`
-  - [ ] Added: `sq run --background` and `--new`; `log_path` in both JSON documents
-  - [ ] Fixed: of two resumes of one run at the same moment, only one gets it
+- [x] **20.1 `docs/COMMANDS.md`**: a section `## run --background` above `## runs list`
+  - [x] The two options, what can be combined and what is refused; the document with every key; exit codes; every kind with its cause; the log; that it works on macOS and Linux; and the limit in D2
+  - [x] `log_path` in the tables of `runs list` and `runs wait`; `runs prune` removes logs. The text on `--after` says that a background resume does not need it
+  - [x] A test compares the kinds in the section with `StartFailureKind`
+- [x] **20.2 `docs/PIPELINES.md`**: "Launching from another program" names `--background` and links to the section; what a prune removes; "Run lock" says that the file holds the process id
+- [x] **20.3 `docs/AGENT-OVERVIEW.md`**: how to start and resume a run that outlives its session, in "Following a run", and the limit on runs that end with their window now names `--background`. The page keeps its word limit, and its examples parse (480's tests)
+- [x] **20.4 `CHANGELOG.md`**, under `[Unreleased]`
+  - [x] Added: `sq run --background` and `--new`; `log_path` in both JSON documents
+  - [x] Fixed: of two resumes of one run at the same moment, only one gets it
+- Decided: the help text of `sq runs wait --after` changes with its row in COMMANDS.md. The overview page was at its word limit, so other lines of it were shortened. The CHANGELOG also names the localhost change of Task 13.
 
 **Commit**: `docs: describe background runs`
 

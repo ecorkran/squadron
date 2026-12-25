@@ -749,6 +749,82 @@ Tools
   cf_set_phase               Set the project's current development phase in context-forge. ...
 ```
 
+## run --background
+
+Start a pipeline run, or resume one, in a process of its own. The command returns once the run is recorded, and the run goes on when the window, shell or agent session that started it ends. macOS and Linux only. All other options of `sq run` are in `sq run --help` and [Pipelines](PIPELINES.md).
+
+```bash
+sq run P4 152 --background
+sq run --resume <run-id> --background
+sq run --resume <run-id> --instructions "Use the existing table." --background
+```
+
+| Option | Type | Required | Default | Description |
+|--------|------|----------|---------|-------------|
+| `--background` | flag | no | off | Start or resume the run in the background and print the document below on stdout. Returns within 35 seconds, usually in a few |
+| `--new` | flag | no | off | Start a run although one of the same pipeline with the same parameters is paused in this checkout. Only with `--background` and without `--resume` |
+
+**What it combines with.** Every other option means what it means in a plain `sq run`, `--run-id`, `--from`, `--until`, `--instructions` and `--decision` included. Refused with `invalid_parameter`: `--dry-run`, `--validate`, `--explain`, `--status`, `--prompt-only`, `--next`, `--step-done`, `--item` and `--flagged`, and `--run-id` with `--resume`.
+
+**The start document.** One JSON object, always with these keys. Keys may be added.
+
+| Key | Meaning |
+|---|---|
+| `kind` | `run` |
+| `started` | `true`: the run is recorded and working. `false`: see `failure` |
+| `run_id` | The run, for `sq runs wait`. `null` when a new run was not started. A failed resume has the id it was given |
+| `pipeline` | The name the run is recorded under. `null` when none was given, or when the record of the run to resume cannot be read |
+| `resumed` | Whether `--resume` was given |
+| `working_directory` | The directory the run works in. For a resume it comes from the record, and is `null` when that has none or cannot be read |
+| `log_path` | The run's log. `null` when a new run was not started, or the run to resume has no log |
+| `pid` | The process that works on the run. `null` on a failure |
+| `failure` | `null` when started, else an object with the four keys below |
+
+| Key of `failure` | Meaning |
+|---|---|
+| `kind` | The cause, from the table below. Match on this |
+| `message` | The cause in words, for reading. The wording may change |
+| `holder` | For `checkout_locked` and `run_live`, the process in the way: `pid`, and `run_id` (`null` when it has no run recorded, such as `sq review --max`). `null` when it is not known, and for every other kind |
+| `paused_run` | For `paused_run_exists`, what [`sq runs wait --json`](#runs-wait) prints for the paused run, with its `resume_options`. Else `null` |
+
+**Exit codes.** 0 when the run started. 1 for every failure in the table, also where a plain `sq run` uses another code. 2 for an option or value that `sq` cannot parse, and for `--new` without `--background`: text on stderr, nothing on stdout.
+
+| `failure.kind` | Cause |
+|---|---|
+| `unsupported_platform` | Not macOS or Linux |
+| `run_not_found` | No run has the id given to `--resume` |
+| `run_unreadable` | The record of the run to resume cannot be read |
+| `invalid_run_id` | The id given to `--run-id` or `--resume` is not a valid run id |
+| `run_exists` | A run with the id given to `--run-id` exists or is being started |
+| `prompt_only_run` | The run to resume is driven by a session through `/sq:run` |
+| `run_live` | The run to resume is being worked on, or may be: a `stale` run counts too. A plain `sq run --resume` takes a stale run over |
+| `needs_terminal` | The run to resume can only be continued by a person at a terminal. `message` has the command |
+| `nothing_to_resume` | Every step of the run is done |
+| `directory_missing` | The directory the run recorded no longer exists |
+| `directory_unknown` | The run recorded no directory. Use a plain `sq run --resume` in the project's directory |
+| `unknown_pipeline` | No such pipeline |
+| `invalid_pipeline` | The pipeline does not load or validate, or no longer has the steps the run was limited to |
+| `missing_parameter` | A required parameter is absent |
+| `invalid_parameter` | A `--param`, a `--decision`, the step of `--from`, another option or a combination of options cannot be used |
+| `classification_failed` | A model alias or review template is unknown |
+| `missing_credential` | A step still to run has no credential for its model, by the test of `sq auth status`. A Claude login is not checked: without one the run starts and fails at its first step. Neither is a model picked from a pool |
+| `paused_run_exists` | A run of the same pipeline with the same parameters is paused in this checkout. Continue it, or use `--new` |
+| `checkout_locked` | Another run or review holds the [run lock](PIPELINES.md#run-lock) of this checkout |
+| `git_missing` | The pipeline needs the run lock, and there is no `git` on `PATH` |
+| `git_failed` | The same, and `git` failed or timed out, for example outside a repository |
+| `cf_missing` | The pipeline needs Context Forge, and it is not installed |
+| `cf_failed` | Context Forge refuses the project |
+| `log_failed` | The run's log cannot be created or opened |
+| `start_timeout` | The checks before the start took more than 20 seconds. The process was stopped |
+| `start_unconfirmed` | The run is recorded, but its process ended before it confirmed the start. `run_id` and `log_path` are set. The run reads as `orphaned` and can be resumed |
+| `start_failed` | Anything else. `message` has the last lines the process wrote |
+
+After any failure except `start_unconfirmed`, nothing this command started is left, a new run has no record and no log, and a run to be resumed is as it was, its pause included.
+
+**The log.** What a plain `sq run` prints goes to `<run-id>.log` beside the run's state file. A background resume appends to it; a plain resume writes to its terminal. The text is for reading. For the outcome use `sq runs wait <run-id> --json`. The log is deleted with the run, by `sq runs prune` or by the automatic removal of old finished runs.
+
+**Limit.** A system that ends all processes of a login or service together also ends the run, for example systemd with `KillUserProcesses=yes`, or a container that stops. The run then reads as `orphaned` and can be resumed.
+
 ## runs list
 
 List running runs and runs you can resume, newest first, with where each one is or resumes. Running runs show `running`, `stale` or `orphaned`. See [Pipelines § Finding, waiting on and pruning runs](PIPELINES.md#finding-waiting-on-and-pruning-runs).
@@ -779,6 +855,7 @@ sq runs list [OPTIONS]
 | `liveness` | For a `running` run, whether its process is there: `live`, `stale` (heartbeat overdue), `orphaned` (process gone), or `unowned` (a prompt-only run or one recorded before ownership existed). `null` for any other status |
 | `working_directory` | Absolute directory the run started in, kept across resumes. `sq run --resume` moves there by itself. `null` for runs started before it was recorded |
 | `project_root` | Absolute root of the git checkout the run started in, or the directory itself outside a repository. Kept across resumes. `null` for runs started before it was recorded, or when git could not be run |
+| `log_path` | Absolute path of the log a [background run](#run---background) writes. `null` for a run that was never in the background |
 | `checkpoint` | When paused, the same object `sq runs wait --json` prints under `checkpoint`; else `null` |
 | `resume_options`, `unfinished_pause` | The same as in [`sq runs wait --json`](#runs-wait) |
 | `untrusted_text` | As in `sq runs wait --json`, without the `failure` keys, which an entry does not have |
@@ -795,7 +872,7 @@ sq runs wait <RUN_ID> [--timeout SECONDS] [--json]
 |--------|------|----------|---------|-------------|
 | `--timeout` | float | no | none (wait forever) | Give up after SECONDS. A `stale` run keeps the wait going, so this is its bound. `0` reads the state once and returns: a non-blocking status check, exit 4 while the run is still running |
 | `--json` | flag | no | off | Print the outcome document below on stdout instead of the status panel. Exit codes are unchanged; works with `--timeout 0` |
-| `--after` | ISO 8601 time | no | none | The `updated_at` of a paused, failed or completed state already seen. That state is not reported again; the wait goes on until the run's state is newer, or `--timeout`. Use it for the wait that follows a resume started in the background, which otherwise can return the old pause before the resumed process has claimed the run |
+| `--after` | ISO 8601 time | no | none | The `updated_at` of a paused, failed or completed state already seen. That state is not reported again; the wait goes on until the run's state is newer, or `--timeout`. Use it for the wait that follows a plain `sq run --resume` started as a shell's background job, which otherwise can return the old pause before the resumed process has claimed the run. After `sq run --resume <run-id> --background` it is not needed |
 
 **`--json` outcome document.** A stable contract for launchers; the run-state file is internal and may change. Keys may be added. A key that does not apply or can't be determined is `null`; never read it as a default.
 
@@ -807,6 +884,7 @@ sq runs wait <RUN_ID> [--timeout SECONDS] [--json]
 | `status` | The status the run recorded: `running`, `completed`, `paused`, `failed` |
 | `pipeline` | Pipeline name |
 | `started_at`, `updated_at` | ISO 8601 timestamps; `updated_at` gives a pause's age |
+| `log_path` | Absolute path of the log a [background run](#run---background) writes. `null` for a run that was never in the background |
 | `liveness` | With `timed_out`, whether a process is driving the run: `live`, `stale` (heartbeat overdue) or `unowned` (a prompt-only run or one recorded before ownership existed). `null` for every other outcome except `orphaned` |
 | `checkpoint` | When paused, else `null`: `kind` (`loop_exhausted`, `interactive_checkpoint`, `awaits_human`, `usage_limit`, `agent_question`, `parent_conflict`, `not_converging`, `other`), `step`, `step_type`, `is_loop`, `round` and `max_rounds` (loops only), `verdict` (last review), `review_file` (that review's artifact path), `reason`, `message` (the error text of the paused step's last failed action, such as the `BLOCKED:` line that needs a person; `null` when no action failed), `paused_at`, `has_pause_command` (see below), `question` (`agent_question` and `parent_conflict` only, else `null`: the final text of an agent that stopped with no artifact or with task items unchecked, or the conflicts you are asked to rule on; a `parent_conflict` pause also fills `review_file` with the review that raised them; an agent's text here is whitespace-collapsed and cut to its last 400 characters), `reply` (the whole final text of that agent, uncut, else `null`), `resets_at` (`usage_limit` only, else `null`: when the account's usage limit resets, UTC ISO 8601; `null` if the CLI gave no time), `convergence` (`not_converging` only, else `null`; see below) |
 | `failure` | When failed, else `null`: `kind` (`provider_error`, `stall`, `artifact_missing`, `artifact_invalid`, `cost_cap`, or `null` when untagged), `step`, `message`, `agent_text` (the agent's final text, whitespace-collapsed and cut to its last 400 characters, when a dispatch's artifact could not be checked or the agent wrote nothing at all; else `null`) |
@@ -849,7 +927,7 @@ Continue a run only with one of its `resume_options`, and read `checkpoint.kind`
 
 ## runs prune
 
-Remove run-state files and their batch reports. Previews unless `--yes`. Categories and protection rules: [Pipelines § Finding, waiting on and pruning runs](PIPELINES.md#finding-waiting-on-and-pruning-runs).
+Remove run-state files with their batch reports and logs. Previews unless `--yes`. Categories and protection rules: [Pipelines § Finding, waiting on and pruning runs](PIPELINES.md#finding-waiting-on-and-pruning-runs).
 
 ```
 sq runs prune [RUN_ID ...] [--status CATEGORY ...] [--pipeline NAME] [--older-than DURATION] [--yes]
