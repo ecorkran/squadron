@@ -13,6 +13,22 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261225
 
+
+**p6: devlog-4**
+- branch-0:branch-0: PASS
+- implement-1:cf-op-0: PASS
+- implement-1:cf-op-1: PASS
+- implement-1:cf-op-2: PASS
+- implement-1:cf-op-3: PASS
+- implement-1:dispatch-4: PASS
+- implement-1:review-5: PASS (verdict: CONCERNS)
+- implement-1:checkpoint-6: PASS
+- implement-1:commit-7: PASS
+- close-out:dispatch-0: PASS
+- revise-code:dispatch-0: PASS
+- revise-code:review-1: PASS (verdict: PASS)
+- revise-code:commit-2: PASS
+
 ### Slice 482: Background Runs — Implementation Complete
 
 - **Delivered:** `sq run ... --background` and `sq run --resume <run-id> --background` start the run in a process of its own and print one JSON object, a receipt or a failure with a kind. The run goes on when the caller's window or session ends. `--new` starts a run although one of the same work is paused.
