@@ -210,21 +210,24 @@ usageByModel:
 
 ## Task 10 — The outcome document (`sq runs wait --json`)
 
-- [ ] **10.1 Add the keys** (D1, D2, D4, D5)
-  - [ ] `kind`: `run`, from one constant
-  - [ ] `resume_options`: the options as dicts, or `null`. `run_outcome()` gets the required keyword `runs_dir` for the batch report, and `sq runs wait` passes the state manager's. It works them out with the liveness it was given
-  - [ ] `unfinished_pause`: the checkpoint object of the pause a failed or orphaned run still answers for, else `null`. `checkpoint_document()` builds both
-  - [ ] `untrusted_text`: D4's list of ten key paths, one constant
-  - [ ] `checkpoint.message`: the error text of the paused step's `failed_action()`, or `null`
-  - [ ] A `not_found` or `unreadable` outcome keeps its two keys
-- [ ] **10.2 Log the cause of a `null`**: `run_outcome()` gives `PIPELINE_CHANGED` and `DIRECTORY_GONE` the warning that Task 7.2 gives a pipeline that cannot be loaded. `resolve_resume()` gains no log call: it already warns about the other problems, and the listing must not warn about each unavailable run
-- [ ] **10.3 Test it** in `test_run_outcome.py`
-  - [ ] For every `CheckpointKind`, the document has the options `resume_options()` gives
-  - [ ] A run paused on a `BLOCKED:` line has its text in `checkpoint.message`, and `reason` is still `checkpoint`. A `parent_conflict` pause has `message` `null`
-  - [ ] An orphaned run that died answering a question: `checkpoint` is `null`, and `unfinished_pause` has the question and the reply. It is `null` when the run died in a later step
-  - [ ] A run whose pipeline file was deleted: `resume_options` is `null`, one warning, and the rest of the document as before. The same for a failed `--until` run whose step was removed from the file, and for a paused run whose directory was removed
-  - [ ] No option's `command` contains the question, reply or error text of the run
-  - [ ] Every path in `untrusted_text` names a key the document can have
+- [x] **10.1 Add the keys** (D1, D2, D4, D5)
+  - [x] `kind`: `run`, from one constant
+  - [x] `resume_options`: the options as dicts, or `null`. `run_outcome()` gets the required keyword `runs_dir` for the batch report, and `sq runs wait` passes the state manager's. It works them out with the liveness it was given
+  - [x] `unfinished_pause`: the checkpoint object of the pause a failed or orphaned run still answers for, else `null`. `checkpoint_document()` builds both
+  - [x] `untrusted_text`: D4's list of ten key paths, one constant
+  - [x] `checkpoint.message`: the error text of the paused step's `failed_action()`, or `null`
+  - [x] A `not_found` or `unreadable` outcome keeps its two keys
+- [x] **10.2 Log the cause of a `null`**: `run_outcome()` gives `PIPELINE_CHANGED` and `DIRECTORY_GONE` the warning that Task 7.2 gives a pipeline that cannot be loaded. `resolve_resume()` gains no log call: it already warns about the other problems, and the listing must not warn about each unavailable run
+- [x] **10.3 Test it** in `test_run_outcome.py`
+  - [x] For every `CheckpointKind`, the document has the options `resume_options()` gives
+  - [x] A run paused on a `BLOCKED:` line has its text in `checkpoint.message`, and `reason` is still `checkpoint`. A `parent_conflict` pause has `message` `null`
+  - [x] An orphaned run that died answering a question: `checkpoint` is `null`, and `unfinished_pause` has the question and the reply. It is `null` when the run died in a later step
+  - [x] A run whose pipeline file was deleted: `resume_options` is `null`, one warning, and the rest of the document as before. The same for a failed `--until` run whose step was removed from the file, and for a paused run whose directory was removed
+  - [x] No option's `command` contains the question, reply or error text of the run
+  - [x] Every path in `untrusted_text` names a key the document can have
+- Note: The parts that the outcome document and the listing share are in a new `pipeline/run_document.py`, and the tests of Task 10 are in `tests/pipeline/test_run_document.py`; `test_run_outcome.py` only gets the `runs_dir` argument. The design names the module.
+- Note: `unfinished_pause` is `null` when there is no resume point, because the step it belongs to is then not known.
+- Note: `tests/pipeline/test_parent_conflict_e2e.py` still called `checkpoint_document()` as it was before Task 6; it now gets the definition.
 
 **Commit**: `feat: report how to continue a run in sq runs wait --json`
 

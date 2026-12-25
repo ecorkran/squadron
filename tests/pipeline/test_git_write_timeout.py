@@ -62,7 +62,9 @@ def test_a_halting_git_fault_is_reported_in_the_run_failure(tmp_path: Path) -> N
     manager.finalize(run_id, result, halt_message="git commit timed out")
 
     state = manager.load(run_id)
-    failure = run_outcome(run_id, WaitOutcome.FAILED, state, _no_definition)["failure"]
+    failure = run_outcome(run_id, WaitOutcome.FAILED, state, _no_definition, runs_dir=tmp_path)[
+        "failure"
+    ]
     assert failure == {
         "kind": FailureKind.GIT_ENVIRONMENT.value,
         "step": None,

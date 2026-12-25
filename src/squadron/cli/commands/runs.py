@@ -115,6 +115,7 @@ def wait(
             run_id,
             outcome,
             result.state,
+            runs_dir=state_manager.runs_dir,
             liveness=result.liveness,
             unrecorded_directory=Path.cwd(),
         )

@@ -16,7 +16,8 @@ from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
 from squadron.pipeline.models import ActionResult, PipelineDefinition
 from squadron.pipeline.parent_conflict import ParentConflictPause
 from squadron.pipeline.pause_kind import CheckpointKind, checkpoint_kind
-from squadron.pipeline.run_outcome import run_outcome, usage_limit_resets_at
+from squadron.pipeline.run_document import usage_limit_resets_at
+from squadron.pipeline.run_outcome import run_outcome
 from squadron.pipeline.run_resume import RunDirectoryUnknownError
 from squadron.pipeline.run_wait import WaitOutcome
 from squadron.pipeline.state import RunState, StateManager
@@ -39,7 +40,9 @@ async def test_exhausted_loop_reports_kind_round_limit_and_review_file(tmp_path:
     definition = loop_definition()
     sm, run_id = await run_pipeline(tmp_path, definition, {"review": action([review("FAIL")] * 2)})
 
-    doc = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), lambda _: definition)
+    doc = run_outcome(
+        run_id, WaitOutcome.PAUSED, sm.load(run_id), lambda _: definition, runs_dir=sm.runs_dir
+    )
 
     assert doc["outcome"] == "paused" and doc["status"] == "paused"
     assert doc["failure"] is None
@@ -61,7 +64,9 @@ async def test_an_unloadable_pipeline_leaves_max_rounds_unknown(tmp_path: Path) 
     def missing(_: RunState) -> PipelineDefinition:
         raise FileNotFoundError("gone")
 
-    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), missing)["checkpoint"]
+    checkpoint = run_outcome(
+        run_id, WaitOutcome.PAUSED, sm.load(run_id), missing, runs_dir=sm.runs_dir
+    )["checkpoint"]
 
     assert isinstance(checkpoint, dict) and checkpoint["max_rounds"] is None
 
@@ -73,7 +78,9 @@ async def test_a_hand_off_pause_is_awaits_human(tmp_path: Path) -> None:
     )
     sm, run_id = await run_pipeline(tmp_path, single("implement", "work"), {"work": action([blocked])})
 
-    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id))["checkpoint"]
+    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), runs_dir=sm.runs_dir)[
+        "checkpoint"
+    ]
 
     assert isinstance(checkpoint, dict)
     assert (checkpoint["kind"], checkpoint["is_loop"], checkpoint["round"]) == (
@@ -94,7 +101,7 @@ async def test_a_failed_run_reports_kind_step_and_message(tmp_path: Path) -> Non
     )
     sm, run_id = await run_pipeline(tmp_path, single("implement", "work"), {"work": action([capped])})
 
-    doc = run_outcome(run_id, WaitOutcome.FAILED, sm.load(run_id))
+    doc = run_outcome(run_id, WaitOutcome.FAILED, sm.load(run_id), runs_dir=sm.runs_dir)
 
     assert doc["status"] == ExecutionStatus.FAILED.value and doc["checkpoint"] is None
     assert doc["failure"] == {
@@ -119,7 +126,7 @@ async def test_a_failed_artifact_check_reports_the_agents_text(tmp_path: Path) -
     )
     sm, run_id = await run_pipeline(tmp_path, single("design", "work"), {"work": action([missing])})
 
-    doc = run_outcome(run_id, WaitOutcome.FAILED, sm.load(run_id))
+    doc = run_outcome(run_id, WaitOutcome.FAILED, sm.load(run_id), runs_dir=sm.runs_dir)
 
     assert doc["failure"] == {
         "kind": "artifact_missing",
@@ -129,8 +136,8 @@ async def test_a_failed_artifact_check_reports_the_agents_text(tmp_path: Path) -
     }
 
 
-def test_an_unreadable_run_carries_only_its_id_and_outcome() -> None:
-    assert run_outcome("run-x", WaitOutcome.NOT_FOUND, None) == {
+def test_an_unreadable_run_carries_only_its_id_and_outcome(tmp_path: Path) -> None:
+    assert run_outcome("run-x", WaitOutcome.NOT_FOUND, None, runs_dir=tmp_path) == {
         "run_id": "run-x",
         "outcome": "not_found",
     }
@@ -161,7 +168,9 @@ async def test_a_checkpoint_prompt_that_exits_is_interactive_checkpoint(
         tmp_path, single("design", "checkpoint"), {"checkpoint": action([paused])}
     )
 
-    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id))["checkpoint"]
+    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), runs_dir=sm.runs_dir)[
+        "checkpoint"
+    ]
 
     assert isinstance(checkpoint, dict)
     assert (checkpoint["kind"], checkpoint["verdict"]) == ("interactive_checkpoint", "CONCERNS")
@@ -174,7 +183,9 @@ async def test_a_completed_run_lists_every_review_in_order(tmp_path: Path) -> No
         tmp_path, definition, {"review": action([review("FAIL"), review("PASS")])}
     )
 
-    doc = run_outcome(run_id, WaitOutcome.COMPLETED, sm.load(run_id), lambda _: definition)
+    doc = run_outcome(
+        run_id, WaitOutcome.COMPLETED, sm.load(run_id), lambda _: definition, runs_dir=sm.runs_dir
+    )
 
     assert doc["status"] == "completed"
     path = "project-documents/user/reviews/105-review.code.stub.md"
@@ -205,7 +216,10 @@ async def test_a_run_with_no_review_has_an_empty_reviews_list(tmp_path: Path) ->
     done = ActionResult(success=True, action_type="work", outputs={})
     sm, run_id = await run_pipeline(tmp_path, single("implement", "work"), {"work": action([done])})
 
-    assert run_outcome(run_id, WaitOutcome.COMPLETED, sm.load(run_id))["reviews"] == []
+    assert (
+        run_outcome(run_id, WaitOutcome.COMPLETED, sm.load(run_id), runs_dir=sm.runs_dir)["reviews"]
+        == []
+    )
 
 
 @pytest.mark.asyncio
@@ -226,7 +240,7 @@ async def test_a_usage_limit_pause_reports_kind_and_reset_time(tmp_path: Path) -
     sm, run_id = await run_pipeline(tmp_path, single("implement", "work"), {"work": action([limited])})
 
     state = sm.load(run_id)
-    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, state)["checkpoint"]
+    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, state, runs_dir=sm.runs_dir)["checkpoint"]
 
     assert state.status == ExecutionStatus.PAUSED.value
     assert isinstance(checkpoint, dict)
@@ -257,7 +271,7 @@ async def test_an_agent_question_pause_reports_kind_and_question(
     sm, run_id = await run_pipeline(tmp_path, single("design", "work"), {"work": action([asked])})
 
     state = sm.load(run_id)
-    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, state)["checkpoint"]
+    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, state, runs_dir=sm.runs_dir)["checkpoint"]
 
     assert state.status == ExecutionStatus.PAUSED.value
     assert isinstance(checkpoint, dict)
@@ -290,9 +304,9 @@ def test_a_parent_conflict_pause_reports_its_own_question_review_and_round(
         ),
     )
 
-    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), lambda _: definition)[
-        "checkpoint"
-    ]
+    checkpoint = run_outcome(
+        run_id, WaitOutcome.PAUSED, sm.load(run_id), lambda _: definition, runs_dir=sm.runs_dir
+    )["checkpoint"]
 
     assert isinstance(checkpoint, dict)
     assert checkpoint["kind"] == "parent_conflict"
@@ -311,7 +325,9 @@ def test_a_pause_with_no_conflict_record_and_no_markers_is_other(tmp_path: Path)
         ),
     )
 
-    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id))["checkpoint"]
+    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), runs_dir=sm.runs_dir)[
+        "checkpoint"
+    ]
 
     assert isinstance(checkpoint, dict)
     assert (checkpoint["kind"], checkpoint["question"], checkpoint["review_file"]) == (
@@ -396,7 +412,9 @@ def _checkpoint_of(tmp_path: Path, step: StepResult) -> dict[str, object]:
     sm = StateManager(runs_dir=tmp_path / "runs")
     run_id = begin_run(sm)
     sm.record_step_completed(run_id, step)
-    doc = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), lambda _: definition)
+    doc = run_outcome(
+        run_id, WaitOutcome.PAUSED, sm.load(run_id), lambda _: definition, runs_dir=sm.runs_dir
+    )
     checkpoint = doc["checkpoint"]
     assert isinstance(checkpoint, dict)
     return checkpoint  # type: ignore[return-value]
@@ -481,7 +499,7 @@ def test_each_review_entry_counts_its_findings(
         ),
     )
 
-    doc = run_outcome(run_id, WaitOutcome.COMPLETED, sm.load(run_id))
+    doc = run_outcome(run_id, WaitOutcome.COMPLETED, sm.load(run_id), runs_dir=sm.runs_dir)
 
     reviews = doc["reviews"]
     assert isinstance(reviews, list)
@@ -504,10 +522,10 @@ def test_a_run_without_a_directory_is_refused_until_one_is_given(tmp_path: Path)
     assert recorded.working_directory is not None
 
     with pytest.raises(RunDirectoryUnknownError, match=run_id):
-        run_outcome(run_id, WaitOutcome.PAUSED, state)
+        run_outcome(run_id, WaitOutcome.PAUSED, state, runs_dir=sm.runs_dir)
     given = Path(recorded.working_directory)
-    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, state, unrecorded_directory=given)[
-        "checkpoint"
-    ]
+    checkpoint = run_outcome(
+        run_id, WaitOutcome.PAUSED, state, unrecorded_directory=given, runs_dir=sm.runs_dir
+    )["checkpoint"]
 
     assert isinstance(checkpoint, dict) and checkpoint["max_rounds"] == 2

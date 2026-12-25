@@ -145,7 +145,7 @@ async def run_recorded(
 ) -> tuple[str, PipelineResult]:
     """Run *definition* in *root*, recording it as ``sq run`` does."""
     run_params = dict(params or {})
-    run_id = sm.init_run(definition.name, run_params)
+    run_id = sm.init_run(definition.name, run_params, working_directory=str(root))
     result = await execute_pipeline(
         definition,
         run_params,

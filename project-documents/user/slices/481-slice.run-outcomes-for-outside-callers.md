@@ -97,6 +97,7 @@ None. No new package.
 | `pipeline/resume_options.py` (new) | `ResumeAction`, `ResumeOption` and `resume_options()`, with the table of D2 |
 | `pipeline/producer_only.py` | `narrow_for_params()` moves here from `cli/commands/run_producer_only.py`, because the listing needs it (D8) |
 | `pipeline/resume_command.py` (new) | `resume_command(run_id, argument)` builds the `sq run --resume` command text (D3). It imports nothing from squadron, because `executor.py` needs it and `state.py` imports `executor.py` |
+| `pipeline/run_document.py` (new) | What the outcome document and the listing share: the `checkpoint` and `unfinished_pause` objects, moved from `run_outcome.py`, the options as JSON, `kind` and the untrusted keys |
 | `pipeline/run_outcome.py` | Adds `kind`, `resume_options`, `untrusted_text`, `checkpoint.message`, `checkpoint.has_pause_command` and `unfinished_pause` |
 | `pipeline/run_listing.py` | Adds the same keys and `project_root` to each entry; the project filter |
 | `pipeline/run_prune.py` | `plan_prune()` takes the loader that takes a `RunState` (D8) |
@@ -202,7 +203,7 @@ Status: decided
   `state.checkpoint` keeps the last pause after a resume, so it counts only when it names the same step.
 - **What such a run was asked.** `checkpoint` stays `null` for it, as documented. A new key beside
   `resume_options`, `unfinished_pause`, holds the same object `checkpoint` had for that pause, with the
-  question and the reply. It is `null` in every other case. Its `has_pause_command` describes the earlier
+  question and the reply. It is `null` in every other case, also when there is no resume point. Its `has_pause_command` describes the earlier
   pause: no command handles a run that failed or died.
 - **Orphaned runs.** Their recorded status is still `running`, so the resume point is worked out with the
   liveness that `wait` and the listing already assess. An orphaned run is resolved like a failed one. Any

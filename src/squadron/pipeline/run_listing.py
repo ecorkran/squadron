@@ -17,14 +17,13 @@ from pathlib import Path
 from squadron.pipeline.batch_report import BatchReport
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.models import PipelineDefinition
-from squadron.pipeline.pause_kind import checkpoint_kind, paused_step
+from squadron.pipeline.run_document import checkpoint_document
 from squadron.pipeline.run_liveness import (
     LivenessAssessment,
     ProcessCheck,
     assess_liveness,
     process_alive,
 )
-from squadron.pipeline.run_outcome import checkpoint_document
 from squadron.pipeline.run_resume import (
     DefinitionCache,
     DefinitionLoader,
@@ -142,7 +141,6 @@ def _summary(
     definition: PipelineDefinition | None,
 ) -> RunSummary:
     running = liveness is not None
-    paused = state.status == ExecutionStatus.PAUSED.value
     return RunSummary(
         run_id=state.run_id,
         pipeline=state.pipeline,
@@ -152,11 +150,7 @@ def _summary(
         problem=problem,
         started_at=state.started_at,
         working_directory=state.working_directory,
-        checkpoint=checkpoint_document(
-            state, paused_step(state), state.checkpoint, checkpoint_kind(state), definition
-        )
-        if paused
-        else None,
+        checkpoint=checkpoint_document(state, definition),
         liveness=liveness,
         active_step=state.active_step if running else None,
         active_item=state.active_item if running else None,

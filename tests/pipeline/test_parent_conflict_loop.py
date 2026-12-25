@@ -107,7 +107,7 @@ async def test_a_conflict_in_round_1_and_again_in_round_2_pauses_before_round_3(
     assert loop.parent_conflict is not None
     assert loop.parent_conflict.review_file == "reviews/r2.md"
 
-    doc = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id))
+    doc = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), runs_dir=sm.runs_dir)
     reviews = doc["reviews"]
     assert isinstance(reviews, list)
     assert [(r["step"], r["round"], r["path"]) for r in reviews] == [

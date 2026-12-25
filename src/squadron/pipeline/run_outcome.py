@@ -9,37 +9,46 @@ substitutes a default. No prompt text is emitted.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
 from pathlib import Path
 
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.review_outputs import ReviewOutputKey
-from squadron.pipeline.convergence import NotConvergingPause, severity_counts
-from squadron.pipeline.executor import ExecutionStatus, resolve_placeholders
+from squadron.pipeline.batch_report import BatchReport
+from squadron.pipeline.convergence import severity_counts
+from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.failure_kind import (
-    AGENT_QUESTION_KEY,
-    AGENT_REPLY_KEY,
     AGENT_TEXT_KEY,
-    USAGE_LIMIT_RESETS_AT_KEY,
 )
-from squadron.pipeline.models import PipelineDefinition
 from squadron.pipeline.pause_kind import (
-    CheckpointKind,
     action_metadata,
     action_outputs,
-    checkpoint_kind,
     failed_action,
     failure_kind_of,
     last_step,
-    paused_step,
+)
+from squadron.pipeline.run_document import (
+    RUN_KIND,
+    UNTRUSTED_PAUSE_TEXT,
+    checkpoint_document,
+    resume_options_document,
+    unfinished_pause_document,
 )
 from squadron.pipeline.run_liveness import RunLiveness
-from squadron.pipeline.run_resume import DefinitionCache, DefinitionLoader, run_definition_loader
+from squadron.pipeline.run_resume import (
+    DefinitionCache,
+    DefinitionLoader,
+    ResumeProblem,
+    resolve_resume,
+    run_definition_loader,
+)
 from squadron.pipeline.run_wait import WaitOutcome
-from squadron.pipeline.state import CheckpointState, RunState, StepState
+from squadron.pipeline.state import RunState, StepState
 from squadron.pipeline.steps import StepTypeName
 
 _logger = logging.getLogger(__name__)
+
+#: The keys whose text can come from a model, a document or a provider (481 D4).
+UNTRUSTED_TEXT = (*UNTRUSTED_PAUSE_TEXT, "failure.message", "failure.agent_text")
 
 
 def run_outcome(
@@ -48,49 +57,63 @@ def run_outcome(
     state: RunState | None,
     load_definition: DefinitionLoader | None = None,
     *,
+    runs_dir: Path,
     liveness: RunLiveness | None = None,
     unrecorded_directory: Path | None = None,
 ) -> dict[str, object]:
     """The outcome document for *run_id*; *state* is ``None`` when it could not be read.
 
-    *liveness* is what the wait last saw of a run still ``running``.
+    *runs_dir* holds the batch reports of completed runs. *liveness* is what the wait last
+    saw of a run still ``running``.
     *unrecorded_directory* is where the pipeline of a run without a directory is looked
     up; without one, ``RunDirectoryUnknownError`` is raised for such a run (481 D8).
     """
-    load = load_definition or run_definition_loader(unrecorded_directory)
     doc: dict[str, object] = {"run_id": run_id, "outcome": outcome.value}
     if state is None:
         return doc
-    doc |= {
+    definitions = DefinitionCache(load_definition or run_definition_loader(unrecorded_directory))
+    resume, problem = resolve_resume(state, runs_dir, definitions, BatchReport.load, liveness)
+    if problem is not None:
+        _warn_of(problem, state, definitions)
+    paused = state.status == ExecutionStatus.PAUSED.value
+    # Loaded by now for any run that is paused or has a resume point; no other needs it.
+    definition = definitions.get(state) if paused or resume is not None else None
+    return doc | {
+        "kind": RUN_KIND,
         "status": state.status,
         "pipeline": state.pipeline,
         "started_at": state.started_at.isoformat(),
         "updated_at": state.updated_at.isoformat(),
         "liveness": None if liveness is None else liveness.value,
-        "checkpoint": None,
-        "failure": None,
+        "checkpoint": checkpoint_document(state, definition),
+        "failure": _failure(state) if state.status == ExecutionStatus.FAILED.value else None,
+        "resume_options": resume_options_document(state, resume),
+        "unfinished_pause": unfinished_pause_document(state, resume, definition),
         "reviews": _reviews(state),
+        "untrusted_text": list(UNTRUSTED_TEXT),
     }
-    if state.status == ExecutionStatus.PAUSED.value:
-        definition = _definition_of(state, DefinitionCache(load))
-        step, kind = paused_step(state), checkpoint_kind(state)
-        doc["checkpoint"] = checkpoint_document(state, step, state.checkpoint, kind, definition)
-    elif state.status == ExecutionStatus.FAILED.value:
-        doc["failure"] = _failure(state)
-    return doc
 
 
-def _definition_of(state: RunState, definitions: DefinitionCache) -> PipelineDefinition | None:
-    """The run's pipeline; one that cannot be loaded is a warning naming the run and cause."""
-    definition = definitions.get(state)
-    if definition is None:
-        _logger.warning(
-            "run %s: pipeline %s cannot be loaded: %s",
-            state.run_id,
-            state.load_target,
-            definitions.failures[state.load_target],
-        )
-    return definition
+def _warn_of(problem: ResumeProblem, state: RunState, definitions: DefinitionCache) -> None:
+    """Say why a run's ways to continue are ``null``; ``resolve_resume`` logs the other problems."""
+    match problem:
+        case ResumeProblem.PIPELINE_UNAVAILABLE:
+            cause = f"cannot be loaded: {definitions.failures[state.load_target]}"
+            _logger.warning("run %s: pipeline %s %s", state.run_id, state.load_target, cause)
+        case ResumeProblem.PIPELINE_CHANGED:
+            _logger.warning(
+                "run %s: pipeline %s no longer has the steps this run was limited to",
+                state.run_id,
+                state.load_target,
+            )
+        case ResumeProblem.DIRECTORY_GONE:
+            _logger.warning(
+                "run %s: its directory %s is gone, so it cannot be resumed",
+                state.run_id,
+                state.working_directory,
+            )
+        case _:
+            pass
 
 
 def _reviews(state: RunState) -> list[dict[str, object]]:
@@ -144,115 +167,6 @@ def _severity_counts(step: StepState, action: dict[str, object]) -> dict[str, in
     except ValueError as exc:
         # An uncountable finding: report the counts as unknown, never as a partial tally.
         _logger.warning("step %s: cannot count a review's findings: %s", step.step_name, exc)
-        return None
-
-
-def usage_limit_resets_at(state: RunState) -> str | None:
-    """When the usage limit behind a paused *state* resets (UTC ISO 8601), if it records one."""
-    step = paused_step(state)
-    return _usage_limit_resets_at(step) if step is not None else None
-
-
-def checkpoint_document(
-    state: RunState,
-    step: StepState | None,
-    recorded: CheckpointState | None,
-    kind: CheckpointKind | None,
-    definition: PipelineDefinition | None,
-) -> dict[str, object]:
-    """The ``checkpoint`` object of a pause; ``sq runs list --json`` reuses it (#303).
-
-    *step* is the step that paused and *recorded* what the run saved about it. Without
-    the run's *definition*, ``max_rounds`` is unknown.
-    """
-    is_loop = step is not None and step.step_type == StepTypeName.LOOP
-    # A parent-conflict pause records its own question, review and round: a pause
-    # before a round has no action results to read them from (slice 438 D5).
-    conflict = recorded if recorded is not None and recorded.parent_conflict else None
-    # A not-converging pause records its review and round for the same reason (952 D5).
-    stalled = recorded.not_converging_pause() if recorded is not None else None
-    round_number = step.iteration if is_loop and step is not None else None
-    review_path = _review_file(step) if step is not None else None
-    question = _agent_question(step) if step is not None else None
-    if conflict is not None:
-        round_number = conflict.resume_round
-        review_path = conflict.review_file
-        question = conflict.question
-    if stalled is not None:
-        round_number = stalled.resume_round
-        review_path = stalled.review_file
-    return {
-        "kind": kind.value if kind is not None else None,
-        "step": step.step_name if step is not None else (recorded.step if recorded else None),
-        "step_type": step.step_type if step is not None else None,
-        "is_loop": is_loop if step is not None else None,
-        "round": round_number,
-        "max_rounds": _max_rounds(state, step.step_name, definition)
-        if is_loop and step is not None and definition is not None
-        else None,
-        "verdict": recorded.verdict if recorded else None,
-        "review_file": review_path,
-        "reason": recorded.reason if recorded else None,
-        "paused_at": recorded.paused_at.isoformat() if recorded else None,
-        "resets_at": _usage_limit_resets_at(step) if step is not None else None,
-        "question": question,
-        "reply": _agent_metadata(step, AGENT_REPLY_KEY) if step is not None else None,
-        "convergence": _convergence(stalled) if stalled is not None else None,
-    }
-
-
-def _convergence(pause: NotConvergingPause) -> dict[str, object]:
-    """The ``checkpoint.convergence`` object of a not-converging pause (952 D5)."""
-    return {
-        "compared_reviews": [{"verdict": r.verdict, **r.counts} for r in pause.compared_reviews],
-        "document": {"path": pause.document_path, "lines": pause.document_lines},
-        "max_lines": pause.max_lines,
-        "split_advised": pause.split_advised,
-    }
-
-
-def _usage_limit_resets_at(step: StepState) -> str | None:
-    """When the usage limit that paused *step* resets, as UTC ISO 8601 (#248)."""
-    for action in reversed(step.action_results):
-        resets_at = action_metadata(action).get(USAGE_LIMIT_RESETS_AT_KEY)
-        if isinstance(resets_at, int):
-            return datetime.fromtimestamp(resets_at, UTC).isoformat()
-    return None
-
-
-def _agent_question(step: StepState) -> str | None:
-    """What the agent asked when it paused *step* by ending on a question (#249)."""
-    return _agent_metadata(step, AGENT_QUESTION_KEY)
-
-
-def _agent_metadata(step: StepState, key: str) -> str | None:
-    """The newest string an action of *step* stored under *key*: the question or whole reply."""
-    for action in reversed(step.action_results):
-        value = action_metadata(action).get(key)
-        if isinstance(value, str):
-            return value
-    return None
-
-
-def _review_file(step: StepState) -> str | None:
-    """The review artifact behind the step's last verdict."""
-    for action in reversed(step.action_results):
-        path = action_outputs(action).get(ReviewOutputKey.REVIEW_FILE)
-        if isinstance(path, str) and path:
-            return path
-    return None
-
-
-def _max_rounds(state: RunState, step_name: str, definition: PipelineDefinition) -> int | None:
-    """The loop's configured ``max``, resolved against the run's params; ``None`` if unknown."""
-    step = next((s for s in definition.steps if s.name == step_name), None)
-    if step is None:
-        return None
-    params = {**definition.params, **state.params}
-    raw = resolve_placeholders({"max": step.config.get("max")}, params)["max"]
-    try:
-        return int(str(raw))
-    except ValueError:
         return None
 
 
