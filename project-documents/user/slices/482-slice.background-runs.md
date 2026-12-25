@@ -54,7 +54,8 @@ prints one JSON document and exits. The run goes on after the caller is gone.
 - A log file per background run, named in the run record, `sq runs wait --json` and `sq runs list --json`,
   and removed with the run.
 - The project run lock records which process holds it.
-- `docs/COMMANDS.md`, `CHANGELOG.md`, and the lines of `docs/AGENT-OVERVIEW.md` that say how to start a run.
+- `docs/COMMANDS.md`, `docs/PIPELINES.md`, `CHANGELOG.md`, and the lines of `docs/AGENT-OVERVIEW.md` that say how
+  to start a run.
 
 ### Excluded
 
@@ -85,19 +86,25 @@ prints one JSON document and exits. The run goes on after the caller is gone.
 | Component | Responsibility |
 |---|---|
 | `cli/background/launcher.py` (new) | `start_worker()`: starts a worker for a command line, exchanges the messages of D3, stops it at the bound. Knows nothing about runs |
+| `cli/background/messages.py` (new) | The messages of D3, one JSON object per line. Both sides use it |
 | `cli/background/worker.py` (new) | The worker's entry point, run with `python -m`. Runs the same `sq` command line and gives it a `StartHook` (D3) |
+| `cli/background/start_hook.py` (new) | `StartHook`, how a command finds it, and the decorator that reports a failure to it (D4) |
 | `pipeline/start_failure_kind.py` (new) | `StartFailureKind`, outside `cli/` so that 483 can import it |
 | `cli/background/start_failure.py` (new) | `StartFailure`, a `typer.Exit` that also carries a kind and a message |
 | `cli/background/start.py` (new) | What is the same for every background command: the platform check, the message from the log of a failed start, printing the start document |
-| `cli/commands/run_background.py` (new) | What is particular to `sq run`: the refused options, the run id, the record of a run to resume, the log, the contents of the start document. Calls `start.py` and `start_worker()` |
+| `cli/commands/run_background.py` (new) | What is particular to `sq run`: the refused options, the run id, the record of a run to resume, the log, the contents of the start document. Calls `start.py` and `start_worker()`. Launcher only |
+| `cli/commands/run_background_checks.py` (new) | What only the worker checks: a paused run of the same work (D5), credentials (D6), a pause that needs a terminal and the step of `--from` (D8) |
 | `cli/commands/run.py` | The two options; calls `run_background.py` only when there is no hook; the exits in D4's second table raise `StartFailure`; `_run_pipeline_sdk()` and `_run_pipeline()` take the optional hook and call it |
 | `cli/commands/run_directory.py`, `run_producer_only.py`, `run_item.py` | Their exits in D4's second table raise `StartFailure` |
+| `pipeline/loader.py` | `PipelineInvalidError` (D4) |
+| `pipeline/classification.py` | `StepClassification.run_profiles` (D6) |
 | `pipeline/run_heartbeat.py` | `RunHeartbeat` passes `log_path` to the claim and awaits the claim in a thread |
 | `pipeline/run_claim.py` (new) | `claim_lock(runs_dir)` (D8) and `RunLiveError`, a `RuntimeError` |
-| `pipeline/run_log.py` (new) | `run_log_path(runs_dir, run_id)`, opening and locking a log (D9), and removing one |
-| `pipeline/state.py` | `RunState.log_path`; `new_run_id()`, which `init_run()` still calls when it is given no id; `find_matching_run()` can be limited to a project; `init_run()` and `claim()` take an optional `log_path` (D9); `claim()` checks and writes inside `claim_lock()`; the automatic prune removes the log |
+| `pipeline/run_log.py` (new) | `run_log_path(runs_dir, run_id)`, opening and locking a log, removing one, and removing those without a record (D9) |
+| `pipeline/state.py` | `RunState.log_path`; `new_run_id()`, which `init_run()` still calls when it is given no id; `find_matching_run()` can be limited to a project; `has_record()`; `init_run()` and `claim()` take an optional `log_path` (D9); `claim()` checks and writes inside `claim_lock()`; the automatic prune removes the log |
 | `pipeline/run_prune.py` | Removes the log with the state file and the reports |
 | `pipeline/run_lock.py` | Writes the holder's process id into the lock file; `RunLockHeldError.holder_pid`; `GitMissingError`, a `GitEnvironmentError`, when `shutil.which("git")` finds nothing |
+| `pipeline/run_holder.py` (new) | `Holder`: from the process id in the lock file, or from a run's owner (D7) |
 | `pipeline/run_outcome.py`, `pipeline/run_listing.py` | The `log_path` key |
 
 ### Data Flow
@@ -177,16 +184,22 @@ launcher's end closes first, the worker ends with nothing recorded.
   gave up and tried again could get two runs.
 - **The hook.** `StartHook` has `await ready()`, `started()`, `failed(failure)` and the run id and log path.
   `_run_pipeline()` calls `ready()` when the lock is held (if the pipeline needs it) and the model session is
-  open, just before `init_run()` or the claim. It calls `started()` as the first thing inside the heartbeat.
+  open, just before `init_run()` or the claim. What the record needs from git, `cf` or a config file is read before
+  that. It calls `started()` as the first thing in the heartbeat's block, after the claim of a resume. After `started()` the hook reports nothing more.
   `ready()` waits off the event loop. Without a hook, as in a plain run, nothing is called.
 - **A closed or failing socket** means the other side is gone. The launcher then stops what is left of the
   worker and reports `start_failed`. The worker ends if it has not read `go`; after `go` the run goes on.
+- **The worker watches the socket from its start,** in a thread, its only reader. `ready()` waits for that thread. A `cf` call has no time
+  limit, and with the launcher killed nothing else would end it. When the launcher's end closes before `go`, the thread
+  kills the worker's process group, which holds what the worker started. Nothing is recorded yet, so nothing is lost.
 - A prototype of the exchange worked on macOS, with the launcher killed before `go` too.
 
 **The bound** is 20 seconds from the start of the worker to `ready`. A small pipeline records its start in
 1.3 seconds on the development machine. When it passes, the launcher closes its end, sends SIGTERM to the
 worker's group, and SIGKILL 5 seconds later if it is still there. Whenever the launcher stops a worker, it
-waits on the process before it reports, since a process nobody waited on still looks alive. After `go` only one file write is left, and
+waits on the process before it reports, since a process nobody waited on still looks alive. It then kills what is
+left of the worker's group. After `go` only local files are left, the record
+and for a new run the prune of old runs and logs, and
 `started` has 5 seconds to arrive. The longest case is 20 + 5 + 5 seconds and the launcher's own start-up of
 about one: the command returns within 35 seconds. The MCP TypeScript SDK gives a call 60 by default
 (`DEFAULT_REQUEST_TIMEOUT_MSEC`). The three values are named constants in the launcher.
@@ -217,8 +230,11 @@ One JSON object on stdout, indented like the other `--json` output, always with 
 ```
 
 - On a failure, `started` is `false`, `pid` is `null` and `failure` holds `kind`, `message`, `holder` and
-  `paused_run`. `run_id` and `log_path` are `null` for a run that was to be new, since neither exists, except
-  for `start_unconfirmed`.
+  `paused_run`. `run_id` and `log_path` are `null` for a run that was to be new, since this start made neither,
+  except for `start_unconfirmed`. A failed resume has the run's id as it was given, and the path of its log when that file
+  exists. `pipeline` and `working_directory` come from the record for a resume, and are `null` when it cannot be read.
+  For a new run they are the name it would be recorded under, `null` if none was given, and the current directory.
+  `resumed` says whether `--resume` was given.
 - `holder` is `{"pid", "run_id"}` for `checkout_locked` and `run_live`, else `null` (D7).
 - `paused_run` is the outcome document of the paused run for `paused_run_exists`, else `null` (D5).
 - **Exit codes.** 0 for a receipt and 1 for every failure in the table, whatever the plain command uses for the
@@ -252,15 +268,17 @@ One JSON object on stdout, indented like the other `--json` output, always with 
 
 **How a kind gets there.** Every place that prints an error and exits before the start, in `run.py` or in a
 helper it calls, raises `StartFailure`. It is a `typer.Exit` with the same code, so a plain `sq run` prints and
-exits as it does now. A decorator on `run()` passes it to the hook when there is one. The decorator also maps the
-exceptions below by their exact type, never by `RuntimeError` or `ValueError`.
+exits as it does now. A decorator on `run()` passes it to the hook when there is one. The decorator also maps
+`typer.BadParameter`, its new subclass and `PipelineInvalidError` by their exact type, never by `RuntimeError` or
+`ValueError`. The errors from loading a new run's pipeline end a plain run with a traceback today, and still do.
+`run()` tells the hook where they are raised, since an `OSError` could come from anywhere.
 
 | Exit or exception | Kind |
 |---|---|
 | `load_pipeline()` and `_load_run_definition()`: `FileNotFoundError` | `unknown_pipeline` |
 | The same: `ValidationError`, `YAMLError`, `OSError`, `UnicodeDecodeError`, a pipeline that changed shape. `validate_pipeline()` errors, raised as the new `PipelineInvalidError`, a `ValueError` | `invalid_pipeline` |
 | `_resolve_target()`: a new subclass of `typer.BadParameter` | `missing_parameter` |
-| Every other `typer.BadParameter` in `run()`; `check_item_flags()`, `_resume_params()`, and `_error_exit()` in `run_producer_only.py` | `invalid_parameter` |
+| Every other `typer.BadParameter` in `run()`; `check_item_flags()`, `_resume_params()`, and `_error_exit()` in `run_producer_only.py`; `--resume` with `--from`; `--verdict` without `--step-done` | `invalid_parameter` |
 | `enter_run_directory()` | `directory_missing` |
 | `_refuse_live_run()`, and `RunLiveError` from the claim | `run_live` |
 | No step left to resume | `nothing_to_resume` |
@@ -281,7 +299,8 @@ parameters, which is the rule the question at a terminal uses. It is refused wit
 
 - **Same project only.** Today's search covers every project, so slice 152 paused in one project would
   block slice 152 in another. The background form compares `project_root`. A separate worktree is a
-  different project. An older run that cannot be placed counts as the same, since `--new` gets past it.
+  different project. An older run that cannot be placed counts as the same, since `--new` gets past it. When git cannot
+  name the caller's own project, runs of every project count, for the same reason.
 - **Ways forward.** `failure.paused_run` is the document `sq runs wait --json` prints for that run. It has
   `resume_options` and `checkpoint.has_pause_command`, so the caller also learns when to leave it alone. The
   message names the run and `--new`.
@@ -291,11 +310,14 @@ parameters, which is the rule the question at a terminal uses. It is refused wit
 ### D6 — Credentials are checked before the start
 Status: decided
 
-The classification already lists the provider profile of every step that calls a model. Before a background
-start, each profile used by a step the run will still execute is checked with the call `sq auth status`
+The classification lists the steps that call a model. Its `profile` is empty for a review recipe and for a `fan_out`
+list, and a review can run with another profile than its alias has. A new field, `run_profiles`, holds every profile a
+step will run with, a recipe's members included. What `--explain` prints does not change. Before a background
+start, each profile of a step the run will still execute is checked with the call `sq auth status`
 uses. A missing one is `missing_credential`; the message names the step, the profile and the setup hint.
 
 - An unattended run would otherwise write a design and only then find that its reviewer has no key.
+- A profile that does not exist is `missing_credential` too, with the names there are.
 - A step whose model is picked from a pool at run time is not checked.
 - A Claude profile uses the session's own sign-in and has no credential to check, so it always passes. A run
   that is not signed in to Claude starts and then fails at its first step, and its outcome says so.
@@ -332,8 +354,8 @@ Status: decided
   lock is held for one read and one write. A claim tries for up to 2 seconds, off the event loop, and then
   raises `RunLiveError` too. This changes a plain resume in that one race: where both could run before, the
   second now prints the error that a live run gives today and exits 1.
-- **A pause that needs a terminal** is refused with `needs_terminal`: every entry of the run's `resume_options`
-  has `needs_terminal` set (481). Otherwise the run would only pause again. The message has the command to use
+- **A pause that needs a terminal** is refused with `needs_terminal`: the run has at least one of its `resume_options`,
+  and every one has `needs_terminal` set (481). Otherwise the run would only pause again. The message has the command to use
   at a terminal.
 - **`--item` and `--flagged` are refused** with `invalid_parameter`. They run one item at a time, and between two
   items the record reads as finished, so `sq runs wait` would stop after the first. They stay foreground
@@ -344,6 +366,8 @@ Status: decided
 - **Every other option is accepted**, for a new run and a resume, and means what it means to a plain `sq run`.
   That includes `--from`, `--until`, `--producer-only`, `--strict`, `--no-pause-hook` and `--verbose`, whose
   output goes to the log. The worker checks them before `ready`, in the order `run()` does today.
+- **`--from` with a step that the pipeline does not have** is `invalid_parameter`. A plain run finds this out only
+  after it is recorded, and leaves a failed run. That stays.
 
 ### D9 — The log
 Status: decided
@@ -355,8 +379,11 @@ Status: decided
   that the worker does not inherit. The order is: check that the id has no record, open the log without emptying
   it, take the lock, check for a record again, and only then empty the log. A record or a held lock gives
   `run_exists`, and no worker is started. When the run is not recorded, `run_background.py` takes the message
-  from the log and removes it.
-- **A log without a record** is left only when the launcher is killed. The next start with that id uses it.
+  from the log and removes it, still holding the lock. After taking a lock it therefore checks that the file is the one
+  now at that path, and opens it again if not.
+- **A failed resume** leaves the log. It goes with the run.
+- **A log without a record** is left only when the launcher is killed. The next start with that id uses it. Otherwise
+  the next new run, of any pipeline, removes it once it is an hour old and nobody holds its lock.
 - `sq runs prune` (`apply_prune()`) removes the log with the run. So does the automatic prune that keeps the last
   ten finished runs of a pipeline (`StateManager.prune()`). Both get the path from `run_log_path()` and never
   delete a path read from the record.
@@ -397,8 +424,9 @@ Status: decided
 
 ### Technical Requirements
 
-- A plain `sq run` prints the same text and exits with the same codes, except in the race of D8. Its existing tests change only where
-  they assert the exact keys of a listing entry.
+- A plain `sq run` prints the same text and exits with the same codes, except in the race of D8. What its
+  existing tests assert changes only where they pin the exact keys of a listing entry or an outcome document.
+  Mechanical updates, such as a changed signature, a patch target or the wording of an internal exception, are allowed.
 - A caller that captures the launcher's output gets it when the launcher exits, not when the run ends.
 - The command returns within 35 seconds in every case.
 - Tests of the start use real processes, with a temporary `HOME`, a stand-in `cf` on `PATH`, and a local stub
@@ -496,13 +524,14 @@ $SQ runs prune $id $id-p $id-k --yes
 Expected: `"orphaned"`, `true`, `"completed"`; then `Removed 3 run(s).`
 
 **5. Every failure kind, the bound and the lock's holder.** From the checkout, `uv run pytest
-tests/cli/background tests/cli/test_run_background.py -v` passes, with one case per `StartFailureKind`.
+tests/cli/background tests/cli/test_run_background.py tests/cli/test_run_background_resume.py -v` passes, with one
+case per `StartFailureKind`.
 
 ### Test Cases
 
 - The worker's command line has `--background`: exactly one worker process is started.
-- The launcher is killed before `go`: the worker ends, with no run record. The log that is left does not stop a
-  new start with the same `--run-id`.
+- The launcher is killed before `go`, also while `cf` hangs: the worker ends, with no run record. The log that is left
+  does not stop a new start with the same `--run-id`. A new run more than an hour later removes it.
 - The launcher is interrupted with Ctrl-C while it waits: the worker is stopped, with no run record and no log.
 - The worker ignores SIGTERM at the bound: it is killed, and the document says `start_timeout`.
 - `go` was sent, the record was written and `started` does not arrive: `start_unconfirmed` with the run id. The
@@ -533,10 +562,14 @@ tests/cli/background tests/cli/test_run_background.py -v` passes, with one case 
 - A background resume of a run paused as `interactive_checkpoint`: `needs_terminal`, and the record is unchanged.
 - A failed resume of a paused run: the pause and its options are unchanged, and the log keeps what earlier
   starts wrote.
+- The same work is paused, and the pipeline is given as a file path: `paused_run_exists`.
 - The same work is paused in another project, or in a separate worktree: the start is not refused.
 - The same work is paused and `--new` is given: a second run starts and the paused one is untouched.
 - A plain `sq run` without a terminal over a paused run: starts a second run, as today.
 - A missing key for a step that was already completed: a resume is not refused.
+- A missing key for one member of a review recipe: `missing_credential`.
+- `--from` with a step the pipeline does not have: `invalid_parameter`, and no record.
+- A background resume of a `not_converging` pause over the size limit, which has no options: it is not refused.
 - A background run that pauses with a pause command configured: the command starts.
 - The caller's directory has a `json.py`: the worker is not affected.
 - The eleventh finished run of a pipeline: the oldest one's log goes with its record.
@@ -561,11 +594,11 @@ tests/cli/background tests/cli/test_run_background.py -v` passes, with one case 
 
 ### Development Approach
 
-1. `log_path`, `new_run_id()`, the prunes, the lock holder and the project limit of `find_matching_run()`.
+1. `log_path`, `new_run_id()`, the prunes, the claim, the lock holder and the project limit of `find_matching_run()`.
 2. `StartFailure` in `run.py`, with the plain command's tests unchanged.
 3. The launcher and the worker, tested with a small stand-in command: go, bound, kill on either side.
-4. `run_background.py` and the two options, first for a new run, then for a resume.
-5. D5 and D6.
+4. The hook calls in `run.py`, D6 and the pause that needs a terminal.
+5. `run_background.py` and `--background`, first for a new run, then for a resume. Then D5 with `--new`.
 6. The docs, the CHANGELOG and the walkthrough.
 
 Relative effort: 3/5.

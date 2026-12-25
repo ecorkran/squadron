@@ -13,6 +13,19 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261225
 
+### Slice 482: Background Runs — Task Breakdown Complete
+
+- **Document:** `project-documents/user/tasks/482-tasks.background-runs.md`, 21 tasks and 17 commit points. No code written.
+- **Found:** the classification has no provider profile for a review recipe or a `fan_out` list, and a review can run with another profile than its alias has. The credential check as designed would have missed the reviewer it is meant for. Each classified step gets a new field with every profile it will run with.
+- **Found:** `sq run --from` with a step the pipeline does not have fails only after the run is recorded. A background start refuses it first; a plain run is unchanged.
+- **Decided:** the error of a new run's pipeline that does not load is reported where it is raised, because an `OSError` seen further out could come from anywhere.
+- **Decided:** a pause without any resume options (a document over its size limit) is not a pause that needs a terminal.
+- **Found in review:** a `cf` call has no time limit, so a worker whose launcher was killed could stay behind. The worker now watches its launcher from the start and ends itself and its children.
+- **Decided:** a log that a killed launcher leaves without a record is removed by a later new run.
+- **Decided:** a failed background resume leaves its log, which goes when the run is pruned. A failed new start leaves none.
+- **Decided:** no option starts a worker until every check on the worker's side exists, so each commit works. The design is updated for all of these points.
+- **Pending:** slices 480 and 481 have to be built first. The time to open a Claude session before a start counts as made is measured in the last task.
+
 ### Slice 481: Run Outcomes for Outside Callers — Task Breakdown Complete
 
 - **Document:** `project-documents/user/tasks/481-tasks.run-outcomes-for-outside-callers.md`, 19 tasks and 17 commit points. No code written.
