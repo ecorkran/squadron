@@ -33,7 +33,7 @@ All rows below except the published one use the second judge (claude-sonnet-5-5,
 |---|---|---|---|---|---|
 | Built-in, claude-opus-5-6 (high), published | 263 (91.0%) * | 50 | 33% * | $0.56 | 1.1 min |
 | Built-in, claude-sonnet-5-6 (high), limit of 10 | 256 (88.6%) | 50 | 41% | $0.28 | 1.0 min |
-| **claude-sonnet-5-6 (high)** | **252 (87.2%)** | 49 | 49% | $0.31 | 0.9 min |
+| **claude-sonnet-5-6 (high)**, run 1 (run 2: 249) | **252 (87.2%)** | 49 | 49% | $0.31 | 0.9 min |
 | claude-fable-5-2 (high) | 249 (86.2%) | 50 | 50% | $1.33 | 1.7 min |
 | claude-opus-5-6 (high) | 248 (85.8%) | 49 | 51% | $0.64 | 0.8 min |
 | claude-opus-5-5 (high) | 221 (76.5%) | 47 | 48% | $0.38 | 0.9 min |

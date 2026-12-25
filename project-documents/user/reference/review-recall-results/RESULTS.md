@@ -698,7 +698,7 @@ Stored reviews of sections 21 to 24, plus new built-in runs. One judge for every
 
 ### 123 other public PRs, 289 bugs
 
-A larger set that no squadron reviewer was chosen on: `20261223-gauntlet/README.md`. claude-sonnet-5-6 (high) found 252, `haiku-line-pass` 185, meta/muse-ember-1.1 217. claude-fable-5-2 (high) and claude-opus-5-6 (high) tie with claude-sonnet-5-6 (high) at four times and twice its price.
+A larger set that no squadron reviewer was chosen on: `20261223-gauntlet/README.md`. claude-sonnet-5-6 (high) found 252 and 249 in two runs, `haiku-line-pass` 185, meta/muse-ember-1.1 217. claude-fable-5-2 (high) and claude-opus-5-6 (high) tie with claude-sonnet-5-6 (high) at four times and twice its price.
 
 ### Decision
 
@@ -708,17 +708,17 @@ Code review moved from `haiku-line-pass` to claude-sonnet-5-6 (high) on 2026-12-
 
 ### Squadron's reviewer against the built-in review, counted the same way (2026-12-24)
 
-Both on claude-sonnet-5-6 (high), one judge (claude-sonnet-5-5, whole findings). Earlier rows left out squadron's NOTE findings but scored the built-in's nits; the "with notes" rows score everything each reviewer wrote. No new reviews: 200 judge calls over stored ones.
+Both on claude-sonnet-5-6 (high), one judge (claude-sonnet-5-5, whole findings). Earlier rows left out squadron's NOTE findings but scored the built-in's nits; the "with notes" rows score everything each reviewer wrote. The first comparison used stored reviews only; squadron's second run on the 123 was added the same day.
 
 | Reviewer | 123 PRs, 289 bugs | Match a known bug | Comments a PR | Our 50 PRs, 139 bugs | Match a known bug | Price, 123 PRs |
 |---|---|---|---|---|---|---|
-| Squadron, all it wrote | 263 | 35% | 5.5 | 115, 114 | 27%, 27% | $0.31 |
-| Squadron, CONCERN and FAIL only | 252 | 49% | 3.9 | 108, 106 | 31%, 30% | $0.31 |
+| Squadron, all it wrote | 263, 262 | 35%, 36% | 5.5 | 115, 114 | 27%, 27% | $0.31 |
+| Squadron, CONCERN and FAIL only | 252, 249 | 49%, 49% | 3.9, 3.8 | 108, 106 | 31%, 30% | $0.31 |
 | Built-in, limit of 10 | 256 | 41% | 5.2 | 97 | 29% | $0.28 |
 | Built-in, no limit | 271 | 41% | 5.6 | 111 | 28% | $0.29 |
 
-- Squadron with notes minus the built-in with no limit: -2.8 points (95% range -5.9 to +0.4) on the 123, +2.9 and +2.2 (-2.3 to +8.2) on our 50. A tie: each leads on one set and every range includes zero.
-- Squadron with notes minus the built-in with its limit, on the 123: +2.4 (-2.7 to +8.1).
+- Squadron with notes minus the built-in with no limit: -2.8 and -3.1 points by run (95% ranges -5.9 to +0.4 and -6.6 to +0.3) on the 123, +2.9 and +2.2 (-2.3 to +8.2) on our 50. A tie: each leads on one set and every range includes zero.
+- Squadron with notes minus the built-in with its limit, on the 123: +2.4 and +2.1 by run (-3.5 to +8.1).
 - The no-limit rows are joined: the reviews that never reached the limit (112 of the 123, 35 of the 50) with the others rerun without it.
 - Decision: squadron's reviewer stays. It finds as much, its CONCERN and FAIL findings are the least noisy, and it already runs in `sq review` and the pipelines.
 - Scripts: `20261223-gauntlet/equal_prep.py`, `equal_table.py`.
@@ -733,6 +733,23 @@ Both on claude-sonnet-5-6 (high), one judge (claude-sonnet-5-5, whole findings).
 | Our 50 PRs: the other 35 | 53 | 54 | 57 |
 
 Without it those pull requests get about 14 comments each instead of 10. The 53 and 54 are the same reviews judged twice.
+
+### The second run on the 123 (2026-12-24)
+
+The same reviewer (claude-sonnet-5-6 (high), squadron's instructions, squadron 0.26.2) over the same 123 pull requests again, with the same judge. Script: `20261223-gauntlet/second_run.py`.
+
+| | Run 1 | Run 2 | In both | In either |
+|---|---|---|---|---|
+| Bugs, CONCERN and FAIL only | 252 | 249 | 242 | 259 |
+| Bugs, with notes | 263 | 262 | 255 | 270 |
+| High severity, of 50 | 49 | 49 | | |
+| Match a known bug | 231 of 474 (49%) | 232 of 471 (49%) | | |
+| Reviews that gave FAIL, CONCERNS, PASS | 71, 42, 10 | 72, 42, 9 | | |
+| Price, median time | $0.31, 0.9 min | $0.31, 0.8 min | | |
+
+- Run 2 minus run 1: -1.0 points (95% range -4.0 to +2.0), and -0.3 (-2.9 to +2.3) with notes. The result repeats.
+- Running it twice and joining the findings gives 7 more bugs than run 1 alone (259, 90%) for twice the price.
+- claude-fable-5-2, claude-opus-5-6 and the built-in review still have one run each on this set.
 
 ## 26. Discussion: what the code review results mean (2026-12-24)
 
@@ -759,7 +776,7 @@ Two numbers are two runs. claude-opus-5-5 and claude-sonnet-5-6 were first run o
 
 ### The new default
 
-On the 123, claude-sonnet-5-6 (252 bugs), claude-fable-5-2 (249) and claude-opus-5-6 (248) tie. claude-sonnet-5-6 costs $0.31 a review against $1.33 and $0.64, so it is the default. A dearer model bought nothing measurable here.
+On the 123, claude-sonnet-5-6 (252 and 249 bugs in two runs), claude-fable-5-2 (249) and claude-opus-5-6 (248) tie. claude-sonnet-5-6 costs $0.31 a review against $1.33 and $0.64, so it is the default. A dearer model bought nothing measurable here.
 
 ### Squadron's reviewer against Claude Code's `/code-review`
 
@@ -772,8 +789,8 @@ Both on claude-sonnet-5-6, everything each one wrote counted. `/code-review` ret
 
 - **On ordinary pull requests there is nothing between them.**
 - **The limit costs about one bug in five on the pull requests that reach it.** Those got about 14 comments each without it, and the share matching a known bug stayed about the same (41% on the 123, 29% and 28% on our 50).
-- **With no limit it is a tie:** 271 against squadron's 263 on the 123, 111 against 115 and 114 on our 50. Each leads on one set, within noise on both.
-- **With the limit, squadron is clearly ahead on our 50** (115 and 114 against 97) and level on the 123 (263 against 256). Without squadron's notes neither set separates them.
+- **With no limit it is a tie:** 271 against squadron's 263 and 262 on the 123, 111 against 115 and 114 on our 50. Each leads on one set, within noise on both.
+- **With the limit, squadron is clearly ahead on our 50** (115 and 114 against 97) and level on the 123 (263 and 262 against 256). Without squadron's notes neither set separates them.
 
 A fixed limit is a poor way to cut noise: it drops by count, not by whether a finding matters. Sorting findings by whether they should block, be fixed, be skipped or be dropped is the alternative being tried (`20261122-martian/RESULTS.md`, triage trials).
 
@@ -784,7 +801,7 @@ Supported:
 - Scoring titles instead of whole findings changed which reviewer looked best.
 - A reviewer tuned on a set looks better on that set than on a new one.
 - `/code-review`'s default limit loses real bugs on pull requests with many findings, and only there.
-- On this data claude-sonnet-5-6 matches the two dearer models as a reviewer.
+- On this data claude-sonnet-5-6 matches the two dearer models as a reviewer, and its own score repeats: 252 and 249 of 289 in two runs.
 
 Not supported:
 
@@ -792,5 +809,5 @@ Not supported:
 - That any reviewer finds 87% of all bugs. It found 87% of the bugs somebody had already listed; a comment that matches none of them may still be right.
 - That gaps of a few bugs mean anything. claude-sonnet-5-5 scored 118 and 104 in two runs on our 50.
 
-Say so in the article: most rows on the 123 are one run; AI judges decided every match and nobody checked the 289 bugs by hand; the main judge is claude-sonnet-5-5, a relative of the models it scored (gpt-6.2-sol agreed with it on 98 to 99% of pairs); the pull requests are public, so a model may have seen the fixes; the no-limit rows join two runs; prices are list prices; squadron is our own tool.
+Say so in the article: every row on the 123 except claude-sonnet-5-6 and `haiku-line-pass` is one run; AI judges decided every match and nobody checked the 289 bugs by hand; the main judge is claude-sonnet-5-5, a relative of the models it scored (gpt-6.2-sol agreed with it on 98 to 99% of pairs); the pull requests are public, so a model may have seen the fixes; the no-limit rows join two runs; prices are list prices; squadron is our own tool.
 

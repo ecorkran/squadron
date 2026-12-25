@@ -39,23 +39,23 @@ What the code review results mean, why the earlier default was wrong and what ca
 
 | Reviewer | 123 PRs: bugs of 289 | High severity, of 50 | Comments that match a known bug | Our 50 PRs: bugs of 139, by run | Price | Time |
 |---|---|---|---|---|---|---|
-| **claude-sonnet-5-6** | **252 (87%)** | 49 | 49% | 108, 106 | $0.31 | 0.9 min |
+| **claude-sonnet-5-6** | **252, 249 (87%, 86%)** | 49, 49 | 49%, 49% | 108, 106 | $0.31 | 0.9 min |
 | claude-fable-5-2 | 249 (86%) | 50 | 50% | 117 | $1.33 | 1.7 min |
 | claude-opus-5-6 | 248 (86%) | 49 | 51% | 104, 103 | $0.64 | 0.8 min |
 | claude-opus-5-5 | 221 (76%) | 47 | 48% | 105, 106 | $0.38 | 0.9 min |
 | meta/muse-ember-1.1 | 217 (75%) | 44 | 41% | 113, 114 | $0.03 | 2.1 min |
-| `haiku-line-pass` (the default before) | 185 (64%) | 43 | 46% | 99, 102 | $0.10 | 2.8 min |
+| `haiku-line-pass` (the default before) | 185, 186 (64%) | 43 | 46% | 99, 102 | $0.10 | 2.8 min |
 | claude-sonnet-5-5 | 184 (64%) | 42 | 38% | 118, 104 | $0.15 | 0.5 min |
 | deepseek/deepseek-v4.1-flash-1214 | 184 (64%) | 42 | 35% | 108 | $0.02 | 3.2 min |
 
-Squadron's instructions, CONCERN and FAIL findings only. Price and time are from the 123.
+Squadron's instructions, CONCERN and FAIL findings only. Price and time are from the 123. Two numbers are two runs.
 
 ### Squadron's reviewer against Claude Code's `/code-review`, both on claude-sonnet-5-6
 
 | Reviewer | 123 PRs: bugs of 289 | Match | Our 50 PRs: bugs of 139 | Match | Price |
 |---|---|---|---|---|---|
-| Squadron, all it wrote | 263 | 35% | 115, 114 | 27%, 27% | $0.31 |
-| Squadron, without notes | 252 | 49% | 108, 106 | 31%, 30% | $0.31 |
+| Squadron, all it wrote | 263, 262 | 35%, 36% | 115, 114 | 27%, 27% | $0.31 |
+| Squadron, without notes | 252, 249 | 49%, 49% | 108, 106 | 31%, 30% | $0.31 |
 | Built-in, its default limit of 10 | 256 | 41% | 97 | 29% | $0.28 |
 | Built-in, no limit | 271 | 41% | 111 | 28% | $0.29 |
 
@@ -88,7 +88,7 @@ Wins, losses, unclear over seven slices, one try each.
 | Write slice designs | claude-opus-5-6 (high) never lost under either judge (14-0-6, 19-0-1), at $4.29 a draft against $5.57 for claude-fable-5-2 (medium) | `opus-high` replaced `fable-medium` as the default on 2026-12-23 | Medium (5 slices, Claude judges) |
 | Write task files | claude-opus-5-6 (high) first under both judges (15-0-1, 13-2-1), 4 of 4 accepted; claude-sonnet-5-6 (high) second at $2.33 | Keep `opus-high`, now 5.6 | Medium-low (4 slices) |
 | Review designs and task files | claude-sonnet-5-6 (high) 68 and 67 of 82 flaws, up from 52 for claude-sonnet-5-5 (high); claude-haiku-5-5 (xhigh) 65 and 60 at half the cost. claude-haiku-5-5 (xhigh) twice 70, claude-haiku-5-5 (xhigh) with claude-sonnet-5-6 (high) 71 to 74 | Keep two claude-haiku-5-5 (xhigh) runs; claude-sonnet-5-6 (high) is the choice when time matters (2 minutes against 8) | Medium |
-| Review code | Scored on whole findings (RESULTS 25): on 123 public PRs claude-sonnet-5-6 (high) 252 of 289 bugs at $0.31, claude-opus-5-6 (high) 248 at $0.64, `haiku-line-pass` 185 at $0.10; on our 50 PRs 108 and 106, 104 and 103, 99 and 102 of 139 | `sonnet-high-behavior` replaced `haiku-line-pass` as the default on 2026-12-23. The earlier advice to keep `haiku-line-pass` came from title-only scoring. Claude Code's built-in review on the same model ties it when both are counted the same way (RESULTS 25) | Medium-high |
+| Review code | Scored on whole findings (RESULTS 25): on 123 public PRs claude-sonnet-5-6 (high) 252 and 249 of 289 bugs in two runs at $0.31, claude-opus-5-6 (high) 248 at $0.64, `haiku-line-pass` 185 at $0.10; on our 50 PRs 108 and 106, 104 and 103, 99 and 102 of 139 | `sonnet-high-behavior` replaced `haiku-line-pass` as the default on 2026-12-23. The earlier advice to keep `haiku-line-pass` came from title-only scoring. Claude Code's built-in review on the same model ties it when both are counted the same way (RESULTS 25) | Medium-high |
 | Write code | Seven finished slices, pairs judged by claude-fable-5-2 (high): claude-opus-5-6 (high) 5-1-1 against claude-sonnet-5-6 (high) and 5-0-1 against claude-sonnet-5-5 (high), at $9.35 a slice against $5.36 and $6.18 ([details](../head-to-head/20261224-code-writers.md)) | `opus-high` replaced `sonnet` on 2026-12-24; `sonnet-high` is the cheaper choice | Medium (7 slices, one judge) |
 
 ## What was measured
