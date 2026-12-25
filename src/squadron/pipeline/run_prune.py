@@ -17,8 +17,8 @@ from pathlib import Path
 
 from squadron.pipeline.batch_report import report_sibling_paths
 from squadron.pipeline.executor import ExecutionStatus
-from squadron.pipeline.run_listing import DefinitionCache, DefinitionLoader
 from squadron.pipeline.run_liveness import LivenessAssessment, RunLiveness
+from squadron.pipeline.run_resume import DefinitionCache, DefinitionLoader
 from squadron.pipeline.state import RunScan, RunState, UnreadableRun, state_file_name
 
 _logger = logging.getLogger(__name__)

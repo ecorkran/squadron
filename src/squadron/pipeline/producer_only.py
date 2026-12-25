@@ -13,6 +13,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import Protocol, runtime_checkable
 
+from squadron.pipeline.control_params import RUN_PRODUCER_ONLY
 from squadron.pipeline.models import PipelineDefinition, StepConfig
 from squadron.pipeline.steps import bootstrap_step_types, get_step_type
 
@@ -103,3 +104,16 @@ def producer_only_definition(definition: PipelineDefinition) -> ProducerOnlySele
     skipped = tuple(step.name for step in definition.steps if step is not producer)
     narrowed = replace(definition, steps=[stripped])
     return ProducerOnlySelection(definition=narrowed, step_name=producer.name, skipped=skipped)
+
+
+def narrow_for_params(
+    definition: PipelineDefinition, params: dict[str, object]
+) -> ProducerOnlySelection | None:
+    """The producer-only selection when *params* carry the flag, else ``None``.
+
+    Every path that reloads a pipeline for a run (fresh, resume, prompt-only) calls
+    this, so a producer-only run never grows its other steps back.
+    """
+    if not params.get(RUN_PRODUCER_ONLY):
+        return None
+    return producer_only_definition(definition)

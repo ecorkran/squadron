@@ -73,27 +73,28 @@ usageByModel:
 
 ## Task 2 — Move the kind of pause to `pipeline/pause_kind.py`
 
-- [ ] **2.1 Move from `run_outcome.py`**: `CheckpointKind`, `checkpoint_kind()`, `_paused_step`, `_last_step`, `_checkpoint_kind`, `_metadata`, `_outputs`. Names that `run_outcome.py` still uses lose their leading underscore. Behavior is unchanged and nothing is re-exported
-  - [ ] `usage_limit_resets_at()` stays in `run_outcome.py`
-- [ ] **2.2 Extract two helpers from `_failure()`** into the new module, and make `_failure()` use them
-  - [ ] `failed_action(step)`: the step's last action with `success` false, or `None`
-  - [ ] `failure_kind_of(state)`: the kind `failure.kind` reports today. A recorded `halt_message` means `git_environment`, ahead of any failed step
-- [ ] **2.3 Update the importers**
-  - [ ] `benchmark/pause_answer.py`, `benchmark/replay_one.py`, `benchmark/replay_outcome.py`
-  - [ ] Tests, such as `tests/pipeline/test_convergence_loop.py`, `test_parent_conflict_e2e.py`, `test_run_outcome.py`, `tests/cli/test_install_commands.py` and `test_command_gate_text.py`
-- [ ] **2.4 Test the helpers** in `tests/pipeline/test_pause_kind.py`. The `checkpoint_kind` tests stay in `test_run_outcome.py`, with the helpers they call
-  - [ ] `failure_kind_of()` for a cost cap, for an untagged failure (`None`), and for a run halted by git whose last failed step has another kind
-  - [ ] The tests of `run_outcome` and of the benchmark pass with what they assert unchanged
+- [x] **2.1 Move from `run_outcome.py`**: `CheckpointKind`, `checkpoint_kind()`, `_paused_step`, `_last_step`, `_checkpoint_kind`, `_metadata`, `_outputs`. Names that `run_outcome.py` still uses lose their leading underscore. Behavior is unchanged and nothing is re-exported
+  - [x] `usage_limit_resets_at()` stays in `run_outcome.py`
+- [x] **2.2 Extract two helpers from `_failure()`** into the new module, and make `_failure()` use them
+  - [x] `failed_action(step)`: the step's last action with `success` false, or `None`
+  - [x] `failure_kind_of(state)`: the kind `failure.kind` reports today. A recorded `halt_message` means `git_environment`, ahead of any failed step
+- [x] **2.3 Update the importers**
+  - [x] `benchmark/pause_answer.py`, `benchmark/replay_one.py`, `benchmark/replay_outcome.py`
+  - [x] Tests, such as `tests/pipeline/test_convergence_loop.py`, `test_parent_conflict_e2e.py`, `test_run_outcome.py`, `tests/cli/test_install_commands.py` and `test_command_gate_text.py`
+- [x] **2.4 Test the helpers** in `tests/pipeline/test_pause_kind.py`. The `checkpoint_kind` tests stay in `test_run_outcome.py`, with the helpers they call
+  - [x] `failure_kind_of()` for a cost cap, for an untagged failure (`None`), and for a run halted by git whose last failed step has another kind
+  - [x] The tests of `run_outcome` and of the benchmark pass with what they assert unchanged
+- Note: `_metadata` and `_outputs` became `action_metadata` and `action_outputs`, because the bare names would be shadowed by local variables of the same name.
 
 ## Task 3 — Move the resume point to `pipeline/run_resume.py`
 
-- [ ] **3.1 Move `narrow_for_params()`** from `cli/commands/run_producer_only.py` to `pipeline/producer_only.py`, and update its importers
-- [ ] **3.2 Move from `run_listing.py`**: `ResumeKind`, `ResumePoint`, `ResumeProblem`, `DefinitionCache`, `ReportLoader`, `_DEFINITION_ERRORS`, `_resolve()` (now `resolve_resume()`), `_resolve_step()` and `_resolve_items()`. Behavior is unchanged
-  - [ ] `DefinitionLoader` is defined only here; the copy in `run_outcome.py` goes
-  - [ ] `run_resume.py` imports neither `run_outcome` nor `run_listing`, which both import it
-- [ ] **3.3 Update the importers**: `run_prune.py`, `run_outcome.py`, `cli/run_views.py`, and tests such as `test_run_listing.py`, `test_run_views.py` and `test_run_resume_path.py`
-  - [ ] Tests that check a warning by logger name use the new module's name
-- [ ] **3.4 Check the moves**: `tests/pipeline`, `tests/cli` and `tests/benchmark` pass with what they assert unchanged
+- [x] **3.1 Move `narrow_for_params()`** from `cli/commands/run_producer_only.py` to `pipeline/producer_only.py`, and update its importers
+- [x] **3.2 Move from `run_listing.py`**: `ResumeKind`, `ResumePoint`, `ResumeProblem`, `DefinitionCache`, `ReportLoader`, `_DEFINITION_ERRORS`, `_resolve()` (now `resolve_resume()`), `_resolve_step()` and `_resolve_items()`. Behavior is unchanged
+  - [x] `DefinitionLoader` is defined only here; the copy in `run_outcome.py` goes
+  - [x] `run_resume.py` imports neither `run_outcome` nor `run_listing`, which both import it
+- [x] **3.3 Update the importers**: `run_prune.py`, `run_outcome.py`, `cli/run_views.py`, and tests such as `test_run_listing.py`, `test_run_views.py` and `test_run_resume_path.py`
+  - [x] Tests that check a warning by logger name use the new module's name
+- [x] **3.4 Check the moves**: `tests/pipeline`, `tests/cli` and `tests/benchmark` pass with what they assert unchanged
 
 **Commit**: `refactor(pipeline): move pause kinds and resume points to their own modules`
 

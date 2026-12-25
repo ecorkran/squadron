@@ -20,7 +20,8 @@ from squadron.pipeline.actions import ActionType
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.failure_kind import FailureKind
 from squadron.pipeline.fix_keys import ISSUE_SOURCE_KEY, ISSUE_TEXT_SHA256_KEY, IssueSource
-from squadron.pipeline.run_outcome import CheckpointKind, checkpoint_kind, usage_limit_resets_at
+from squadron.pipeline.pause_kind import CheckpointKind, checkpoint_kind
+from squadron.pipeline.run_outcome import usage_limit_resets_at
 from squadron.pipeline.state import RUNNING_STATUS, RunState
 from squadron.replay.outcome import action_failure_kind, prompt_identity
 from squadron.stats.producer_units import action_metadata, effort_sent_value, first_action

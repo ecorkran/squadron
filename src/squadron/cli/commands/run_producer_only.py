@@ -81,19 +81,6 @@ def producer_only_record(selection: ProducerOnlySelection) -> ProducerOnlyRecord
     return ProducerOnlyRecord(step=selection.step_name, skipped=list(selection.skipped))
 
 
-def narrow_for_params(
-    definition: PipelineDefinition, params: dict[str, object]
-) -> ProducerOnlySelection | None:
-    """The producer-only selection when *params* carry the flag, else ``None``.
-
-    Every path that reloads a pipeline for a run (fresh, resume, prompt-only) calls
-    this, so a producer-only run never grows its other steps back.
-    """
-    if not params.get(RUN_PRODUCER_ONLY):
-        return None
-    return producer_only_definition(definition)
-
-
 def dry_run_line(selection: ProducerOnlySelection) -> str:
     """The extra line a producer-only dry run prints."""
     return f"producer-only: step {selection.step_name}; skipped: {', '.join(selection.skipped)}"

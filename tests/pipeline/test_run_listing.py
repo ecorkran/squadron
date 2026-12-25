@@ -22,15 +22,9 @@ from squadron.pipeline.batch_report import (
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.item_resume import ResumeRequest
 from squadron.pipeline.models import PipelineDefinition
-from squadron.pipeline.run_listing import (
-    ResumeKind,
-    ResumePoint,
-    ResumeProblem,
-    RunListing,
-    RunSummary,
-    list_run_summaries,
-)
+from squadron.pipeline.run_listing import RunListing, RunSummary, list_run_summaries
 from squadron.pipeline.run_liveness import RunLiveness, process_alive
+from squadron.pipeline.run_resume import ResumeKind, ResumePoint, ResumeProblem
 from squadron.pipeline.state import ActiveItem, StateManager
 from tests.pipeline.liveness_support import exited_pid
 from tests.pipeline.run_listing_support import (
@@ -52,7 +46,7 @@ from tests.pipeline.run_listing_support import (
     write_step_pipeline,
 )
 
-_LOGGER = "squadron.pipeline.run_listing"
+_LOGGER = "squadron.pipeline.run_resume"
 
 
 @pytest.fixture

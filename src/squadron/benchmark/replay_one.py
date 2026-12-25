@@ -53,7 +53,7 @@ from squadron.metrology.benchmark_replay_models import (
     LeakScanResult,
 )
 from squadron.metrology.errors import MetrologyStoreError
-from squadron.pipeline.run_outcome import checkpoint_kind
+from squadron.pipeline.pause_kind import checkpoint_kind
 from squadron.pipeline.state import STATE_READ_ERRORS, RunState, runs_dir_under
 from squadron.pipeline.text_tail import tail_text
 from squadron.providers.base import ProfileName

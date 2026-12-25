@@ -7,7 +7,7 @@ keeps the comparison fair, and the record counts how often a run asked.
 
 from __future__ import annotations
 
-from squadron.pipeline.run_outcome import CheckpointKind
+from squadron.pipeline.pause_kind import CheckpointKind
 
 #: The instructions every paused producer run is resumed with.
 STANDING_PAUSE_ANSWER = (

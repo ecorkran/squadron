@@ -17,12 +17,8 @@ from squadron.pipeline.executor import ExecutionStatus, StepResult, execute_pipe
 from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.parent_conflict import ParentConflictPause
-from squadron.pipeline.run_outcome import (
-    CheckpointKind,
-    checkpoint_kind,
-    run_outcome,
-    usage_limit_resets_at,
-)
+from squadron.pipeline.pause_kind import CheckpointKind, checkpoint_kind
+from squadron.pipeline.run_outcome import run_outcome, usage_limit_resets_at
 from squadron.pipeline.run_wait import WaitOutcome
 from squadron.pipeline.state import StateManager
 from squadron.pipeline.steps import register_step_type

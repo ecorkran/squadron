@@ -13,7 +13,7 @@ from typer.testing import CliRunner
 from squadron.cli.app import app
 from squadron.cli.commands import install as install_module
 from squadron.cli.commands.install import get_commands_source
-from squadron.pipeline.run_outcome import CheckpointKind
+from squadron.pipeline.pause_kind import CheckpointKind
 from squadron.skills.pack_layouts import read_skill_frontmatter
 from squadron.skills.targets import DELIVERIES, CommandTarget, agents_twin_name
 

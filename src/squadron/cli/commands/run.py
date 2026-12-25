@@ -38,7 +38,6 @@ from squadron.cli.commands.run_producer_only import (
     check_code_branch,
     check_producer_only_flags,
     dry_run_line,
-    narrow_for_params,
     print_stop_line,
     producer_only_record,
 )
@@ -98,7 +97,7 @@ from squadron.pipeline.loop_config import NOT_CONVERGING_KEY
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.parent_conflict import ParentConflictPause
 from squadron.pipeline.pause_hook import start_pause_command
-from squadron.pipeline.producer_only import ProducerOnlyError
+from squadron.pipeline.producer_only import ProducerOnlyError, narrow_for_params
 from squadron.pipeline.prompt_renderer import (
     CompletionResult,
     PromptOnlyUnsupportedError,

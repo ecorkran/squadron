@@ -12,7 +12,7 @@ from squadron.config.keys import DOCUMENT_MAX_LINES_KEY
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.models import ActionResult
-from squadron.pipeline.run_outcome import CheckpointKind, checkpoint_kind
+from squadron.pipeline.pause_kind import CheckpointKind, checkpoint_kind
 from squadron.pipeline.state import StateManager
 from squadron.review.models import Verdict
 from tests.pipeline.convergence_support import (
