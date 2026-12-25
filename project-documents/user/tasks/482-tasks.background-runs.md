@@ -123,20 +123,20 @@ usageByModel:
 
 ## Task 5 — Who holds the checkout (D7)
 
-- [ ] **5.1 `pipeline/run_lock.py`**
-  - [ ] After it has the lock, `project_run_lock()` empties the file and writes its process id, flushed. An `OSError` there is a warning, and the run goes on
-  - [ ] `RunLockHeldError` gets `holder_pid: int | None`, read from the file after the refusal. A file that cannot be read, or does not hold one positive number, gives `None`
-  - [ ] `GitMissingError(GitEnvironmentError)`, raised by `_git_dir()` when git gave no answer and `shutil.which("git")` finds nothing. The message stays as it is
-- [ ] **5.2 Create `pipeline/run_holder.py`**
-  - [ ] A frozen `Holder(pid, run_id: str | None)` with a method that returns it as a dict
-  - [ ] `lock_holder(holder_pid, state_manager) -> Holder | None`: `None` without an id, or when `process_alive()` says the process is gone. `run_id` is that of the `running` run on this host whose owner has the id, else `None`
-  - [ ] `run_holder(state) -> Holder | None`, from the run's owner record
-- [ ] **5.3 Test the lock** in `test_run_lock.py`
-  - [ ] The file holds only the new id after a second holder. A longer id left by an earlier one does not show through
-  - [ ] The refused side gets the holder's id. An empty file, text and an unreadable file give `None`
-  - [ ] The write fails: a warning, and the lock is held
-  - [ ] No `git` on `PATH`: `GitMissingError`. Outside a repository, and with git that times out: `GitEnvironmentError` and not that subclass
-- [ ] **5.4 Test the holder** in `tests/pipeline/test_run_holder.py`: a run, a process without a run, an id whose process is gone, a run of another host with the same id
+- [x] **5.1 `pipeline/run_lock.py`**
+  - [x] After it has the lock, `project_run_lock()` empties the file and writes its process id, flushed. An `OSError` there is a warning, and the run goes on
+  - [x] `RunLockHeldError` gets `holder_pid: int | None`, read from the file after the refusal. A file that cannot be read, or does not hold one positive number, gives `None`
+  - [x] `GitMissingError(GitEnvironmentError)`, raised by `_git_dir()` when git gave no answer and `shutil.which("git")` finds nothing. The message stays as it is
+- [x] **5.2 Create `pipeline/run_holder.py`**
+  - [x] A frozen `Holder(pid, run_id: str | None)` with a method that returns it as a dict
+  - [x] `lock_holder(holder_pid, state_manager) -> Holder | None`: `None` without an id, or when `process_alive()` says the process is gone. `run_id` is that of the `running` run on this host whose owner has the id, else `None`
+  - [x] `run_holder(run_id, owner) -> Holder | None`, from the run's owner record. Decided: not from the whole state, because `RunLiveError` carries only these two
+- [x] **5.3 Test the lock** in `test_run_lock.py`
+  - [x] The file holds only the new id after a second holder. A longer id left by an earlier one does not show through
+  - [x] The refused side gets the holder's id. An empty file, text and an unreadable file give `None`
+  - [x] The write fails: a warning, and the lock is held
+  - [x] No `git` on `PATH`: `GitMissingError`. Outside a repository, and with git that times out: `GitEnvironmentError` and not that subclass
+- [x] **5.4 Test the holder** in `tests/pipeline/test_run_holder.py`: a run, a process without a run, an id whose process is gone, a run of another host with the same id
 
 **Commit**: `feat(pipeline): record which process holds the run lock`
 

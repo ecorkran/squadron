@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 import sys
 import time
@@ -13,7 +14,7 @@ from unittest.mock import patch
 import pytest
 
 from squadron.pipeline.git_ops import GitEnvironmentError
-from squadron.pipeline.run_lock import RunLockError, RunLockHeldError, project_run_lock
+from squadron.pipeline.run_lock import GitMissingError, RunLockError, RunLockHeldError, project_run_lock
 from tests.conftest import run_test_git
 
 
@@ -106,3 +107,75 @@ def test_an_open_failure_names_the_path(temp_git_repo: Path, caplog: pytest.LogC
                 pass
 
     assert _errors(caplog, "squadron-run.flock: cannot open")
+
+
+# -- who holds the lock (slice 482 D7) -------------------------------------------------------
+
+
+def _lock_file(repo: Path) -> Path:
+    return repo / ".git" / "squadron-run.flock"
+
+
+def _refused(repo: Path) -> RunLockHeldError:
+    with pytest.raises(RunLockHeldError) as refused:
+        with project_run_lock(str(repo)):
+            pass
+    return refused.value
+
+
+def test_the_file_holds_only_the_new_holders_id(temp_git_repo: Path) -> None:
+    _lock_file(temp_git_repo).write_text("123456789\n")
+
+    with project_run_lock(str(temp_git_repo)):
+        assert _lock_file(temp_git_repo).read_text() == f"{os.getpid()}\n"
+        assert _refused(temp_git_repo).holder_pid == os.getpid()
+
+
+@pytest.mark.parametrize("left", [b"", b"text", b"0", b"-4", b"12 34", b"9" * 5000, b"\xff\xfe"])
+def test_a_file_without_one_process_id_names_nobody(temp_git_repo: Path, left: bytes) -> None:
+    with project_run_lock(str(temp_git_repo)):
+        _lock_file(temp_git_repo).write_bytes(left)
+
+        assert _refused(temp_git_repo).holder_pid is None
+
+
+def test_a_file_that_cannot_be_read_names_nobody(
+    temp_git_repo: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with project_run_lock(str(temp_git_repo)):
+        with patch.object(Path, "read_text", side_effect=PermissionError(13, "Permission denied")):
+            assert _refused(temp_git_repo).holder_pid is None
+
+    assert "cannot read the holder" in caplog.text
+
+
+def test_an_id_that_cannot_be_written_is_a_warning(
+    temp_git_repo: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with patch("squadron.pipeline.run_lock.os.write", side_effect=OSError(28, "No space left")):
+        with project_run_lock(str(temp_git_repo)):
+            assert _refused(temp_git_repo).holder_pid is None
+
+    [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert "cannot write the holder" in warning.getMessage()
+
+
+def test_only_an_absent_git_is_git_missing(
+    temp_git_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    with pytest.raises(GitEnvironmentError) as not_a_repository:
+        with project_run_lock(str(outside)):
+            pass
+    with patch("squadron.pipeline.run_lock.run_git", return_value=None):
+        with pytest.raises(GitEnvironmentError) as timed_out:
+            with project_run_lock(str(temp_git_repo)):
+                pass
+    monkeypatch.setenv("PATH", str(outside))
+    with pytest.raises(GitMissingError, match="cannot find the git dir"):
+        with project_run_lock(str(temp_git_repo)):
+            pass
+
+    assert not isinstance(not_a_repository.value, GitMissingError)
+    assert not isinstance(timed_out.value, GitMissingError)
