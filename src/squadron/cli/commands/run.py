@@ -93,7 +93,7 @@ from squadron.pipeline.loader import (
     validate_pipeline,
 )
 from squadron.pipeline.loop_config import NOT_CONVERGING_KEY
-from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
+from squadron.pipeline.models import REQUIRED_PARAM, ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.pause_hook import pause_command_configured, start_pause_command
 from squadron.pipeline.producer_only import ProducerOnlyError, narrow_for_params
 from squadron.pipeline.prompt_renderer import (
@@ -144,7 +144,7 @@ def _resolve_target(
     when the pipeline requires a target but none was supplied.
     """
     for name, default in definition.params.items():
-        if default == "required":
+        if default == REQUIRED_PARAM:
             if target is None:
                 raise typer.BadParameter(f"Pipeline '{definition.name}' requires a '{name}' argument.")
             return (name, target)
@@ -204,7 +204,7 @@ def _assemble_params(
     """
     # Start with pipeline defaults, excluding "required" markers
     params: dict[str, object] = {
-        key: value for key, value in definition.params.items() if value != "required"
+        key: value for key, value in definition.params.items() if value != REQUIRED_PARAM
     }
 
     binding = _resolve_target(definition, target)
@@ -710,7 +710,7 @@ def _handle_explain(
 
     # Explain has no target, so the merged params are defaults plus overrides.
     explain_params: dict[str, object] = {
-        key: value for key, value in definition.params.items() if value != "required"
+        key: value for key, value in definition.params.items() if value != REQUIRED_PARAM
     }
     _apply_param_overrides(explain_params, param)
     # As in _assemble_params: -m is the `model` param, so "{model}" steps show it (#215).

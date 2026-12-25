@@ -103,7 +103,7 @@ class PipelineInfo:
     description: str
     source: PipelineSource
     path: Path
-    # Declared params in declaration order: name -> default, or "required" (174).
+    # Declared params in declaration order: name -> default, or REQUIRED_PARAM (174).
     params: dict[str, str] = dataclasses.field(default_factory=dict[str, str])
     # Every same-named pipeline this one hides, nearest first (slice 940 D1, #283).
     hidden: tuple[PipelineInfo, ...] = ()

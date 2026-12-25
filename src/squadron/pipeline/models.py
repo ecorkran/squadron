@@ -18,6 +18,9 @@ if TYPE_CHECKING:
     from squadron.recipes.recipe_record import RecipeRecordSink
     from squadron.review.persistence import CfClientProtocol
 
+#: The value of a pipeline param that has no default: the caller must give one.
+REQUIRED_PARAM = "required"
+
 
 @dataclass
 class ValidationError:

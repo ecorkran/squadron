@@ -93,6 +93,7 @@ from squadron.pipeline.loop_config import (
 from squadron.pipeline.loop_ledger import LoopCommitLedger, claim_actions, start_ledger
 from squadron.pipeline.loop_resolve import ResolveError, final_review, has_notes, resolve_step
 from squadron.pipeline.models import (
+    REQUIRED_PARAM,
     ActionContext,
     ActionResult,
     PipelineDefinition,
@@ -607,7 +608,7 @@ async def execute_pipeline(
     # Merge params: definition defaults → caller params (caller wins)
     merged_params: dict[str, object] = {}
     for key, default in definition.params.items():
-        if default == "required":
+        if default == REQUIRED_PARAM:
             if key not in params:
                 raise ValueError(f"Missing required pipeline parameter: '{key}'")
             merged_params[key] = params[key]

@@ -356,22 +356,22 @@ usageByModel:
 
 ## Task 17 — `sq pipelines` as JSON (D9)
 
-- [ ] **17.1 One constant for the word `required`**, `REQUIRED_PARAM` in `pipeline/models.py`, used in `pipeline/classification.py`, `pipeline/executor.py`, `cli/commands/run.py` (three places) and `cli/commands/review_revise.py`
-- [ ] **17.2 Create `pipeline/pipeline_listing.py`** with `pipeline_document()`: it takes the name, description, source and params, and returns D9's object
-  - [ ] `params` keep the order of the file. A required one has `default` `null`
-- [ ] **17.3 Test it** in `tests/pipeline/test_pipeline_listing.py`: the order of the params, a required param, a default, and a pipeline without params
-  - [ ] `grep -rnE "(==|!=) \"required\"" src/squadron` finds nothing
-- [ ] **17.4 `list`**: `--json` prints the array sorted by name, and `--cwd DIR` takes project pipelines from `project_pipelines_dir(DIR)`, for the table too
-- [ ] **17.5 `show`**: `--json` prints one object, and `--cwd DIR` applies to the YAML and `--path` output too
-  - [ ] The name is resolved by `resolve_pipeline()`, as `show` does today; a path is not a name. A file that does not load prints an error that names it on stderr and exits 1, with nothing on stdout
-  - [ ] `--json` with `--path` is a usage error (exit 2)
-- [ ] **17.6 A `DIR` that is not an existing directory** is a usage error for both commands
-- [ ] **17.7 Test it** in `tests/cli/test_pipelines_command.py`
-  - [ ] `list --json --cwd` includes the project's pipelines with source `project`, and the same names as the table
-  - [ ] `show P4 --json`: name `p4`, source `built-in`, and `slice` the only required param
-  - [ ] A project pipeline that hides a built-in and is invalid YAML: exit 1, the file is named, stdout is empty
-  - [ ] `--cwd` with a missing directory: exit 2, for both. `--json --path`: exit 2
-  - [ ] The output without the new options is unchanged
+- [x] **17.1 One constant for the word `required`**, `REQUIRED_PARAM` in `pipeline/models.py`, used in `pipeline/classification.py`, `pipeline/executor.py`, `cli/commands/run.py` (three places) and `cli/commands/review_revise.py`
+- [x] **17.2 Create `pipeline/pipeline_listing.py`** with `pipeline_document()`: it takes the name, description, source and params, and returns D9's object
+  - [x] `params` keep the order of the file. A required one has `default` `null`
+- [x] **17.3 Test it** in `tests/pipeline/test_pipeline_listing.py`: the order of the params, a required param, a default, and a pipeline without params
+  - [x] `grep -rnE "(==|!=) \"required\"" src/squadron` finds nothing
+- [x] **17.4 `list`**: `--json` prints the array sorted by name, and `--cwd DIR` takes project pipelines from `project_pipelines_dir(DIR)`, for the table too
+- [x] **17.5 `show`**: `--json` prints one object, and `--cwd DIR` applies to the YAML and `--path` output too
+  - [x] The name is resolved by `resolve_pipeline()`, as `show` does today; a path is not a name. A file that does not load prints an error that names it on stderr and exits 1, with nothing on stdout
+  - [x] `--json` with `--path` is a usage error (exit 2)
+- [x] **17.6 A `DIR` that is not an existing directory** is a usage error for both commands
+- [x] **17.7 Test it** in `tests/cli/test_pipelines_command.py`
+  - [x] `list --json --cwd` includes the project's pipelines with source `project`, and the same names as the table
+  - [x] `show P4 --json`: name `p4`, source `built-in`, and `slice` the only required param
+  - [x] A project pipeline that hides a built-in and is invalid YAML: exit 1, the file is named, stdout is empty
+  - [x] `--cwd` with a missing directory: exit 2, for both. `--json --path`: exit 2
+  - [x] The output without the new options is unchanged
 
 **Commit**: `feat: add JSON output and --cwd to sq pipelines`
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
 from pathlib import Path
 from unittest.mock import patch
@@ -21,6 +22,7 @@ from squadron.pipeline.loader import (
     PipelineLocation,
     PipelineSource,
     load_pipeline,
+    project_pipelines_dir,
     resolve_pipeline,
 )
 from tests.cli.test_run_views import write_pipeline
@@ -273,6 +275,82 @@ class TestListingShadowMarker:
         result = CliRunner().invoke(app, ["pipelines", "list"])
 
         assert any("shadows built-in" in line and "p4" in line for line in result.stdout.splitlines())
+
+
+class TestPipelinesJsonAndCwd:
+    """``--json`` and ``--cwd`` of ``list`` and ``show`` (slice 481 D9)."""
+
+    @pytest.fixture
+    def project(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        """A project with its own pipeline; the shell is in another directory."""
+        shell = tmp_path / "shell"
+        shell.mkdir()
+        monkeypatch.chdir(shell)
+        project = tmp_path / "project"
+        write_pipeline(project_pipelines_dir(project), "my-loop")
+        return project
+
+    @staticmethod
+    def _run(*args: object) -> Result:
+        return CliRunner().invoke(app, ["pipelines", *map(str, args)])
+
+    def test_list_has_the_projects_pipelines_and_the_names_of_the_table(self, project: Path) -> None:
+        listed = self._run("list", "--json", "--cwd", project)
+        table = self._run("list", "--cwd", project)
+
+        assert listed.exit_code == 0, listed.output
+        documents = json.loads(listed.stdout)
+        names = [document["name"] for document in documents]
+        assert names == sorted(names)
+        sources = {document["name"]: document["source"] for document in documents}
+        assert sources["my-loop"] == "project"
+        rows = [line.split()[0] for line in table.stdout.splitlines() if line.startswith("  ")]
+        assert sorted(rows) == names
+
+    def test_show_a_built_in(self, project: Path) -> None:
+        result = self._run("show", "P4", "--json")
+
+        document = json.loads(result.stdout)
+        assert set(document) == {"name", "description", "source", "params"}
+        assert (document["name"], document["source"]) == ("p4", "built-in")
+        assert [p["name"] for p in document["params"] if p["required"]] == ["slice"]
+        [listed] = [d for d in json.loads(self._run("list", "--json").stdout) if d["name"] == "p4"]
+        assert document == listed
+
+    def test_show_takes_the_projects_file_for_every_output(self, project: Path) -> None:
+        path = project_pipelines_dir(project) / "my-loop.yaml"
+
+        shown = json.loads(self._run("show", "my-loop", "--json", "--cwd", project).stdout)
+
+        assert shown["source"] == "project"
+        assert self._run("show", "my-loop", "--path", "--cwd", project).stdout.strip() == str(path)
+        assert self._run("show", "my-loop", "--cwd", project).stdout.endswith(path.read_text())
+        assert self._run("show", "my-loop").exit_code == 1
+
+    @pytest.mark.parametrize("content", [b"steps: [unclosed\n", b"steps: 3\n", b"\xff"])
+    def test_a_broken_file_is_an_error_and_never_the_built_in_it_hides(
+        self, project: Path, content: bytes
+    ) -> None:
+        path = project_pipelines_dir(project) / "p4.yaml"
+        path.write_bytes(content)
+
+        result = self._run("show", "p4", "--json", "--cwd", project)
+
+        assert result.exit_code == 1
+        assert result.stdout == ""
+        assert f"cannot load {path}" in result.stderr
+
+    def test_a_path_is_not_a_name(self, project: Path) -> None:
+        path = project_pipelines_dir(project) / "my-loop.yaml"
+
+        assert self._run("show", path, "--json").exit_code == 1
+
+    def test_usage_errors(self, project: Path) -> None:
+        missing = project / "missing"
+
+        assert self._run("list", "--cwd", missing).exit_code == 2
+        assert self._run("show", "p4", "--cwd", missing).exit_code == 2
+        assert self._run("show", "p4", "--json", "--path").exit_code == 2
 
 
 class TestPipelinesCopy:
