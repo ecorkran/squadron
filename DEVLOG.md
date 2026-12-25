@@ -18,7 +18,8 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 - **Phase 2 done:** `480-arch.agent-facing-interface.md`. Reviewed three times with `sq review arch` (claude-fable-5-2, CONCERNS each time, no FAIL). The findings after the last one were answered in the document and not reviewed again.
 - **Main decision:** `sq run` and `sq review` gain a background form, and the MCP server calls it. Work then outlives the window that started it, from a shell too.
 - **Left out of the server:** setup, login, config, benchmarks, replays, metrology.
-- **Next:** Phase 3, the slice plan. Four slices expected: agent overview, background runs, MCP server for pipelines, reviews.
+- **Phase 3 done:** `480-slices.agent-facing-interface.md`, five slices: 480 agent overview, 481 run outcomes for outside callers, 482 background runs, 483 MCP server for pipelines, 484 background reviews. #74 (`mcp` 2.x) is a separate fix before 483.
+- **Next:** Phase 4, starting with 480.
 
 
 **p6: devlog-4**
