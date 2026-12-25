@@ -19,9 +19,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `claude-code-review` recipe has Claude Code's own `/code-review` do a code review, with its findings in squadron's review file and revise loop. Name it with `--model claude-code-review` on `sq review code` or `sq review pr`, or `-p review-model=claude-code-review` on a pipeline run (`code-review-model` on `P56` and `P456`). It needs a Claude login. No default changed.
 - Recipes take a reviewer option `command: code-review`, so a recipe of your own can run `/code-review` on another model or beside a second reviewer. No shipped pipeline uses it by default. What it refuses and what gates: [docs/PIPELINES.md](docs/PIPELINES.md#claude-codes-code-review-as-a-reviewer).
 - `sq overview` prints a page that tells an AI agent what squadron does, which command to use when, and when not to use it. The same page is [docs/AGENT-OVERVIEW.md](docs/AGENT-OVERVIEW.md), and `sq --help` points to it.
+- `sq runs wait --json` and `sq runs list --json` say how a run can be continued. `resume_options` lists each way with its command, and `unfinished_pause` holds the question a failed or killed resume still has to answer. The end of `sq run` prints the same commands, so an exhausted loop now also shows that its last result can be accepted. See [docs/COMMANDS.md](docs/COMMANDS.md#runs-wait).
+- In the same JSON, `checkpoint.message` has the text of what blocks a paused run, such as its `BLOCKED:` line, and `checkpoint.has_pause_command` says whether the pause starts `pipeline.on_pause_command`. `kind` and `untrusted_text` are new too; the second names the keys whose text comes from a model, a document or a provider.
+- `sq runs list --project DIR` lists only the runs of one checkout, and each JSON entry has the run's `project_root`.
+- `sq pipelines list --json` and `sq pipelines show NAME --json` print each pipeline's description, source and parameters. `--cwd DIR` finds the project pipelines of another directory.
 
 ### Changed
 - Each `/sq:` command and Codex skill now opens with a sentence on what it does, so the command list in Claude Code and Codex says what each one is for. Installed copies get the new text with `sq install-commands`, and Codex skills with `sq install-commands --ide codex`.
+- A command set as `pipeline.on_pause_command` after a run has already paused is no longer started for that pause.
+
+### Fixed
+- `sq runs wait`, `sq runs list` and `sq runs prune` find a project's own pipeline from any directory, by looking where the run started. `checkpoint.max_rounds` is no longer `null` there and the listing no longer says `<pipeline unavailable>`. A default `sq runs prune` from another directory no longer removes such finished runs. No other existing JSON value changes.
+- When a new run loses its session, the message names the run's id instead of `unknown`.
 
 ## [0.26.2] - 20261224
 

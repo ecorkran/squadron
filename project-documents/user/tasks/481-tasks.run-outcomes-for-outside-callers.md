@@ -377,17 +377,18 @@ usageByModel:
 
 ## Task 18 — Documentation
 
-- [ ] **18.1 `docs/COMMANDS.md`**
-  - [ ] `runs wait`: each new key, the fields of an option, the four actions, what an empty list and `null` mean, `checkpoint.message` and `checkpoint.has_pause_command`. The closing sentence on when to resume points to `resume_options`
-  - [ ] `runs list`: the new keys and `--project`
-  - [ ] `pipelines list` and `pipelines show`: `--json` with its fields, and `--cwd`
-- [ ] **18.2 `docs/PIPELINES.md`**
-  - [ ] The table of markers gains `<directory unknown>`, `<directory gone>` and `<pipeline changed>`
-  - [ ] "Starting a command when a run pauses" names `checkpoint.has_pause_command` and says that a command configured after the pause is not started
-  - [ ] Sentences that quote the old end-of-run text match the new one
-- [ ] **18.3 `CHANGELOG.md`**, under `[Unreleased]`
-  - [ ] Added: the ways to continue a run in the JSON and at the end of a run; the project filter; the pipelines JSON and `--cwd`
-  - [ ] Fixed: a run's own project pipeline is found from any directory, so `max_rounds` is no longer `null` there, the listing no longer says `<pipeline unavailable>`, and a default `sq runs prune` keeps such finished runs. The message of a fresh run that loses its session names the run
+- [x] **18.1 `docs/COMMANDS.md`**
+  - [x] `runs wait`: each new key, the fields of an option, the four actions, what an empty list and `null` mean, `checkpoint.message` and `checkpoint.has_pause_command`. The closing sentence on when to resume points to `resume_options`
+  - [x] `runs list`: the new keys and `--project`
+  - [x] `pipelines list` and `pipelines show`: `--json` with its fields, and `--cwd`
+- [x] **18.2 `docs/PIPELINES.md`**
+  - [x] The table of markers gains `<directory unknown>`, `<directory gone>` and `<pipeline changed>`
+  - [x] "Starting a command when a run pauses" names `checkpoint.has_pause_command` and says that a command configured after the pause is not started
+  - [x] Sentences that quote the old end-of-run text match the new one
+- [x] **18.3 `CHANGELOG.md`**, under `[Unreleased]`
+  - [x] Added: the ways to continue a run in the JSON and at the end of a run; the project filter; the pipelines JSON and `--cwd`
+  - [x] Fixed: a run's own project pipeline is found from any directory, so `max_rounds` is no longer `null` there, the listing no longer says `<pipeline unavailable>`, and a default `sq runs prune` keeps such finished runs. The message of a fresh run that loses its session names the run
+- Note: `docs/AGENT-OVERVIEW.md` also points to `resume_options` and `has_pause_command`, since agents read that page first.
 
 **Commit**: `docs: describe the new run and pipeline JSON`
 

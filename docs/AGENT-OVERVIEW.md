@@ -110,12 +110,12 @@ sq runs wait design-31 --timeout 0 --json
 
 **Failed or orphaned.** `sq run --resume <id>` continues at the step that stopped. If `failure.kind` is `cost_cap`, resume only if more spending is allowed.
 
-**Paused.** `checkpoint.kind` says what it needs:
+**Paused.** `resume_options` lists the commands that continue it (empty: do not resume). If `checkpoint.has_pause_command` is true, leave the run alone. Otherwise go by `checkpoint.kind`:
 
-- `agent_question`, `parent_conflict`: read `question`, then `sq run --resume <id> --instructions "<answer>"`
-- `not_converging`: `sq run --resume <id> --decision accept`; if `split_advised` is true, split the slice instead
-- `usage_limit`: `sq run --resume <id>` after `resets_at`
-- Any other: read `reason` and the `review_file` before you resume
+- `agent_question`, `parent_conflict`: read `question`, then answer it
+- `not_converging`: accept; if `split_advised` is true, split the slice instead
+- `usage_limit`: resume after `resets_at`
+- Any other: read `reason`, `message`, `review_file` first
 
 ## Limits
 
