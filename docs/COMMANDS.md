@@ -816,7 +816,7 @@ sq run --resume <run-id> --instructions "Use the existing table." --background
 | `cf_failed` | Context Forge refuses the project |
 | `log_failed` | The run's log cannot be created or opened |
 | `start_timeout` | The checks before the start took more than 20 seconds. The process was stopped |
-| `start_unconfirmed` | The run is recorded, but its process ended before it confirmed the start. `run_id` and `log_path` are set. The run reads as `orphaned` and can be resumed |
+| `start_unconfirmed` | The run is recorded, but its process ended, or was stopped, before it confirmed the start. `message` says which and why. `run_id` and `log_path` are set. The run reads as `orphaned` and can be resumed |
 | `start_failed` | Anything else. `message` has the last lines the process wrote |
 
 After any failure except `start_unconfirmed`, nothing this command started is left, a new run has no record and no log, and a run to be resumed is as it was, its pause included.

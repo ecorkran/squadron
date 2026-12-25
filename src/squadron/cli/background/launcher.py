@@ -36,6 +36,7 @@ class StartResult(Enum):
     FAILED = auto()  # the worker said why
     TIMED_OUT = auto()
     LOST = auto()  # the worker is gone, or sent something that is no message
+    INTERRUPTED = auto()  # Ctrl-C in the launcher, which stopped the worker
 
 
 @dataclass(frozen=True)
@@ -106,7 +107,7 @@ class _Start:
                 self._let_end()
         except KeyboardInterrupt:
             self._stop()
-            raise StartInterruptedError(self._ended(StartResult.LOST)) from None
+            raise StartInterruptedError(self._ended(StartResult.INTERRUPTED)) from None
         except BaseException:
             self._stop()
             raise

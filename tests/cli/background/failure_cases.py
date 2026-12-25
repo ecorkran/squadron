@@ -166,9 +166,21 @@ NEW_RUN_CASES = {
         Kind.START_FAILED, [ONE_CALL], "out of luck", stand_in=READY + "sys.exit('out of luck')\n"
     ),
     "dies after the record": Case(
-        Kind.START_UNCONFIRMED, [ONE_CALL], "sq run --resume ", stand_in=RECORD + "sys.exit(3)\n"
+        Kind.START_UNCONFIRMED, [ONE_CALL], "ended with exit code 3", stand_in=RECORD + "sys.exit(3)\n"
     ),
     "silent after the record": Case(
-        Kind.START_UNCONFIRMED, [ONE_CALL], "sq run --resume ", stand_in=RECORD + SLEEP
+        Kind.START_UNCONFIRMED, [ONE_CALL], "took too long to confirm it", stand_in=RECORD + SLEEP
+    ),
+    "interrupted after the record": Case(
+        Kind.START_UNCONFIRMED,
+        [ONE_CALL],
+        "this command was interrupted",
+        stand_in=RECORD + "os.kill(os.getppid(), signal.SIGINT)\n" + SLEEP,
+    ),
+    "reports a failure after the record": Case(
+        Kind.START_UNCONFIRMED,
+        [ONE_CALL],
+        "the worker reported log_failed (disk full)",
+        stand_in=RECORD + "say('failed', failure={'kind': 'log_failed', 'message': 'disk full'})\n",
     ),
 }

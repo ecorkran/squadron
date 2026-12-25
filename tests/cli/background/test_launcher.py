@@ -180,6 +180,7 @@ def test_ctrl_c_stops_the_worker_and_is_raised_again(harness: Harness) -> None:
     thread.join()
     assert isinstance(raised.value, KeyboardInterrupt)
     start = raised.value.start
+    assert start.result is StartResult.INTERRUPTED
     assert start.go_sent is False and process_alive(start.pid) is False
     wait_for_end(harness.child())
 

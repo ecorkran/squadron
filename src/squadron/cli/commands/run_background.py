@@ -15,7 +15,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
 
-from squadron.cli.background.launcher import StartInterruptedError, WorkerStart, start_worker
+from squadron.cli.background.launcher import (
+    StartInterruptedError,
+    StartResult,
+    WorkerStart,
+    start_worker,
+)
 from squadron.cli.background.start import check_platform, print_start, start_failure
 from squadron.cli.background.start_failure import StartFailure
 from squadron.cli.commands.run_background_checks import NEW_FLAG
@@ -262,7 +267,7 @@ def _attempt(manager: StateManager, run_id: str) -> _Attempt:
                 return _Attempt(run_id, log_path, pid=start.pid)
             failure = start_failure(start, log_path, offset)
     if start.go_sent and _is_recorded_by(start, manager, run_id):
-        return _Attempt(run_id, log_path, failure=_unconfirmed(run_id))
+        return _Attempt(run_id, log_path, failure=_unconfirmed(start, run_id))
     return _Attempt(failure=failure)
 
 
@@ -281,9 +286,20 @@ def _failed_start(message: str) -> dict[str, object]:
     return StartFailure(StartFailureKind.START_FAILED, message).document()
 
 
-def _unconfirmed(run_id: str) -> dict[str, object]:
+def _unconfirmed(start: WorkerStart, run_id: str) -> dict[str, object]:
     return StartFailure(
         StartFailureKind.START_UNCONFIRMED,
-        f"Run {run_id} was recorded, but its worker ended before it confirmed the start. "
-        f"Its log may say why. To continue it: {resume_command(run_id)}",
+        f"Run {run_id} was recorded, but its start was not confirmed: {_why_unconfirmed(start)}. "
+        f"Its log may say more. To continue it: {resume_command(run_id)}",
     ).document()
+
+
+def _why_unconfirmed(start: WorkerStart) -> str:
+    """Who ended the worker of *start*, and why: often this command, not the worker."""
+    if start.result is StartResult.INTERRUPTED:
+        return "this command was interrupted and stopped the worker"
+    if start.result is StartResult.TIMED_OUT:
+        return "the worker took too long to confirm it and was stopped"
+    if start.failure is not None:
+        return f"the worker reported {start.failure['kind']} ({start.failure['message']})"
+    return f"the worker ended with exit code {start.exit_code}"
