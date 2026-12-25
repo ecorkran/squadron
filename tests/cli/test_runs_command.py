@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 
 from squadron.cli.app import app
 from squadron.cli.commands import runs
+from squadron.pipeline.control_params import RUN_UNTIL
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.pause_kind import CheckpointKind
 from squadron.pipeline.run_liveness import RunLiveness
@@ -31,6 +32,7 @@ from tests.pipeline.run_listing_support import (
     begin_owned,
     completed_batch_run,
     end,
+    fail_at,
     mixed_records,
     pause_at,
     write_batch_pipeline,
@@ -137,7 +139,12 @@ class TestRunsListJson:
             "liveness",
             "working_directory",
             "checkpoint",
+            "kind",
+            "resume_options",
+            "unfinished_pause",
+            "untrusted_text",
         }
+        assert entry["kind"] == "run"
         assert entry["run_id"] == run_id
         assert entry["pipeline"] == "steps"
         assert entry["params"] == {"slice": "199"}
@@ -189,6 +196,46 @@ class TestRunsListJson:
         assert [e["run_id"] for e in self._list_json()] == [batch]
         assert done in [e["run_id"] for e in self._list_json("--all")]
         assert [e["run_id"] for e in self._list_json("--all", "--pipeline", "steps")] == [done]
+
+    def _saved_as(self, sm: StateManager, run_id: str, **changes: object) -> str:
+        """Rewrite fields of a saved run, as a process that died leaves them."""
+        path = sm.runs_dir / f"{run_id}.json"
+        path.write_text(json.dumps(json.loads(path.read_text()) | changes))
+        return run_id
+
+    def _one_of_each(self, sm: StateManager) -> dict[str, str]:
+        """Runs by the way they stopped; the values are their ids."""
+        ids = {
+            "paused": begin(sm, "steps"),
+            "failed": begin(sm, "steps"),
+            "until": begin(sm, "steps", {RUN_UNTIL: "removed"}),
+            "orphaned": begin_owned(sm, "steps", exited_pid()),
+        }
+        fail_at(sm, ids["failed"], STEP_NAMES[0])
+        fail_at(sm, ids["until"], STEP_NAMES[0])
+        for name in ("paused", "orphaned"):
+            pause_at(sm, ids[name], STEP_NAMES[1], done=[STEP_NAMES[0]])
+        self._saved_as(sm, ids["orphaned"], status="running")
+        return ids | {"batch": completed_batch_run(sm, "batch")}
+
+    def test_an_entry_agrees_with_wait_about_how_a_run_continues(self, sm: StateManager) -> None:
+        ids = self._one_of_each(sm)
+        entries = {entry["run_id"]: entry for entry in self._list_json()}
+
+        for name, run_id in ids.items():
+            waited = CliRunner().invoke(app, ["runs", "wait", run_id, "--json", "--timeout", "0"])
+            document = json.loads(waited.stdout)
+            for key in ("kind", "resume_options", "checkpoint", "unfinished_pause"):
+                assert entries[run_id][key] == document[key], (name, key)
+            listed_text = entries[run_id]["untrusted_text"]
+            assert isinstance(listed_text, list)
+            left_out = set(document["untrusted_text"]) - set(listed_text)  # type: ignore[arg-type]
+            assert left_out == {"failure.message", "failure.agent_text"}
+
+        offered = {name: entries[run_id]["resume_options"] for name, run_id in ids.items()}
+        assert offered.pop("until") is None
+        assert all(offered.values())
+        assert entries[ids["orphaned"]]["unfinished_pause"] is not None
 
     def test_empty_listing_is_an_empty_array(self, sm: StateManager) -> None:
         assert self._list_json() == []

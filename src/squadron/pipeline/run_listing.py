@@ -17,7 +17,13 @@ from pathlib import Path
 from squadron.pipeline.batch_report import BatchReport
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.models import PipelineDefinition
-from squadron.pipeline.run_document import checkpoint_document
+from squadron.pipeline.run_document import (
+    RUN_KIND,
+    UNTRUSTED_PAUSE_TEXT,
+    checkpoint_document,
+    resume_options_document,
+    unfinished_pause_document,
+)
 from squadron.pipeline.run_liveness import (
     LivenessAssessment,
     ProcessCheck,
@@ -52,6 +58,9 @@ class RunSummary:
     liveness: LivenessAssessment | None = None
     active_step: str | None = None
     active_item: ActiveItem | None = None
+    # As in `sq runs wait --json` (slice 481).
+    resume_options: list[dict[str, object]] | None = None
+    unfinished_pause: dict[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -106,7 +115,7 @@ def list_run_summaries(
             resume, problem = resolve_resume(
                 state, state_manager.runs_dir, definitions, load_report, liveness
             )
-            definition = definitions.get(state) if paused else None
+            definition = definitions.get(state) if paused or resume is not None else None
         except RunDirectoryUnknownError:
             # One old run must not fail the list; its row says what is missing (481 D8).
             resume, problem, definition = None, ResumeProblem.DIRECTORY_UNKNOWN, None
@@ -119,6 +128,7 @@ def listing_document(listing: RunListing) -> list[dict[str, object]]:
     """``sq runs list --json``: one entry per row, keys documented in docs/COMMANDS.md."""
     return [
         {
+            "kind": RUN_KIND,
             "run_id": row.run_id,
             "pipeline": row.pipeline,
             "params": row.params,
@@ -128,6 +138,9 @@ def listing_document(listing: RunListing) -> list[dict[str, object]]:
             "liveness": row.liveness.liveness.value if row.liveness is not None else None,
             "working_directory": row.working_directory,
             "checkpoint": row.checkpoint,
+            "resume_options": row.resume_options,
+            "unfinished_pause": row.unfinished_pause,
+            "untrusted_text": list(UNTRUSTED_PAUSE_TEXT),
         }
         for row in listing.rows
     ]
@@ -154,4 +167,6 @@ def _summary(
         liveness=liveness,
         active_step=state.active_step if running else None,
         active_item=state.active_item if running else None,
+        resume_options=resume_options_document(state, resume),
+        unfinished_pause=unfinished_pause_document(state, resume, definition),
     )

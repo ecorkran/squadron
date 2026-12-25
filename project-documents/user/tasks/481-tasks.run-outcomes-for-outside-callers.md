@@ -233,14 +233,14 @@ usageByModel:
 
 ## Task 11 — The listing (`sq runs list --json`)
 
-- [ ] **11.1 Add the keys to each entry**: `kind`, `resume_options`, `unfinished_pause` and `untrusted_text`, which here leaves out the two `failure` paths
-  - [ ] `RunSummary` carries the options and the unfinished pause, with defaults so that existing constructions still work
-- [ ] **11.2 Test it**
-  - [ ] An entry has the same `resume_options`, `checkpoint` and `unfinished_pause` as `sq runs wait --json` for the same run: paused, failed, orphaned, a completed batch, and a failed `--until` run whose step was removed from the file (`resume_options` `null`)
-  - [ ] The exact key set in `test_runs_command.py` gains these four
-  - [ ] `test_unavailable_has_one_entry_per_pipeline` still finds no warning
-- [ ] **11.3 Load test** in `tests/load/test_run_outcome_latency.py`: with 100 runs in a temporary runs directory (paused, failed, orphaned and completed batches), `sq runs list --all --json` and `sq runs wait --json --timeout 0` through the test runner each finish within 2 seconds
-  - [ ] CI needs no change: it runs the whole suite. The time of the whole process, start-up included, is measured in Task 19.3
+- [x] **11.1 Add the keys to each entry**: `kind`, `resume_options`, `unfinished_pause` and `untrusted_text`, which here leaves out the two `failure` paths
+  - [x] `RunSummary` carries the options and the unfinished pause, with defaults so that existing constructions still work
+- [x] **11.2 Test it**
+  - [x] An entry has the same `resume_options`, `checkpoint` and `unfinished_pause` as `sq runs wait --json` for the same run: paused, failed, orphaned, a completed batch, and a failed `--until` run whose step was removed from the file (`resume_options` `null`)
+  - [x] The exact key set in `test_runs_command.py` gains these four
+  - [x] `test_unavailable_has_one_entry_per_pipeline` still finds no warning
+- [x] **11.3 Load test** in `tests/load/test_run_outcome_latency.py`: with 100 runs in a temporary runs directory (paused, failed, orphaned and completed batches), `sq runs list --all --json` and `sq runs wait --json --timeout 0` through the test runner each finish within 2 seconds
+  - [x] CI needs no change: it runs the whole suite. The time of the whole process, start-up included, is measured in Task 19.3
 
 **Commit**: `feat: report how to continue each run in sq runs list --json`
 
