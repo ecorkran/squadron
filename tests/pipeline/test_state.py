@@ -40,6 +40,8 @@ from squadron.pipeline.state import (
     first_unfinished_step_of,
     new_run_id,
 )
+from squadron.review.git_utils import checkout_root
+from tests.conftest import run_test_git
 from tests.pipeline.liveness_support import exited_pid
 
 # ---------------------------------------------------------------------------
@@ -1039,6 +1041,46 @@ class TestFindMatchingRun:
         match = state_manager.find_matching_run("pipe", {"s": "1"}, status="paused")
         assert match is not None
         assert match.run_id == rid2
+
+
+class TestFindMatchingRunOfAProject:
+    """``project_root`` limits the search to one checkout (slice 482 D5)."""
+
+    def _paused(self, mgr: StateManager, **recorded: str) -> str:
+        run_id = mgr.init_run("pipe", {}, **recorded)  # type: ignore[arg-type]
+        mgr.finalize(run_id, PipelineResult("pipe", ExecutionStatus.PAUSED, []))
+        time.sleep(0.01)
+        return run_id
+
+    def test_a_newer_match_of_another_project_is_passed_over(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        mine = self._paused(state_manager, project_root=str(tmp_path / "mine"))
+        self._paused(state_manager, project_root=str(tmp_path / "other"))
+
+        match = state_manager.find_matching_run("pipe", {}, project_root=tmp_path / "mine")
+
+        assert match is not None and match.run_id == mine
+
+    def test_a_separate_worktree_is_another_project(
+        self, state_manager: StateManager, temp_git_repo: Path, tmp_path: Path
+    ) -> None:
+        linked = tmp_path / "linked"
+        run_test_git(temp_git_repo, "worktree", "add", "-q", "-b", "other", str(linked))
+        self._paused(state_manager, working_directory=str(linked))
+        root = checkout_root(temp_git_repo)
+        assert root is not None
+
+        assert state_manager.find_matching_run("pipe", {}, project_root=root) is None
+
+    def test_a_run_that_cannot_be_placed_counts(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        run_id = self._paused(state_manager, working_directory=str(tmp_path / "gone"))
+
+        match = state_manager.find_matching_run("pipe", {}, project_root=tmp_path)
+
+        assert match is not None and match.run_id == run_id
 
 
 # ---------------------------------------------------------------------------

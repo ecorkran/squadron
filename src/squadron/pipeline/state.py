@@ -964,12 +964,22 @@ class StateManager:
         pipeline_name: str,
         params: dict[str, object],
         status: str | None = "paused",
+        *,
+        project_root: Path | None = None,
     ) -> RunState | None:
-        """Find most recent run matching pipeline+params with given status."""
+        """Find most recent run matching pipeline+params with given status.
+
+        With *project_root*, as ``checkout_root()`` gives it, only a run of that checkout
+        counts, and one whose checkout cannot be told (slice 482 D5).
+        """
+        from squadron.pipeline.run_project import run_checkout_root
+
         for run in self.list_runs(pipeline=pipeline_name, status=status):
             # The first head is recorded by the run itself, never typed by the caller.
             stored = {k: v for k, v in run.params.items() if k != RUN_FIRST_HEAD}
-            if stored == params:
+            if stored != params:
+                continue
+            if project_root is None or run_checkout_root(run) in (project_root, None):
                 return run
         return None
 

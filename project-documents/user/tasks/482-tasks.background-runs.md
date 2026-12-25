@@ -142,11 +142,11 @@ usageByModel:
 
 ## Task 6 — A paused run of the same project (D5)
 
-- [ ] **6.1 `find_matching_run()`** takes `project_root: Path | None = None`. With a root, a run counts when `run_checkout_root()` gives that root or `None`. Without one, as today. `run_project.py` is imported inside the function, as `run_liveness.py` is in `claim()`
-- [ ] **6.2 Test it** in `test_state.py`
-  - [ ] The newest match is in another project and an older one is in this one: the older one is found
-  - [ ] A separate worktree does not match. A run that cannot be placed does
-  - [ ] Without a root, the existing tests pass unchanged
+- [x] **6.1 `find_matching_run()`** takes `project_root: Path | None = None`. With a root, a run counts when `run_checkout_root()` gives that root or `None`. Without one, as today. `run_project.py` is imported inside the function, as `run_liveness.py` is in `claim()`
+- [x] **6.2 Test it** in `test_state.py`
+  - [x] The newest match is in another project and an older one is in this one: the older one is found
+  - [x] A separate worktree does not match. A run that cannot be placed does
+  - [x] Without a root, the existing tests pass unchanged
 
 **Commit**: `feat(pipeline): limit the search for a paused run to one project`
 
