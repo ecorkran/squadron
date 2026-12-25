@@ -10,7 +10,7 @@ projectState: 0.26.2 released; initiative 480 has its architecture, slice plan, 
   five designs and the tasks of slices 480 and 481; both are built before this slice
 dateCreated: 20261225
 dateUpdated: 20261225
-status: not_started
+status: in_progress
 turns: 48
 promptTokens: 2994583
 cachedTokens: 2694342
@@ -57,18 +57,18 @@ usageByModel:
 
 ## Task 1 — The log file (`src/squadron/pipeline/run_log.py`)
 
-- [ ] **1.1 Create the module** (D9). It imports nothing from `state.py`, which will import it
-  - [ ] `run_log_path(runs_dir, run_id) -> Path`: `<runs_dir>/<run_id>.log`
-  - [ ] `locked_run_log(runs_dir, run_id)`, a context manager: opens the log for appending, without emptying it, takes an exclusive lock with `lock_exclusive_nowait()` (`core/file_lock.py`) and yields that handle, which holds the lock and is used only to empty the file. A held lock raises `RunLogHeldError`
-  - [ ] After it has the lock, it compares the inode of the open file with that of the path. When they differ or the path is gone, it closes the file and opens the path again
-  - [ ] `remove_run_log(runs_dir, run_id) -> None`: a missing file is fine; any other `OSError` propagates
-  - [ ] `remove_stray_logs(runs_dir, has_record)`: removes each `*.log` that was last changed more than an hour ago (a named constant) and has no record, while it holds that log's lock. A held lock is skipped, and an `OSError` is logged as a warning. `has_record` is a function, since the module cannot import `state.py`
-- [ ] **1.2 Test it** in `tests/pipeline/test_run_log.py`
-  - [ ] An existing log keeps its content when it is locked
-  - [ ] A second lock on the same id, from the same process and from another one, raises `RunLogHeldError`. After the first closes, it works
-  - [ ] The log is removed and created again between open and lock: the lock is on the new file
-  - [ ] A directory that is not writable raises `OSError`
-  - [ ] Stray logs: an old one without a record goes. A recent one, a locked one, one with a record and `claim.flock` stay
+- [x] **1.1 Create the module** (D9). It imports nothing from `state.py`, which will import it
+  - [x] `run_log_path(runs_dir, run_id) -> Path`: `<runs_dir>/<run_id>.log`
+  - [x] `locked_run_log(runs_dir, run_id)`, a context manager: opens the log for appending, without emptying it, takes an exclusive lock with `lock_exclusive_nowait()` (`core/file_lock.py`) and yields that handle, which holds the lock and is used only to empty the file. A held lock raises `RunLogHeldError`
+  - [x] After it has the lock, it compares the inode of the open file with that of the path. When they differ or the path is gone, it closes the file and opens the path again
+  - [x] `remove_run_log(runs_dir, run_id) -> None`: a missing file is fine; any other `OSError` propagates
+  - [x] `remove_stray_logs(runs_dir, has_record)`: removes each `*.log` that was last changed more than an hour ago (a named constant) and has no record, while it holds that log's lock. A held lock is skipped, and an `OSError` is logged as a warning. `has_record` is a function, since the module cannot import `state.py`
+- [x] **1.2 Test it** in `tests/pipeline/test_run_log.py`
+  - [x] An existing log keeps its content when it is locked
+  - [x] A second lock on the same id, from the same process and from another one, raises `RunLogHeldError`. After the first closes, it works
+  - [x] The log is removed and created again between open and lock: the lock is on the new file
+  - [x] A directory that is not writable raises `OSError`
+  - [x] Stray logs: an old one without a record goes. A recent one, a locked one, one with a record and `claim.flock` stay
 
 **Commit**: `feat(pipeline): add the log file of a run`
 
