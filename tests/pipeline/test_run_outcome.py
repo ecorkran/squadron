@@ -5,100 +5,44 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from typer.testing import CliRunner
 
-import squadron.pipeline.steps.loop  # noqa: F401 — trigger LoopStepType registration
 from squadron.cli.app import app
-from squadron.pipeline.convergence import ComparedReview, NotConvergingPause
-from squadron.pipeline.executor import ExecutionStatus, StepResult, execute_pipeline
+from squadron.pipeline.executor import ExecutionStatus, StepResult
 from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
-from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
+from squadron.pipeline.models import ActionResult, PipelineDefinition
 from squadron.pipeline.parent_conflict import ParentConflictPause
-from squadron.pipeline.run_outcome import (
-    CheckpointKind,
-    checkpoint_kind,
-    run_outcome,
-    usage_limit_resets_at,
-)
+from squadron.pipeline.pause_kind import CheckpointKind, checkpoint_kind
+from squadron.pipeline.run_document import usage_limit_resets_at
+from squadron.pipeline.run_outcome import run_outcome
+from squadron.pipeline.run_resume import RunDirectoryUnknownError
 from squadron.pipeline.run_wait import WaitOutcome
-from squadron.pipeline.state import StateManager
-from squadron.pipeline.steps import register_step_type
+from squadron.pipeline.state import RunState, StateManager
+from tests.pipeline.pause_support import (
+    action,
+    begin_run,
+    loop_definition,
+    paused_run,
+    review,
+    run_pipeline,
+    single,
+    stalled_step,
+)
 
 runner = CliRunner()
 
 
-def _register(name: str, action_type: str) -> None:
-    step_type = MagicMock()
-    step_type.expand.return_value = [(action_type, {})]
-    register_step_type(name, step_type)
-
-
-def _review(verdict: str) -> ActionResult:
-    return ActionResult(
-        success=True,
-        action_type="review",
-        outputs={"review_file": "project-documents/user/reviews/105-review.code.stub.md"},
-        verdict=verdict,
-        metadata={"template": "code"},
-    )
-
-
-def _action(results: list[ActionResult]) -> MagicMock:
-    action = MagicMock()
-    action.execute = AsyncMock(side_effect=results)
-    return action
-
-
-def _loop_definition() -> PipelineDefinition:
-    _register("_ro_review", "review")
-    loop = StepConfig(
-        step_type="loop",
-        name="revise-code",
-        config={
-            "max": "{max-revisions}",
-            "until": "review.pass",
-            "on_exhaust": "checkpoint",
-            "steps": [{"_ro_review": {}}],
-        },
-    )
-    return PipelineDefinition(
-        name="outcome", description="t", params={"max-revisions": "2"}, steps=[loop]
-    )
-
-
-def _single(name: str, action_type: str) -> PipelineDefinition:
-    _register(f"_ro_{name}", action_type)
-    step = StepConfig(step_type=f"_ro_{name}", name=name, config={})
-    return PipelineDefinition(name="outcome", description="t", params={}, steps=[step])
-
-
-async def _run(
-    tmp_path: Path, definition: PipelineDefinition, registry: dict[str, object]
-) -> tuple[StateManager, str]:
-    sm = StateManager(runs_dir=tmp_path / "runs")
-    run_id = sm.init_run("outcome", {})
-    result = await execute_pipeline(
-        definition,
-        {},
-        resolver=MagicMock(),
-        cf_client=MagicMock(),
-        run_id=run_id,
-        observer=sm.observer(run_id),
-        _action_registry=registry,
-    )
-    sm.finalize(run_id, result)
-    return sm, run_id
-
-
 @pytest.mark.asyncio
 async def test_exhausted_loop_reports_kind_round_limit_and_review_file(tmp_path: Path) -> None:
-    definition = _loop_definition()
-    sm, run_id = await _run(tmp_path, definition, {"review": _action([_review("FAIL")] * 2)})
+    definition = loop_definition()
+    sm, run_id = await run_pipeline(tmp_path, definition, {"review": action([review("FAIL")] * 2)})
 
-    doc = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), lambda _: definition)
+    doc = run_outcome(
+        run_id, WaitOutcome.PAUSED, sm.load(run_id), lambda _: definition, runs_dir=sm.runs_dir
+    )
 
     assert doc["outcome"] == "paused" and doc["status"] == "paused"
     assert doc["failure"] is None
@@ -114,13 +58,15 @@ async def test_exhausted_loop_reports_kind_round_limit_and_review_file(tmp_path:
 
 @pytest.mark.asyncio
 async def test_an_unloadable_pipeline_leaves_max_rounds_unknown(tmp_path: Path) -> None:
-    definition = _loop_definition()
-    sm, run_id = await _run(tmp_path, definition, {"review": _action([_review("FAIL")] * 2)})
+    definition = loop_definition()
+    sm, run_id = await run_pipeline(tmp_path, definition, {"review": action([review("FAIL")] * 2)})
 
-    def missing(_: str) -> PipelineDefinition:
+    def missing(_: RunState) -> PipelineDefinition:
         raise FileNotFoundError("gone")
 
-    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), missing)["checkpoint"]
+    checkpoint = run_outcome(
+        run_id, WaitOutcome.PAUSED, sm.load(run_id), missing, runs_dir=sm.runs_dir
+    )["checkpoint"]
 
     assert isinstance(checkpoint, dict) and checkpoint["max_rounds"] is None
 
@@ -130,9 +76,11 @@ async def test_a_hand_off_pause_is_awaits_human(tmp_path: Path) -> None:
     blocked = ActionResult(
         success=False, action_type="work", outputs={}, error="BLOCKED: needs a key", awaits_human=True
     )
-    sm, run_id = await _run(tmp_path, _single("implement", "work"), {"work": _action([blocked])})
+    sm, run_id = await run_pipeline(tmp_path, single("implement", "work"), {"work": action([blocked])})
 
-    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id))["checkpoint"]
+    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), runs_dir=sm.runs_dir)[
+        "checkpoint"
+    ]
 
     assert isinstance(checkpoint, dict)
     assert (checkpoint["kind"], checkpoint["is_loop"], checkpoint["round"]) == (
@@ -151,9 +99,9 @@ async def test_a_failed_run_reports_kind_step_and_message(tmp_path: Path) -> Non
         error="cost cap crossed",
         metadata={FAILURE_KIND_KEY: FailureKind.COST_CAP.value},
     )
-    sm, run_id = await _run(tmp_path, _single("implement", "work"), {"work": _action([capped])})
+    sm, run_id = await run_pipeline(tmp_path, single("implement", "work"), {"work": action([capped])})
 
-    doc = run_outcome(run_id, WaitOutcome.FAILED, sm.load(run_id))
+    doc = run_outcome(run_id, WaitOutcome.FAILED, sm.load(run_id), runs_dir=sm.runs_dir)
 
     assert doc["status"] == ExecutionStatus.FAILED.value and doc["checkpoint"] is None
     assert doc["failure"] == {
@@ -176,9 +124,9 @@ async def test_a_failed_artifact_check_reports_the_agents_text(tmp_path: Path) -
         error='no artifact; agent\'s final text: "I gave up."',
         metadata={FAILURE_KIND_KEY: FailureKind.ARTIFACT_MISSING.value, AGENT_TEXT_KEY: "I gave up."},
     )
-    sm, run_id = await _run(tmp_path, _single("design", "work"), {"work": _action([missing])})
+    sm, run_id = await run_pipeline(tmp_path, single("design", "work"), {"work": action([missing])})
 
-    doc = run_outcome(run_id, WaitOutcome.FAILED, sm.load(run_id))
+    doc = run_outcome(run_id, WaitOutcome.FAILED, sm.load(run_id), runs_dir=sm.runs_dir)
 
     assert doc["failure"] == {
         "kind": "artifact_missing",
@@ -188,8 +136,8 @@ async def test_a_failed_artifact_check_reports_the_agents_text(tmp_path: Path) -
     }
 
 
-def test_an_unreadable_run_carries_only_its_id_and_outcome() -> None:
-    assert run_outcome("run-x", WaitOutcome.NOT_FOUND, None) == {
+def test_an_unreadable_run_carries_only_its_id_and_outcome(tmp_path: Path) -> None:
+    assert run_outcome("run-x", WaitOutcome.NOT_FOUND, None, runs_dir=tmp_path) == {
         "run_id": "run-x",
         "outcome": "not_found",
     }
@@ -197,7 +145,7 @@ def test_an_unreadable_run_carries_only_its_id_and_outcome() -> None:
 
 def test_cli_json_with_zero_timeout_on_a_running_run(tmp_path: Path) -> None:
     sm = StateManager(runs_dir=tmp_path / "runs")
-    run_id = sm.init_run("outcome", {})
+    run_id = begin_run(sm)
 
     with patch("squadron.cli.commands.runs.StateManager", return_value=sm):
         result = runner.invoke(app, ["runs", "wait", run_id, "--timeout", "0", "--json"])
@@ -216,11 +164,13 @@ async def test_a_checkpoint_prompt_that_exits_is_interactive_checkpoint(
     paused = ActionResult(
         success=True, action_type="checkpoint", outputs={"checkpoint": "paused"}, verdict="CONCERNS"
     )
-    sm, run_id = await _run(
-        tmp_path, _single("design", "checkpoint"), {"checkpoint": _action([paused])}
+    sm, run_id = await run_pipeline(
+        tmp_path, single("design", "checkpoint"), {"checkpoint": action([paused])}
     )
 
-    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id))["checkpoint"]
+    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), runs_dir=sm.runs_dir)[
+        "checkpoint"
+    ]
 
     assert isinstance(checkpoint, dict)
     assert (checkpoint["kind"], checkpoint["verdict"]) == ("interactive_checkpoint", "CONCERNS")
@@ -228,12 +178,14 @@ async def test_a_checkpoint_prompt_that_exits_is_interactive_checkpoint(
 
 @pytest.mark.asyncio
 async def test_a_completed_run_lists_every_review_in_order(tmp_path: Path) -> None:
-    definition = _loop_definition()
-    sm, run_id = await _run(
-        tmp_path, definition, {"review": _action([_review("FAIL"), _review("PASS")])}
+    definition = loop_definition()
+    sm, run_id = await run_pipeline(
+        tmp_path, definition, {"review": action([review("FAIL"), review("PASS")])}
     )
 
-    doc = run_outcome(run_id, WaitOutcome.COMPLETED, sm.load(run_id), lambda _: definition)
+    doc = run_outcome(
+        run_id, WaitOutcome.COMPLETED, sm.load(run_id), lambda _: definition, runs_dir=sm.runs_dir
+    )
 
     assert doc["status"] == "completed"
     path = "project-documents/user/reviews/105-review.code.stub.md"
@@ -262,9 +214,12 @@ async def test_a_completed_run_lists_every_review_in_order(tmp_path: Path) -> No
 @pytest.mark.asyncio
 async def test_a_run_with_no_review_has_an_empty_reviews_list(tmp_path: Path) -> None:
     done = ActionResult(success=True, action_type="work", outputs={})
-    sm, run_id = await _run(tmp_path, _single("implement", "work"), {"work": _action([done])})
+    sm, run_id = await run_pipeline(tmp_path, single("implement", "work"), {"work": action([done])})
 
-    assert run_outcome(run_id, WaitOutcome.COMPLETED, sm.load(run_id))["reviews"] == []
+    assert (
+        run_outcome(run_id, WaitOutcome.COMPLETED, sm.load(run_id), runs_dir=sm.runs_dir)["reviews"]
+        == []
+    )
 
 
 @pytest.mark.asyncio
@@ -282,10 +237,10 @@ async def test_a_usage_limit_pause_reports_kind_and_reset_time(tmp_path: Path) -
             USAGE_LIMIT_RESETS_AT_KEY: 1792547400,
         },
     )
-    sm, run_id = await _run(tmp_path, _single("implement", "work"), {"work": _action([limited])})
+    sm, run_id = await run_pipeline(tmp_path, single("implement", "work"), {"work": action([limited])})
 
     state = sm.load(run_id)
-    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, state)["checkpoint"]
+    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, state, runs_dir=sm.runs_dir)["checkpoint"]
 
     assert state.status == ExecutionStatus.PAUSED.value
     assert isinstance(checkpoint, dict)
@@ -313,10 +268,10 @@ async def test_an_agent_question_pause_reports_kind_and_question(
             AGENT_REPLY_KEY: "Option A or option B.\nWhich option do you want?",
         },
     )
-    sm, run_id = await _run(tmp_path, _single("design", "work"), {"work": _action([asked])})
+    sm, run_id = await run_pipeline(tmp_path, single("design", "work"), {"work": action([asked])})
 
     state = sm.load(run_id)
-    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, state)["checkpoint"]
+    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, state, runs_dir=sm.runs_dir)["checkpoint"]
 
     assert state.status == ExecutionStatus.PAUSED.value
     assert isinstance(checkpoint, dict)
@@ -331,16 +286,16 @@ def test_a_parent_conflict_pause_reports_its_own_question_review_and_round(
     tmp_path: Path, exhausted: bool
 ) -> None:
     """The record wins over action results, and over ``loop_exhausted`` (slice 438 D5)."""
-    definition = _loop_definition()
+    definition = loop_definition()
     sm = StateManager(runs_dir=tmp_path / "runs")
-    run_id = sm.init_run("outcome", {})
+    run_id = begin_run(sm)
     sm.record_step_completed(
         run_id,
         StepResult(
             step_name="revise-code",
             step_type="loop",
             status=ExecutionStatus.PAUSED,
-            action_results=[_review("FAIL")] if exhausted else [],
+            action_results=[review("FAIL")] if exhausted else [],
             iteration=2,
             exhausted=exhausted,
             parent_conflict=ParentConflictPause(
@@ -349,9 +304,9 @@ def test_a_parent_conflict_pause_reports_its_own_question_review_and_round(
         ),
     )
 
-    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), lambda _: definition)[
-        "checkpoint"
-    ]
+    checkpoint = run_outcome(
+        run_id, WaitOutcome.PAUSED, sm.load(run_id), lambda _: definition, runs_dir=sm.runs_dir
+    )["checkpoint"]
 
     assert isinstance(checkpoint, dict)
     assert checkpoint["kind"] == "parent_conflict"
@@ -362,7 +317,7 @@ def test_a_parent_conflict_pause_reports_its_own_question_review_and_round(
 
 def test_a_pause_with_no_conflict_record_and_no_markers_is_other(tmp_path: Path) -> None:
     sm = StateManager(runs_dir=tmp_path / "runs")
-    run_id = sm.init_run("outcome", {})
+    run_id = begin_run(sm)
     sm.record_step_completed(
         run_id,
         StepResult(
@@ -370,7 +325,9 @@ def test_a_pause_with_no_conflict_record_and_no_markers_is_other(tmp_path: Path)
         ),
     )
 
-    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id))["checkpoint"]
+    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), runs_dir=sm.runs_dir)[
+        "checkpoint"
+    ]
 
     assert isinstance(checkpoint, dict)
     assert (checkpoint["kind"], checkpoint["question"], checkpoint["review_file"]) == (
@@ -382,7 +339,9 @@ def test_a_pause_with_no_conflict_record_and_no_markers_is_other(tmp_path: Path)
 
 @pytest.mark.asyncio
 async def test_checkpoint_kind_of_an_exhausted_loop(tmp_path: Path) -> None:
-    sm, run_id = await _run(tmp_path, _loop_definition(), {"review": _action([_review("FAIL")] * 2)})
+    sm, run_id = await run_pipeline(
+        tmp_path, loop_definition(), {"review": action([review("FAIL")] * 2)}
+    )
 
     assert checkpoint_kind(sm.load(run_id)) is CheckpointKind.LOOP_EXHAUSTED
 
@@ -401,7 +360,7 @@ async def test_checkpoint_kind_of_a_writers_question(tmp_path: Path) -> None:
             AGENT_QUESTION_KEY: "Which option?",
         },
     )
-    sm, run_id = await _run(tmp_path, _single("implement", "work"), {"work": _action([asked])})
+    sm, run_id = await run_pipeline(tmp_path, single("implement", "work"), {"work": action([asked])})
 
     assert checkpoint_kind(sm.load(run_id)) is CheckpointKind.AGENT_QUESTION
 
@@ -411,7 +370,7 @@ async def test_checkpoint_kind_of_a_hand_off(tmp_path: Path) -> None:
     blocked = ActionResult(
         success=False, action_type="work", outputs={}, error="BLOCKED: x", awaits_human=True
     )
-    sm, run_id = await _run(tmp_path, _single("implement", "work"), {"work": _action([blocked])})
+    sm, run_id = await run_pipeline(tmp_path, single("implement", "work"), {"work": action([blocked])})
 
     assert checkpoint_kind(sm.load(run_id)) is CheckpointKind.AWAITS_HUMAN
 
@@ -419,7 +378,7 @@ async def test_checkpoint_kind_of_a_hand_off(tmp_path: Path) -> None:
 @pytest.mark.asyncio
 async def test_checkpoint_kind_and_reset_time_of_a_completed_run_are_none(tmp_path: Path) -> None:
     done = ActionResult(success=True, action_type="work", outputs={})
-    sm, run_id = await _run(tmp_path, _single("implement", "work"), {"work": _action([done])})
+    sm, run_id = await run_pipeline(tmp_path, single("implement", "work"), {"work": action([done])})
     state = sm.load(run_id)
 
     assert state.status == ExecutionStatus.COMPLETED.value
@@ -441,41 +400,21 @@ async def test_usage_limit_reset_time_comes_from_the_state(tmp_path: Path) -> No
             USAGE_LIMIT_RESETS_AT_KEY: 1792547400,
         },
     )
-    sm, run_id = await _run(tmp_path, _single("implement", "work"), {"work": _action([limited])})
+    sm, run_id = await run_pipeline(tmp_path, single("implement", "work"), {"work": action([limited])})
     state = sm.load(run_id)
 
     assert checkpoint_kind(state) is CheckpointKind.USAGE_LIMIT
     assert usage_limit_resets_at(state) == "2026-10-21T01:50:00+00:00"
 
 
-def _stalled_step(*, exhausted: bool) -> StepResult:
-    counts = {"fail": 2, "concern": 8, "note": 15, "pass": 2}
-    later = {"fail": 2, "concern": 10, "note": 11, "pass": 1}
-    return StepResult(
-        step_name="revise-code",
-        step_type="loop",
-        status=ExecutionStatus.PAUSED,
-        action_results=[_review("CONCERNS")] if exhausted else [],
-        iteration=2,
-        exhausted=exhausted,
-        not_converging=NotConvergingPause(
-            review_file="paused.md",
-            resume_round=2,
-            verdict="FAIL",
-            compared_reviews=(ComparedReview("FAIL", counts), ComparedReview("FAIL", later)),
-            document_path="docs/design.md",
-            document_lines=450,
-            max_lines=300,
-        ),
-    )
-
-
 def _checkpoint_of(tmp_path: Path, step: StepResult) -> dict[str, object]:
-    definition = _loop_definition()
+    definition = loop_definition()
     sm = StateManager(runs_dir=tmp_path / "runs")
-    run_id = sm.init_run("outcome", {})
+    run_id = begin_run(sm)
     sm.record_step_completed(run_id, step)
-    doc = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), lambda _: definition)
+    doc = run_outcome(
+        run_id, WaitOutcome.PAUSED, sm.load(run_id), lambda _: definition, runs_dir=sm.runs_dir
+    )
     checkpoint = doc["checkpoint"]
     assert isinstance(checkpoint, dict)
     return checkpoint  # type: ignore[return-value]
@@ -483,7 +422,7 @@ def _checkpoint_of(tmp_path: Path, step: StepResult) -> dict[str, object]:
 
 @pytest.mark.parametrize("exhausted", [False, True])
 def test_a_not_converging_pause_reports_its_record(tmp_path: Path, exhausted: bool) -> None:
-    checkpoint = _checkpoint_of(tmp_path, _stalled_step(exhausted=exhausted))
+    checkpoint = _checkpoint_of(tmp_path, stalled_step(exhausted=exhausted))
 
     assert checkpoint["kind"] == "not_converging"
     assert (checkpoint["round"], checkpoint["max_rounds"]) == (2, 2)
@@ -511,7 +450,7 @@ def test_other_pauses_report_no_convergence(
         step_name="revise-code",
         step_type="loop",
         status=ExecutionStatus.PAUSED,
-        action_results=[_review("FAIL")],
+        action_results=[review("FAIL")],
         iteration=2,
         exhausted=True,
         parent_conflict=conflict,
@@ -522,12 +461,12 @@ def test_other_pauses_report_no_convergence(
 
 def test_an_old_state_files_exhausted_loop_is_still_loop_exhausted(tmp_path: Path) -> None:
     sm = StateManager(runs_dir=tmp_path / "runs")
-    run_id = sm.init_run("outcome", {})
+    run_id = begin_run(sm)
     step = StepResult(
         step_name="revise-code",
         step_type="loop",
         status=ExecutionStatus.PAUSED,
-        action_results=[_review("FAIL")],
+        action_results=[review("FAIL")],
         iteration=2,
         exhausted=True,
     )
@@ -544,11 +483,11 @@ def test_an_old_state_files_exhausted_loop_is_still_loop_exhausted(tmp_path: Pat
 def test_each_review_entry_counts_its_findings(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    counted, unknown = _review("FAIL"), _review("FAIL")
+    counted, unknown = review("FAIL"), review("FAIL")
     counted.findings = [{"severity": s} for s in ("fail", "concern", "concern", "note")]
     unknown.findings = [{"severity": "blocker"}]
     sm = StateManager(runs_dir=tmp_path / "runs")
-    run_id = sm.init_run("outcome", {})
+    run_id = begin_run(sm)
     sm.record_step_completed(
         run_id,
         StepResult(
@@ -560,7 +499,7 @@ def test_each_review_entry_counts_its_findings(
         ),
     )
 
-    doc = run_outcome(run_id, WaitOutcome.COMPLETED, sm.load(run_id))
+    doc = run_outcome(run_id, WaitOutcome.COMPLETED, sm.load(run_id), runs_dir=sm.runs_dir)
 
     reviews = doc["reviews"]
     assert isinstance(reviews, list)
@@ -569,3 +508,39 @@ def test_each_review_entry_counts_its_findings(
         None,
     ]
     assert any(r.levelno == logging.WARNING for r in caplog.records)
+
+
+def _without_directory(state: RunState) -> RunState:
+    return state.model_copy(update={"working_directory": None})
+
+
+def test_a_run_without_a_directory_is_refused_until_one_is_given(tmp_path: Path) -> None:
+    sm = StateManager(runs_dir=tmp_path / "runs")
+    run_id, _ = paused_run(sm, CheckpointKind.LOOP_EXHAUSTED)
+    recorded = sm.load(run_id)
+    state = _without_directory(recorded)
+    assert recorded.working_directory is not None
+
+    with pytest.raises(RunDirectoryUnknownError, match=run_id):
+        run_outcome(run_id, WaitOutcome.PAUSED, state, runs_dir=sm.runs_dir)
+    given = Path(recorded.working_directory)
+    checkpoint = run_outcome(
+        run_id, WaitOutcome.PAUSED, state, unrecorded_directory=given, runs_dir=sm.runs_dir
+    )["checkpoint"]
+
+    assert isinstance(checkpoint, dict) and checkpoint["max_rounds"] == 2
+
+
+@pytest.mark.parametrize("flag", [True, False, None])
+def test_the_checkpoint_says_whether_the_pause_starts_a_command(
+    tmp_path: Path, flag: bool | None
+) -> None:
+    sm = StateManager(runs_dir=tmp_path / "runs")
+    run_id, _ = paused_run(sm, CheckpointKind.OTHER)
+    state = sm.load(run_id)
+    assert state.checkpoint is not None
+    state.checkpoint.has_pause_command = flag  # None: a record from before the flag
+
+    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, state, runs_dir=sm.runs_dir)["checkpoint"]
+
+    assert isinstance(checkpoint, dict) and checkpoint["has_pause_command"] is flag

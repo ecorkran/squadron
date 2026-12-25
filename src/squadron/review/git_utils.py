@@ -401,10 +401,44 @@ def find_git_root(cwd: str) -> str | None:
     Returns the absolute path string, or ``None`` if ``cwd`` is not inside
     a git repository or git is unavailable.
     """
-    result = run_git(["rev-parse", "--show-toplevel"], cwd=cwd)
-    if result is not None and result.returncode == 0 and result.stdout.strip():
-        return result.stdout.strip()
-    return None
+    result = _show_toplevel(cwd)
+    return _toplevel(result) if result is not None else None
+
+
+def checkout_root(directory: Path) -> Path | None:
+    """The resolved root of the checkout that holds *directory*.
+
+    Outside a repository that is the resolved directory itself. ``None`` only when git
+    cannot be run, which ``find_git_root`` does not tell apart from "no repository".
+    When git refuses to answer inside a repository, such as one another user owns, the
+    directory stands in for the root and a warning gives git's reason.
+    """
+    result = _show_toplevel(str(directory))
+    if result is None:
+        return None
+    if result.returncode != 0 and _NO_REPOSITORY not in result.stderr:
+        _logger.warning(
+            "git refused to name the repository root of %s; using the directory itself: %s",
+            directory,
+            result.stderr.strip(),
+        )
+    return Path(_toplevel(result) or directory).resolve()
+
+
+#: What git says, untranslated, about a directory outside any repository.
+_NO_REPOSITORY = "not a git repository"
+
+
+def _show_toplevel(cwd: str) -> subprocess.CompletedProcess[str] | None:
+    untranslated = {**os.environ, "LC_ALL": "C"}
+    return run_git(["rev-parse", "--show-toplevel"], cwd=cwd, env=untranslated)
+
+
+def _toplevel(result: subprocess.CompletedProcess[str]) -> str | None:
+    """The path ``git rev-parse --show-toplevel`` printed; ``None`` when git refused."""
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
 
 
 class GitRangeUnavailableError(Exception):

@@ -24,6 +24,7 @@ from squadron.pipeline.actions.dispatch import SKIPPED_KEY
 from squadron.pipeline.branch_ops import slice_task_paths
 from squadron.pipeline.git_ops import parse_slice_index
 from squadron.pipeline.models import ActionResult, ValidationError
+from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.steps import StepTypeName
 from squadron.pr.tasks import BLOCKED_MARKER, block_reason, parse_blocked_markers
 
@@ -88,7 +89,7 @@ class BlockedTasksAction:
         msg = (
             f"{len(markers)} blocked task(s) need the Project Manager: {shown}. "
             f"Resolve them, remove the {BLOCKED_MARKER} lines, then resume: "
-            f"sq run --resume {context.run_id}"
+            f"{resume_command(context.run_id)}"
         )
         _logger.warning("blocked-tasks: %s", msg)
         return ActionResult(

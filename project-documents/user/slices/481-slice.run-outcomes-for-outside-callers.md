@@ -10,7 +10,7 @@ interfaces:
 - 484
 dateCreated: 20261224
 dateUpdated: 20261225
-status: not_started
+status: complete
 turns: 43
 promptTokens: 3210875
 cachedTokens: 2966098
@@ -93,9 +93,11 @@ None. No new package.
 | Component | Change |
 |---|---|
 | `pipeline/pause_kind.py` (new) | Moved from `run_outcome.py`: `CheckpointKind`, `checkpoint_kind()` and the helpers they use (`_paused_step`, `_last_step`, `_checkpoint_kind`, `_metadata`, `_outputs`). New: `unfinished_pause_kind()` (D2), and `failed_action()` and `failure_kind_of()`, taken out of `_failure()` because the options, `checkpoint.message` and `failure` all need them |
-| `pipeline/run_resume.py` (new) | Moved from `run_listing.py`: `ResumeKind`, `ResumePoint`, `ResumeProblem`, `DefinitionCache`, `_resolve()`, `_resolve_step()` and `_resolve_items()`. The only `DefinitionLoader`, which is defined twice today. New: `resume_options()`, `load_run_definition()`, `narrow_for_run()` and `RunDirectoryUnknownError` (D8) |
+| `pipeline/run_resume.py` (new) | Moved from `run_listing.py`: `ResumeKind`, `ResumePoint`, `ResumeProblem`, `DefinitionCache`, `_resolve()`, `_resolve_step()` and `_resolve_items()`. The only `DefinitionLoader`, which is defined twice today. New: `load_run_definition()`, `narrow_for_run()` and `RunDirectoryUnknownError` (D8) |
+| `pipeline/resume_options.py` (new) | `ResumeAction`, `ResumeOption` and `resume_options()`, with the table of D2 |
 | `pipeline/producer_only.py` | `narrow_for_params()` moves here from `cli/commands/run_producer_only.py`, because the listing needs it (D8) |
 | `pipeline/resume_command.py` (new) | `resume_command(run_id, argument)` builds the `sq run --resume` command text (D3). It imports nothing from squadron, because `executor.py` needs it and `state.py` imports `executor.py` |
+| `pipeline/run_document.py` (new) | What the outcome document and the listing share: the `checkpoint` and `unfinished_pause` objects, moved from `run_outcome.py`, the options as JSON, `kind` and the untrusted keys |
 | `pipeline/run_outcome.py` | Adds `kind`, `resume_options`, `untrusted_text`, `checkpoint.message`, `checkpoint.has_pause_command` and `unfinished_pause` |
 | `pipeline/run_listing.py` | Adds the same keys and `project_root` to each entry; the project filter |
 | `pipeline/run_prune.py` | `plan_prune()` takes the loader that takes a `RunState` (D8) |
@@ -201,13 +203,13 @@ Status: decided
   `state.checkpoint` keeps the last pause after a resume, so it counts only when it names the same step.
 - **What such a run was asked.** `checkpoint` stays `null` for it, as documented. A new key beside
   `resume_options`, `unfinished_pause`, holds the same object `checkpoint` had for that pause, with the
-  question and the reply. It is `null` in every other case. Its `has_pause_command` describes the earlier
+  question and the reply. It is `null` in every other case, also when there is no resume point. Its `has_pause_command` describes the earlier
   pause: no command handles a run that failed or died.
 - **Orphaned runs.** Their recorded status is still `running`, so the resume point is worked out with the
   liveness that `wait` and the listing already assess. An orphaned run is resolved like a failed one. Any
   other running run gives `null`. In the listing, an orphaned run whose pipeline does not load is therefore
   counted in the summary line, as a failed one is.
-- One table in `run_resume.py` holds this. A test requires an entry for every `CheckpointKind`.
+- One table in `resume_options.py` holds this. A test requires an entry for every `CheckpointKind`.
 
 ### D3 — The terminal prints the same options
 Status: decided
@@ -455,8 +457,9 @@ Nothing.
 
 ### Verification Walkthrough
 
-This is a draft, to be refined with real output in Phase 6. The new keys and options do not exist yet.
-The demo pipeline makes one short haiku call per run and pauses. It was tried on the current version.
+Run on 20261225 with the code of this slice; the output below is what it printed. The demo pipeline makes
+one short haiku call per run and pauses, so it needs a signed-in Claude. It also needs `jq` and zsh or bash.
+Run ids and paths differ on each run.
 
 **1. Set up a scratch project.** Run from the squadron checkout, and keep the shell for all steps.
 
@@ -486,14 +489,33 @@ EOF
 **2. The terminal and the JSON agree, from any directory.**
 
 ```bash
-sq run pause-demo hello --run-id $id </dev/null
+sq run pause-demo hello --run-id $id --no-pause-hook </dev/null
 cd / && sq runs wait $id --json --timeout 0 2>/dev/null |
   jq '{kind, max: .checkpoint.max_rounds, hook: .checkpoint.has_pause_command, cmds: [.resume_options[].command]}'
 ```
 
-Expected: the run ends with two lines, `Run the last round again: sq run --resume <id>` and
-`Accept the last result and continue: sq run --resume <id> --decision accept`. The JSON has kind `run`,
-max `1`, hook `false` and the same two commands. On the current version max is `null` here.
+```
+run_id=demo-481-12919
+
+Pipeline 'pause-demo' — paused
+  Steps: 1
+    rounds: paused
+Run the last round again: sq run --resume demo-481-12919
+Accept the last result and continue: sq run --resume demo-481-12919 --decision accept
+{
+  "kind": "run",
+  "max": 1,
+  "hook": false,
+  "cmds": [
+    "sq run --resume demo-481-12919",
+    "sq run --resume demo-481-12919 --decision accept"
+  ]
+}
+```
+
+Before this slice, max was `null` here. Caveat: `--no-pause-hook` is there because your own configuration
+may have a `pipeline.on_pause_command`. Without it, that command is started for the demo run and hook is
+`true`, which is what happened on the first try.
 
 **3. The pause command.**
 
@@ -504,7 +526,14 @@ sq run pause-demo hello --run-id $id-nohook --no-pause-hook </dev/null
 for r in $id-hook $id-nohook; do sq runs wait $r --json --timeout 0 2>/dev/null | jq .checkpoint.has_pause_command; done
 ```
 
-Expected: `true`, then `false`. The configured command here is the shell utility `true`.
+Both runs end with the two lines of step 2. The loop then prints:
+
+```
+true
+false
+```
+
+The configured command here is the shell utility `true`. The project's setting replaces your own.
 
 **4. One project's runs.**
 
@@ -514,7 +543,16 @@ for d in "$demo/app" "$demo/app/sub" "$demo/link" "$demo/tree"; do
   sq runs list --json --project "$d" 2>/dev/null | jq length; done
 ```
 
-Expected: `3`, `3`, `3`, `0`.
+```
+3
+3
+3
+0
+```
+
+The last one is a separate worktree. Without `2>/dev/null`, a line on stderr counts the older runs that
+cannot be placed, here `60 runs were left out: no project root is recorded and the working directory is
+unknown or gone.`
 
 **5. A record from before this slice.**
 
@@ -525,7 +563,12 @@ sq runs wait $id --json --timeout 0 2>/dev/null | jq .checkpoint.has_pause_comma
 sq runs list --json --project "$demo/app" 2>/dev/null | jq -c ".[] | select(.run_id == \"$id\") | .project_root"
 ```
 
-Expected: `null` twice. The second one shows that the run is still found, by its working directory.
+```
+null
+null
+```
+
+The second one shows that the run is still found, by its working directory.
 
 **6. Pipelines as JSON.**
 
@@ -534,8 +577,16 @@ cd / && sq pipelines list --json --cwd "$demo/app" | jq -c '.[] | select(.name =
 sq pipelines show P4 --json | jq '{name, source, required: [.params[] | select(.required) | .name]}'
 ```
 
-Expected: source `project` with `word` required and `model` defaulting to `haiku`; then `p4`, `built-in`
-and `["slice"]`.
+```
+{"source":"project","params":[{"name":"word","required":true,"default":null},{"name":"model","required":false,"default":"haiku"}]}
+{
+  "name": "p4",
+  "source": "built-in",
+  "required": [
+    "slice"
+  ]
+}
+```
 
 **7. An option's command works as given.**
 
@@ -544,16 +595,63 @@ eval "$(sq runs wait $id --json --timeout 0 2>/dev/null | jq -r '.resume_options
 sq runs wait $id --json --timeout 0 2>/dev/null | jq -c '[.status, .resume_options]'
 ```
 
-Expected: the run completes with no model call, then `["completed",null]`.
+The command is started from `/` and moves to the run's directory. No model is called:
+
+```
+Resuming demo-481-12919 in /private/var/folders/.../app, where it started.
+loop accept: no review in scope, so no file is stamped pmAccepted
+
+Pipeline 'pause-demo' — completed
+  Steps: 1
+    rounds: completed
+["completed",null]
+```
 
 **8. Every kind of pause, and the clean-up.**
 
 ```bash
-cd "$repo" && uv run pytest tests/pipeline/test_run_resume.py tests/cli/test_run_recovery.py -v
+cd "$repo" && uv run pytest tests/pipeline/test_resume_options.py tests/cli/test_run_recovery.py -v
 sq runs prune $id $id-hook $id-nohook --yes; rm -rf "$demo"
 ```
 
-Expected: all pass, with one agreement case per `CheckpointKind`; then `Removed 3 run(s).`
+```
+tests/cli/test_run_recovery.py::test_a_pause_prints_the_options_of_the_json[loop_exhausted] PASSED
+...
+============================== 57 passed in 6.54s ==============================
+  Run ID                 Pipeline    Status     Reason     Age
+  ─────────────────────  ──────────  ─────────  ─────────  ───
+  demo-481-12919         pause-demo  completed  completed  9s
+  demo-481-12919-hook    pause-demo  paused     paused     24s
+  demo-481-12919-nohook  pause-demo  paused     paused     21s
+Removed 3 run(s).
+```
+
+`test_a_pause_prints_the_options_of_the_json` has one case for each of the eight values of `CheckpointKind`.
+Afterwards no `demo-481` file is left under `~/.config/squadron/runs/` and the scratch directory is gone.
+
+### Results
+
+Checked on 20261225.
+
+- **Time limits.** Each figure is the slowest of three runs of the installed `sq`, with copies of real runs
+  under a temporary `HOME`. `sq --version` alone takes 0.78 seconds.
+
+  | Command | Seconds |
+  |---|---|
+  | `sq runs wait --json --timeout 0`, runs of every status, the largest file 1 MB | 0.81 |
+  | `sq runs list --all --json`, 99 runs | 0.87 |
+  | `sq runs list --all --json`, 198 runs (each of the 99 twice) | 0.92 |
+  | The same with `--project` | 0.98 |
+
+- **Existing keys.** The listing of the 99 runs by the code before and after this slice, from the checkout and
+  from `/`: the same runs in the same order, and no existing key changed its value. The outcome documents of 16
+  of them, of every status, gave the same result, and each was the same from both directories.
+- **Success criteria.** All are met. Three points differ from the text above or add to it:
+  - The listing entry's five new keys are `kind`, `project_root`, `resume_options`, `unfinished_pause` and
+    `untrusted_text`. `checkpoint` gained `message` and `has_pause_command`.
+  - A saved pause whose resumed run died shows as one line at the end of the run, `Step <step> paused earlier:
+    <message or reason>`, when it asked no question.
+  - `docs/AGENT-OVERVIEW.md` names `resume_options` and `has_pause_command` too.
 
 ### Test Cases
 

@@ -93,6 +93,7 @@ from squadron.pipeline.loop_config import (
 from squadron.pipeline.loop_ledger import LoopCommitLedger, claim_actions, start_ledger
 from squadron.pipeline.loop_resolve import ResolveError, final_review, has_notes, resolve_step
 from squadron.pipeline.models import (
+    REQUIRED_PARAM,
     ActionContext,
     ActionResult,
     PipelineDefinition,
@@ -102,6 +103,7 @@ from squadron.pipeline.models import (
 )
 from squadron.pipeline.parent_conflict import ParentConflictPause, check_parent_conflict
 from squadron.pipeline.resolver import POOL_PREFIX
+from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.run_services import (
     RunServices,
     capture_of,
@@ -245,10 +247,12 @@ class LazySessionConnectError(Exception):
     can surface a step-specific error message.
     """
 
-    def __init__(self, step_name: str, cause: BaseException) -> None:
+    def __init__(self, step_name: str, cause: BaseException, run_id: str | None = None) -> None:
         super().__init__(f"lazy session connect failed before step '{step_name}': {cause}")
         self.step_name = step_name
         self.cause = cause
+        # Set by the caller that created the run, which the executor does not know.
+        self.run_id = run_id
 
 
 class ExecutionStatus(StrEnum):
@@ -473,7 +477,7 @@ def _prompt_checkpoint_interactive(
         f"  [{CHECKPOINT_KEY_ACCEPT}] Accept   — continue; findings above become override instructions"
     )
     print(f"  [{CHECKPOINT_KEY_OVERRIDE}] Override — enter custom instructions, then continue")
-    print(f"  [{CHECKPOINT_KEY_EXIT}] Exit     — save state; resume: sq run --resume {run_id}")
+    print(f"  [{CHECKPOINT_KEY_EXIT}] Exit     — save state; resume: {resume_command(run_id)}")
     print(_CHECKPOINT_RULE)
 
     while True:
@@ -604,7 +608,7 @@ async def execute_pipeline(
     # Merge params: definition defaults → caller params (caller wins)
     merged_params: dict[str, object] = {}
     for key, default in definition.params.items():
-        if default == "required":
+        if default == REQUIRED_PARAM:
             if key not in params:
                 raise ValueError(f"Missing required pipeline parameter: '{key}'")
             merged_params[key] = params[key]

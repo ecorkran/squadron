@@ -23,7 +23,8 @@ from squadron.pipeline.control_params import PARENT_CONFLICT_RULING
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.models import ActionContext, ActionResult, PipelineDefinition
-from squadron.pipeline.run_outcome import CheckpointKind, checkpoint_document
+from squadron.pipeline.pause_kind import CheckpointKind
+from squadron.pipeline.run_document import checkpoint_document
 from squadron.pipeline.state import StateManager
 from squadron.pipeline.steps.phase import RULES_STEP_PARAM, ArtifactKind
 from squadron.review.models import ReviewFinding, Severity, Verdict
@@ -177,7 +178,8 @@ async def _pause_then_resume(
         cf_client=_cf_client(),
     )
     assert paused.status == ExecutionStatus.PAUSED, paused.step_results[-1].error
-    document = checkpoint_document(project.runs.load(run_id), _shipped)
+    document = checkpoint_document(project.runs.load(run_id), definition)
+    assert document is not None
     before = list(fakes.calls)
 
     resumed = await resume_recorded(

@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from functools import partial
 from pathlib import Path
 
 import pytest
@@ -19,7 +18,8 @@ from squadron.pipeline.batch_report import BatchItemRecord, BatchReport, FlagKin
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.models import PipelineDefinition
-from squadron.pipeline.state import RunOwner, StateManager
+from squadron.pipeline.run_resume import DefinitionLoader
+from squadron.pipeline.state import RunOwner, RunState, StateManager
 
 EACH_STEP = "slices"
 SECOND_EACH_STEP = "fixes"
@@ -59,20 +59,25 @@ def write_batch_pipeline(
     (directory / f"{name}.yaml").write_text(text)
 
 
-def definition_loader(directory: Path) -> Callable[[str], PipelineDefinition]:
-    """``load_pipeline`` bound to *directory*; never reads the user or project dirs."""
-    return partial(load_pipeline, project_dir=directory, user_dir=directory / "no-user")
+def definition_loader(directory: Path) -> DefinitionLoader:
+    """Loads a run's pipeline from *directory*; never reads the user or project dirs."""
+
+    def load(state: RunState) -> PipelineDefinition:
+        return load_pipeline(state.load_target, project_dir=directory, user_dir=directory / "no-user")
+
+    return load
 
 
 class Counting[**P, R]:
-    """Wraps a loader and records every call's first argument."""
+    """Wraps a loader and records every call's first argument; for a run, its pipeline."""
 
     def __init__(self, inner: Callable[P, R]) -> None:
         self._inner = inner
         self.calls: list[object] = []
 
     def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R:
-        self.calls.append(args[0])
+        first = args[0]
+        self.calls.append(first.load_target if isinstance(first, RunState) else first)
         return self._inner(*args, **kwargs)
 
 

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from squadron.cli.run_views import at_cell
 from squadron.pipeline import item_resume
 from squadron.pipeline.batch_report import (
     BatchItemRecord,
@@ -19,20 +20,22 @@ from squadron.pipeline.batch_report import (
     ItemOutcome,
     report_json_path,
 )
+from squadron.pipeline.control_params import RUN_UNTIL
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.item_resume import ResumeRequest
 from squadron.pipeline.models import PipelineDefinition
-from squadron.pipeline.run_listing import (
+from squadron.pipeline.pause_kind import CheckpointKind
+from squadron.pipeline.run_listing import RunListing, RunSummary, list_run_summaries
+from squadron.pipeline.run_liveness import RunLiveness, process_alive
+from squadron.pipeline.run_resume import (
     ResumeKind,
     ResumePoint,
     ResumeProblem,
-    RunListing,
-    RunSummary,
-    list_run_summaries,
+    run_definition_loader,
 )
-from squadron.pipeline.run_liveness import RunLiveness, process_alive
-from squadron.pipeline.state import ActiveItem, StateManager
+from squadron.pipeline.state import ActiveItem, RunState, StateManager
 from tests.pipeline.liveness_support import exited_pid
+from tests.pipeline.pause_support import paused_run
 from tests.pipeline.run_listing_support import (
     EACH_STEP,
     SECOND_EACH_STEP,
@@ -52,7 +55,7 @@ from tests.pipeline.run_listing_support import (
     write_step_pipeline,
 )
 
-_LOGGER = "squadron.pipeline.run_listing"
+_LOGGER = "squadron.pipeline.run_resume"
 
 
 @pytest.fixture
@@ -74,7 +77,7 @@ def _list(
     *,
     include_all: bool = False,
     pipeline: str | None = None,
-    load_definition: Counting[[str], PipelineDefinition] | None = None,
+    load_definition: Counting[[RunState], PipelineDefinition] | None = None,
     load_report: Counting[[Path], BatchReport] | None = None,
 ) -> list[RunSummary]:
     return _listing(
@@ -93,7 +96,7 @@ def _listing(
     *,
     include_all: bool = False,
     pipeline: str | None = None,
-    load_definition: Counting[[str], PipelineDefinition] | None = None,
+    load_definition: Counting[[RunState], PipelineDefinition] | None = None,
     load_report: Counting[[Path], BatchReport] | None = None,
     process_alive: Callable[[int], bool | None] = process_alive,
 ) -> RunListing:
@@ -135,6 +138,9 @@ class TestRowTypes:
             "NO_UNFINISHED_STEP",
             "ITEM_RESUME_UNSUPPORTED",
             "REPORT_UNREADABLE",
+            "DIRECTORY_UNKNOWN",
+            "DIRECTORY_GONE",
+            "PIPELINE_CHANGED",
         }
 
 
@@ -185,8 +191,8 @@ class TestDefinitionLoading:
     def test_other_loader_errors_propagate(self, sm: StateManager, pipelines: Path) -> None:
         pause_at(sm, begin(sm, "steps"), STEP_NAMES[0])
 
-        def explode(name: str) -> PipelineDefinition:
-            raise RuntimeError(name)
+        def explode(state: RunState) -> PipelineDefinition:
+            raise RuntimeError(state.pipeline)
 
         with pytest.raises(RuntimeError, match="steps"):
             list_run_summaries(sm, pipeline=None, include_all=False, load_definition=explode)
@@ -201,7 +207,7 @@ class TestStepResume:
     def test_paused_run_resumes_at_the_paused_step(self, sm: StateManager, pipelines: Path) -> None:
         run_id = begin(sm, "steps")
         pause_at(sm, run_id, STEP_NAMES[1], done=[STEP_NAMES[0]])
-        definition = definition_loader(pipelines)("steps")
+        definition = definition_loader(pipelines)(sm.load(run_id))
 
         summary = _only(_list(sm, pipelines))
 
@@ -212,7 +218,7 @@ class TestStepResume:
     def test_failed_run_resumes_at_the_failed_step(self, sm: StateManager, pipelines: Path) -> None:
         run_id = begin(sm, "steps")
         fail_at(sm, run_id, STEP_NAMES[2], done=STEP_NAMES[:2])
-        definition = definition_loader(pipelines)("steps")
+        definition = definition_loader(pipelines)(sm.load(run_id))
 
         summary = _only(_list(sm, pipelines))
 
@@ -483,14 +489,32 @@ class TestLivenessRows:
         assert row.active_step == EACH_STEP
         assert row.active_item == item
 
-    def test_running_rows_load_no_definition_or_report(self, sm: StateManager, pipelines: Path) -> None:
-        begin_owned(sm, "gone", exited_pid())
+    def test_a_live_row_loads_nothing_and_an_orphaned_one_its_pipeline(
+        self, sm: StateManager, pipelines: Path
+    ) -> None:
+        begin_owned(sm, "steps", os.getpid())
         loader = Counting(definition_loader(pipelines))
+        assert _listing(sm, pipelines, load_definition=loader).unavailable == {}
+        assert loader.calls == []
 
+        begin_owned(sm, "gone", exited_pid())
         listing = _listing(sm, pipelines, load_definition=loader)
 
-        assert loader.calls == []
-        assert listing.unavailable == {}
+        assert loader.calls == ["gone"]
+        assert set(listing.unavailable) == {"gone"}
+        assert listing.unavailable_runs == 1
+
+    def test_an_orphaned_row_has_a_resume_point_and_shows_its_active_step(
+        self, sm: StateManager, pipelines: Path
+    ) -> None:
+        run_id = begin_owned(sm, "steps", exited_pid())
+        complete_steps(sm, run_id, STEP_NAMES[:1])
+        sm.record_step_started(run_id, STEP_NAMES[1])
+
+        row = _only(_list(sm, pipelines))
+
+        assert row.resume == ResumePoint(ResumeKind.STEP, STEP_NAMES[1])
+        assert at_cell(row) == STEP_NAMES[1]
 
     def test_unavailable_has_one_entry_per_pipeline(
         self, sm: StateManager, pipelines: Path, caplog: pytest.LogCaptureFixture
@@ -504,3 +528,88 @@ class TestLivenessRows:
         assert set(listing.unavailable) == {"gone-a", "gone-b"}
         assert listing.unavailable_runs == 3
         assert not caplog.records
+
+
+# ---------------------------------------------------------------------------
+# Runs whose directory or pipeline is not what it was (slice 481 D8)
+# ---------------------------------------------------------------------------
+
+
+class TestDirectoriesAndChangedPipelines:
+    def test_a_run_without_a_directory_does_not_fail_the_list(self, sm: StateManager) -> None:
+        run_id, _ = paused_run(sm, CheckpointKind.LOOP_EXHAUSTED)
+        old = begin(sm, "outcome")
+        pause_at(sm, old, "revise-code")
+
+        listing = list_run_summaries(sm, pipeline=None, include_all=False)
+        rows = {row.run_id: row for row in listing.rows}
+
+        assert rows[old].problem is ResumeProblem.DIRECTORY_UNKNOWN
+        assert rows[old].checkpoint is not None and rows[old].checkpoint["max_rounds"] is None
+        assert rows[run_id].resume is not None
+        assert rows[run_id].checkpoint is not None and rows[run_id].checkpoint["max_rounds"] == 2
+        assert listing.unavailable == {}
+
+    def test_a_removed_directory_leaves_nothing_to_resume(
+        self, sm: StateManager, pipelines: Path, tmp_path: Path
+    ) -> None:
+        gone = str(tmp_path / "removed")
+        paused = sm.init_run("steps", {}, working_directory=gone)
+        pause_at(sm, paused, STEP_NAMES[0])
+        batch = completed_batch_run(sm, "batch")
+        state = sm.load(batch)
+        state.working_directory = gone
+        sm._save(state)  # pyright: ignore[reportPrivateUsage]
+
+        rows = _list(sm, pipelines)
+
+        assert {row.run_id for row in rows} == {paused, batch}
+        assert {(row.resume, row.problem) for row in rows} == {(None, ResumeProblem.DIRECTORY_GONE)}
+
+    def test_paused_loops_of_one_pipeline_load_it_once(self, sm: StateManager) -> None:
+        for _ in range(3):
+            paused_run(sm, CheckpointKind.LOOP_EXHAUSTED)
+        loader = Counting(run_definition_loader(None))
+
+        rows = list_run_summaries(sm, pipeline=None, include_all=False, load_definition=loader).rows
+
+        assert [row.checkpoint and row.checkpoint["max_rounds"] for row in rows] == [2, 2, 2]
+        assert loader.calls == ["outcome"]
+
+    def test_an_until_run_whose_step_was_removed_is_listed(
+        self, sm: StateManager, pipelines: Path
+    ) -> None:
+        run_id = begin(sm, "steps", {RUN_UNTIL: "removed"})
+        fail_at(sm, run_id, STEP_NAMES[0])
+
+        assert _only(_list(sm, pipelines)).problem is ResumeProblem.PIPELINE_CHANGED
+
+
+# ---------------------------------------------------------------------------
+# One project's runs (slice 481 D7)
+# ---------------------------------------------------------------------------
+
+
+def test_a_project_filter_loads_no_pipeline_of_another_project_and_asks_git_once_per_directory(
+    sm: StateManager, pipelines: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mine, other = tmp_path / "mine", tmp_path / "other"
+    for directory in (mine, other):
+        directory.mkdir()
+    write_step_pipeline(pipelines, "others")
+    for name, directory in (("steps", mine), ("steps", mine), ("others", other), ("others", other)):
+        pause_at(sm, sm.init_run(name, {}, working_directory=str(directory)), STEP_NAMES[0])
+    unplaced = begin(sm, "others")
+    load_definition = Counting(definition_loader(pipelines))
+    find_root = Counting(lambda directory: directory)
+    monkeypatch.setattr("squadron.pipeline.run_listing.checkout_root", find_root)
+
+    listing = list_run_summaries(
+        sm, pipeline=None, include_all=True, project_root=mine, load_definition=load_definition
+    )
+
+    assert {row.working_directory for row in listing.rows} == {str(mine)}
+    assert unplaced not in {row.run_id for row in listing.rows}
+    assert listing.unplaced_runs == 1
+    assert set(load_definition.calls) == {"steps"}
+    assert sorted(map(str, find_root.calls)) == sorted([str(mine), str(other)])

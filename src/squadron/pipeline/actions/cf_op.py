@@ -17,6 +17,7 @@ from squadron.pipeline.actions.cf_decisions import pending_decisions
 from squadron.pipeline.intelligence.pools.models import PoolNotFoundError
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError
+from squadron.pipeline.resume_command import resume_command
 from squadron.providers.profiles import is_sdk_profile
 
 _logger = logging.getLogger(__name__)
@@ -182,7 +183,7 @@ def _decisions_pending(context: ActionContext, pending: list[str]) -> ActionResu
     """Hand the run to the Project Manager: an implement step must not start on these."""
     error = (
         f"slice design has {len(pending)} pending PM decision(s): {'; '.join(pending)}. "
-        f"Decide them in the design (Status: decided), then resume: sq run --resume {context.run_id}"
+        f"Decide them in the design (Status: decided), then resume: {resume_command(context.run_id)}"
     )
     _logger.warning("cf_op check_decisions: %s", error)
     return ActionResult(

@@ -42,8 +42,13 @@ def _user_dir() -> Path:
     return Path.home() / ".config" / "squadron" / "pipelines"
 
 
+def project_pipelines_dir(directory: Path) -> Path:
+    """Where the project in *directory* keeps its own pipelines."""
+    return directory / _PROJECT_PIPELINES_REL
+
+
 def _project_dir() -> Path:
-    return Path.cwd() / _PROJECT_PIPELINES_REL
+    return project_pipelines_dir(Path.cwd())
 
 
 class PipelineSource(StrEnum):
@@ -98,7 +103,7 @@ class PipelineInfo:
     description: str
     source: PipelineSource
     path: Path
-    # Declared params in declaration order: name -> default, or "required" (174).
+    # Declared params in declaration order: name -> default, or REQUIRED_PARAM (174).
     params: dict[str, str] = dataclasses.field(default_factory=dict[str, str])
     # Every same-named pipeline this one hides, nearest first (slice 940 D1, #283).
     hidden: tuple[PipelineInfo, ...] = ()
@@ -137,7 +142,7 @@ def _find_by_identity(directory: Path, identity: str) -> Path | None:
     return None
 
 
-def _load_yaml(path: Path) -> PipelineDefinition:
+def load_pipeline_file(path: Path) -> PipelineDefinition:
     """Read a YAML file, validate via PipelineSchema, return PipelineDefinition.
 
     Raises FileNotFoundError if the file doesn't exist.
@@ -176,9 +181,25 @@ def load_pipeline(
     """
     source_file = pipeline_file_path(name_or_path)
     if source_file is not None:
-        return _load_yaml(source_file)
-    location = resolve_pipeline(name_or_path, project_dir=project_dir, user_dir=user_dir)
-    definition = _load_yaml(location.path)
+        return load_pipeline_file(source_file)
+    return load_named_pipeline(name_or_path, project_dir=project_dir, user_dir=user_dir)
+
+
+def load_named_pipeline(
+    name: str,
+    *,
+    project_dir: Path | None = None,
+    user_dir: Path | None = None,
+) -> PipelineDefinition:
+    """Load the pipeline *name* from the project, user or built-in directory.
+
+    Unlike ``load_pipeline``, a file of that name in the current directory is not looked
+    for. With *project_dir* given, the current directory is not read at all.
+
+    Raises FileNotFoundError if the pipeline cannot be found.
+    """
+    location = resolve_pipeline(name, project_dir=project_dir, user_dir=user_dir)
+    definition = load_pipeline_file(location.path)
     _warn_on_missing_builtin_steps(location, definition)
     return definition
 
@@ -194,7 +215,7 @@ def _warn_on_missing_builtin_steps(location: PipelineLocation, definition: Pipel
     builtin_path = _find_by_identity(_BUILTIN_DIR, location.name)
     if builtin_path is None:
         return
-    missing = {s.step_type for s in _load_yaml(builtin_path).steps} - {
+    missing = {s.step_type for s in load_pipeline_file(builtin_path).steps} - {
         s.step_type for s in definition.steps
     }
     if missing:
@@ -289,8 +310,8 @@ def discover_pipelines(
                     params=dict(schema.params),
                     hidden=(previous, *previous.hidden) if previous is not None else (),
                 )
-            except (OSError, yaml.YAMLError, PydanticValidationError):
-                # Narrowed to: unreadable file, malformed YAML, or a document
+            except (OSError, UnicodeDecodeError, yaml.YAMLError, PydanticValidationError):
+                # Narrowed to: unreadable file, not UTF-8, malformed YAML, or a document
                 # shape that fails PipelineSchema validation. One bad
                 # pipeline file must not stop the rest of the directory scan.
                 _logger.warning("Skipping invalid pipeline file: %s", yaml_path, exc_info=True)

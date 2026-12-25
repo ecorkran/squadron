@@ -138,14 +138,14 @@ def test_every_resume_entry_point_uses_the_recorded_path(
 
 
 def test_definition_cache_loads_a_path_run_through_its_recorded_path(manager: StateManager) -> None:
-    from squadron.pipeline.run_listing import DefinitionCache
+    from squadron.pipeline.run_resume import DefinitionCache
 
     state = _state(manager, "foo", "/work/x/Foo.yaml")
     requested: list[str] = []
 
-    def loader(target: str) -> object:
-        requested.append(target)
-        raise FileNotFoundError(target)
+    def loader(run: RunState) -> object:
+        requested.append(run.load_target)
+        raise FileNotFoundError(run.load_target)
 
     cache = DefinitionCache(loader)  # pyright: ignore[reportArgumentType]
     assert cache.get(state) is None

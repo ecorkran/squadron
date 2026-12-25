@@ -11,6 +11,7 @@ import sys
 from collections.abc import Coroutine
 from contextlib import AbstractAsyncContextManager, ExitStack, nullcontext
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn, TextIO
 
@@ -38,13 +39,12 @@ from squadron.cli.commands.run_producer_only import (
     check_code_branch,
     check_producer_only_flags,
     dry_run_line,
-    narrow_for_params,
     print_stop_line,
     producer_only_record,
 )
 from squadron.cli.commands.run_until import apply_until, check_until_flags
+from squadron.cli.run_recovery import print_recovery
 from squadron.cli.run_views import render_run_status, status_color
-from squadron.config.keys import DOCUMENT_MAX_LINES_KEY
 from squadron.events import EventType, bootstrap_event_actions
 from squadron.events.contexts import PostActionContext
 from squadron.events.discovery import PluginLoadError
@@ -74,7 +74,7 @@ from squadron.pipeline.control_params import (
     RUN_MAX_COST,
     reserved_param_error,
 )
-from squadron.pipeline.convergence import NotConvergingPause, read_document_max_lines
+from squadron.pipeline.convergence import read_document_max_lines
 from squadron.pipeline.executor import (
     ExecutionStatus,
     LazySessionConnectError,
@@ -82,12 +82,10 @@ from squadron.pipeline.executor import (
     execute_pipeline,
     resolve_placeholders,
 )
-from squadron.pipeline.failure_kind import AGENT_QUESTION_KEY
 from squadron.pipeline.git_ops import GitEnvironmentError
 from squadron.pipeline.head_stamp import record_first_head
 from squadron.pipeline.intelligence.pools.backend import DefaultPoolBackend
 from squadron.pipeline.intelligence.pools.models import PoolNotFoundError
-from squadron.pipeline.item_eligibility import item_decisions
 from squadron.pipeline.loader import (
     load_pipeline,
     pipeline_file_path,
@@ -95,10 +93,9 @@ from squadron.pipeline.loader import (
     validate_pipeline,
 )
 from squadron.pipeline.loop_config import NOT_CONVERGING_KEY
-from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
-from squadron.pipeline.parent_conflict import ParentConflictPause
-from squadron.pipeline.pause_hook import start_pause_command
-from squadron.pipeline.producer_only import ProducerOnlyError
+from squadron.pipeline.models import REQUIRED_PARAM, ActionResult, PipelineDefinition, StepConfig
+from squadron.pipeline.pause_hook import pause_command_configured, start_pause_command
+from squadron.pipeline.producer_only import ProducerOnlyError, narrow_for_params
 from squadron.pipeline.prompt_renderer import (
     CompletionResult,
     PromptOnlyUnsupportedError,
@@ -106,12 +103,16 @@ from squadron.pipeline.prompt_renderer import (
     render_step_instructions,
 )
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError, ModelResolver
+from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.run_heartbeat import RunHeartbeat, heartbeat_interval_s
 from squadron.pipeline.run_liveness import is_live
 from squadron.pipeline.run_lock import RunLockError, pipeline_mutates, project_run_lock
+from squadron.pipeline.run_project import project_root_to_record
+from squadron.pipeline.run_resume import narrow_for_run
 from squadron.pipeline.run_session import classify_for_run, pipeline_session
 from squadron.pipeline.run_spend import read_cost_cap, remaining_budget
 from squadron.pipeline.state import (
+    STATE_READ_ERRORS,
     ExecutionMode,
     ProducerOnlyRecord,
     RunOwner,
@@ -143,7 +144,7 @@ def _resolve_target(
     when the pipeline requires a target but none was supplied.
     """
     for name, default in definition.params.items():
-        if default == "required":
+        if default == REQUIRED_PARAM:
             if target is None:
                 raise typer.BadParameter(f"Pipeline '{definition.name}' requires a '{name}' argument.")
             return (name, target)
@@ -203,7 +204,7 @@ def _assemble_params(
     """
     # Start with pipeline defaults, excluding "required" markers
     params: dict[str, object] = {
-        key: value for key, value in definition.params.items() if value != "required"
+        key: value for key, value in definition.params.items() if value != REQUIRED_PARAM
     }
 
     binding = _resolve_target(definition, target)
@@ -258,12 +259,8 @@ def _load_run_definition(state: RunState, *, file: TextIO) -> PipelineDefinition
     """
     target = state.load_target
     try:
-        definition = load_pipeline(target)
-        # A producer-only run stays producer-only on every resume path (slice 424 D3).
-        selection = narrow_for_params(definition, state.params)
-        narrowed = definition if selection is None else selection.definition
-        # An --until run stops at the same step on every resume (slice 428 D5).
-        return narrow_until_for_params(narrowed, state.params)
+        # A producer-only or --until run keeps its cut on every resume path (424 D3, 428 D5).
+        return narrow_for_run(load_pipeline(target), state.params)
     except (ProducerOnlyError, UntilError) as exc:
         rprint(
             f"[red]Error: the pipeline changed shape since the run started: {escape(str(exc))}[/red]",
@@ -369,6 +366,7 @@ async def _run_pipeline(
     item_rerun: ItemRerun | None = None,
     new_run_id: str | None = None,
     replay: bool = False,
+    pause_hook: bool = False,
 ) -> PipelineResult:
     """Load, validate, and execute a pipeline end-to-end.
 
@@ -382,6 +380,9 @@ async def _run_pipeline(
     When *new_run_id* is provided a fresh run is created under that id (the replay
     runner picks its ids); an existing file for it raises ``FileExistsError``. It
     cannot be combined with *run_id*.
+
+    *pause_hook* says that the caller starts the on-pause command when the run pauses;
+    the pause is saved with the answer (slice 481 D6).
 
     Raises ``FileNotFoundError`` when the pipeline cannot be found — the
     caller is responsible for printing the message and exiting.
@@ -426,6 +427,7 @@ async def _run_pipeline(
             pipeline_path=run_path,
             replay=replay,
             working_directory=os.getcwd(),
+            project_root=project_root_to_record(Path.cwd()),
             producer_only=None if selection is None else producer_only_record(selection),
         )
         _announce_run_id(run_id)
@@ -440,6 +442,8 @@ async def _run_pipeline(
         on_pool_selection=lambda sel: state_mgr.log_pool_selection(_run_id, sel),
         profile_source=has_profile_param(params),
     )
+
+    has_pause_command = partial(pause_command_configured, os.getcwd()) if pause_hook else None
 
     # A failed claim propagates before the try: the run was never ours to finalize.
     heartbeat: AbstractAsyncContextManager[object] = (
@@ -459,7 +463,7 @@ async def _run_pipeline(
                 start_from_iteration=from_iteration,
                 sdk_session=sdk_session,  # type: ignore[arg-type]
                 pool_policy=pool_policy,
-                observer=state_mgr.observer(run_id),
+                observer=state_mgr.observer(run_id, has_pause_command),
                 runs_dir=runs_dir,
                 item_rerun=item_rerun,
                 _action_registry=_action_registry,
@@ -474,6 +478,8 @@ async def _run_pipeline(
             )
             halt_message = str(exc) if isinstance(exc, GitEnvironmentError) else None
             state_mgr.finalize(run_id, failed, halt_message=halt_message)
+            if isinstance(exc, LazySessionConnectError):
+                exc.run_id = run_id
             raise
 
     state_mgr.finalize(run_id, result)
@@ -492,6 +498,7 @@ async def _run_pipeline_sdk(
     item_rerun: ItemRerun | None = None,
     new_run_id: str | None = None,
     replay: bool = False,
+    pause_hook: bool = False,
 ) -> PipelineResult:
     """Create an SDK session if needed, run the pipeline, and disconnect on exit.
 
@@ -519,10 +526,7 @@ async def _run_pipeline_sdk(
     if errors:
         msg = "; ".join(f"{e.field}: {e.message}" for e in errors)
         raise ValueError(f"Pipeline '{pipeline_name}' has validation errors: {msg}")
-    selection = narrow_for_params(definition, params)
-    if selection is not None:
-        definition = selection.definition
-    definition = narrow_until_for_params(definition, params)
+    definition = narrow_for_run(definition, params)
 
     try:
         classification = classify_for_run(
@@ -574,16 +578,18 @@ async def _run_pipeline_sdk(
                 item_rerun=item_rerun,
                 new_run_id=new_run_id,
                 replay=replay,
+                pause_hook=pause_hook,
             )
         except LazySessionConnectError as exc:
             # State is already saved by _run_pipeline's BaseException handler.
             # Surface a user-friendly error pointing to --strict.
-            _run_id = run_id or "unknown"
             rprint(
                 f"[red]Error: Claude auth required — connection failed mid-run"
-                f" at step '{escape(str(exc.step_name))}'.[/red]\n"
-                f"Run state saved. Resume with: sq run --resume {_run_id}"
+                f" at step '{escape(str(exc.step_name))}'.[/red]"
             )
+            if exc.run_id is not None:
+                resume = escape(resume_command(exc.run_id))
+                rprint(f"Run state saved. Resume with: {resume}")
             raise typer.Exit(1) from exc
         except GitEnvironmentError as exc:
             if item_rerun is not None:
@@ -704,7 +710,7 @@ def _handle_explain(
 
     # Explain has no target, so the merged params are defaults plus overrides.
     explain_params: dict[str, object] = {
-        key: value for key, value in definition.params.items() if value != "required"
+        key: value for key, value in definition.params.items() if value != REQUIRED_PARAM
     }
     _apply_param_overrides(explain_params, param)
     # As in _assemble_params: -m is the `model` param, so "{model}" steps show it (#215).
@@ -774,7 +780,6 @@ def _display_result(result: PipelineResult) -> None:
     for sr in result.step_results:
         if sr.batch_report is not None:
             _display_batch_report(sr.batch_report)
-    _display_recovery(result)
 
 
 def _finish_run(
@@ -782,153 +787,44 @@ def _finish_run(
     pause_hook: bool,
     producer_only: ProducerOnlyRecord | None = None,
 ) -> NoReturn:
-    """Show the result, start the on-pause command for a paused run, and exit.
+    """Show the result and how to continue, start a paused run's on-pause command, and exit.
 
     Called after ``_locked`` returned, so the run lock is already released (#302).
     A producer-only run also prints its stop line (slice 424 D3).
     """
     _display_result(result)
+    state_mgr = StateManager()
+    state = _saved_state(state_mgr, result)
+    if state is not None:
+        print_recovery(state, state_mgr.runs_dir, Path.cwd())
     print_stop_line(result, producer_only)
-    if pause_hook and result.status == ExecutionStatus.PAUSED and result.run_id is not None:
-        start_pause_command(result.run_id, os.getcwd())
+    paused = result.status == ExecutionStatus.PAUSED
+    if pause_hook and paused and state is not None and _has_pause_command(state):
+        start_pause_command(state.run_id, os.getcwd())
     raise typer.Exit(_exit_code(result))
 
 
-def _display_recovery(result: PipelineResult) -> None:
-    """The command that picks the run up again, when there is one (#248)."""
+def _saved_state(state_mgr: StateManager, result: PipelineResult) -> RunState | None:
+    """The run as it was saved; ``None`` without a run id or when it cannot be read back."""
     if result.run_id is None:
-        return
-    run_id = escape(result.run_id)
-    if result.status in (ExecutionStatus.PAUSED, ExecutionStatus.FAILED):
-        if (conflict := _parent_conflict(result)) is not None:
-            rprint(_parent_conflict_text(result.run_id, conflict.question, conflict.review_file))
-            return
-        if (stalled := _not_converging(result)) is not None:
-            rprint(_not_converging_text(result.run_id, *stalled))
-            return
-        if (question := _agent_question(result)) is not None:
-            rprint(f"Agent is waiting for an answer: {escape(question)}")
-            rprint(f'Answer with: [bold]sq run --resume {run_id} --instructions "<answer>"[/bold]')
-            return
-        rprint(f"Resume with: [bold]sq run --resume {run_id}[/bold]")
-        return
-    if any(
-        ItemDecision.RETRY in item_decisions(record)
-        for sr in result.step_results
-        if sr.batch_report is not None
-        for record in sr.batch_report.records
-    ):
-        rprint(f"Retry flagged items: [bold]sq run --resume {run_id} --flagged[/bold]")
-
-
-def _command_line(label: str, command: str) -> str:
-    """A labelled command for the operator to copy."""
-    return f"{label} [bold]{escape(command)}[/bold]"
-
-
-def _parent_conflict_text(run_id: str, question: str, review_file: str | None) -> str:
-    """A parent-conflict pause's question and the command that answers it (slice 438)."""
-    lines = [escape(question)]
-    if review_file is not None:
-        lines.append(f"Review: {escape(review_file)}")
-    answer = f'sq run --resume {run_id} --instructions "<answer>"'
-    lines.append(_command_line("Answer with:", answer))
-    return "\n".join(lines)
-
-
-def _not_converging_text(run_id: str, reason: str, pause: NotConvergingPause) -> str:
-    """Why a loop stopped converging, and what to do about it (slice 952 D8)."""
-    lines = [escape(f"{reason[:1].upper()}{reason[1:]}."), *_counts_table(pause)]
-    lines.append(escape(_document_line(pause)))
-    if pause.review_file is not None:
-        lines.append(f"Review: {escape(pause.review_file)}")
-    if pause.split_advised:
-        lines.append(
-            "Over the limit. Split this slice into smaller slices in its slice plan and "
-            "run each one; do not resume this run."
-        )
-    else:
-        resume = f"sq run --resume {run_id}"
-        accept = f"{resume} --decision {ItemDecision.ACCEPT.value}"
-        lines.append(_command_line("Run one more round anyway: ", resume))
-        lines.append(_command_line("Accept the document as is: ", accept))
-    return "\n".join(lines)
-
-
-def _counts_table(pause: NotConvergingPause) -> list[str]:
-    """One row of finding counts per compared review, earlier first."""
-    severities = list(pause.compared_reviews[0].counts)
-    rows = [["verdict", *(name.upper() for name in severities)]]
-    rows += [
-        [review.verdict, *(str(review.counts[name]) for name in severities)]
-        for review in pause.compared_reviews
-    ]
-    widths = [max(len(cell) for cell in column) + 2 for column in zip(*rows, strict=True)]
-    return ["  " + escape("".join(map(str.ljust, row, widths)).rstrip()) for row in rows]
-
-
-def _document_line(pause: NotConvergingPause) -> str:
-    """The reviewed document's size against the configured limit (slice 952 D7)."""
-    if pause.document_path is None:
-        return "Document: (no input file recorded)"
-    size = "line count unavailable" if pause.document_lines is None else f"{pause.document_lines} lines"
-    limit = (
-        f"no limit set: {DOCUMENT_MAX_LINES_KEY}"
-        if pause.max_lines is None
-        else f"limit {pause.max_lines}"
-    )
-    return f"Document: {pause.document_path}: {size} ({limit})."
-
-
-def _confirm_new_run_over_pause(text: str) -> None:
-    """Show a pause that is not resumed implicitly (438 D5, 952 D6).
-
-    Returns when a new run is wanted; otherwise exits with nothing run.
-    """
-    rprint(text)
-    if not typer.confirm("Start a new run instead?", default=False):
-        raise typer.Exit(0)
-
-
-def _held_pause_text(run: RunState, step_name: str) -> str | None:
-    """What to show for a paused *run* that a plain resume must not pick up, or None."""
-    checkpoint = run.checkpoint
-    if checkpoint is None:
         return None
-    if checkpoint.question is not None and run.paused_on_parent_conflict(step_name):
-        return _parent_conflict_text(run.run_id, checkpoint.question, checkpoint.review_file)
-    if run.paused_not_converging(step_name):
-        pause = checkpoint.not_converging_pause()
-        if pause is not None:
-            return _not_converging_text(run.run_id, checkpoint.reason, pause)
-    return None
+    try:
+        return state_mgr.load(result.run_id)
+    except STATE_READ_ERRORS as exc:
+        # The run has ended and its exit code stands; what cannot be told is how to continue.
+        typer.echo(f"Error: cannot read run {result.run_id} to continue it: {exc}", err=True)
+        return None
 
 
-def _parent_conflict(result: PipelineResult) -> ParentConflictPause | None:
-    """The question of a loop that paused on a parent conflict (slice 438)."""
-    return next(
-        (sr.parent_conflict for sr in result.step_results if sr.parent_conflict is not None), None
-    )
+def _has_pause_command(state: RunState) -> bool:
+    """Whether the run was saved as a pause that starts the on-pause command (slice 481 D6)."""
+    paused = state.status == ExecutionStatus.PAUSED.value
+    return paused and state.checkpoint is not None and state.checkpoint.has_pause_command is True
 
 
-def _not_converging(result: PipelineResult) -> tuple[str, NotConvergingPause] | None:
-    """The reason and record of a loop that paused as not converging (slice 952)."""
-    for sr in result.step_results:
-        if sr.not_converging is not None:
-            if sr.error is None:
-                raise ValueError(f"step {sr.step_name}: a not-converging pause has no reason")
-            return sr.error, sr.not_converging
-    return None
-
-
-def _agent_question(result: PipelineResult) -> str | None:
-    """The final text of an agent that stopped to wait for an answer (#249, #406)."""
-    for sr in result.step_results:
-        for ar in sr.action_results:
-            question = ar.metadata.get(AGENT_QUESTION_KEY)
-            if isinstance(question, str):
-                return question
-    return None
+def _held_pause(run: RunState, step_name: str) -> bool:
+    """Whether a plain resume must not pick up the paused *run* (438 D5, 952 D6)."""
+    return run.paused_on_parent_conflict(step_name) or run.paused_not_converging(step_name)
 
 
 def _display_failure_context(result: PipelineResult) -> None:
@@ -1056,6 +952,7 @@ def _handle_prompt_only_init(
         execution_mode=ExecutionMode.PROMPT_ONLY,
         pipeline_path=run_path,
         working_directory=os.getcwd(),
+        project_root=project_root_to_record(Path.cwd()),
         producer_only=record,
     )
     _announce_run_id(run_id)
@@ -1690,6 +1587,7 @@ def run(
                             run_id=run_id,
                             from_step=resume_from,
                             from_iteration=resume_iteration,
+                            pause_hook=pause_hook,
                             strict=strict,
                         ),
                     )
@@ -1703,11 +1601,12 @@ def run(
                             run_id=run_id,
                             from_step=resume_from,
                             from_iteration=resume_iteration,
+                            pause_hook=pause_hook,
                         ),
                     )
         except KeyboardInterrupt:
             rprint("\n[yellow]Interrupted. Run state saved.[/yellow]")
-            rprint(f"Resume with: [bold]sq run --resume {escape(str(run_id))}[/bold]")
+            rprint(f"Resume with: [bold]{escape(resume_command(run_id))}[/bold]")
             raise typer.Exit(1) from None
 
         _finish_run(result, pause_hook, state.producer_only)
@@ -1738,9 +1637,10 @@ def run(
         match = state_mgr.find_matching_run(_run_record_identity(pipeline)[0], params, status="paused")
         if match is not None:
             implicit_from = state_mgr.first_unfinished_step(match.run_id, definition)
-            held = None if implicit_from is None else _held_pause_text(match, implicit_from)
-            if held is not None:
-                _confirm_new_run_over_pause(held)
+            if implicit_from is not None and _held_pause(match, implicit_from):
+                print_recovery(match, state_mgr.runs_dir, Path.cwd())
+                if not typer.confirm("Start a new run instead?", default=False):
+                    raise typer.Exit(0)
             elif typer.confirm(f"Found a paused run ({match.run_id}). Resume?", default=True):
                 implicit_params = dict(match.params)
                 _set_run_options(implicit_params, max_cost, io_dir)
@@ -1760,6 +1660,7 @@ def run(
                                         run_id=match.run_id,
                                         from_step=implicit_from,
                                         from_iteration=implicit_iteration,
+                                        pause_hook=pause_hook,
                                         strict=strict,
                                     ),
                                 )
@@ -1773,11 +1674,12 @@ def run(
                                         run_id=match.run_id,
                                         from_step=implicit_from,
                                         from_iteration=implicit_iteration,
+                                        pause_hook=pause_hook,
                                     ),
                                 )
                     except KeyboardInterrupt:
                         rprint("\n[yellow]Interrupted. Run state saved.[/yellow]")
-                        rprint(f"Resume with: [bold]sq run --resume {escape(str(match.run_id))}[/bold]")
+                        rprint(f"Resume with: [bold]{escape(resume_command(match.run_id))}[/bold]")
                         raise typer.Exit(1) from None
 
                     _finish_run(result, pause_hook, match.producer_only)
@@ -1794,6 +1696,7 @@ def run(
                 strict=strict,
                 new_run_id=new_run_id,
                 replay=replay,
+                pause_hook=pause_hook,
             ),
         )
     except FileNotFoundError:

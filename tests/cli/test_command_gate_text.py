@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from squadron.pipeline.failure_kind import FailureKind
-from squadron.pipeline.run_outcome import CheckpointKind
+from squadron.pipeline.pause_kind import CheckpointKind
 from squadron.pipeline.run_wait import WAIT_EXIT_CODES, WaitOutcome
 
 COMMANDS = Path(__file__).resolve().parents[2] / "commands"

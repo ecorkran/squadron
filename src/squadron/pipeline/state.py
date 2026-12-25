@@ -185,6 +185,9 @@ class CheckpointState(BaseModel):
     document_path: str | None = None
     document_lines: int | None = None
     max_lines: int | None = None
+    # Whether this pause starts ``pipeline.on_pause_command`` (slice 481 D6). Absent in
+    # older files, where it is not known.
+    has_pause_command: bool | None = None
 
     @property
     def parent_conflict(self) -> bool:
@@ -303,6 +306,10 @@ class RunState(BaseModel):
     # Absolute directory the run started in; resume keeps it (#303). None in older
     # files and in scratch runs that never record it.
     working_directory: str | None = None
+
+    # Resolved root of the checkout the run started in; resume keeps it (slice 481 D7).
+    # None in older files and when git could not be run.
+    project_root: str | None = None
 
     # Set when a git fault ended the run before its step was recorded (#381).
     halt_step: str | None = None
@@ -476,6 +483,7 @@ class StateManager:
         pipeline_path: str | None = None,
         replay: bool = False,
         working_directory: str | None = None,
+        project_root: str | None = None,
         producer_only: ProducerOnlyRecord | None = None,
     ) -> str:
         """Create an initial state file and return the run_id.
@@ -489,7 +497,8 @@ class StateManager:
         With *pipeline_path*, the absolute source file of a path run is kept so
         resume reloads that file rather than a same-named pipeline (slice 940 D4).
         *working_directory* is where the run started, so an outside tool can find
-        the checkout to resume it in (#303).
+        the checkout to resume it in (#303). *project_root* is that checkout's root
+        (slice 481 D7).
 
         A given *run_id* names a new run: an existing file for it raises
         ``FileExistsError`` rather than being overwritten (slice 177 D4). Resuming
@@ -522,20 +531,33 @@ class StateManager:
             replay=replay,
             producer_only=producer_only,
             working_directory=working_directory,
+            project_root=project_root,
         )
         self._save(state)
         self.prune(pipeline_name)
         return run_id
 
-    def observer(self, run_id: str) -> RunObserver:
-        """Return the ``RunObserver`` that records *run_id*'s progress (D12)."""
+    def observer(self, run_id: str, has_pause_command: Callable[[], bool] | None = None) -> RunObserver:
+        """Return the ``RunObserver`` that records *run_id*'s progress (D12).
+
+        *has_pause_command* is passed on to ``record_step_completed()``.
+        """
         from squadron.pipeline.run_observer import RunStateRecorder
 
-        return RunStateRecorder(self, run_id)
+        return RunStateRecorder(self, run_id, has_pause_command)
 
-    def record_step_completed(self, run_id: str, step_result: StepResult) -> None:
-        """Append a completed step and record any compact summaries it produced."""
-        self._append_step(run_id, step_result)
+    def record_step_completed(
+        self,
+        run_id: str,
+        step_result: StepResult,
+        has_pause_command: Callable[[], bool] | None = None,
+    ) -> None:
+        """Append a completed step and record any compact summaries it produced.
+
+        *has_pause_command* tells whether a pause starts the configured command. It is
+        called only when the step paused; without it no command starts (slice 481 D6).
+        """
+        self._append_step(run_id, step_result, has_pause_command)
         self._maybe_record_compact_summaries(run_id, step_result)
 
     def claim(self, run_id: str, owner: RunOwner) -> None:
@@ -643,7 +665,12 @@ class StateManager:
             )
             self.record_compact_summary(run_id, summary)
 
-    def _append_step(self, run_id: str, step_result: StepResult) -> None:
+    def _append_step(
+        self,
+        run_id: str,
+        step_result: StepResult,
+        has_pause_command: Callable[[], bool] | None = None,
+    ) -> None:
         """Append a completed step to the persisted run state."""
         state = self.load(run_id)
         now = datetime.now(UTC)
@@ -714,6 +741,7 @@ class StateManager:
                 document_path=stalled.document_path if stalled else None,
                 document_lines=stalled.document_lines if stalled else None,
                 max_lines=stalled.max_lines if stalled else None,
+                has_pause_command=has_pause_command() if has_pause_command else False,
             )
 
         self._save(state)

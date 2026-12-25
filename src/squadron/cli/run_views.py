@@ -19,9 +19,10 @@ from rich.text import Text
 from squadron.cli.columns import Column, available_width, render_rows
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.loader import LISTING_ORDER, PipelineInfo, PipelineSource
-from squadron.pipeline.run_listing import ResumeKind, ResumeProblem, RunListing, RunSummary
+from squadron.pipeline.run_listing import RunListing, RunSummary
 from squadron.pipeline.run_liveness import RunLiveness, format_duration
 from squadron.pipeline.run_prune import PruneCandidate, PruneCategory
+from squadron.pipeline.run_resume import ResumeKind, ResumeProblem
 from squadron.pipeline.state import RUNNING_STATUS, RunState
 
 # Keyed by ExecutionStatus values; a status not listed renders UNKNOWN_STATUS_COLOR.
@@ -46,6 +47,9 @@ RESUME_PROBLEM_MARKERS: dict[ResumeProblem, str] = {
     ResumeProblem.NO_UNFINISHED_STEP: "<no unfinished step>",
     ResumeProblem.ITEM_RESUME_UNSUPPORTED: "<item resume unsupported>",
     ResumeProblem.REPORT_UNREADABLE: "<report unreadable>",
+    ResumeProblem.DIRECTORY_UNKNOWN: "<directory unknown>",
+    ResumeProblem.DIRECTORY_GONE: "<directory gone>",
+    ResumeProblem.PIPELINE_CHANGED: "<pipeline changed>",
 }
 
 STARTED_FORMAT = "%Y-%m-%d %H:%M"
@@ -268,6 +272,15 @@ def unavailable_summary(listing: RunListing) -> str:
     return (
         f"{listing.unavailable_runs} runs reference {len(listing.unavailable)} unavailable "
         "pipelines (-v for details; sq runs prune --status unavailable removes them)."
+    )
+
+
+def unplaced_summary(listing: RunListing) -> str:
+    """The one stderr line counting the runs a project filter could not place (481 D7)."""
+    noun = "run was" if listing.unplaced_runs == 1 else "runs were"
+    return (
+        f"{listing.unplaced_runs} {noun} left out: no project root is recorded and the working "
+        "directory is unknown or gone."
     )
 
 

@@ -32,7 +32,7 @@ from squadron.pipeline.git_ops import (
 )
 from squadron.pipeline.intelligence.pools.backend import DefaultPoolBackend
 from squadron.pipeline.loop_config import last_with_verdict
-from squadron.pipeline.models import ActionResult, PipelineDefinition
+from squadron.pipeline.models import REQUIRED_PARAM, ActionResult, PipelineDefinition
 from squadron.pipeline.review_revise import REVIEW_STEP_NAME, build_review_revise_definition
 from squadron.pipeline.run_lock import RunLockError, pipeline_mutates, project_run_lock
 from squadron.pipeline.run_session import classify_for_run, pipeline_session, run_resolver
@@ -224,7 +224,7 @@ async def _run(
     }
     if revise_model is not None:
         overrides["model"] = revise_model
-    params = {k: v for k, v in definition.params.items() if v != "required"} | overrides
+    params = {k: v for k, v in definition.params.items() if v != REQUIRED_PARAM} | overrides
     reviser = params.get(REVISER_PARAM)
     if reviser is None:
         typer.echo(

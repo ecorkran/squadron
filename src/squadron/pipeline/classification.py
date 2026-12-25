@@ -37,6 +37,7 @@ from squadron.models.aliases import (
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.review_recipe import recipe_isolation_failure
 from squadron.pipeline.actions.tool_support import ALLOWED_TOOLS_KEY, RULES_CONTENT_KEY
+from squadron.pipeline.models import REQUIRED_PARAM
 from squadron.providers.profiles import is_sdk_profile
 from squadron.recipes.model_ref import (
     AliasRef,
@@ -708,7 +709,7 @@ def classify_pipeline(
     # resolve template placeholders like ``{model}`` in expanded action configs.
     # ``required`` markers are excluded since they have no concrete value.
     source_params = definition.params if params is None else params
-    classify_params: dict[str, object] = {k: v for k, v in source_params.items() if v != "required"}
+    classify_params: dict[str, object] = {k: v for k, v in source_params.items() if v != REQUIRED_PARAM}
 
     results: list[StepClassification] = []
     alias_errors: list[PreRunNameError] = []
