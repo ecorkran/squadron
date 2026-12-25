@@ -107,6 +107,7 @@ from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.run_heartbeat import RunHeartbeat, heartbeat_interval_s
 from squadron.pipeline.run_liveness import is_live
 from squadron.pipeline.run_lock import RunLockError, pipeline_mutates, project_run_lock
+from squadron.pipeline.run_project import project_root_to_record
 from squadron.pipeline.run_resume import narrow_for_run
 from squadron.pipeline.run_session import classify_for_run, pipeline_session
 from squadron.pipeline.run_spend import read_cost_cap, remaining_budget
@@ -426,6 +427,7 @@ async def _run_pipeline(
             pipeline_path=run_path,
             replay=replay,
             working_directory=os.getcwd(),
+            project_root=project_root_to_record(Path.cwd()),
             producer_only=None if selection is None else producer_only_record(selection),
         )
         _announce_run_id(run_id)
@@ -950,6 +952,7 @@ def _handle_prompt_only_init(
         execution_mode=ExecutionMode.PROMPT_ONLY,
         pipeline_path=run_path,
         working_directory=os.getcwd(),
+        project_root=project_root_to_record(Path.cwd()),
         producer_only=record,
     )
     _announce_run_id(run_id)

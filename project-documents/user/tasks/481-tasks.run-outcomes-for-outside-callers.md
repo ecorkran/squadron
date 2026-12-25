@@ -318,19 +318,20 @@ usageByModel:
 
 ## Task 15 — Record a run's project (D7)
 
-- [ ] **15.1 Add `checkout_root(directory: Path) -> Path | None`** to `review/git_utils.py`
-  - [ ] The resolved git root; the resolved directory itself outside a repository; `None` only when git cannot be run
-  - [ ] It shares one git call with `find_git_root()`, whose results do not change
-- [ ] **15.2 Record it**
-  - [ ] `RunState.project_root: str | None = None`, and a `project_root` argument of `init_run()`
-  - [ ] `_run_pipeline()` and `_handle_prompt_only_init()` pass the root of the current directory. When git cannot be run they record `None` and log a warning
-  - [ ] A resume keeps the recorded value
-- [ ] **15.3 Create `pipeline/run_project.py`** with `run_checkout_root(state, find_root=checkout_root) -> Path | None`: the recorded root, else the root of an existing recorded directory, else `None`
-- [ ] **15.4 Test it**
-  - [ ] `tests/review/test_git_utils.py`: a checkout, a subdirectory, a symlink to it, a separate worktree, a directory outside any repository, and git that cannot be run
-  - [ ] `tests/pipeline/test_run_project.py`: a recorded root wins, even when its directory is gone; an older record is looked up; a missing directory and a missing record give `None`
-  - [ ] Both ways of creating a run record the root, and a resume from another directory keeps it
-  - [ ] A file without the key loads, and reads `None`
+- [x] **15.1 Add `checkout_root(directory: Path) -> Path | None`** to `review/git_utils.py`
+  - [x] The resolved git root; the resolved directory itself outside a repository; `None` only when git cannot be run
+  - [x] It shares one git call with `find_git_root()`, whose results do not change
+- [x] **15.2 Record it**
+  - [x] `RunState.project_root: str | None = None`, and a `project_root` argument of `init_run()`
+  - [x] `_run_pipeline()` and `_handle_prompt_only_init()` pass the root of the current directory. When git cannot be run they record `None` and log a warning
+  - [x] A resume keeps the recorded value
+- [x] **15.3 Create `pipeline/run_project.py`** with `run_checkout_root(state, find_root=checkout_root) -> Path | None`: the recorded root, else the root of an existing recorded directory, else `None`
+- [x] **15.4 Test it**
+  - [x] `tests/review/test_git_utils.py`: a checkout, a subdirectory, a symlink to it, a separate worktree, a directory outside any repository, and git that cannot be run
+  - [x] `tests/pipeline/test_run_project.py`: a recorded root wins, even when its directory is gone; an older record is looked up; a missing directory and a missing record give `None`
+  - [x] Both ways of creating a run record the root, and a resume from another directory keeps it
+  - [x] A file without the key loads, and reads `None`
+- Note: The warning and the string to record are in `project_root_to_record()` in `run_project.py`, so both ways of creating a run share them.
 
 **Commit**: `feat: record the checkout a run belongs to`
 

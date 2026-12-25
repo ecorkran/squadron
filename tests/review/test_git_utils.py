@@ -28,7 +28,9 @@ from squadron.review.git_utils import (
     _resolve_fork_point,
     assert_reviewable_scope,
     changed_paths,
+    checkout_root,
     commit_diff_spec,
+    find_git_root,
     is_ancestor,
     normalize_diff_spec,
     parse_fork_point,
@@ -982,3 +984,40 @@ class TestParseForkPoint:
 
     def test_empty_output_is_none(self) -> None:
         assert parse_fork_point("") is None
+
+
+class TestCheckoutRoot:
+    def test_a_checkout_a_subdirectory_and_a_symlink_to_it_have_one_root(
+        self, temp_git_repo: Path, tmp_path: Path
+    ) -> None:
+        subdirectory = temp_git_repo / "sub"
+        subdirectory.mkdir()
+        link = tmp_path / "link"
+        link.symlink_to(subdirectory)
+
+        roots = {checkout_root(path) for path in (temp_git_repo, subdirectory, link)}
+
+        assert roots == {temp_git_repo.resolve()}
+
+    def test_a_worktree_has_its_own_root(self, temp_git_repo: Path) -> None:
+        worktree = temp_git_repo / "trees" / "other"
+        run_test_git(temp_git_repo, "worktree", "add", "-q", "-b", "other", str(worktree))
+
+        assert checkout_root(worktree) == worktree.resolve()
+
+    def test_outside_a_repository_it_is_the_directory_itself(self, tmp_path: Path) -> None:
+        directory = tmp_path / "plain"
+        directory.mkdir()
+        link = tmp_path / "link"
+        link.symlink_to(directory)
+
+        assert checkout_root(link) == directory.resolve()
+        assert find_git_root(str(directory)) is None
+
+    def test_without_git_there_is_no_answer(
+        self, temp_git_repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("PATH", "")
+
+        assert checkout_root(temp_git_repo) is None
+        assert find_git_root(str(temp_git_repo)) is None

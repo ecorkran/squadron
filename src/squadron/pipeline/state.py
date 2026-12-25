@@ -307,6 +307,10 @@ class RunState(BaseModel):
     # files and in scratch runs that never record it.
     working_directory: str | None = None
 
+    # Resolved root of the checkout the run started in; resume keeps it (slice 481 D7).
+    # None in older files and when git could not be run.
+    project_root: str | None = None
+
     # Set when a git fault ended the run before its step was recorded (#381).
     halt_step: str | None = None
     halt_message: str | None = None
@@ -479,6 +483,7 @@ class StateManager:
         pipeline_path: str | None = None,
         replay: bool = False,
         working_directory: str | None = None,
+        project_root: str | None = None,
         producer_only: ProducerOnlyRecord | None = None,
     ) -> str:
         """Create an initial state file and return the run_id.
@@ -492,7 +497,8 @@ class StateManager:
         With *pipeline_path*, the absolute source file of a path run is kept so
         resume reloads that file rather than a same-named pipeline (slice 940 D4).
         *working_directory* is where the run started, so an outside tool can find
-        the checkout to resume it in (#303).
+        the checkout to resume it in (#303). *project_root* is that checkout's root
+        (slice 481 D7).
 
         A given *run_id* names a new run: an existing file for it raises
         ``FileExistsError`` rather than being overwritten (slice 177 D4). Resuming
@@ -525,6 +531,7 @@ class StateManager:
             replay=replay,
             producer_only=producer_only,
             working_directory=working_directory,
+            project_root=project_root,
         )
         self._save(state)
         self.prune(pipeline_name)
