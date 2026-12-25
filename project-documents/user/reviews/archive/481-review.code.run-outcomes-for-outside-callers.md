@@ -14,80 +14,63 @@ recipeComplete: true
 status: complete
 dateCreated: 20261225
 dateUpdated: 20261225
-reviewedSha: 790bf8b539892aa6528d1501f9b8402a51a17962
+reviewedSha: 91a5adaa0efa649e6543f71813b74acf57302125
 reviewedBlob: c8aca3078d529d9e72569bbcbf6ba5c553a7c24c
 reviewedBlobCurrent: true
+revision_number: 1
 injected: []
 filesRead:
   - "src/squadron/cli/run_recovery.py"
-  - "src/squadron/pipeline/run_resume.py"
-  - "src/squadron/pipeline/resume_options.py"
-  - "src/squadron/pipeline/run_document.py"
   - "src/squadron/pipeline/run_outcome.py"
-  - "src/squadron/pipeline/run_listing.py"
-  - "src/squadron/cli/commands/runs.py"
-  - "src/squadron/cli/commands/run.py"
+  - "src/squadron/review/git_utils.py"
+  - "src/squadron/pipeline/run_resume.py"
   - "src/squadron/pipeline/loader.py"
-  - "src/squadron/pipeline/pause_kind.py"
-  - "src/squadron/pipeline/state.py"
-  - "src/squadron/pipeline/run_prune.py"
-  - "docs/COMMANDS.md"
-  - "project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md"
+  - "src/squadron/pipeline/resume_options.py"
+  - "tests/pipeline/test_loader.py"
 searches:
-  - "grep _finish_run|_run_pipeline_sdk\\(|_run_pipeline\\(|pause_hook|start_pause_command|_display_result|_held_pause|print_recovery|LazySessionConnectError|run_id = |resume_command in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep _load_yaml|_display_recovery|_held_pause_text|_parent_conflict_text|_not_converging_text|_agent_question|run_producer_only import|from squadron\\.pipeline\\.run_outcome|from squadron\\.pipeline\\.run_listing|run_outcome\\(|DefinitionCache|load_definition|sq run --resume|!= \"required\"|== \"required\" in /Users/manta/source/repos/manta/squadron"
-  - "grep RESUMABLE_STATUSES|def first_unfinished_step_of|def paused_on_parent_conflict|def paused_not_converging|def load_target|def not_converging_pause|def init_run|def list_runs in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/state.py"
-  - "grep def _resume_params|def _resolve_resume_iteration|def enter_run_directory|def _refuse_live_run in /Users/manta/source/repos/manta/squadron/src/squadron/cli"
-  - "grep step_completed\\(|status=ExecutionStatus\\.PAUSED|return _finalize|return PipelineResult|ExecutionStatus\\.PAUSED in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
-  - "grep sq run --resume in /Users/manta/source/repos/manta/squadron/src"
-  - "list_files project-documents/user/**/481* in ."
-  - "grep sq runs|sq pipelines|resume_options|has_pause_command|--project|--cwd|untrusted_text|unfinished_pause in /Users/manta/source/repos/manta/squadron/docs/COMMANDS.md"
-  - "grep def run_git\\( in /Users/manta/source/repos/manta/squadron/src/squadron/review/git_utils.py"
-  - "grep D3|D6|D8|unreadable|cannot tell in /Users/manta/source/repos/manta/squadron/project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md"
-  - "grep _display_result|print_stop_line|print_recovery|_exit_code|rprint\\( in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run_item.py"
-  - "grep def print_lines in /Users/manta/source/repos/manta/squadron/src/squadron/cli/run_views.py"
-  - "grep def check_item_flags|def check_resume|decision is not None|instructions is not None|def handle_flagged_resume in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands"
-  - "grep UnicodeDecodeError|def discover_pipelines in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/loader.py"
-  - "grep ### D9 in /Users/manta/source/repos/manta/squadron/project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md"
-  - "grep resume|pipeline unavailable|end of a run|--flagged in /Users/manta/source/repos/manta/squadron/commands/agents/sq-monitor/SKILL.md"
-  - "grep Resume with:|Answer with:|Retry flagged items:|Accept the document as is:|Run one more round anyway: in /Users/manta/source/repos/manta/squadron"
-  - "grep discover_pipelines\\(project_dir|def checkout_root|def _toplevel|return Path\\(_toplevel|if result\\.returncode != 0 in /Users/manta/source/repos/manta/squadron/src/squadron"
-turns: 33
-promptTokens: 2103780
-cachedTokens: 1865527
-cacheWriteTokens: 238233
-completionTokens: 19823
-durationSeconds: 125.1
-costUsd: 1.39613
+  - "grep checkout_root|_show_toplevel|_toplevel\\(|_NO_REPOSITORY|def run_git|^import|^from|_logger in /Users/manta/source/repos/manta/squadron/src/squadron/review/git_utils.py"
+  - "grep checkout_root|warn_of_problem|_warn_of\\b|discover_pipelines in /Users/manta/source/repos/manta/squadron"
+  - "grep print_recovery in /Users/manta/source/repos/manta/squadron"
+  - "grep def warned|def completed_batch_run|def write_batch_pipeline in /Users/manta/source/repos/manta/squadron/tests/pipeline/run_listing_support.py"
+  - "grep def _printed|def sm\\b|chdir|def project in /Users/manta/source/repos/manta/squadron/tests/cli/test_run_recovery.py"
+  - "grep LC_ALL|LANGUAGE|LC_MESSAGES|GIT_DIR\\b|not a git repository in /Users/manta/source/repos/manta/squadron/src"
+  - "grep run_git|_show_toplevel|setenv\\(\"LC|subprocess\\.run in /Users/manta/source/repos/manta/squadron/tests/review/test_git_utils.py"
+  - "grep def temp_git_repo in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep checkout_root|git refus|dubious|another user|UTF-8|utf-8 in /Users/manta/source/repos/manta/squadron/docs/COMMANDS.md"
+  - "grep _show_toplevel|find_git_root\\( in /Users/manta/source/repos/manta/squadron/src"
+  - "grep Skipping invalid pipeline in /Users/manta/source/repos/manta/squadron/tests"
+turns: 20
+promptTokens: 226123
+cachedTokens: 184342
+cacheWriteTokens: 41771
+completionTokens: 7298
+durationSeconds: 45.7
+costUsd: 0.259067
 runId: run-20261225-p6-090395b5
 squadronVersion: 0.26.2
 findings:
   - id: F001
     severity: concern
-    category: error-handling-observability
-    summary: "A completed batch with open items can end with no retry command and no message"
-    location: "src/squadron/cli/run_recovery.py:53-54"
-  - id: F002
-    severity: concern
     category: correctness
     summary: "`sq pipelines list --json` crashes on a pipeline file that is not UTF-8"
     location: "src/squadron/cli/commands/pipelines.py:63"
-  - id: F003
-    severity: concern
+  - id: F002
+    severity: note
     category: error-handling-observability
-    summary: "`checkout_root` treats any git refusal as \"not in a repository\""
-    location: "src/squadron/review/git_utils.py:417"
-  - id: F004
+    summary: "A broken `.git` pointer is still treated as \"outside a repository\" without a warning"
+    location: "src/squadron/review/git_utils.py:419"
+  - id: F003
     severity: pass
-    category: architectural-decay
-    summary: "Resume options and pause classification come from one place"
-    location: "src/squadron/pipeline/resume_options.py:82-146"
+    category: correctness
+    summary: "A completed batch with an undeterminable resume point now logs its reason"
+    location: "src/squadron/cli/run_recovery.py:56-58"
 ---
 
 # Review: code — slice 481
 
 **Verdict:** CONCERNS
 **Model:** sonnet-high-behavior
+**Earlier findings:** carried 1, new 2, closed 2
 
 ## Recipe
 
@@ -95,23 +78,28 @@ Recipe `sonnet-high-behavior`; complete: yes.
 
 | Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
 |---|---|---|---|---|---|---|
-| review sonnet-high | review | sonnet-high | claude-sonnet-5-6 | ok | 4 findings | $1.3961 |
+| review sonnet-high | review | sonnet-high | claude-sonnet-5-6 | ok | 3 findings | $0.2591 |
+
+### Not gating
+
+| Reviewer | Category | Severity | Location | Title |
+|---|---|---|---|---|
+| sonnet-high | test-debt | CONCERN | tests/pipeline/test_loader.py:181-193 | No test asserts the warning when a pipeline file is skipped |
+
+## Earlier findings
+
+Round diff: 790bf8b539892aa6528d1501f9b8402a51a17962..e3ee95d757dad97a0da7687bdaaee06182540200.
+
+| Id | Severity | Location | Title | Result | Decided by | Note |
+|---|---|---|---|---|---|---|
+| F001 | CONCERN | src/squadron/cli/run_recovery.py:53-54 | A completed batch with open items can end with no retry command and no message | closed | judge | — |
+| F002 | CONCERN | src/squadron/cli/commands/pipelines.py:63 | `sq pipelines list --json` crashes on a pipeline file that is not UTF-8 | open | judge | claimed addressed over untouched src/squadron/cli/commands/pipelines.py:63 |
+| F003 | CONCERN | src/squadron/review/git_utils.py:417 | `checkout_root` treats any git refusal as "not in a repository" | closed | judge | — |
 
 ## Findings
 
-### [CONCERN] A completed batch with open items can end with no retry command and no message
-
-`print_recovery` reports unknown options only when `state.status in RESUMABLE_STATUSES`, which covers paused and failed runs. A completed batch is resolved through `_resolve_items` (`run_resume.py:227-257`) and can return a `ResumeProblem`. In that case `options` is `None`, and neither a command nor an error is printed.
-
-- **Silent cases:** for `PIPELINE_UNAVAILABLE`, the only log is at DEBUG (`run_resume.py:163`). `PIPELINE_CHANGED` and `DIRECTORY_GONE` log nothing.
-- **Partly visible cases:** `REPORT_UNREADABLE` and `ITEM_RESUME_UNSUPPORTED` log a warning from `resolve_resume`.
-- **Regression:** the removed `_display_recovery` built "Retry flagged items" from the in-memory report, so it did not depend on reloading the pipeline. A pipeline file that is broken or edited during a long batch now makes the hint disappear.
-
-Design D3 names only paused and failed runs, but a silent failure path goes against the failure-mode rule. Print the error whenever `problem is not None`, and leave out `ITEM_RESUME_UNSUPPORTED` if its silence is intended. No test covers a completed batch whose pipeline cannot be loaded.
-
-Reviewer: sonnet-high
-
 ### [CONCERN] `sq pipelines list --json` crashes on a pipeline file that is not UTF-8
+carried-from: 0
 
 `discover_pipelines` catches only `(OSError, yaml.YAMLError, PydanticValidationError)` (`loader.py:313`). `UnicodeDecodeError` is a `ValueError`, so one such file in the `--cwd` project raises a traceback and no list is printed. An outside caller gets no JSON at all.
 
@@ -124,26 +112,27 @@ A related point: when a broken project file hides a built-in, `list --json` skip
 
 Reviewer: sonnet-high
 
-### [CONCERN] `checkout_root` treats any git refusal as "not in a repository"
+### [NOTE] A broken `.git` pointer is still treated as "outside a repository" without a warning
 
-`_toplevel` returns `None` for every non-zero exit, and `checkout_root` then falls back to the directory itself. Git also exits non-zero inside a real repository, for example on "detected dubious ownership" (`safe.directory`) or a corrupt repository.
+The check looks for the substring `not a git repository`. As I recall git's messages (I did not run this), a `.git` file pointing at a missing directory also fails with `fatal: not a git repository: <gitdir>`. That happens to a linked worktree whose main repository was moved or deleted.
 
-- **Listing:** if a server runs as a different user, `sq runs list --project <subdirectory>` matches nothing and gives no explanation.
-- **Recording:** a run started in a subdirectory under that condition saves the subdirectory as `project_root` for good.
-
-This is a silent fallback, and design D7 reserves it for directories outside a repository. Fall back only when git says it is not a repository. For other refusals, return `None` and log git's stderr. No test covers this case.
+In that case `checkout_root` uses the directory itself and logs nothing. Matching the longer `not a git repository (or any` would limit the quiet path to real "no repository" answers.
 
 Reviewer: sonnet-high
 
-### [PASS] Resume options and pause classification come from one place
+### [PASS] A completed batch with an undeterminable resume point now logs its reason
 
-The terminal output, `runs wait --json` and `runs list --json` all go through `resolve_resume` and `resume_options`. The `accept` restriction to loop steps matches the refusal in `_resume_params`. Tests check that the terminal and JSON agree for every `CheckpointKind`.
+I checked the problems `resolve_resume` can return for a completed run:
+- `warn_of_problem` covers `PIPELINE_UNAVAILABLE`, `PIPELINE_CHANGED` and `DIRECTORY_GONE`.
+- `resolve_resume` already logs `REPORT_UNREADABLE` and `ITEM_RESUME_UNSUPPORTED`.
+
+The `failures[state.load_target]` lookup is populated whenever `PIPELINE_UNAVAILABLE` is returned. The new test covers the missing-pipeline case and asserts the warning.
 
 Reviewer: sonnet-high
 
 ### Run Digest
 
-- Response length: 3698 chars
+- Response length: 1638 chars
 - Response is newline-free: no
 - Tool calls made: not offered
 - Tool calls failed: not computed
@@ -153,10 +142,10 @@ Reviewer: sonnet-high
 - Settings sources: not computed
 - Reasoning characters: not computed
 - Effort: backend default
-- Turns: 33
-- Tokens — prompt / cached / cache write / completion / reasoning: 2103780 / 1865527 / 238233 / 19823 / not computed
-- Duration: 125.1 s
-- Cost: $1.40
+- Turns: 20
+- Tokens — prompt / cached / cache write / completion / reasoning: 226123 / 184342 / 41771 / 7298 / not computed
+- Duration: 45.7 s
+- Cost: $0.26
 - `## Summary` located: not computed
 - `## Findings` located: not computed
 - Finding-shaped matches — whole response: not computed
