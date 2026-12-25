@@ -101,22 +101,23 @@ usageByModel:
 
 ## Task 4 — One claim at a time (D8)
 
-- [ ] **4.1 Create `pipeline/run_claim.py`**
-  - [ ] `RunLiveError(RuntimeError)`, with the run id and, when it is known, the owner
-  - [ ] `claim_lock(runs_dir)`, a context manager on `<runs_dir>/claim.flock`. It tries `lock_exclusive_nowait()` again until 2 seconds have passed, then raises `RunLiveError`. The time and the pause between tries are named constants
-- [ ] **4.2 `StateManager.claim()`**
-  - [ ] It reads, checks and writes inside `claim_lock()`, and raises `RunLiveError` for a live owner
-  - [ ] It takes `log_path: str | None = None`. A path is written in the same write; `None` keeps the one that is recorded
-  - [ ] Its docstring no longer says that two resumes can both succeed
-- [ ] **4.3 `RunHeartbeat`** takes `log_path: str | None = None`, passes it to the claim and awaits the claim in a thread
-- [ ] **4.4 `_run_pipeline_sdk()`** catches `RunLiveError`, prints the error that `_refuse_live_run()` prints and exits 1. One function builds that text for both. When only the lock was held, the text says that another resume is claiming the run
-  - [ ] This covers `--resume`, the question at a terminal and the item resumes, which print it and then report the item as not finished
-- [ ] **4.5 Test the claim** in `tests/pipeline/test_run_claim.py`, `test_state.py` and `test_run_heartbeat.py`
-  - [ ] Two processes claim one paused run at the same moment, twenty times over: one succeeds each time
-  - [ ] `claim.flock` is held: `RunLiveError` after 2 seconds, the record is unchanged, and an event loop that waits on the heartbeat still runs other tasks
-  - [ ] A claim with a path and one without, over a record that has one
-  - [ ] `sq runs list` and `sq runs prune` ignore `claim.flock`
-- [ ] **4.6 Test the plain resume** in `tests/cli/commands/test_run_resume_live.py`: the claim is refused, with an owner and without: exit 1, one error line, no traceback, and the record is not finalized
+- [x] **4.1 Create `pipeline/run_claim.py`**
+  - [x] `RunLiveError(RuntimeError)`, with the run id and, when it is known, the owner
+  - [x] Decided: `claim_lock()` also takes the run id, so that the error it raises can name the run
+  - [x] `claim_lock(runs_dir)`, a context manager on `<runs_dir>/claim.flock`. It tries `lock_exclusive_nowait()` again until 2 seconds have passed, then raises `RunLiveError`. The time and the pause between tries are named constants
+- [x] **4.2 `StateManager.claim()`**
+  - [x] It reads, checks and writes inside `claim_lock()`, and raises `RunLiveError` for a live owner
+  - [x] It takes `log_path: str | None = None`. A path is written in the same write; `None` keeps the one that is recorded
+  - [x] Its docstring no longer says that two resumes can both succeed
+- [x] **4.3 `RunHeartbeat`** takes `log_path: str | None = None`, passes it to the claim and awaits the claim in a thread
+- [x] **4.4 `_run_pipeline_sdk()`** catches `RunLiveError`, prints the error that `_refuse_live_run()` prints and exits 1. One function builds that text for both. When only the lock was held, the text says that another resume is claiming the run
+  - [x] This covers `--resume`, the question at a terminal and the item resumes, which print it and then report the item as not finished
+- [x] **4.5 Test the claim** in `tests/pipeline/test_run_claim.py`, `test_state.py` and `test_run_heartbeat.py`
+  - [x] Two processes claim one paused run at the same moment, twenty times over: one succeeds each time
+  - [x] `claim.flock` is held: `RunLiveError` after 2 seconds, the record is unchanged, and an event loop that waits on the heartbeat still runs other tasks
+  - [x] A claim with a path and one without, over a record that has one
+  - [x] `sq runs list` and `sq runs prune` ignore `claim.flock`
+- [x] **4.6 Test the plain resume** in `tests/cli/commands/test_run_resume_live.py`: the claim is refused, with an owner and without: exit 1, one error line, no traceback, and the record is not finalized
 
 **Commit**: `fix: let only one of two simultaneous resumes take a run`
 

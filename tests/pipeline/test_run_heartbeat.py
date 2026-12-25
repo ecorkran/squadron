@@ -9,7 +9,9 @@ from pathlib import Path
 
 import pytest
 
+from squadron.core.file_lock import lock_exclusive_nowait
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult
+from squadron.pipeline.run_claim import CLAIM_LOCK_NAME, RunLiveError
 from squadron.pipeline.run_heartbeat import RunHeartbeat
 from squadron.pipeline.state import RUNNING_STATUS, RunOwner, StateManager
 
@@ -42,6 +44,34 @@ class TestRunHeartbeat:
 
         assert state.status == RUNNING_STATUS
         assert state.owner is not None
+
+    async def test_the_claim_records_the_log(self, tmp_path: Path) -> None:
+        mgr = StateManager(runs_dir=tmp_path)
+        run_id = _paused_run(mgr)
+
+        async with RunHeartbeat(mgr, run_id, INTERVAL, claim=True, log_path="/runs/x.log"):
+            assert mgr.load(run_id).log_path == "/runs/x.log"
+
+    async def test_a_claim_that_waits_leaves_the_event_loop_free(self, tmp_path: Path) -> None:
+        mgr = StateManager(runs_dir=tmp_path)
+        run_id = _paused_run(mgr)
+        ticks = 0
+
+        async def tick() -> None:
+            nonlocal ticks
+            while True:
+                await asyncio.sleep(INTERVAL)
+                ticks += 1
+
+        with (tmp_path / CLAIM_LOCK_NAME).open("a") as holder:
+            lock_exclusive_nowait(holder)
+            ticking = asyncio.create_task(tick())
+            with pytest.raises(RunLiveError):
+                async with RunHeartbeat(mgr, run_id, INTERVAL, claim=True):
+                    pytest.fail("the claim must be refused")
+            ticking.cancel()
+
+        assert ticks >= 5  # a blocked loop gives none; a loaded machine gives fewer than 40
 
     async def test_heartbeats_advance_and_stop_on_exit(self, tmp_path: Path) -> None:
         mgr = StateManager(runs_dir=tmp_path)

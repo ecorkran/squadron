@@ -23,6 +23,7 @@ from squadron.pipeline.convergence import ComparedReview, NotConvergingPause
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.parent_conflict import ParentConflictPause
+from squadron.pipeline.run_claim import RunLiveError
 from squadron.pipeline.run_log import STRAY_LOG_AGE_S, run_log_path
 from squadron.pipeline.state import (
     RUNNING_STATUS,
@@ -1567,8 +1568,9 @@ class TestOwnershipWrites:
         mgr = StateManager(runs_dir=tmp_path)
         run_id = mgr.init_run("p", {}, owner=RunOwner.current(30))
 
-        with pytest.raises(RuntimeError, match="already running"):
+        with pytest.raises(RunLiveError, match="still running under pid") as refused:
             mgr.claim(run_id, RunOwner.current(30))
+        assert refused.value.owner == mgr.load(run_id).owner
 
     def test_claim_takes_over_an_orphaned_run(self, tmp_path: Path) -> None:
         mgr = StateManager(runs_dir=tmp_path)

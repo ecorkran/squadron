@@ -99,7 +99,7 @@ prints one JSON document and exits. The run goes on after the caller is gone.
 | `pipeline/loader.py` | `PipelineInvalidError` (D4) |
 | `pipeline/classification.py` | `StepClassification.run_profiles` (D6) |
 | `pipeline/run_heartbeat.py` | `RunHeartbeat` passes `log_path` to the claim and awaits the claim in a thread |
-| `pipeline/run_claim.py` (new) | `claim_lock(runs_dir)` (D8) and `RunLiveError`, a `RuntimeError` |
+| `pipeline/run_claim.py` (new) | `claim_lock(runs_dir, run_id)` (D8) and `RunLiveError`, a `RuntimeError` |
 | `pipeline/run_log.py` (new) | `run_log_path(runs_dir, run_id)`, opening and locking a log, removing one, and removing those without a record (D9) |
 | `pipeline/state.py` | `RunState.log_path`; `new_run_id()`, which `init_run()` still calls when it is given no id; `find_matching_run()` can be limited to a project; `has_record()`; `init_run()` and `claim()` take an optional `log_path` (D9); `claim()` checks and writes inside `claim_lock()`; the automatic prune removes the log |
 | `pipeline/run_prune.py` | Removes the log with the state file and the reports |

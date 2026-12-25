@@ -29,6 +29,7 @@ from squadron.pipeline.convergence import ComparedReview, NotConvergingPause
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.loop_ledger import LoopCommitLedger
 from squadron.pipeline.models import ActionResult, prior_output_key
+from squadron.pipeline.run_claim import RunLiveError, claim_lock
 from squadron.pipeline.run_log import remove_run_log, remove_stray_logs
 
 if TYPE_CHECKING:
@@ -577,27 +578,31 @@ class StateManager:
         self._append_step(run_id, step_result, has_pause_command)
         self._maybe_record_compact_summaries(run_id, step_result)
 
-    def claim(self, run_id: str, owner: RunOwner) -> None:
+    def claim(self, run_id: str, owner: RunOwner, *, log_path: str | None = None) -> None:
         """Mark a resumed run ``running`` under *owner*, in one write (D13).
 
-        Raises ``RuntimeError`` when the run is already ``running`` under a
-        live owner. The check and the write are not atomic: two simultaneous
-        resumes of one run can both succeed.
+        With *log_path*, the same write records it; without one, the run keeps the path
+        it has (slice 482 D9).
+
+        Raises ``RunLiveError`` when the run is already ``running`` under a live owner.
+        The check and the write happen under ``claim_lock()``, so of two simultaneous
+        resumes only one succeeds. It can wait for that lock, so call it off the event loop.
         """
         from squadron.pipeline.run_liveness import is_live
 
-        state = self.load(run_id)
-        now = datetime.now(UTC)
-        if state.owner is not None and is_live(state, now=now, hostname=owner.hostname):
-            raise RuntimeError(
-                f"run {run_id} is already running under pid {state.owner.pid} on {state.owner.hostname}"
-            )
-        state.status = RUNNING_STATUS
-        state.owner = owner
-        state.heartbeat_at = now
-        state.progress_at = now
-        state.updated_at = now
-        self._save(state)
+        with claim_lock(self._runs_dir, run_id):
+            state = self.load(run_id)
+            now = datetime.now(UTC)
+            if state.owner is not None and is_live(state, now=now, hostname=owner.hostname):
+                raise RunLiveError(run_id, state.owner)
+            state.status = RUNNING_STATUS
+            state.owner = owner
+            state.heartbeat_at = now
+            state.progress_at = now
+            state.updated_at = now
+            if log_path is not None:
+                state.log_path = log_path
+            self._save(state)
 
     def heartbeat(self, run_id: str) -> None:
         """Rewrite ``heartbeat_at`` only; an I/O or read failure logs a WARNING (D6)."""

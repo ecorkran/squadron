@@ -104,6 +104,7 @@ from squadron.pipeline.prompt_renderer import (
 )
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError, ModelResolver
 from squadron.pipeline.resume_command import resume_command
+from squadron.pipeline.run_claim import RunLiveError, live_run_text
 from squadron.pipeline.run_heartbeat import RunHeartbeat, heartbeat_interval_s
 from squadron.pipeline.run_liveness import is_live
 from squadron.pipeline.run_lock import RunLockError, pipeline_mutates, project_run_lock
@@ -304,11 +305,13 @@ def _refuse_live_run(state: RunState) -> None:
     """
     if state.owner is None or not is_live(state, now=datetime.now(UTC), hostname=socket.gethostname()):
         return
-    rprint(
-        f"[red]Error: Run '{escape(state.run_id)}' is still running under pid "
-        f"{state.owner.pid} on {escape(state.owner.hostname)}.[/red]"
-    )
-    raise typer.Exit(1)
+    raise _live_run_exit(state.run_id, state.owner)
+
+
+def _live_run_exit(run_id: str, owner: RunOwner | None) -> typer.Exit:
+    """Print why *run_id* cannot be resumed now, and return the exit to raise."""
+    rprint(f"[red]Error: {escape(live_run_text(run_id, owner))}[/red]")
+    return typer.Exit(1)
 
 
 def _resume_params(
@@ -580,6 +583,9 @@ async def _run_pipeline_sdk(
                 replay=replay,
                 pause_hook=pause_hook,
             )
+        except RunLiveError as exc:
+            # Another resume claimed the run since it was checked; it was never ours (482 D8).
+            raise _live_run_exit(exc.run_id, exc.owner) from None
         except LazySessionConnectError as exc:
             # State is already saved by _run_pipeline's BaseException handler.
             # Surface a user-friendly error pointing to --strict.
