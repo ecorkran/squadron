@@ -160,8 +160,8 @@ Status: decided
 | `analyze-codebase` | Audits a codebase for technical debt, or writes planning documents from its knowledge graph. | Use when a whole codebase needs to be assessed or understood before planning. | `/sq:analysis` |
 | `check-setup` | Shows which providers, tools and commands squadron can use on this machine. | Use when a command fails on a credential or a missing tool, or before a first run. | `sq doctor`, `sq auth status`, `sq models list`, `/sq:auth` |
 
-- A sentence is at most 100 characters, because Claude Code cuts a longer description. The loader
-  enforces the limit.
+- A sentence, `does` or `use_when`, is at most 100 characters, because Claude Code cuts a longer
+  description. The loader enforces the limit.
 - Sentences avoid a colon followed by a space, which would break an unquoted YAML description.
 - `/sq:monitor` has its own capability because "run this" and "look after the one that is running"
   are different requests. `/sq:replay` and `/sq:benchmark` are separate for the same reason. One shared
@@ -238,7 +238,8 @@ has seven `##` sections:
 A test parses every `sq` line in the page's `bash` blocks against the real commands. The two helpers in
 `tests/docs/test_pr_doc_examples.py` that do this today know only `sq review pr` and `sq pr`. They move
 to a shared module in `tests/docs/`, take the prefixes to collect as an argument, and follow a command
-path of any depth. The three documents checked today keep their prefixes.
+path of any depth. Words left over at a group are an error, because Click accepts them when it only
+parses. The three documents checked today keep their prefixes.
 
 Limits the page states, each checked against the code when it is written:
 
@@ -282,7 +283,7 @@ Status: decided
 A line directly under the opening paragraph links to the page for agents. `## What Squadron does`
 keeps its paragraphs on reviews, pipelines and handoffs, each now opening with its capability's
 sentence after the bold label. The line "It also opens and reviews pull requests..." becomes a short
-list of the other eight capabilities. The paragraphs on accounts and on using the same commands
+list of the other eight capabilities, with one line kept for skill packs. The paragraphs on accounts and on using the same commands
 everywhere are not capabilities and stay as they are.
 
 ### D9 — The fresh-agent check
@@ -446,9 +447,10 @@ failed, and nothing is recorded. The answers are recorded below this step.
 1. `bundled_path()`, with the two existing lookups moved onto it and their tests unchanged, and the
    public frontmatter parser and twin rule.
 2. The capability file, the loader and its tests.
-3. The comparison test, which fails for every text.
-4. The page, then the README, the Claude Code commands and the Codex descriptions, until it passes.
-5. `sq overview`, the help text and the wheel entry.
+3. The comparison test, which grows with the texts so that every commit passes: the Claude Code
+   commands, then the Codex descriptions, then the page.
+4. `sq overview`, the help text and the wheel entry.
+5. The README, which links the page and names the command, and the test that changes one sentence.
 6. The docs and CHANGELOG, then the walkthrough with the fresh-agent check.
 
 Relative effort: 2/5.

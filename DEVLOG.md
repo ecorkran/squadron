@@ -13,6 +13,14 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261224
 
+### Slice 480: Agent Overview — Task Breakdown Complete
+
+- **Document:** `project-documents/user/tasks/480-tasks.agent-overview.md`, 13 tasks and 12 commit points. No code written.
+- **Decided:** the test that compares the texts with the capability file grows with them (commands, Codex skills, page, README), so every commit passes. The design had it failing until all the texts were done.
+- **Decided:** the 100-character limit covers the "use when" sentences too, and the README keeps one line on skill packs. The design is updated for these points.
+- **Found:** Click accepts `sq bogus` and `sq onboard bogus` when it only parses, so the check of the page's example commands has to refuse words left over at a group.
+- **Pending:** nothing blocks implementation.
+
 ### Slice 484: Background Reviews and Review Tools — Design Complete
 
 - **Document:** `project-documents/user/slices/484-slice.background-reviews-and-review-tools.md`; `cf validate design` passes. No `pending-pm` decision. No code written.
