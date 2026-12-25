@@ -73,7 +73,7 @@ prints one JSON document and exits. The run goes on after the caller is gone.
 
 ### Interfaces Required
 
-- From 481: `RunState.project_root`, `checkout_root()`, the rule that places an older run in a project,
+- From 481: `RunState.project_root`, `checkout_root()`, `run_checkout_root()`, which places an older run in a project,
   and `run_outcome()` with `resume_options`.
 - `project_run_lock()` (`pipeline/run_lock.py`), `RunHeartbeat` and `StateManager.claim()`.
 - `resolve_auth_strategy_for_profile()` (`providers/auth.py`).
