@@ -13,6 +13,13 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261224
 
+### Initiative 480 (Agent-Facing Interface): architecture written
+
+- **Phase 2 done:** `480-arch.agent-facing-interface.md`. Reviewed three times with `sq review arch` (claude-fable-5-2, CONCERNS each time, no FAIL). The findings after the last one were answered in the document and not reviewed again.
+- **Main decision:** `sq run` and `sq review` gain a background form, and the MCP server calls it. Work then outlives the window that started it, from a shell too.
+- **Left out of the server:** setup, login, config, benchmarks, replays, metrology.
+- **Next:** Phase 3, the slice plan. Four slices expected: agent overview, background runs, MCP server for pipelines, reviews.
+
 
 **p6: devlog-4**
 - branch-0:branch-0: PASS
