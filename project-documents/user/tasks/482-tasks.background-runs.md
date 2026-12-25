@@ -383,11 +383,12 @@ usageByModel:
 
 ## Task 19 — Load test
 
-- [ ] **19.1 The time to a failure** in `tests/load/test_background_start.py`, with the real constants (D3)
-  - [ ] `sq run --background` with a `cf` that hangs: `start_timeout` within 35 seconds
-  - [ ] `start_worker()` with a stand-in that sends no `ready` and ignores SIGTERM: it returns within 35 seconds, and the process is gone
-  - [ ] The same with a stand-in that sends `ready` just before the bound, never sends `started` and ignores SIGTERM
-- [ ] **19.2 CI needs no change**. The `test` job in `.github/workflows/ci.yml` runs these tests on Linux. The `hermetic` job runs them too, through `scripts/test-hostile-env`. Task 21.1 runs that script
+- [x] **19.1 The time to a failure** in `tests/load/test_background_start.py`, with the real constants (D3)
+  - [x] `sq run --background` with a `cf` that hangs: `start_timeout` within 35 seconds
+  - [x] `start_worker()` with a stand-in that sends no `ready` and ignores SIGTERM: it returns within 35 seconds, and the process is gone
+  - [x] The same with a stand-in that sends `ready` just before the bound, never sends `started` and ignores SIGTERM
+- [x] **19.2 CI needs no change**. The `test` job in `.github/workflows/ci.yml` runs these tests on Linux. The `hermetic` job runs them too, through `scripts/test-hostile-env`. Task 21.1 runs that script
+- Decided: `scratch_project()` in `tests/cli/background/support.py` makes the project, so that the load test can use it too.
 
 **Commit**: `test: hold background starts to their time limit`
 

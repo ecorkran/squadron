@@ -14,14 +14,18 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import StrEnum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import pytest
+
 from squadron.pipeline.run_liveness import process_alive
 from squadron.pipeline.state import RunState, StateManager
+from tests.conftest import run_test_git
 
 SQ = Path(sys.executable).parent / "sq"
 WORKER_MODULE = "squadron.cli.background.worker"
@@ -280,6 +284,29 @@ class Scratch:
             _kill_group(pid)
         self.cf.kill_hanging()
         self.model.close()
+
+
+@contextmanager
+def scratch_project(
+    repository: Path, cf_directory: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[Scratch]:
+    """Make *repository* a project whose ``sq`` processes meet a stub model and a stand-in ``cf``.
+
+    ``HOME`` is the one ``hermetic_environment`` made; the processes inherit it.
+    """
+    model = StubModel()
+    write_home(Path.home(), model)
+    write_pipelines(repository)
+    run_test_git(repository, "add", "-A")
+    run_test_git(repository, "commit", "-q", "-m", "pipelines")
+    cf = StandInCf(cf_directory)
+    monkeypatch.setenv("PATH", f"{cf.directory}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.chdir(repository)
+    made = Scratch(repository, model, cf)
+    try:
+        yield made
+    finally:
+        made.clean_up()
 
 
 def finish(process: subprocess.Popen[str], timeout_s: float = PATIENCE_S) -> Finished:
