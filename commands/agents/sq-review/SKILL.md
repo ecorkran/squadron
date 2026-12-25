@@ -1,6 +1,6 @@
 ---
 name: sq-review
-description: Runs a squadron review — code, slice design, task plan, architecture or pull request. Use when the user asks for any of these to be reviewed.
+description: Reviews a design, task plan, code change or pull request and returns a verdict with findings. Also reviews architecture documents. Use when the user asks for any of these to be reviewed.
 ---
 
 # sq review

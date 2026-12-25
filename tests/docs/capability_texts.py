@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from squadron.capabilities import Capability, CapabilityCatalog
+from squadron.skills.pack_layouts import SKILL_FILE, SkillFrontmatterError, read_skill_frontmatter
+from squadron.skills.targets import DELIVERIES, CommandTarget, agents_twin_name
 
 
 @dataclass(frozen=True)
@@ -57,4 +59,39 @@ def check_claude_commands(catalog: CapabilityCatalog, repo_root: Path) -> list[M
             first = next((line for line in lines if line.strip()), "")
             if capability.does not in first:
                 mismatches.append(Mismatch(relative, capability.name, capability.does))
+    return mismatches
+
+
+def _collapse(text: str) -> str:
+    """Runs of whitespace become one space, so wrapping and YAML folding do not matter."""
+    return " ".join(text.split())
+
+
+def _description_problem(skill_md: Path, sentence: str) -> str | None:
+    """What is wrong with the skill's description, or ``None`` when it has the sentence."""
+    if not skill_md.is_file():
+        return "is missing"
+    try:
+        description = read_skill_frontmatter(skill_md).get("description")
+    except SkillFrontmatterError as exc:
+        return str(exc)
+    if not isinstance(description, str) or not description.strip():
+        return "has no usable description"
+    if _collapse(sentence) not in _collapse(description):
+        return "does not contain the sentence"
+    return None
+
+
+def check_codex_skills(catalog: CapabilityCatalog, repo_root: Path) -> list[Mismatch]:
+    """Each command's Codex twin has the sentence in its parsed ``description``."""
+    roots = [f"commands/{sub}" for sub in DELIVERIES[CommandTarget.AGENTS].bundle_subdirs]
+    mismatches: list[Mismatch] = []
+    for capability in catalog.capabilities:
+        for subdir, name in _claude_commands(capability):
+            twin = f"{agents_twin_name(subdir, name)}/{SKILL_FILE}"
+            candidates = [f"{root}/{twin}" for root in roots]
+            relative = next((c for c in candidates if (repo_root / c).is_file()), candidates[0])
+            problem = _description_problem(repo_root / relative, capability.does)
+            if problem is not None:
+                mismatches.append(Mismatch(relative, capability.name, capability.does, problem))
     return mismatches

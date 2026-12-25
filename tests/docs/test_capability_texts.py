@@ -20,6 +20,7 @@ from squadron.skills.targets import DELIVERIES, CommandTarget, agents_twin_name
 from tests.docs.capability_texts import (
     TextChecker,
     check_claude_commands,
+    check_codex_skills,
     find_mismatches,
 )
 
@@ -156,7 +157,7 @@ def test_a_group_that_works_without_a_subcommand_passes() -> None:
 # The texts carry the sentences
 # ---------------------------------------------------------------------------
 
-_CHECKERS: tuple[TextChecker, ...] = (check_claude_commands,)
+_CHECKERS: tuple[TextChecker, ...] = (check_claude_commands, check_codex_skills)
 
 
 def test_every_text_carries_its_sentences() -> None:
@@ -198,3 +199,34 @@ def test_a_missing_command_file_is_a_mismatch(tmp_path: Path) -> None:
     [mismatch] = find_mismatches(_only("watch-run"), [check_claude_commands], tmp_path)
     assert mismatch.file == "commands/sq/monitor.md"
     assert mismatch.problem == "is missing"
+
+
+_MONITOR_SKILL = "commands/agents/sq-monitor/SKILL.md"
+
+
+def test_a_folded_skill_description_matches(tmp_path: Path) -> None:
+    catalog = _only("watch-run")
+    folded = catalog.capabilities[0].does.replace(" then ", "\n  then ")
+    text = f"---\nname: sq-monitor\ndescription: >\n  {folded}\n  Use when asked.\n---\nBody.\n"
+    _write_text(tmp_path, _MONITOR_SKILL, text)
+    assert find_mismatches(catalog, [check_codex_skills], tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("---\nname: sq-monitor\n---\nBody.\n", "has no usable description"),
+        ("---\nname: sq-monitor\ndescription: 3\n---\nBody.\n", "has no usable description"),
+        ("---\nname: [unclosed\n---\nBody.\n", "has invalid YAML frontmatter"),
+        ("Body only.\n", "has no YAML frontmatter"),
+        (None, "is missing"),
+    ],
+)
+def test_a_skill_without_a_usable_description_is_a_mismatch(
+    tmp_path: Path, text: str | None, problem: str
+) -> None:
+    if text is not None:
+        _write_text(tmp_path, _MONITOR_SKILL, text)
+    [mismatch] = find_mismatches(_only("watch-run"), [check_codex_skills], tmp_path)
+    assert mismatch.file == _MONITOR_SKILL
+    assert mismatch.problem.startswith(problem)

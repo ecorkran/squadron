@@ -141,24 +141,24 @@ usageByModel:
 
 ## Task 6 — Codex skills
 
-- [ ] **6.1 Add the Codex skills to the comparison**: the `description` read by `read_skill_frontmatter()` contains the `does` sentence, after runs of whitespace become one space in both. The skill is found from the listed Claude Code command by `agents_twin_name()`
-- [ ] **6.2 Put the sentence at the front of each `description`** (D5). Between the sentence and the "Use when" clause, which stays as it is, keep only what is listed here; the rest of today's text repeats the sentence and goes. Only the `description` changes
-  - [ ] `commands/agents/sq-analysis/SKILL.md`: that it runs a skill from the squadron analysis pack, and that the graph comes from understand-anything
-  - [ ] `commands/agents/sq-auth/SKILL.md`: that it shows credential and profile status for each provider
-  - [ ] `commands/agents/sq-benchmark/SKILL.md`: that it builds and samples cases from a project's git history, grades the results, and judges them pairwise with the judge's quoted reasons
-  - [ ] `commands/agents/sq-monitor/SKILL.md`: that it drops the other findings with a reason and saves a session summary
-  - [ ] `commands/agents/sq-onboard/SKILL.md`: that it is driven by `sq onboard`
-  - [ ] `commands/agents/sq-pr/SKILL.md`: nothing; the sentence says it all
-  - [ ] `commands/agents/sq-replay/SKILL.md`: that it works in a sandbox under each config, judges the first drafts pairwise, and reports quality, cost, time and failure rate
-  - [ ] `commands/agents/sq-review/SKILL.md`: that it also reviews architecture documents
-  - [ ] `commands/agents/sq-run/SKILL.md`: that it goes step by step through the prompt-only executor, driving cf operations, dispatches, reviews, checkpoints and commits
-  - [ ] `commands/agents/sq-stats/SKILL.md`: that it also reports turns, and compares a slice's planned effort with what happened
-  - [ ] `commands/agents/sq-summary/SKILL.md`: that the summary goes to the clipboard for a manual context reset, and that `--restore` loads a saved one
-- [ ] **6.3 Test it**
-  - [ ] The eleven shipped skills match
-  - [ ] A made-up skill whose description is folded over several YAML lines matches
-  - [ ] A skill with no usable description is a mismatch naming the file, not an unhandled error
-  - [ ] The skill tests in `tests/cli/test_install_commands.py` and `tests/skills/` pass
+- [x] **6.1 Add the Codex skills to the comparison**: the `description` read by `read_skill_frontmatter()` contains the `does` sentence, after runs of whitespace become one space in both. The skill is found from the listed Claude Code command by `agents_twin_name()`
+- [x] **6.2 Put the sentence at the front of each `description`** (D5). Between the sentence and the "Use when" clause, which stays as it is, keep only what is listed here; the rest of today's text repeats the sentence and goes. Only the `description` changes
+  - [x] `commands/agents/sq-analysis/SKILL.md`: that it runs a skill from the squadron analysis pack, and that the graph comes from understand-anything
+  - [x] `commands/agents/sq-auth/SKILL.md`: that it shows credential and profile status for each provider
+  - [x] `commands/agents/sq-benchmark/SKILL.md`: that it builds and samples cases from a project's git history, grades the results, and judges them pairwise with the judge's quoted reasons
+  - [x] `commands/agents/sq-monitor/SKILL.md`: that it drops the other findings with a reason and saves a session summary
+  - [x] `commands/agents/sq-onboard/SKILL.md`: that it is driven by `sq onboard`
+  - [x] `commands/agents/sq-pr/SKILL.md`: nothing; the sentence says it all
+  - [x] `commands/agents/sq-replay/SKILL.md`: that it works in a sandbox under each config, judges the first drafts pairwise, and reports quality, cost, time and failure rate
+  - [x] `commands/agents/sq-review/SKILL.md`: that it also reviews architecture documents
+  - [x] `commands/agents/sq-run/SKILL.md`: that it goes step by step through the prompt-only executor, driving cf operations, dispatches, reviews, checkpoints and commits
+  - [x] `commands/agents/sq-stats/SKILL.md`: that it also reports turns, and compares a slice's planned effort with what happened
+  - [x] `commands/agents/sq-summary/SKILL.md`: that the summary goes to the clipboard for a manual context reset, and that `--restore` loads a saved one
+- [x] **6.3 Test it**
+  - [x] The eleven shipped skills match
+  - [x] A made-up skill whose description is folded over several YAML lines matches
+  - [x] A skill with no usable description is a mismatch naming the file, not an unhandled error
+  - [x] The skill tests in `tests/cli/test_install_commands.py` and `tests/skills/` pass
 
 **Commit**: `feat: open each Codex skill description with what it does`
 
