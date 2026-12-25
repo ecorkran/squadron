@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261224
+dateUpdated: 20261225
 ---
 
 # Development Log
@@ -10,6 +10,20 @@ dateUpdated: 20261224
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261225
+
+### Slice 481: Run Outcomes for Outside Callers — Task Breakdown Complete
+
+- **Document:** `project-documents/user/tasks/481-tasks.run-outcomes-for-outside-callers.md`, 19 tasks and 17 commit points. No code written.
+- **Found:** `load_pipeline()` looks for a file of the pipeline's name in the current directory before it searches by name. Loading a run's pipeline from the run's own directory needs the part after that check, so it becomes `load_named_pipeline()`.
+- **Found:** the pipeline schema refuses an unquoted date or number as a parameter default. The design's rule for printing one as text is gone.
+- **Decided:** `run_outcome()` takes a required `runs_dir`, where the batch report behind `retry_flagged` lies.
+- **Decided:** an orphaned run whose pipeline does not load counts in the summary line of `sq runs list`, as a failed one does. One existing listing test pins the opposite and changes.
+- **Decided:** a run whose recorded directory is gone gets no resume options, because `sq run --resume` refuses it. Its pipeline is still looked up from the shell's directory, so a default prune keeps its finished runs.
+- **Decided:** the end of `sq run` loads the run's pipeline as `sq runs wait` does. A plain `sq run` can resume a run of another checkout, whose pipeline differs.
+- **Decided:** the option lines at the end of a run are never wrapped, so a command can be copied from piped output. The design is updated for all of these points.
+- **Pending:** nothing blocks implementation.
 
 ## 20261224
 

@@ -59,7 +59,7 @@ and `sq pipelines` gets a JSON form.
   default `sq runs prune` therefore keeps finished runs of a project's own pipeline that it removes today
   when it is run from another directory (D8).
 - `sq pipelines list` and `show`: `--json` and `--cwd DIR`.
-- `docs/COMMANDS.md` and `CHANGELOG.md`.
+- `docs/COMMANDS.md`, `docs/PIPELINES.md` (its list of markers and the end-of-run text) and `CHANGELOG.md`.
 
 ### Excluded
 
@@ -92,7 +92,7 @@ None. No new package.
 
 | Component | Change |
 |---|---|
-| `pipeline/pause_kind.py` (new) | Moved from `run_outcome.py`: `CheckpointKind`, `checkpoint_kind()` and the helpers they use (`_paused_step`, `_last_step`, `_checkpoint_kind`, `_metadata`, `_outputs`). New: `unfinished_pause_kind()` (D2) |
+| `pipeline/pause_kind.py` (new) | Moved from `run_outcome.py`: `CheckpointKind`, `checkpoint_kind()` and the helpers they use (`_paused_step`, `_last_step`, `_checkpoint_kind`, `_metadata`, `_outputs`). New: `unfinished_pause_kind()` (D2), and `failed_action()` and `failure_kind_of()`, taken out of `_failure()` because the options, `checkpoint.message` and `failure` all need them |
 | `pipeline/run_resume.py` (new) | Moved from `run_listing.py`: `ResumeKind`, `ResumePoint`, `ResumeProblem`, `DefinitionCache`, `_resolve()`, `_resolve_step()` and `_resolve_items()`. The only `DefinitionLoader`, which is defined twice today. New: `resume_options()`, `load_run_definition()`, `narrow_for_run()` and `RunDirectoryUnknownError` (D8) |
 | `pipeline/producer_only.py` | `narrow_for_params()` moves here from `cli/commands/run_producer_only.py`, because the listing needs it (D8) |
 | `pipeline/resume_command.py` (new) | `resume_command(run_id, argument)` builds the `sq run --resume` command text (D3). It imports nothing from squadron, because `executor.py` needs it and `state.py` imports `executor.py` |
@@ -101,14 +101,14 @@ None. No new package.
 | `pipeline/run_prune.py` | `plan_prune()` takes the loader that takes a `RunState` (D8) |
 | `review/git_utils.py` | `checkout_root(directory)`, beside `find_git_root()` |
 | `pipeline/run_project.py` (new) | `run_checkout_root(state)`: a run's recorded root, or for an older record the root of its working directory (D7) |
-| `pipeline/loader.py` | `project_pipelines_dir(directory)` |
+| `pipeline/loader.py` | `project_pipelines_dir(directory)`; `load_named_pipeline()`, split out of `load_pipeline()` (D8) |
 | `pipeline/pause_hook.py` | `pause_command_configured(cwd)`, sharing one lookup with `start_pause_command()` |
 | `pipeline/state.py` | `RunState.project_root`, `CheckpointState.has_pause_command`; `observer()` and `record_step_completed()` take the pause-command check (D6) |
 | `pipeline/pipeline_listing.py` (new) | `pipeline_document()`: the JSON for a pipeline (D9) |
 | `pipeline/run_observer.py` | `RunStateRecorder` takes the pause-command check and passes it to `record_step_completed()` (D6) |
-| `cli/commands/run.py` | Passes `pause_hook` on; `_finish_run()` takes the run's definition and reads the saved state (D3, D6); both ways of creating a run record its root |
+| `cli/commands/run.py` | Passes `pause_hook` on; `_finish_run()` reads the saved state (D3, D6); both ways of creating a run record its root |
 | `cli/commands/runs.py`, `pipelines.py` | The new options |
-| `cli/run_views.py` | The marker texts for `directory_unknown` and `pipeline_changed` |
+| `cli/run_views.py` | The marker texts for `directory_unknown`, `directory_gone` and `pipeline_changed` |
 | `cli/run_recovery.py` (new) | The end-of-run text, moved out of `run.py`, which has 1,813 lines |
 
 The two moves are there because `run_outcome` needs the resume point and `run_listing` already imports
@@ -203,9 +203,10 @@ Status: decided
   `resume_options`, `unfinished_pause`, holds the same object `checkpoint` had for that pause, with the
   question and the reply. It is `null` in every other case. Its `has_pause_command` describes the earlier
   pause: no command handles a run that failed or died.
-- **Orphaned runs.** Their recorded status is still `running`, so `resume_options()` also takes the
+- **Orphaned runs.** Their recorded status is still `running`, so the resume point is worked out with the
   liveness that `wait` and the listing already assess. An orphaned run is resolved like a failed one. Any
-  other running run gives `null`.
+  other running run gives `null`. In the listing, an orphaned run whose pipeline does not load is therefore
+  counted in the summary line, as a failed one is.
 - One table in `run_resume.py` holds this. A test requires an entry for every `CheckpointKind`.
 
 ### D3 — The terminal prints the same options
@@ -220,8 +221,10 @@ A plain `sq run` at a terminal that matches a paused run keeps today's rule. For
 `not_converging` it prints this same text and asks whether to start a new run. For any other kind it asks
 whether to resume, and a yes is a plain resume.
 
+- Each option is one line that is never wrapped, so a command can be copied from piped output.
 - Over the size limit, the text still says to split the slice and prints no command.
-- `_finish_run()` is given the definition that `run()` already loaded, so it loads no pipeline.
+- The run's pipeline is loaded with `load_run_definition()` (D8), as for the JSON. The one `run()` has loaded can
+  be another checkout's: a plain `sq run` matches a paused run by name and parameters only.
 - If the state cannot be read back, or the options of a paused or failed run are `null`, an error on stderr
   says so. No command is guessed, the exit code stays the one of the run's status, and no pause command is
   started for a state that cannot be read.
@@ -231,6 +234,7 @@ whether to resume, and a yes is a plain resume.
 - The resume command itself is built in one function, in `pipeline/resume_command.py`. Every other message that
   prints it for a real run id uses that function too, with its wording unchanged: in `executor.py`,
   `prompt_renderer.py`, `actions/cf_op.py`, `events/builtin/blocked_tasks.py` and the interrupt messages of `run.py`.
+  The lost-session message of `run.py` uses it too, and prints the real id of a fresh run instead of `unknown`.
   Help text that shows the form with a placeholder stays as it is.
 
 ### D4 — `checkpoint.message`
@@ -294,9 +298,9 @@ records `None` and logs a warning.
 
 - **Matching.** `DIR` goes through the same function and the two roots are compared. A subdirectory and
   a symlinked path give the same root, and a separate worktree gives its own.
-- **Older records.** `run_checkout_root()` looks the root up from the recorded working directory, once per
-  directory. A
-  path prefix is not used instead: a worktree inside the checkout would match it.
+- **Older records.** `run_checkout_root()` looks the root up from the recorded working directory. The listing
+  gives it a lookup that asks git once per directory. A path prefix is not used instead: a worktree
+  inside the checkout would match it.
 - Runs with no recorded directory, or with one that no longer exists and no recorded root, cannot be
   placed. They are left out and one line on stderr counts them.
 - `DIR` must be an existing directory; anything else is a usage error (exit 2). If git cannot be run to
@@ -318,6 +322,9 @@ recorded `working_directory` if there is one, whatever directory the caller is i
 that turns a directory into its `project-documents/user/pipelines`; the loader's own default uses it too.
 `DefinitionLoader` takes the `RunState` instead of a name, and the cache key includes the directory.
 
+- **Loading by name.** `load_pipeline()` first looks for a file of that name in the current directory. The
+  part after that check becomes `load_named_pipeline()`, and `load_run_definition()` looks for such a file in
+  the run's directory instead, as a resume there would.
 - **Records without a directory.** The function never reads the current directory. The `sq` commands pass
   the shell's directory as `unrecorded_directory`, so old runs list as they do now. A caller that passes
   `None`, as 483 does, gets `RunDirectoryUnknownError`, whose message asks for the directory. It is not
@@ -325,8 +332,13 @@ that turns a directory into its `project-documents/user/pipelines`; the loader's
   document, so 483 can refuse as the architecture requires and accept a directory instead. The listing
   catches it per run and records a new `ResumeProblem`, `directory_unknown`, so one old run does not fail
   the list. That run's `max_rounds` and `resume_options` are `null`.
+- **A recorded directory that is gone**, such as a removed worktree, gives way to `unrecorded_directory` when
+  the caller passes one. Without this a default prune would delete finished runs that it keeps today.
+  `sq run --resume` refuses such a run, so where it would have a resume point it gets the new `ResumeProblem`
+  `directory_gone`, and its `resume_options` are `null`.
 - **Signatures.** `run_outcome()` and `list_run_summaries()` take `unrecorded_directory`, with `None` as the
   default, and hand it to `load_run_definition()`. A loader passed in by a test replaces that function.
+  `run_outcome()` also takes a required `runs_dir`, where the batch report behind `retry_flagged` lies.
   `plan_prune()` keeps its required loader argument, and `sq runs prune` passes one with the shell's
   directory. `list_run_summaries()` also takes `project_root`, the root to filter by, or `None` for every
   project.
@@ -339,6 +351,7 @@ that turns a directory into its `project-documents/user/pipelines`; the loader's
   `sq runs prune` does not count such a run as `unavailable`.
 - **Resuming needs no change.** `sq run --resume` already moves to the run's recorded directory before it reads
   anything (`cli/commands/run_directory.py`, #398), so an option's `command` works from any directory.
+  It exits 1 when that directory is gone, which is why such a run has no options.
 - **Prune.** `sq runs prune` shares the cache, so it stops counting such runs as `unavailable`, a category
   it removes by default. A run whose pipeline is found nowhere is still removed.
 - `RunListing.unavailable` stays keyed by pipeline name, so the summary line counts as it does today. Two
@@ -367,7 +380,7 @@ Status: decided
 
 - `params` keep the order of the file, because `sq run NAME TARGET` gives `TARGET` to the first required
   one.
-- A default that JSON has no type for, such as an unquoted date, is printed as its text.
+- Every default is a string. The pipeline schema refuses an unquoted number or date, so none needs converting.
 - In the YAML, a parameter whose value is the word `required` has no default. That word is compared in
   four modules; it becomes one constant.
 - `--cwd DIR` finds project pipelines in `project_pipelines_dir(DIR)`, as if `sq` ran in `DIR`, for
@@ -400,8 +413,8 @@ Nothing.
 
 - For every kind of pause, the commands in `resume_options` are the commands the end of the run prints,
   in the same order. The same holds for a failed run and a batch with flagged items.
-- `sq runs wait --json` gives the same document from any directory for a run that recorded its own. For an
-  older run without one, project pipelines are looked up in the shell's directory, as today.
+- `sq runs wait --json` gives the same document from any directory for a run whose recorded one
+  still exists. For any other run, project pipelines are looked up in the shell's directory, as today.
 - A run paused on a `BLOCKED:` line has the blocker's text in `checkpoint.message`.
 - `sq runs list --project DIR` gives the same runs for a checkout, a subdirectory of it and a symlink to
   it, and none of them for a separate worktree.
@@ -419,11 +432,13 @@ Nothing.
   - `test_run_outcome.py`: its runs record a working directory, because `run_outcome()` with its defaults
     refuses a run without one.
   - `test_run.py`: the tests of the end-of-run commands (recovery command, agent question, parent
-    conflict, not converging) get a saved state and the new labels. Tests that mock `StateManager` give the
-    result a saved state too, or no run id.
+    conflict, not converging) move to `test_run_recovery.py` and get a saved state and the new labels. Tests
+    that mock `StateManager` give the result a saved state too, or no run id.
   - `test_run_pause_hook.py`: its run gets a saved state with the flag set.
   - `test_runs_command.py`: the exact key set of a listing entry gains the five new keys.
-  - `test_run_listing.py`: the exact member set of `ResumeProblem` gains `DIRECTORY_UNKNOWN` and `PIPELINE_CHANGED`.
+  - `test_run_listing.py`: the exact member set of `ResumeProblem` gains `DIRECTORY_UNKNOWN`,
+    `DIRECTORY_GONE` and `PIPELINE_CHANGED`.
+    `test_running_rows_load_no_definition_or_report` uses an orphaned run, which D2 now resolves.
 - A state file written before this slice loads. `has_pause_command` and `project_root` read `null`.
 - `sq runs wait --json --timeout 0`, and `sq runs list --all --json` with 100 runs, each finish within 2
   seconds. Today they take 0.8 and 1.2 on the development machine, 0.8 of it start-up. 483 sets the bound
@@ -553,7 +568,7 @@ Expected: all pass, with one agreement case per `CheckpointKind`; then `Removed 
   `unfinished_pause` is `null`. The same after a pause of kind `parent_conflict`.
 - A `--producer-only` run and an `--until` run that failed: the resume point is a step the run has.
 - The same `--until` run after its step was removed from the file: `resume_options` is `null`, the listing
-  still prints, and a default prune keeps the run.
+  still prints. A default prune keeps a completed one.
 - A run whose pipeline file was deleted: `resume_options` is `null` with a warning, and the rest of the
   document is unchanged.
 - A completed batch whose items all passed: `null`. So is one whose pipeline has two `each` steps, and the
@@ -578,6 +593,12 @@ Expected: all pass, with one agreement case per `CheckpointKind`; then `Removed 
   current directory has the pipeline. In a listing, the other runs are still returned.
 - A default prune from another directory: keeps a completed run whose project pipeline loads from its
   recorded directory, and removes one whose pipeline is found nowhere.
+- A default prune from the project, of a completed run whose recorded worktree was removed: kept when the
+  project has the pipeline.
+- A paused run whose recorded directory was removed: `resume_options` is `null`, with a warning in `wait`.
+- A plain `sq run` that resumes a matching run of another checkout, whose pipeline of the same name differs: the
+  end of the run prints the commands of `sq runs wait --json`.
+- A fresh run that loses its session: the message has the run's real id.
 - A listing of several paused runs of one pipeline: the pipeline is loaded once.
 - `sq pipelines list --cwd` with a directory that does not exist: exit 2.
 - A project pipeline that hides a built-in and is invalid YAML: `show --json` exits 1 and names the file.
