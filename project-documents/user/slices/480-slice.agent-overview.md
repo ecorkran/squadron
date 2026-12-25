@@ -7,8 +7,8 @@ dependencies: []
 interfaces:
 - 483
 dateCreated: 20261224
-dateUpdated: 20261224
-status: not_started
+dateUpdated: 20261225
+status: complete
 turns: 24
 promptTokens: 835537
 cachedTokens: 687108
@@ -351,7 +351,8 @@ Nothing.
 
 ### Verification Walkthrough
 
-This is a draft, to be refined with real output in Phase 6. `sq overview` does not exist yet.
+Run on 20261225 from the repository root, on the slice branch. The output shown is what each step
+printed. Steps 4 and 5 need the `claude` CLI, signed in; step 5 makes one small model call.
 
 **1. The page from a wheel, outside the checkout.**
 
@@ -362,7 +363,12 @@ uv build --wheel -o "$out"
 diff "$out/page.md" "$repo/docs/AGENT-OVERVIEW.md" && echo same
 ```
 
-Expected: `exit 0`, then `same`.
+Output, after the build's own lines:
+
+```
+exit 0
+same
+```
 
 **2. The help names it.**
 
@@ -370,7 +376,13 @@ Expected: `exit 0`, then `same`.
 uv run sq --help | grep "sq overview"
 ```
 
-Expected: the line of the help text that tells an agent to run `sq overview`.
+Output:
+
+```
+ AI agents: run `sq overview` to learn what squadron does and when to use it.
+```
+
+The line needs a terminal at least 80 columns wide. In a narrower one it wraps, and `grep` can miss it.
 
 **3. The texts match, and a change is caught.**
 
@@ -378,7 +390,7 @@ Expected: the line of the help text that tells an agent to run `sq overview`.
 uv run pytest tests/docs/test_capability_texts.py -v
 ```
 
-Expected: all pass. They include the D4 test that changes the `review-work` sentence in a copy of the
+Output: `27 passed`. They include the D4 test that changes the `review-work` sentence in a copy of the
 catalog, held in memory, and asserts that exactly four texts are named: `README.md`,
 `docs/AGENT-OVERVIEW.md`, `commands/sq/review.md` and `commands/agents/sq-review/SKILL.md`.
 
@@ -403,7 +415,24 @@ asyncio.run(main())
 EOF
 ```
 
-Expected: 11 different descriptions, each its capability's whole sentence.
+Output, after the list of 13 installed files:
+
+```
+sq:analysis | Audits a codebase for technical debt, or writes planning documents from its knowledge graph. (project)
+sq:auth | Shows which providers, tools and commands squadron can use on this machine. (project)
+sq:benchmark | Compares models by having each redo the code of completed slices, then ranks them. (project)
+sq:monitor | Watches a running pipeline until it stops, then fixes the review findings that matter. (project)
+sq:onboard | Sets up a project for squadron and Context Forge, one step at a time. (project)
+sq:pr | Shows a pull request, or opens one described from the branch's own documents and commits. (project)
+sq:replay | Compares models by having each redo a past slice design or task breakdown. (project)
+sq:review | Reviews a design, task plan, code change or pull request and returns a verdict with findings. (project)
+sq:run | Runs a multi-step workflow of agents, reviews and revisions from one command. (project)
+sq:stats | Reports the tokens, time and cost that runs and reviews spent. (project)
+sq:summary | Saves a summary of the current session, or loads a saved one into a new session. (project)
+```
+
+There are 11 different descriptions, each its capability's whole sentence. Claude Code adds
+`(project)` itself.
 
 **5. A fresh agent.** Run from the repository root. The block needs nothing from the earlier steps.
 
@@ -424,7 +453,7 @@ EOF
   < prompt.md > answers.txt) && cat "$check/answers.txt" || echo "CHECK DID NOT RUN"
 ```
 
-Expected: the accepted answer of D9 for every task. `CHECK DID NOT RUN` means the page or the model call
+Expected: the accepted answer of D9 for every task. The wording varies from run to run. `CHECK DID NOT RUN` means the page or the model call
 failed, and nothing is recorded. The answers are recorded below this step.
 
 Runs:

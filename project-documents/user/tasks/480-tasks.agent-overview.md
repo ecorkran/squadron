@@ -8,7 +8,7 @@ projectState: 0.26.2 released; initiative 480 has its architecture, slice plan a
   all five designs; no code of the initiative is written
 dateCreated: 20261224
 dateUpdated: 20261225
-status: in_progress
+status: complete
 turns: 31
 promptTokens: 1518068
 cachedTokens: 1350360
@@ -268,14 +268,15 @@ usageByModel:
 
 ## Task 13 — Validation
 
-- [ ] **13.1 Full checks**: `uv run ruff format --check`, `uv run ruff check`, `uv run pyright` and `uv run pytest` are clean, and `cf validate frontmatter` passes
-- [ ] **13.2 Run the rest of the Verification Walkthrough** and replace the draft's expected output with the real output
-  - [ ] Step 1, again: the page may have changed since Task 9
-  - [ ] Step 2: the help line names `sq overview`
-  - [ ] Step 3: all pass
-  - [ ] Step 4: Claude Code lists 11 different descriptions, each its capability's whole sentence
-  - [ ] The design no longer calls the walkthrough a draft
-- [ ] **13.3 Read the design's Success Criteria** and confirm that each was met by the task that covers it. Note any difference in the design
-- [ ] **13.4 Write the DEVLOG entry**
+- [x] **13.1 Full checks**: `uv run ruff format --check`, `uv run ruff check`, `uv run pyright` and `uv run pytest` are clean, and `cf validate frontmatter` passes
+- [x] **13.2 Run the rest of the Verification Walkthrough** and replace the draft's expected output with the real output
+  - [x] Step 1, again: the page may have changed since Task 9
+  - [x] Step 2: the help line names `sq overview`
+  - [x] Step 3: all pass
+  - [x] Step 4: Claude Code lists 11 different descriptions, each its capability's whole sentence
+  - [x] The design no longer calls the walkthrough a draft
+- [x] **13.3 Read the design's Success Criteria** and confirm that each was met by the task that covers it. Note any difference in the design
+- [x] **13.4 Write the DEVLOG entry**
+  - Decided: `cf check --fix` also set the 380 architecture to `complete`, although its plan has two unfinished slices. That change was reverted; it is not part of this slice
 
 **Commit**: `docs: close slice 480 validation and walkthrough`

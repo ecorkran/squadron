@@ -21,7 +21,7 @@ Architecture-level. The architecture expects four slices. This plan has five, be
 
 ## Foundation Work
 
-1. [ ] **(480) Agent Overview** - One page tells an agent what squadron is for, and one file holds the sentence that describes each capability.
+1. [x] **(480) Agent Overview** - One page tells an agent what squadron is for, and one file holds the sentence that describes each capability.
    - `docs/AGENT-OVERVIEW.md`: what squadron does and does not do, when to reach for it, what an agent can build with it (review loops, pipelines, replays, handoffs), and its hard limits. It is linked from the top of the README, included in the package, printed by `sq overview`, and named in `sq --help`.
    - The capability file: for each capability its name, what it does, when to use it, and the commands that provide it. The slice lists the capabilities.
    - The README summary, the first line of each Claude Code command and the Codex skill descriptions carry their capability's "what it does" sentence, and a test checks them.
