@@ -33,6 +33,7 @@ from squadron.pipeline.executor import (
 )
 from squadron.pipeline.models import ActionContext, ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.resolver import ModelResolver
+from squadron.pipeline.state import StateManager
 from squadron.pipeline.usage_capture import UsageCapture
 
 # ---------------------------------------------------------------------------
@@ -470,6 +471,34 @@ class TestLazyConnectFailureUX:
         # The printed message should mention the triggering step name.
         printed = " ".join(str(a) for call in mock_rprint.call_args_list for a in call[0])
         assert "my-step" in printed
+
+    @pytest.mark.asyncio
+    async def test_a_fresh_runs_message_names_the_run_it_saved(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        import typer
+
+        with (
+            _PATCH_RESOLVE_EXEC_MODE,
+            patch("squadron.cli.commands.run.load_pipeline", return_value=_make_definition()),
+            patch("squadron.cli.commands.run.validate_pipeline", return_value=[]),
+            patch("squadron.cli.commands.run.any_step_needs_context_forge", return_value=False),
+            patch(
+                "squadron.pipeline.run_session.classify_pipeline",
+                return_value=self._make_lazy_classification(),
+            ),
+            patch(
+                "squadron.cli.commands.run.execute_pipeline",
+                new_callable=AsyncMock,
+                side_effect=LazySessionConnectError("step1", RuntimeError("auth failed")),
+            ),
+        ):
+            with pytest.raises(typer.Exit):
+                await _run_pipeline_sdk("test-pipeline", {}, runs_dir=tmp_path)
+
+        (saved,) = StateManager(runs_dir=tmp_path).list_runs()
+        printed = " ".join(capsys.readouterr().out.split())
+        assert f"Resume with: sq run --resume {saved.run_id}" in printed
 
 
 # ---------------------------------------------------------------------------

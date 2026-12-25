@@ -8,7 +8,7 @@ projectState: 0.26.2 released; initiative 480 has its architecture, slice plan, 
   five designs and the tasks of slice 480; no code of the initiative is written
 dateCreated: 20261225
 dateUpdated: 20261225
-status: not_started
+status: in_progress
 turns: 40
 promptTokens: 1855060
 cachedTokens: 1576514
@@ -51,22 +51,23 @@ usageByModel:
 
 ## Task 1 — One function for the resume command (`src/squadron/pipeline/resume_command.py`)
 
-- [ ] **1.1 Create `resume_command(run_id: str, argument: str | None = None) -> str`** (D3)
-  - [ ] It returns `sq run --resume {run_id}`, followed by a space and the argument text when one is given
-  - [ ] The module imports nothing from squadron: `executor.py` needs it, and `state.py` imports `executor.py`
-- [ ] **1.2 Use it in every message that prints the command for a real run id**, with the wording around it unchanged
-  - [ ] `pipeline/executor.py`: the Exit line of the checkpoint menu
-  - [ ] `pipeline/prompt_renderer.py`: both checkpoint sentences
-  - [ ] `pipeline/actions/cf_op.py`: `_decisions_pending()`
-  - [ ] `events/builtin/blocked_tasks.py`: the blocked-tasks message
-  - [ ] `cli/commands/run.py`: the two interrupt messages that know the run id, and the lost-session message. The end-of-run functions are replaced in Task 13
-  - [ ] Help text, docstrings and the `<run-id>` placeholder messages stay as they are
-- [ ] **1.3 Give the lost-session message the real run id**. A fresh run prints `sq run --resume unknown` today
-  - [ ] `LazySessionConnectError` gets `run_id: str | None = None`. `_run_pipeline()` sets it where it finalizes the failed run, and `_run_pipeline_sdk()` prints that id. The `"unknown"` fallback goes
-- [ ] **1.4 Test it** in `tests/pipeline/test_resume_command.py`
-  - [ ] With and without an argument
-  - [ ] A fresh run that loses its session prints the command with the id its state file has (`tests/cli/commands/test_run_pipeline_lazy.py`)
-  - [ ] The existing tests of the changed messages pass with the text they assert unchanged
+- [x] **1.1 Create `resume_command(run_id: str, argument: str | None = None) -> str`** (D3)
+  - [x] It returns `sq run --resume {run_id}`, followed by a space and the argument text when one is given
+  - [x] The module imports nothing from squadron: `executor.py` needs it, and `state.py` imports `executor.py`
+- [x] **1.2 Use it in every message that prints the command for a real run id**, with the wording around it unchanged
+  - [x] `pipeline/executor.py`: the Exit line of the checkpoint menu
+  - [x] `pipeline/prompt_renderer.py`: both checkpoint sentences
+  - [x] `pipeline/actions/cf_op.py`: `_decisions_pending()`
+  - [x] `events/builtin/blocked_tasks.py`: the blocked-tasks message
+  - [x] `cli/commands/run.py`: the two interrupt messages that know the run id, and the lost-session message. The end-of-run functions are replaced in Task 13
+  - [x] Help text, docstrings and the `<run-id>` placeholder messages stay as they are
+- [x] **1.3 Give the lost-session message the real run id**. A fresh run prints `sq run --resume unknown` today
+  - [x] `LazySessionConnectError` gets `run_id: str | None = None`. `_run_pipeline()` sets it where it finalizes the failed run, and `_run_pipeline_sdk()` prints that id. The `"unknown"` fallback goes
+- [x] **1.4 Test it** in `tests/pipeline/test_resume_command.py`
+  - [x] With and without an argument
+  - [x] A fresh run that loses its session prints the command with the id its state file has (`tests/cli/commands/test_run_pipeline_lazy.py`)
+  - [x] The existing tests of the changed messages pass with the text they assert unchanged
+- Note: when a lost session carries no run id, the message leaves the resume line out instead of naming a run that does not exist.
 
 **Commit**: `refactor(pipeline): build the resume command in one function`
 

@@ -40,6 +40,7 @@ from squadron.pipeline.guarded_commit import GUARDED_PARAM
 from squadron.pipeline.intelligence.pools.models import PoolNotFoundError
 from squadron.pipeline.loop_commit import round_commit_params
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError
+from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.steps import StepTypeName, get_step_type
 from squadron.pipeline.steps.branch import WHEN_PARAM
 from squadron.pr.tasks import block_reasons_sentence
@@ -341,7 +342,7 @@ def _render_checkpoint(
         "Accept: the review's findings become the instructions for the next dispatch. "
         "Then continue. Exit only when going on needs "
         f"{block_reasons_sentence()}; say which. After an Exit the run resumes with: "
-        f"sq run --resume {run_id}"
+        f"{resume_command(run_id)}"
     )
     opening = f"Checkpoint ({trigger}). You are the executor; do not stop to ask."
 
@@ -351,7 +352,7 @@ def _render_checkpoint(
         instruction = (
             f"Checkpoint ({trigger}). The pipeline's author asked for a person's decision "
             "here: stop, present the review findings if there are any, and wait. "
-            f"The run resumes with: sq run --resume {run_id}"
+            f"The run resumes with: {resume_command(run_id)}"
         )
     elif trigger == "on-fail":
         instruction = f"{opening} If the review verdict is FAIL, take {act}"

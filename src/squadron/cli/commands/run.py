@@ -106,6 +106,7 @@ from squadron.pipeline.prompt_renderer import (
     render_step_instructions,
 )
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError, ModelResolver
+from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.run_heartbeat import RunHeartbeat, heartbeat_interval_s
 from squadron.pipeline.run_liveness import is_live
 from squadron.pipeline.run_lock import RunLockError, pipeline_mutates, project_run_lock
@@ -474,6 +475,8 @@ async def _run_pipeline(
             )
             halt_message = str(exc) if isinstance(exc, GitEnvironmentError) else None
             state_mgr.finalize(run_id, failed, halt_message=halt_message)
+            if isinstance(exc, LazySessionConnectError):
+                exc.run_id = run_id
             raise
 
     state_mgr.finalize(run_id, result)
@@ -578,12 +581,13 @@ async def _run_pipeline_sdk(
         except LazySessionConnectError as exc:
             # State is already saved by _run_pipeline's BaseException handler.
             # Surface a user-friendly error pointing to --strict.
-            _run_id = run_id or "unknown"
             rprint(
                 f"[red]Error: Claude auth required — connection failed mid-run"
-                f" at step '{escape(str(exc.step_name))}'.[/red]\n"
-                f"Run state saved. Resume with: sq run --resume {_run_id}"
+                f" at step '{escape(str(exc.step_name))}'.[/red]"
             )
+            if exc.run_id is not None:
+                resume = escape(resume_command(exc.run_id))
+                rprint(f"Run state saved. Resume with: {resume}")
             raise typer.Exit(1) from exc
         except GitEnvironmentError as exc:
             if item_rerun is not None:
@@ -1707,7 +1711,7 @@ def run(
                     )
         except KeyboardInterrupt:
             rprint("\n[yellow]Interrupted. Run state saved.[/yellow]")
-            rprint(f"Resume with: [bold]sq run --resume {escape(str(run_id))}[/bold]")
+            rprint(f"Resume with: [bold]{escape(resume_command(run_id))}[/bold]")
             raise typer.Exit(1) from None
 
         _finish_run(result, pause_hook, state.producer_only)
@@ -1777,7 +1781,7 @@ def run(
                                 )
                     except KeyboardInterrupt:
                         rprint("\n[yellow]Interrupted. Run state saved.[/yellow]")
-                        rprint(f"Resume with: [bold]sq run --resume {escape(str(match.run_id))}[/bold]")
+                        rprint(f"Resume with: [bold]{escape(resume_command(match.run_id))}[/bold]")
                         raise typer.Exit(1) from None
 
                     _finish_run(result, pause_hook, match.producer_only)
