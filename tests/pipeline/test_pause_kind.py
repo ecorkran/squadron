@@ -4,11 +4,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
 from squadron.pipeline.models import ActionResult
-from squadron.pipeline.pause_kind import failed_action, failure_kind_of
+from squadron.pipeline.pause_kind import (
+    CheckpointKind,
+    checkpoint_kind,
+    failed_action,
+    failure_kind_of,
+)
 from squadron.pipeline.state import RunState, StateManager
+from tests.pipeline.pause_support import over_limit_run, paused_run
 
 
 def _failed_run(
@@ -57,3 +65,24 @@ def test_a_git_halt_comes_ahead_of_an_earlier_failed_step(tmp_path: Path) -> Non
     state = _failed_run(tmp_path, metadata, halt_message="wrong branch")
 
     assert failure_kind_of(state) == FailureKind.GIT_ENVIRONMENT.value
+
+
+@pytest.mark.parametrize("kind", list(CheckpointKind))
+def test_the_shared_paused_run_has_its_kind(tmp_path: Path, kind: CheckpointKind) -> None:
+    sm = StateManager(runs_dir=tmp_path / "runs")
+    run_id, _ = paused_run(sm, kind)
+    state = sm.load(run_id)
+
+    assert checkpoint_kind(state) is kind
+    assert state.working_directory is not None and Path(state.working_directory).is_dir()
+
+
+def test_the_over_limit_run_advises_a_split(tmp_path: Path) -> None:
+    sm = StateManager(runs_dir=tmp_path / "runs")
+    run_id, _ = over_limit_run(sm)
+    state = sm.load(run_id)
+
+    assert checkpoint_kind(state) is CheckpointKind.NOT_CONVERGING
+    assert state.checkpoint is not None
+    pause = state.checkpoint.not_converging_pause()
+    assert pause is not None and pause.split_advised

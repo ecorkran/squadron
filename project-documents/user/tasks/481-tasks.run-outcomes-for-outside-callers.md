@@ -100,11 +100,12 @@ usageByModel:
 
 ## Task 4 — Test support: a run paused in each way
 
-- [ ] **4.1 Create `tests/pipeline/pause_support.py`**
-  - [ ] Move the helpers of `test_run_outcome.py` that build and run a small pipeline with fake actions (`_register`, `_review`, `_action`, `_loop_definition`, `_single`, `_run`, `_stalled_step`) there, under public names
-  - [ ] `paused_run(sm, kind)` returns the run id and the definition of a run paused as `kind`, for every `CheckpointKind`. It records a working directory. `parent_conflict`, `not_converging` and `other` may be recorded with `record_step_completed()`, as `test_run_outcome.py` does today; the others run the pipeline
-  - [ ] A variant gives a `not_converging` pause over the size limit
-  - [ ] The tests of `test_run_outcome.py` pass on the moved helpers
+- [x] **4.1 Create `tests/pipeline/pause_support.py`**
+  - [x] Move the helpers of `test_run_outcome.py` that build and run a small pipeline with fake actions (`_register`, `_review`, `_action`, `_loop_definition`, `_single`, `_run`, `_stalled_step`) there, under public names
+  - [x] `paused_run(sm, kind)` returns the run id and the definition of a run paused as `kind`, for every `CheckpointKind`. It records a working directory. `parent_conflict`, `not_converging` and `other` may be recorded with `record_step_completed()`, as `test_run_outcome.py` does today; the others run the pipeline
+  - [x] A variant gives a `not_converging` pause over the size limit
+  - [x] The tests of `test_run_outcome.py` pass on the moved helpers
+- Note: `paused_run()` also writes the pipeline as a file into the run's recorded directory, so tests that reload it by name find it. `paused_run()` runs the pipeline itself, so it is called from plain tests, not coroutines.
 
 **Commit**: `test: add a paused run of every kind as shared support`
 

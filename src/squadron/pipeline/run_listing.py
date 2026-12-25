@@ -3,7 +3,8 @@
 Builds typed row data from run state and batch reports for ``sq runs list``. Read-only
 and lock-free: a live run is read as a snapshot, and its liveness is assessed, never
 written (slice 174 D4). Rendering lives in ``cli/run_views``.
-Every status comparison goes through ``RUNNING_STATUS`` or ``ExecutionStatus``; this module adds no status literals (D10).
+Every status comparison goes through ``RUNNING_STATUS`` or ``ExecutionStatus``; this
+module adds no status literals (D10).
 """
 
 from __future__ import annotations
