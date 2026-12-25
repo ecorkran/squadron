@@ -36,8 +36,10 @@ from squadron.cli.background.start_hook import (
 from squadron.cli.commands.param_parsing import param_pairs
 from squadron.cli.commands.run_background import run_in_background
 from squadron.cli.commands.run_background_checks import (
+    NEW_FLAG,
     check_credentials,
     check_from_step,
+    check_no_paused_run,
     check_terminal_not_needed,
 )
 from squadron.cli.commands.run_directory import enter_run_directory
@@ -1425,8 +1427,16 @@ def run(
         help="Start the run in a process of its own, print a JSON object about the start, "
         "and return. macOS and Linux.",
     ),
+    start_new: bool = typer.Option(
+        False,
+        NEW_FLAG,
+        help="With --background: start a run although one with the same pipeline and "
+        "parameters is paused.",
+    ),
 ) -> None:
     """Execute, inspect, and manage pipeline runs."""
+    if start_new and not background:
+        raise typer.BadParameter("works only with --background.", param_hint=NEW_FLAG)
     # The worker has the option on its command line too; its hook tells it apart.
     if background and current_start_hook() is None:
         recorded_name = (
@@ -1748,8 +1758,11 @@ def run(
 
     # Implicit resume detection
     state_mgr = StateManager()
+    recorded_name = _run_record_identity(pipeline)[0]
+    if current_start_hook() is not None and not start_new:
+        check_no_paused_run(state_mgr, recorded_name, params)
     if sys.stdin.isatty():
-        match = state_mgr.find_matching_run(_run_record_identity(pipeline)[0], params, status="paused")
+        match = state_mgr.find_matching_run(recorded_name, params, status="paused")
         if match is not None:
             implicit_from = state_mgr.first_unfinished_step(match.run_id, definition)
             if implicit_from is not None and _held_pause(match, implicit_from):

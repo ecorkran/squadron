@@ -5,9 +5,12 @@ from __future__ import annotations
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 
+from squadron.pipeline.executor import ExecutionStatus, StepResult
+from squadron.pipeline.failure_kind import AGENT_QUESTION_KEY
 from squadron.pipeline.start_failure_kind import StartFailureKind as Kind
 from squadron.pipeline.state import StateManager
 from tests.cli.background.support import (
@@ -15,10 +18,12 @@ from tests.cli.background.support import (
     NEEDS_CF,
     ONE_CALL,
     OWN_MODEL,
+    PAUSING,
     WITH_WORD,
     CfMode,
     Scratch,
 )
+from tests.pipeline.pause_support import asked_result
 
 RUN = "run-1"
 
@@ -37,6 +42,22 @@ class Case:
 
 def _recorded(_: Scratch, __: pytest.MonkeyPatch) -> None:
     StateManager().init_run(ONE_CALL, {}, RUN)
+
+
+def _paused(scratch: Scratch, _: pytest.MonkeyPatch) -> None:
+    record_paused(scratch)
+
+
+def record_paused(scratch: Scratch, *, directory: Path | None = None, word: str = "hello") -> None:
+    """Record ``RUN`` of ``PAUSING``, paused on a question too long for one read of a socket."""
+    where = str(directory or scratch.project)
+    manager = StateManager()
+    manager.init_run(PAUSING, {"word": word}, RUN, working_directory=where, project_root=where)
+    asked = asked_result()
+    asked.metadata[AGENT_QUESTION_KEY] = "Which one? " * 10_000
+    manager.record_step_completed(
+        RUN, StepResult("rounds", "loop", ExecutionStatus.PAUSED, action_results=[asked])
+    )
 
 
 def _path(value: str) -> Arrange:
@@ -116,6 +137,7 @@ NEW_RUN_CASES = {
         Kind.CLASSIFICATION_FAILED, [OWN_MODEL, "--model", "nosuch"], "classification failed"
     ),
     "no key": Case(Kind.MISSING_CREDENTIAL, [OWN_MODEL, "--model", "gpt54"], "no credential found"),
+    "paused": Case(Kind.PAUSED_RUN_EXISTS, [PAUSING], f"run {RUN} of this pipeline", _paused),
     "locked": Case(Kind.CHECKOUT_LOCKED, [LOCKING], "holds the project lock"),
     "no git": Case(Kind.GIT_MISSING, [LOCKING], "cannot find the git dir", _path("/nowhere")),
     "no repository": Case(

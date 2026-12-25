@@ -365,18 +365,19 @@ usageByModel:
 
 ## Task 18 — A paused run of the same work (D5)
 
-- [ ] **18.1 `check_no_paused_run()`** in `run_background_checks.py`: it calls `find_matching_run()` with the recorded name, `_run_record_identity(pipeline)[0]` as the question at a terminal does, which `run()` passes in, and with `checkout_root()` of the current directory. A match raises `paused_run_exists`. `paused_run` is the `run_outcome()` document of that run. The message names the run and `--new`
-  - [ ] When `checkout_root()` gives `None`, runs of every project count
-- [ ] **18.2 The option `--new`** in `run()`. Without `--background` it is a usage error, exit 2. With `--resume` it is `invalid_parameter`
-- [ ] **18.3 Call the check in `run()`** for a new run, only with a hook and without `--new`. It goes after the parameters are complete (`apply_until()`) and before `if sys.stdin.isatty():`, not inside it: a worker has no terminal. That is also before the lock
-- [ ] **18.4 Test it** in `test_run_background.py`
-  - [ ] `failure.paused_run` equals what `sq runs wait --json` prints for that run, also with a question longer than 64 KB. The case joins Task 16.2's table, which now has every kind and leaves out none
-  - [ ] A pipeline given as a file path with a paused run: `paused_run_exists`
-  - [ ] The check comes before the lock: a paused run and a locked checkout give `paused_run_exists`
-  - [ ] Paused in another project, in a separate worktree, or with another parameter: the start is not refused
-  - [ ] `--new`: a second run starts, and the paused one is untouched
-  - [ ] A plain `sq run` without a terminal over a paused run starts a second one, as today
-  - [ ] `--new` alone: exit 2, nothing on stdout
+- [x] **18.1 `check_no_paused_run()`** in `run_background_checks.py`: it calls `find_matching_run()` with the recorded name, `_run_record_identity(pipeline)[0]` as the question at a terminal does, which `run()` passes in, and with `checkout_root()` of the current directory. A match raises `paused_run_exists`. `paused_run` is the `run_outcome()` document of that run. The message names the run and `--new`
+  - [x] When `checkout_root()` gives `None`, runs of every project count
+- [x] **18.2 The option `--new`** in `run()`. Without `--background` it is a usage error, exit 2. With `--resume` it is `invalid_parameter`
+- [x] **18.3 Call the check in `run()`** for a new run, only with a hook and without `--new`. It goes after the parameters are complete (`apply_until()`) and before `if sys.stdin.isatty():`, not inside it: a worker has no terminal. That is also before the lock
+- [x] **18.4 Test it** in `test_run_background.py`
+  - [x] `failure.paused_run` equals what `sq runs wait --json` prints for that run, also with a question longer than 64 KB. The case joins Task 16.2's table, which now has every kind and leaves out none
+  - [x] A pipeline given as a file path with a paused run: `paused_run_exists`
+  - [x] The check comes before the lock: a paused run and a locked checkout give `paused_run_exists`
+  - [x] Paused in another project, in a separate worktree, or with another parameter: the start is not refused
+  - [x] `--new`: a second run starts, and the paused one is untouched
+  - [x] A plain `sq run` without a terminal over a paused run starts a second one, as today
+  - [x] `--new` alone: exit 2, nothing on stdout
+- Decided: the tests are in `tests/cli/test_run_background_paused.py`, to keep the files small.
 
 **Commit**: `feat: refuse a background start over a paused run of the same work`
 

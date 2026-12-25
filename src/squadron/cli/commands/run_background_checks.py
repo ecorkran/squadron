@@ -6,16 +6,51 @@ every other error, so the log says it too.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from squadron.cli.background.start_failure import printed_failure
 from squadron.pipeline.classification import PipelineClassification
 from squadron.pipeline.models import PipelineDefinition
 from squadron.pipeline.resume_options import resume_options
+from squadron.pipeline.run_outcome import run_outcome
 from squadron.pipeline.run_resume import ResumeKind, ResumePoint
+from squadron.pipeline.run_wait import WaitOutcome
 from squadron.pipeline.start_failure_kind import StartFailureKind
-from squadron.pipeline.state import RunState
+from squadron.pipeline.state import RunState, StateManager
 from squadron.providers.auth import resolve_auth_strategy_for_profile
 from squadron.providers.errors import ProviderAuthError
 from squadron.providers.profiles import get_profile
+from squadron.review.git_utils import checkout_root
+
+#: Starts a run although one of the same work is paused (D5).
+NEW_FLAG = "--new"
+
+
+def check_no_paused_run(
+    state_manager: StateManager, recorded_name: str, params: dict[str, object]
+) -> None:
+    """Refuse a new run while one of the same work is paused in this checkout (D5).
+
+    *recorded_name* and *params* are what the new run would be recorded with. When git
+    cannot name this checkout, a paused run of any project counts.
+    """
+    here = Path.cwd()
+    paused = state_manager.find_matching_run(recorded_name, params, project_root=checkout_root(here))
+    if paused is None:
+        return
+    raise printed_failure(
+        StartFailureKind.PAUSED_RUN_EXISTS,
+        f"run {paused.run_id} of this pipeline with the same parameters is paused. "
+        f"Continue it, or start another one with {NEW_FLAG}.",
+        # What `sq runs wait --json` prints for it here.
+        paused_run=run_outcome(
+            paused.run_id,
+            WaitOutcome.PAUSED,
+            paused,
+            runs_dir=state_manager.runs_dir,
+            unrecorded_directory=here,
+        ),
+    )
 
 
 def check_from_step(definition: PipelineDefinition, from_step: str | None) -> None:

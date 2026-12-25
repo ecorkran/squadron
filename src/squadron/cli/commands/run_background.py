@@ -18,6 +18,7 @@ from typing import Any, NoReturn
 from squadron.cli.background.launcher import StartInterruptedError, WorkerStart, start_worker
 from squadron.cli.background.start import check_platform, print_start, start_failure
 from squadron.cli.background.start_failure import StartFailure
+from squadron.cli.commands.run_background_checks import NEW_FLAG
 from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.run_claim import live_run_text
 from squadron.pipeline.run_holder import run_holder
@@ -50,7 +51,7 @@ REFUSED_OPTIONS = {
     "flagged": "--flagged",
 }
 #: The options that only mean something for a new run.
-REFUSED_WITH_RESUME = {"new_run_id": "--run-id"}
+REFUSED_WITH_RESUME = {"new_run_id": "--run-id", "start_new": NEW_FLAG}
 
 
 def run_in_background(options: Mapping[str, Any], pipeline: str | None) -> NoReturn:

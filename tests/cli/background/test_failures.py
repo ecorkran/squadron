@@ -22,8 +22,6 @@ from tests.cli.background.resume_failure_cases import EARLIER_OUTPUT, NO_RECORD,
 from tests.cli.background.stand_in import COMMAND, StandIn
 from tests.cli.background.support import Finished, Scratch
 
-#: Its case comes with Task 18.
-LATER = {Kind.PAUSED_RUN_EXISTS}
 WITH_HOLDER = {Kind.CHECKOUT_LOCKED, Kind.RUN_LIVE}
 
 
@@ -67,7 +65,7 @@ def _failed_start(
     assert failure["kind"] == case.kind, failure
     assert case.message in failure["message"]
     assert (failure["holder"] is None) is (case.kind not in WITH_HOLDER)
-    assert failure["paused_run"] is None
+    assert (failure["paused_run"] is None) is (case.kind is not Kind.PAUSED_RUN_EXISTS)
     assert (document["started"], document["pid"]) == (False, None)
     assert scratch.workers() == []
     return document, failure, before
@@ -75,7 +73,7 @@ def _failed_start(
 
 def test_every_kind_has_a_case() -> None:
     cases = [*NEW_RUN_CASES.values(), *RESUME_CASES.values()]
-    assert {case.kind for case in cases} == set(Kind) - LATER
+    assert {case.kind for case in cases} == set(Kind)
 
 
 @pytest.mark.parametrize("case", NEW_RUN_CASES.values(), ids=NEW_RUN_CASES)

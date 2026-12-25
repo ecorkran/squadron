@@ -54,7 +54,8 @@ def printed_failure(
     *,
     file: TextIO | None = None,
     holder: dict[str, object] | None = None,
+    paused_run: dict[str, object] | None = None,
 ) -> StartFailure:
     """Print ``Error: <message>`` in red to *file*, or stdout, and return the failure to raise."""
     rprint(f"[red]Error: {escape(message)}[/red]", file=file)
-    return StartFailure(kind, message, code, holder=holder)
+    return StartFailure(kind, message, code, holder=holder, paused_run=paused_run)
