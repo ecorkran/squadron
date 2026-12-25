@@ -13,6 +13,28 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261225
 
+### Slice 481: Run Outcomes for Outside Callers — Implementation Complete
+
+- **Delivered:** the JSON of `sq runs wait` and `sq runs list` says how a run continues, and the end of `sq run` prints the same commands from the same table. A run's pipeline is looked up where the run started. `sq runs list --project DIR`, and `--json` and `--cwd` for `sq pipelines list` and `show`.
+- **New keys of `sq runs wait --json`, for the report to Amoeba** (no existing key changed its name or meaning):
+  - `kind`: `run`. Slice 484 adds `review`. Absent for `not_found` and `unreadable`, which keep their two keys.
+  - `resume_options`: the ways to continue, in the order the terminal prints them. An empty list: paused, and should not be resumed. `null`: nothing to continue, or it cannot be determined (a warning on stderr names the cause).
+    - `action`: `resume`, `answer`, `accept` or `retry_flagged`; match on this.
+    - `argument`: `--instructions`, `--decision`, `--flagged` or `null`.
+    - `value`: `accept` or `null`; `null` for `answer`, whose text the caller supplies.
+    - `needs_terminal`: `true` when only a person at a terminal can use the command.
+    - `description`: a few words for reading; the wording may change.
+    - `command`: the whole command; for `answer` it holds the placeholder `<answer>`.
+  - `unfinished_pause`: the `checkpoint` object of an earlier pause that a failed or orphaned run still has to answer; else `null`.
+  - `untrusted_text`: a fixed list of the keys whose text can come from a model, a document or a provider.
+  - `checkpoint.message`: the error text of the paused step's last failed action, such as the `BLOCKED:` line; `null` when no action failed. `reason` keeps its meaning.
+  - `checkpoint.has_pause_command`: `true` when this pause starts `pipeline.on_pause_command`, `false` when it does not, `null` for older records.
+- **New keys of a `sq runs list --json` entry:** `kind`, `resume_options`, `unfinished_pause` and `untrusted_text` as above (without the `failure` keys), the two under `checkpoint`, and `project_root`: the root of the checkout the run started in, `null` for older records.
+- **Values that change:** `checkpoint.max_rounds` was `null` when a project's own pipeline was looked up from another directory. It now has its value.
+- **Behavior to know:** a pause command configured after a run paused is not started for that pause. A default `sq runs prune` keeps finished runs of a project's own pipeline that it removed from another directory before.
+- **Checked:** the listing of 99 real runs by the old and the new code has no changed value; `wait` takes 0.8 seconds and a listing of 198 runs 0.9. The walkthrough's output is in the design.
+- **For later slices:** `docs/AGENT-OVERVIEW.md` is at its limit of 1,200 words.
+- **Pending:** code review and merge (Phase 7). The report to Amoeba follows 482, as the slice plan says.
 
 **p6: devlog-4**
 - branch-0:branch-0: PASS

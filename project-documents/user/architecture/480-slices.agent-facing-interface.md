@@ -3,8 +3,8 @@ docType: slice-plan
 parent: 480-arch.agent-facing-interface.md
 project: squadron
 dateCreated: 20261224
-dateUpdated: 20261224
-status: not_started
+dateUpdated: 20261225
+status: in_progress
 ---
 
 # Slice Plan: Agent-Facing Interface
@@ -36,7 +36,7 @@ Architecture-level. The architecture expects four slices. This plan has five, be
    - **Risk Level:** Low
    - **Relative Effort:** 2/5
 
-2. [ ] **(481) Run Outcomes for Outside Callers** - Everything an agent needs to follow a run and act on a pause is in the JSON, not only in terminal text.
+2. [x] **(481) Run Outcomes for Outside Callers** - Everything an agent needs to follow a run and act on a pause is in the JSON, not only in terminal text.
    - The outcome document gains what resumes the run: the argument that answers this kind of pause (`--instructions`, `--decision`, `--flagged`, or a plain resume) and the command. The terminal text is made from the same data. A pause for a person also says what it is waiting for, which today only the terminal does.
    - It also gains a marker that says it describes a run, so reviews can be added in 484.
    - A paused state records whether the pause starts a configured command, in the same write as the pause. A run started with `--no-pause-hook` records that it does not.

@@ -8,7 +8,7 @@ projectState: 0.26.2 released; initiative 480 has its architecture, slice plan, 
   five designs and the tasks of slice 480; no code of the initiative is written
 dateCreated: 20261225
 dateUpdated: 20261225
-status: in_progress
+status: complete
 turns: 40
 promptTokens: 1855060
 cachedTokens: 1576514
@@ -394,12 +394,13 @@ usageByModel:
 
 ## Task 19 — Validation
 
-- [ ] **19.1 Full checks**: `uv run ruff format --check`, `uv run ruff check`, `uv run pyright` and `uv run pytest` are clean, and `cf validate frontmatter` passes
-- [ ] **19.2 Run the design's Verification Walkthrough**, steps 1 to 8, and replace the draft's expected output with the real output
-  - [ ] The design no longer calls the walkthrough a draft
-  - [ ] Step 8 removed the three demo runs and the scratch directory
-- [ ] **19.3 Check the time limits**: `sq runs wait --json --timeout 0`, and `sq runs list --all --json` with at least 100 runs, each finish within 2 seconds. Record the figures in the design. The runs of the second one are copies of real ones under a temporary `HOME`, never the user's own directory
-- [ ] **19.4 Read the design's Success Criteria** and confirm that each was met by the task that covers it. Note any difference in the design
-- [ ] **19.5 Write the DEVLOG entry**: it lists each new key and its meaning, ready for the report to Amoeba
+- [x] **19.1 Full checks**: `uv run ruff format --check`, `uv run ruff check`, `uv run pyright` and `uv run pytest` are clean, and `cf validate frontmatter` passes
+- [x] **19.2 Run the design's Verification Walkthrough**, steps 1 to 8, and replace the draft's expected output with the real output
+  - [x] The design no longer calls the walkthrough a draft
+  - [x] Step 8 removed the three demo runs and the scratch directory
+- [x] **19.3 Check the time limits**: `sq runs wait --json --timeout 0`, and `sq runs list --all --json` with at least 100 runs, each finish within 2 seconds. Record the figures in the design. The runs of the second one are copies of real ones under a temporary `HOME`, never the user's own directory
+- [x] **19.4 Read the design's Success Criteria** and confirm that each was met by the task that covers it. Note any difference in the design
+- [x] **19.5 Write the DEVLOG entry**: it lists each new key and its meaning, ready for the report to Amoeba
+- Note: The checks, the walkthrough and the time limits were run a second time before the check-off, on a busy machine: the full suite passed, the walkthrough printed the same output, and with 100 copied runs the listing took 1.09 seconds and `wait` 1.01.
 
 **Commit**: `docs: close slice 481 validation and walkthrough`
