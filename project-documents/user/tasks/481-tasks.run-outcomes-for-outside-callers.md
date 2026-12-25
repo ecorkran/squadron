@@ -187,23 +187,24 @@ usageByModel:
 
 ## Task 9 — The ways to continue a run (`run_resume.py`)
 
-- [ ] **9.1 Add the option types**
-  - [ ] `ResumeAction` (`resume`, `answer`, `accept`, `retry_flagged`) and a frozen `ResumeOption` with D1's six fields and a method that returns them as a dict
-  - [ ] `command` comes from `resume_command()`. For `answer` it holds `"<answer>"`; it never holds text from the run
-- [ ] **9.2 Add `resume_options(state, resume)`**, from one table for D2, where `resume` is the `ResumePoint | None` that `resolve_resume()` found
-  - [ ] `None` when there is no resume point; an empty list for a pause with `split_advised`
-  - [ ] A paused run uses `checkpoint_kind()`; a failed or orphaned one uses `unfinished_pause_kind()` for the step it resumes at
-  - [ ] `accept` only when the paused step's recorded type is `loop`
-  - [ ] A failed run with `failure_kind_of()` `cost_cap` and no unfinished pause gets the cost-cap description
-- [ ] **9.3 Test it** in `test_run_resume.py`
-  - [ ] For the `paused_run()` of every `CheckpointKind`: that kind, and the actions, arguments and descriptions of D2, in order. A test requires a table entry for each member
-  - [ ] `loop_exhausted` on a step that is not a loop: `resume` only
-  - [ ] `interactive_checkpoint`: `needs_terminal` is `true`. For every other option it is `false`
-  - [ ] An over-limit `not_converging` pause: an empty list
-  - [ ] An orphaned run that died answering an `agent_question`: that pause's options. One that died in a later step: a plain `resume`
-  - [ ] A failed run with a cost cap; a failed run with any other cause; a run halted by git after an earlier cost cap: a plain `resume`
-  - [ ] An orphaned run with no earlier pause: `resume`. A `stale` run: `None`
-  - [ ] A completed batch with open items: `retry_flagged`. With all items passed, or with two `each` steps: `None`
+- [x] **9.1 Add the option types**
+  - [x] `ResumeAction` (`resume`, `answer`, `accept`, `retry_flagged`) and a frozen `ResumeOption` with D1's six fields and a method that returns them as a dict
+  - [x] `command` comes from `resume_command()`. For `answer` it holds `"<answer>"`; it never holds text from the run
+- [x] **9.2 Add `resume_options(state, resume)`**, from one table for D2, where `resume` is the `ResumePoint | None` that `resolve_resume()` found
+  - [x] `None` when there is no resume point; an empty list for a pause with `split_advised`
+  - [x] A paused run uses `checkpoint_kind()`; a failed or orphaned one uses `unfinished_pause_kind()` for the step it resumes at
+  - [x] `accept` only when the paused step's recorded type is `loop`
+  - [x] A failed run with `failure_kind_of()` `cost_cap` and no unfinished pause gets the cost-cap description
+- [x] **9.3 Test it** in `test_run_resume.py`
+  - [x] For the `paused_run()` of every `CheckpointKind`: that kind, and the actions, arguments and descriptions of D2, in order. A test requires a table entry for each member
+  - [x] `loop_exhausted` on a step that is not a loop: `resume` only
+  - [x] `interactive_checkpoint`: `needs_terminal` is `true`. For every other option it is `false`
+  - [x] An over-limit `not_converging` pause: an empty list
+  - [x] An orphaned run that died answering an `agent_question`: that pause's options. One that died in a later step: a plain `resume`
+  - [x] A failed run with a cost cap; a failed run with any other cause; a run halted by git after an earlier cost cap: a plain `resume`
+  - [x] An orphaned run with no earlier pause: `resume`. A `stale` run: `None`
+  - [x] A completed batch with open items: `retry_flagged`. With all items passed, or with two `each` steps: `None`
+- Note: The option types, `resume_options()` and their tests are in `pipeline/resume_options.py` and `tests/pipeline/test_resume_options.py`, because `run_resume.py` would have grown well past 300 lines. The design names the module.
 
 **Commit**: `feat(pipeline): work out the ways to continue a run`
 

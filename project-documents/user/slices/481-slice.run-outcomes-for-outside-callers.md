@@ -93,7 +93,8 @@ None. No new package.
 | Component | Change |
 |---|---|
 | `pipeline/pause_kind.py` (new) | Moved from `run_outcome.py`: `CheckpointKind`, `checkpoint_kind()` and the helpers they use (`_paused_step`, `_last_step`, `_checkpoint_kind`, `_metadata`, `_outputs`). New: `unfinished_pause_kind()` (D2), and `failed_action()` and `failure_kind_of()`, taken out of `_failure()` because the options, `checkpoint.message` and `failure` all need them |
-| `pipeline/run_resume.py` (new) | Moved from `run_listing.py`: `ResumeKind`, `ResumePoint`, `ResumeProblem`, `DefinitionCache`, `_resolve()`, `_resolve_step()` and `_resolve_items()`. The only `DefinitionLoader`, which is defined twice today. New: `resume_options()`, `load_run_definition()`, `narrow_for_run()` and `RunDirectoryUnknownError` (D8) |
+| `pipeline/run_resume.py` (new) | Moved from `run_listing.py`: `ResumeKind`, `ResumePoint`, `ResumeProblem`, `DefinitionCache`, `_resolve()`, `_resolve_step()` and `_resolve_items()`. The only `DefinitionLoader`, which is defined twice today. New: `load_run_definition()`, `narrow_for_run()` and `RunDirectoryUnknownError` (D8) |
+| `pipeline/resume_options.py` (new) | `ResumeAction`, `ResumeOption` and `resume_options()`, with the table of D2 |
 | `pipeline/producer_only.py` | `narrow_for_params()` moves here from `cli/commands/run_producer_only.py`, because the listing needs it (D8) |
 | `pipeline/resume_command.py` (new) | `resume_command(run_id, argument)` builds the `sq run --resume` command text (D3). It imports nothing from squadron, because `executor.py` needs it and `state.py` imports `executor.py` |
 | `pipeline/run_outcome.py` | Adds `kind`, `resume_options`, `untrusted_text`, `checkpoint.message`, `checkpoint.has_pause_command` and `unfinished_pause` |
@@ -207,7 +208,7 @@ Status: decided
   liveness that `wait` and the listing already assess. An orphaned run is resolved like a failed one. Any
   other running run gives `null`. In the listing, an orphaned run whose pipeline does not load is therefore
   counted in the summary line, as a failed one is.
-- One table in `run_resume.py` holds this. A test requires an entry for every `CheckpointKind`.
+- One table in `resume_options.py` holds this. A test requires an entry for every `CheckpointKind`.
 
 ### D3 — The terminal prints the same options
 Status: decided
@@ -549,7 +550,7 @@ Expected: the run completes with no model call, then `["completed",null]`.
 **8. Every kind of pause, and the clean-up.**
 
 ```bash
-cd "$repo" && uv run pytest tests/pipeline/test_run_resume.py tests/cli/test_run_recovery.py -v
+cd "$repo" && uv run pytest tests/pipeline/test_resume_options.py tests/cli/test_run_recovery.py -v
 sq runs prune $id $id-hook $id-nohook --yes; rm -rf "$demo"
 ```
 
