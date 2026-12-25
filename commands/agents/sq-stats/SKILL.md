@@ -1,6 +1,6 @@
 ---
 name: sq-stats
-description: Reports the tokens, turns, time, and cost that squadron pipeline runs and reviews spent, and compares a slice's planned effort with what happened. Use when the user asks what a run or review cost, how many tokens a step used, how a slice's effort compared with its plan, or which producer model works best.
+description: Reports the tokens, time and cost that runs and reviews spent. Also reports turns, and compares a slice's planned effort with what happened. Use when the user asks what a run or review cost, how many tokens a step used, how a slice's effort compared with its plan, or which producer model works best.
 ---
 
 # sq stats

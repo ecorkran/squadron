@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import importlib.resources
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
+from squadron.bundled import bundled_path
 from squadron.skills.models import PackEntry, SkillSourceError
 
 
@@ -71,25 +71,9 @@ def clone_github(source: str, pack_name: str) -> tempfile.TemporaryDirectory[str
 
 
 def _resolve_bundled(pack_name: str) -> Path:
-    try:
-        pkg = importlib.resources.files("squadron") / "commands" / pack_name
-        with importlib.resources.as_file(pkg) as path:
-            if path.is_dir():
-                return path
-    except (TypeError, FileNotFoundError):
-        pass
-
-    # Fallback for editable installs: force-include maps project-root/commands/ into
-    # the wheel as squadron/commands/, but editable installs resolve to src/squadron/.
-    # Walk up from the package source to find the project-root commands/ directory.
-    try:
-        pkg_source = importlib.resources.files("squadron")
-        with importlib.resources.as_file(pkg_source) as pkg_path:
-            candidate = pkg_path.parent.parent / "commands" / pack_name
-            if candidate.is_dir():
-                return candidate
-    except (TypeError, FileNotFoundError):
-        pass
+    path = bundled_path(f"commands/{pack_name}")
+    if path is not None and path.is_dir():
+        return path
 
     raise SkillSourceError(f"Bundled pack '{pack_name}' not found in squadron package.")
 

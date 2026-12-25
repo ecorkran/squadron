@@ -1,6 +1,6 @@
 ---
 name: sq-pr
-description: Resolves and reports a pull request, or opens one from the current branch with a description assembled from the branch's own artifacts. Use when the user asks to show, check, or create a PR through squadron.
+description: Shows a pull request, or opens one described from the branch's own documents and commits. Use when the user asks to show, check, or create a PR through squadron.
 ---
 
 # sq pr

@@ -1,6 +1,6 @@
 ---
 name: sq-run
-description: Runs a squadron pipeline step by step via the prompt-only executor, driving cf operations, dispatches, reviews, checkpoints and commits. Use when the user asks to run a pipeline such as slice, design or tasks.
+description: Runs a multi-step workflow of agents, reviews and revisions from one command. Goes step by step through the prompt-only executor, driving cf operations, dispatches, reviews, checkpoints and commits. Use when the user asks to run a pipeline such as slice, design or tasks.
 ---
 
 # sq run

@@ -71,6 +71,7 @@ packages = ["src/squadron"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "commands" = "squadron/commands"
+"docs/AGENT-OVERVIEW.md" = "squadron/docs/AGENT-OVERVIEW.md"
 
 [tool.ruff]
 line-length = 104

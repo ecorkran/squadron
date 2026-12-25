@@ -1,3 +1,5 @@
+Shows a pull request, or opens one described from the branch's own documents and commits.
+
 Run a pull-request command using squadron.
 
 ## Input parsing

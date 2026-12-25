@@ -1,6 +1,6 @@
 ---
 name: sq-benchmark
-description: Compares model configs on completed slices head to head. Builds slice cases from a project's git history, samples them, runs each writer model through the slice's implementation and review, grades and judges the results pairwise with the judge's quoted reasons, and prints the ranking report. Use when the user asks to build or sample benchmark cases, run, grade or judge a benchmark, check the judge's reasons, read the head-to-head ranking, or clean legacy benchmark records.
+description: Compares models by having each redo the code of completed slices, then ranks them. Builds and samples cases from a project's git history, grades the results, and judges them pairwise with the judge's quoted reasons. Use when the user asks to build or sample benchmark cases, run, grade or judge a benchmark, check the judge's reasons, read the head-to-head ranking, or clean legacy benchmark records.
 ---
 
 # sq benchmark

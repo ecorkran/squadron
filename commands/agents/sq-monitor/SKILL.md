@@ -1,6 +1,6 @@
 ---
 name: sq-monitor
-description: Watches a running squadron pipeline until it stops, evaluates its reviews, fixes the findings that are valid and important, drops the rest with a reason, and saves a session summary. Use when the user says a pipeline is running and asks to monitor it, wait for it, or evaluate and respond to its findings.
+description: Watches a running pipeline until it stops, then fixes the review findings that matter. Drops the other findings with a reason and saves a session summary. Use when the user says a pipeline is running and asks to monitor it, wait for it, or evaluate and respond to its findings.
 ---
 
 # sq monitor

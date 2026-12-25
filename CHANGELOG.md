@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - The `claude-code-review` recipe has Claude Code's own `/code-review` do a code review, with its findings in squadron's review file and revise loop. Name it with `--model claude-code-review` on `sq review code` or `sq review pr`, or `-p review-model=claude-code-review` on a pipeline run (`code-review-model` on `P56` and `P456`). It needs a Claude login. No default changed.
 - Recipes take a reviewer option `command: code-review`, so a recipe of your own can run `/code-review` on another model or beside a second reviewer. No shipped pipeline uses it by default. What it refuses and what gates: [docs/PIPELINES.md](docs/PIPELINES.md#claude-codes-code-review-as-a-reviewer).
+- `sq overview` prints a page that tells an AI agent what squadron does, which command to use when, and when not to use it. The same page is [docs/AGENT-OVERVIEW.md](docs/AGENT-OVERVIEW.md), and `sq --help` points to it.
+
+### Changed
+- Each `/sq:` command and Codex skill now opens with a sentence on what it does, so the command list in Claude Code and Codex says what each one is for. Installed copies get the new text with `sq install-commands`, and Codex skills with `sq install-commands --ide codex`.
 
 ## [0.26.2] - 20261224
 

@@ -1,6 +1,6 @@
 ---
 name: sq-onboard
-description: Sets up a project for squadron and Context Forge one step at a time, driven by `sq onboard`. Use when the user asks to set up, onboard or adopt a project, new or existing (brownfield), under squadron and Context Forge.
+description: Sets up a project for squadron and Context Forge, one step at a time. Driven by `sq onboard`. Use when the user asks to set up, onboard or adopt a project, new or existing (brownfield), under squadron and Context Forge.
 ---
 
 # sq onboard

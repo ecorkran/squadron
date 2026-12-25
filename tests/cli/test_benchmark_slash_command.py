@@ -58,5 +58,5 @@ def test_every_option_of_the_typer_command_is_listed(name: str) -> None:
 
 def test_the_file_still_just_runs_the_command_with_the_arguments() -> None:
     text = COMMAND_FILE.read_text(encoding="utf-8")
-    assert text.startswith("Run the following command and display the results:")
+    assert "Run the following command and display the results:" in text.splitlines()
     assert "`sq benchmark $ARGUMENTS`" in text

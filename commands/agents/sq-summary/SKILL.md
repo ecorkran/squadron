@@ -1,6 +1,6 @@
 ---
 name: sq-summary
-description: Generates a clipboard summary of the current conversation for a manual context reset, or restores a previously saved summary back into context with --restore. Use when the user asks to summarize the session, save context before a reset, or restore earlier context.
+description: Saves a summary of the current session, or loads a saved one into a new session. The summary goes to the clipboard for a manual context reset; `--restore` loads a saved one. Use when the user asks to summarize the session, save context before a reset, or restore earlier context.
 ---
 
 # sq summary

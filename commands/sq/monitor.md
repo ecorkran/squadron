@@ -1,3 +1,5 @@
+Watches a running pipeline until it stops, then fixes the review findings that matter.
+
 Monitor a running pipeline until it stops, evaluate its reviews, act on the findings that are both valid and important, then save a session summary.
 
 ## Input parsing

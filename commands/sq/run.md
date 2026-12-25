@@ -1,3 +1,5 @@
+Runs a multi-step workflow of agents, reviews and revisions from one command.
+
 Run a squadron pipeline via the prompt-only executor.
 
 ## Input parsing
