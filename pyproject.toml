@@ -104,6 +104,7 @@ markers = [
     "live_docker: needs a Docker daemon and the trial image; the confinement test also calls the Claude Code CLI (not in the default run; run with '-m live_docker')",
     "network: marks tests that require network access (deselect with '-m \"not network\"')",
     "host_cf: test needs cf's real project registry under the host's home (deselect with '-m \"not host_cf\"')",
+    "locked_versions: holds only for the versions in uv.lock; the CI job with the newest libraries leaves it out",
 ]
 
 [tool.pyright]

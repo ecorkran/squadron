@@ -10,6 +10,7 @@ from squadron.review.command_review.answer import CommandAnswer
 from tests.providers.sdk.command_streams import CommandStream, command_stream, recorded_version
 
 
+@pytest.mark.locked_versions
 def test_the_streams_come_from_the_installed_version() -> None:
     assert __cli_version__ == recorded_version(), (
         "claude-agent-sdk now runs another Claude Code than the one the /code-review streams "
