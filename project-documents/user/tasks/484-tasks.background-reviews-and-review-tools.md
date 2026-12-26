@@ -65,6 +65,7 @@ usageByModel:
 - [x] **1.4 Test it**
   - [x] `tests/pipeline/test_owned_record.py`: a state file written before this task, kept as a fixture, loads with every value as before. A saved `RunState` has the same keys as that file
   - [x] `test_run_liveness.py`, `test_run_wait.py`, `test_run_heartbeat.py` and `test_state.py` pass with changed imports only
+    - Verified: all four pass. The diff changes only imports in three of them, and `test_run_wait.py` not at all
 
 **Commit**: `refactor(pipeline): share owner and heartbeat between record types`
 
@@ -160,6 +161,7 @@ usageByModel:
   - [x] `check_judge_options()` passes the text to `refuse()` with that kind. Nothing is raised there but the `StartFailure`
 - [x] **6.5 Test it** in `tests/cli/commands/test_review_start_failures.py`: one case for each exit above, with a fake hook: the kind, and the exit code, stdout and stderr of the plain command as they were before this task
   - [x] The existing tests of the review commands and of `test_model_ref.py` pass with what they assert unchanged. `test_a_judge_without_its_key_is_told_the_variable` calls `missing_key_reason()`, where its text moved
+    - Verified: they pass. No test file of the review commands is changed in the diff, and `test_model_ref.py` only as named here
 
 **Commit**: `refactor(cli): give the failures of a review a kind`
 
@@ -182,6 +184,7 @@ usageByModel:
   - [x] `tests/core/test_limited_runner.py`: calls share the time; the limit ends with the block; an inner error passes through
   - [x] `tests/cli/commands/test_review_start_checks.py`: every subclass of `CodeHostError` in `codehost/errors.py` has the kind of the table, with the fixture `graphql-notfound.json` for a number that does not exist. An error with a hint: the message has both
   - [x] `test_pr_show.py`, `test_pr_resolve_locator.py`, `test_review_pr*.py` and the tests of `--from` pass unchanged
+    - Verified: they pass, and none of them is in the diff
 
 **Commit**: `refactor(cli): resolve and fetch a pull request in two steps`
 
@@ -199,6 +202,7 @@ usageByModel:
   - [x] `ResolvedReviewer.profiles`: pairs of alias and profile; for a recipe one for each of `member_aliases`
 - [x] **9.2 Test it** in `tests/cli/test_review_resolve_reviewer.py`: an alias; a literal id with `--profile`; a recipe with members of two providers; no model at all; the default of a code review
   - [x] `test_review_profile.py`, `test_review_command_recipe.py` and `test_review_profile_parity.py` pass unchanged
+    - Verified: they pass, and none of them is in the diff
 
 **Commit**: `refactor(cli): resolve a review's reviewer in one function`
 
@@ -243,6 +247,7 @@ usageByModel:
   - [x] `--judge` drops the finding behind a FAIL: the verdict noted is that of the saved file
   - [x] Split task files where the provider fails on the second: one file noted, then `provider_error`
   - [x] Without a job, the existing tests of all review commands pass with imports as their only change
+    - Verified: `tests/cli` and `tests/review` pass, and no existing test of a review command is in the diff
 
 **Commit**: `refactor(cli): let a review report its files and failures`
 
@@ -378,6 +383,7 @@ usageByModel:
 - [x] **23.1 A table for reviews** beside that of 482, from each kind in D3 to how it is caused. Each case checks the document, exit 1, and that no worker, record or log is left. It uses the cases of Tasks 15 to 21 where they exist. `git_failed` is not in it: it only follows a start
   - [x] `start_timeout`: a stand-in worker that sends no `ready`, with the bound shortened. `unsupported_platform`: the constant of supported platforms is patched, and no worker is started
   - [x] 482's table no longer leaves out the new kinds by name: a test requires that each `StartFailureKind` is in one of the two tables
+    - Verified: `test_every_kind_has_a_case` covers every kind without an exception. The in-process table in `test_run_start_failures.py`, which has only the exits of `sq run`, still leaves out the five kinds that only a review has
   - [x] `start_unconfirmed` uses a stand-in worker that has made the record: both files stay, and `run_id` is set
 - [x] **23.2 Two starts for one slice at the same moment**: one receipt and one `review_running`
 
@@ -439,11 +445,14 @@ The project's Python rules require a load test for concurrent code.
 ## Task 28 — Validation
 
 - [x] **28.1 Full checks**: `uv run ruff format --check`, `uv run ruff check`, `uv run pyright` and `uv run pytest` are clean, `cf validate frontmatter` passes, and so does `scripts/test-hostile-env`
+  - Verified: run again at `7c17e2f1`: 14,897 passed and 9 skipped, which is every collected test. Format, lint, `pyright` and `cf validate frontmatter` are clean. The hostile suite passes. Three Ctrl-C tests failed there at first, because the parts were started with `&` in a script, where SIGINT is ignored: they fail each time that way and pass each time without it
   - Decided: both suites ran in parts, because one command may take ten minutes here. `scripts/test-hostile-env` itself is unchanged; a temporary copy took the test paths
   - Decided: the full run found three gaps, fixed here: `--no-save` built the save target, which broke two foreground tests; `review.md` and the Codex skill did not have `--background`; and a test let two reviews save one file at the same moment, which can refuse one (as in Task 22). That failure came once under load and did not come back, so its cause is inferred from the code
 - [x] **28.2 Run the design's Verification Walkthrough**, steps 1 to 7, and replace the draft's expected output with the real output
+  - Verified: steps 1 to 4 and 6 run again live, with the results the design shows; step 6 used `sq-mcp` of the checkout and not a wheel. Step 5 was read on pull request #432, which has the one comment of the review with `--post`. Step 7 is in 28.1
   - [x] The design no longer calls the walkthrough a draft
   - [x] The draft pull request of step 5 is closed, and its branch, its worktree and the scratch project are gone
+    - Verified: `gh pr view 432` says `CLOSED`, `main` is the only branch on the remote, and `git worktree list` has no scratch worktree
 - [x] **28.3 Read the design's Success Criteria** and confirm that each was met by the task that covers it. Note any difference in the design
   - Decided: no difference in behavior. The command files of `/sq:review` and `$sq-review` changed too, which the design does not name
 - [x] **28.4 Write the DEVLOG entry**: it names the new key `review` in `sq runs wait --json` and in each entry of `sq runs list --json`, for the report to Amoeba
