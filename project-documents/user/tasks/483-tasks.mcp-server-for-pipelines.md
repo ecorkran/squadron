@@ -167,9 +167,9 @@ usageByModel:
 
 ## Task 9 — Tools in the capability file (D8)
 
-- [ ] **9.1 `capabilities.py`** accepts an optional `tools` table for a capability: tool name to sentence. The catalog holds it as a tuple of frozen entries, empty when there is none
-  - [ ] The sentence has the same limit of 100 characters and must not be blank. A tool named twice, in one capability or in two, is refused. Errors name the file and the entry
-- [ ] **9.2 Test it** in `tests/test_capabilities.py`: a table, none, and each refusal. The comment at the top of `capabilities.toml` says that the server's descriptions carry these sentences
+- [x] **9.1 `capabilities.py`** accepts an optional `tools` table for a capability: tool name to sentence. The catalog holds it as a tuple of frozen entries, empty when there is none
+  - [x] The sentence has the same limit of 100 characters and must not be blank. A tool named twice, in one capability or in two, is refused. Errors name the file and the entry
+- [x] **9.2 Test it** in `tests/test_capabilities.py`: a table, none, and each refusal. The comment at the top of `capabilities.toml` says that the server's descriptions carry these sentences
 
 **Commit**: `feat: let the capability file describe MCP tools`
 
