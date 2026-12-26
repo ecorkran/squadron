@@ -26,5 +26,7 @@ runs:
     # .python-version would win over an installed Python; UV_PYTHON wins over both.
     - run: |
         echo "UV_PYTHON=${{ inputs.python-version }}" >> "$GITHUB_ENV"
-        uv python install ${{ inputs.python-version }}
+        # Some tests run uv without UV_PYTHON, which takes .python-version. Installed now, not in
+        # the middle of the suite, where the benchmark tests see their environment change.
+        uv python install ${{ inputs.python-version }} "$(cat .python-version)"
       shell: bash
