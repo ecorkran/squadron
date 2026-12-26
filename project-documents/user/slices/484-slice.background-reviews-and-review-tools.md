@@ -8,8 +8,8 @@ dependencies:
 - 483
 interfaces: []
 dateCreated: 20261224
-dateUpdated: 20261225
-status: in_progress
+dateUpdated: 20261226
+status: complete
 turns: 46
 promptTokens: 2274057
 cachedTokens: 2002345
@@ -104,6 +104,7 @@ server gets one more tool, `start_review`.
 | `review/save_target.py` | `UnnamedTarget` (D5) |
 | `cli/commands/runs.py`, `cli/run_views.py` | `--kind`, and the text output for reviews |
 | `mcp_server/start_tools.py`, `run_tools.py`, `instructions.py` | `start_review`, both kinds in the two read tools, the new text |
+| `commands/sq/review.md`, `commands/agents/sq-review/SKILL.md` | How a session passes `--background` on and shows the result |
 
 `StateManager.prune()`, `sq stats`, the search for a paused run and the replay reader keep reading runs only.
 They read the runs directory, and review records are not in it.
@@ -503,9 +504,9 @@ compares every value.
 
 ### Verification Walkthrough
 
-This is a draft, to be refined with real output in Phase 6. `--background` does not exist for reviews yet. The
-review of step 1 was tried in the foreground on the current version: one short haiku call, about ten seconds.
-Run from the squadron checkout, and keep the shell for all steps.
+Run on 2026-12-26 on macOS, from the squadron checkout, in one shell for all steps. It needs `jq`, `cf`, `claude` with a
+login, and for step 5 `gh` with one. Each review is one short haiku call. Ids, verdicts and the scratch directory
+(here `$demo`) differ from run to run. `sq runs wait` and `sq runs list` also write lines to stderr, which are left out here.
 
 **1. A scratch project.**
 
@@ -536,8 +537,13 @@ $SQ runs wait $id --json --timeout 0 | jq -c '[.status, .liveness]'
 $SQ runs wait $id --json | jq -c '[.kind, .status, .reviews[0].verdict, .reviews[0].path]'
 ```
 
-Expected: `["review",true,"100"]`; `["running","live"]`; then `completed`, a verdict, and the path of
-`100-review.arch.demo.md` in the scratch project, which exists.
+```
+["review",true,"100"]
+["running","live"]
+["review","completed","CONCERNS","$demo/project-documents/user/reviews/100-review.arch.demo.md"]
+```
+
+The file exists, although the terminal and every process under the shell were killed right after the receipt.
 
 **3. A review without a name, and a second one of the same target.**
 
@@ -549,8 +555,13 @@ $SQ review arch 100 --model haiku --background | jq -c '[.failure.kind, .failure
 $SQ runs wait $a --json | jq .status; $SQ runs wait $u --json | jq -r '.reviews[0].path'
 ```
 
-Expected: `["review_running", <the id in $a>]`; `"completed"`; and a file under
-`~/.config/squadron/reviews/unnamed/`.
+The second id is the one in `$a`:
+
+```
+["review_running","review-20261226-arch-aaf37ca0"]
+"completed"
+/Users/manta/.config/squadron/reviews/unnamed/review-20261226-arch-cd1634b5.md
+```
 
 **4. Listing and pruning.**
 
@@ -560,8 +571,22 @@ $SQ runs list --all --json --project "$demo" --kind all | jq -c '.[] | [.kind, .
 $SQ runs prune $id $a $u --yes; ls project-documents/user/reviews ~/.config/squadron/reviews/unnamed/$u.md
 ```
 
-Expected: `0`; three reviews with their targets and verdicts; then three reviews removed, with both saved files
-still there.
+```
+0
+["review","100","CONCERNS"]
+["review","project-documents/user/architecture/100-arch.demo.md","FAIL"]
+["review","100","CONCERNS"]
+Removed 3 review(s).
+/Users/manta/.config/squadron/reviews/unnamed/review-20261226-arch-cd1634b5.md
+
+project-documents/user/reviews:
+100-review.arch.demo.md
+archive
+```
+
+`prune` prints a table of the three before it removes them. The saved files stay. Without `--json` and `--kind`, `sq runs list
+--all --project "$demo"` says `3 reviews are not listed: add --kind all.` on stderr before the prune. Remove the unnamed file by hand
+when done.
 
 **5. Posting only when asked.** The slice plan asks for a live check on a test pull request. The step opens a draft
 one for this, from a worktree of its own, and closes it.
@@ -582,21 +607,46 @@ gh pr close $n; git push -q origin --delete $branch
 cd "$repo"; git worktree remove --force "$tree"; git branch -D $branch
 ```
 
-Expected: `["completed",null]` and `0` comments; then `["completed","posted"]` and `1`. The saved review is in the
-worktree and goes with it.
+Apart from the messages of `git`, `gh` and `prune`:
 
-**6. The tool.** With `out` and `ask` set up as in steps 1 and 2 of 483's walkthrough, and `demo` as above:
+```
+["completed",null]
+0
+["completed","posted"]
+1
+```
+
+The first review made no comment, the second one. The saved review is in the worktree and goes with it. The pull request
+of this run was #432. It is closed, and its branch is deleted.
+
+**6. The tool.** The server comes from a wheel, and each `ask` is a new session that has only this server.
 
 ```bash
+out=$(cd "$(mktemp -d)" && pwd -P); uv build --wheel -o "$out"
+uv venv -q "$out/env" && VIRTUAL_ENV="$out/env" uv pip install -q "$out"/*.whl
+jq -n --arg c "$out/env/bin/sq-mcp" '{mcpServers: {squadron: {command: $c}}}' > "$out/mcp.json"
+ask() { (cd "$out" && claude -p "$1" --model haiku --no-session-persistence --setting-sources "" \
+  --strict-mcp-config --mcp-config mcp.json --tools "" --allowedTools "mcp__squadron" < /dev/null); }
 ask "Start a review of the architecture document 100 in $demo with the model haiku. Reply with its id and stop."
 sleep 30
 ask "Which squadron reviews are there in $demo, finished ones included? Give the verdict and the first finding."
-rm -rf "$demo"
+rm -rf "$demo" "$out"
 ```
 
-Expected: an id; then the same review with its verdict and a finding from its file.
+The wording is the agent's own. What counts is that both name the same review, and that the finding is from its file:
 
-**7. The tests.** `uv run pytest tests/cli tests/pipeline tests/mcp_server -q` passes.
+```
+Review id: `review-20261226-arch-f65a14d4`
+...
+- **Review:** architecture review of initiative 100 (`review-20261226-arch-f65a14d4`), run on 2026-12-26, status completed.
+- **Verdict:** FAIL (2 fail, 3 concern, 2 note, 0 pass).
+- **First finding (F001, FAIL):** "No interface is defined for the one command." ...
+```
+
+The record of this review stays until `sq runs prune <id> --yes`.
+
+**7. The tests.** `uv run pytest tests/cli tests/pipeline tests/mcp_server -q` passes: 6,874 tests, in about 15 minutes. Some of
+them start real processes and can fail when several test runs share the machine.
 
 ### Test Cases
 

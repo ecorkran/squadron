@@ -10,8 +10,8 @@ projectState: 0.26.2 released; initiative 480 has its architecture, slice plan, 
   five designs and the tasks of slices 480 to 483; none of those four and issue 74
   (mcp 2.x) is built yet, and all of them have to be before this slice starts
 dateCreated: 20261225
-dateUpdated: 20261225
-status: in_progress
+dateUpdated: 20261226
+status: complete
 turns: 50
 promptTokens: 3640710
 cachedTokens: 3289617
@@ -438,11 +438,14 @@ The project's Python rules require a load test for concurrent code.
 
 ## Task 28 — Validation
 
-- [ ] **28.1 Full checks**: `uv run ruff format --check`, `uv run ruff check`, `uv run pyright` and `uv run pytest` are clean, `cf validate frontmatter` passes, and so does `scripts/test-hostile-env`
-- [ ] **28.2 Run the design's Verification Walkthrough**, steps 1 to 7, and replace the draft's expected output with the real output
-  - [ ] The design no longer calls the walkthrough a draft
-  - [ ] The draft pull request of step 5 is closed, and its branch, its worktree and the scratch project are gone
-- [ ] **28.3 Read the design's Success Criteria** and confirm that each was met by the task that covers it. Note any difference in the design
-- [ ] **28.4 Write the DEVLOG entry**: it names the new key `review` in `sq runs wait --json` and in each entry of `sq runs list --json`, for the report to Amoeba
+- [x] **28.1 Full checks**: `uv run ruff format --check`, `uv run ruff check`, `uv run pyright` and `uv run pytest` are clean, `cf validate frontmatter` passes, and so does `scripts/test-hostile-env`
+  - Decided: both suites ran in parts, because one command may take ten minutes here. `scripts/test-hostile-env` itself is unchanged; a temporary copy took the test paths
+  - Decided: the full run found three gaps, fixed here: `--no-save` built the save target, which broke two foreground tests; `review.md` and the Codex skill did not have `--background`; and a test let two reviews save one file at the same moment, which can refuse one (as in Task 22). That failure came once under load and did not come back, so its cause is inferred from the code
+- [x] **28.2 Run the design's Verification Walkthrough**, steps 1 to 7, and replace the draft's expected output with the real output
+  - [x] The design no longer calls the walkthrough a draft
+  - [x] The draft pull request of step 5 is closed, and its branch, its worktree and the scratch project are gone
+- [x] **28.3 Read the design's Success Criteria** and confirm that each was met by the task that covers it. Note any difference in the design
+  - Decided: no difference in behavior. The command files of `/sq:review` and `$sq-review` changed too, which the design does not name
+- [x] **28.4 Write the DEVLOG entry**: it names the new key `review` in `sq runs wait --json` and in each entry of `sq runs list --json`, for the report to Amoeba
 
 **Commit**: `docs: close slice 484 validation and walkthrough`

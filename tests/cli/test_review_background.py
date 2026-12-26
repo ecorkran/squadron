@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
+import signal
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, cast
 
 import pytest
 import typer
@@ -263,9 +265,14 @@ def test_a_foreground_review_beside_a_background_one(review_scratch: Scratch) ->
     receipt = start_review(review_scratch, "slice", str(SLICE))
     second = review_scratch.start_sq(*foreground)
     review_scratch.model.wait_for_request(3)
+    # One saves after the other: of two saves at the same moment one can be refused (D4).
+    pid = cast("int", receipt["pid"])
+    os.kill(pid, signal.SIGSTOP)
     review_scratch.model.release()
     assert finish(second).code == 0
-    assert review_scratch.wait_for_review(receipt).status == "completed"
+    os.kill(pid, signal.SIGCONT)
+    ended = review_scratch.wait_for_review(receipt)
+    assert ended.status == "completed", ended.failure
     assert [review.run_id for review in review_scratch.reviews.scan().reviews] == [receipt["run_id"]]
 
 

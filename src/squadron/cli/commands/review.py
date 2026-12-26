@@ -1256,7 +1256,7 @@ def review_slice(
         "cwd": review_cwd,
     }
 
-    place = _slice_place(slice_info, input_file, review_cwd, rules_source)
+    place = None if no_save else _slice_place(slice_info, input_file, review_cwd, rules_source)
 
     def save(result: ReviewResult, paths: list[Path]) -> SaveOutcome:
         return _resolve_save_outcome(
@@ -1513,7 +1513,7 @@ def review_tasks(
     parts = review_parts(task_file_paths)
     part_inputs = [{"input": part.input_path, "against": against, "cwd": review_cwd} for part in parts]
     # Without a slice there is one part: the path as given.
-    place = _slice_place(slice_info, input_file, review_cwd, rules_source)
+    place = None if no_save else _slice_place(slice_info, input_file, review_cwd, rules_source)
 
     def _save_part(
         part_result: ReviewResult, path: str, suf: str | None, paths: list[Path]
@@ -1763,7 +1763,7 @@ def review_code(
     if exclude_patterns:
         inputs["diff_exclude_patterns"] = ",".join(exclude_patterns)
 
-    place = _slice_place(slice_info, None, review_cwd, rules_source)
+    place = None if no_save else _slice_place(slice_info, None, review_cwd, rules_source)
 
     def save(result: ReviewResult, paths: list[Path]) -> SaveOutcome:
         return _resolve_save_outcome(

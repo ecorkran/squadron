@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `sq review slice`, `tasks`, `arch`, `code` and `pr` take `--background`. The review goes on when the window or session that started it ends, and the command prints a JSON object with its id, or why it did not start. A review that would only be shown in the terminal is saved. See [docs/COMMANDS.md](docs/COMMANDS.md#review---background).
+- `sq review slice`, `tasks`, `arch`, `code` and `pr` take `--background`. The review goes on when the window or session that started it ends, and the command prints a JSON object with its id, or why it did not start. A review that would only be shown in the terminal is saved. `/sq:review` and `$sq-review` pass the option on. See [docs/COMMANDS.md](docs/COMMANDS.md#review---background).
 - `sq runs wait` takes the id of a background review, and `sq runs list` and `sq runs prune` take `--kind run|review|all`. The default is `run`, so both do what they did.
 - `sq runs wait --json`, each entry of `sq runs list --json` and the document of `sq run --background` have a new key `review`, which is `null` for a run.
 - `sq-mcp`, an MCP server that is installed with squadron. An agent in Claude Code, Codex or Cursor can list pipelines, start and resume runs, start a review (`start_review`), follow both, read reviews, record what was done with a finding, and see what was spent, without a shell. Runs and reviews go on when the session ends. Setup and tools: [docs/MCP.md](docs/MCP.md).

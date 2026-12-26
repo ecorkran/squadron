@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261225
+dateUpdated: 20261226
 ---
 
 # Development Log
@@ -10,6 +10,17 @@ dateUpdated: 20261225
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261226
+
+### Slice 484: Background Reviews and Review Tools — Implementation Complete
+
+- **Delivered:** `--background` for `sq review slice`, `tasks`, `arch`, `code` and `pr`, with the start document of `sq run --background`. `sq runs wait` takes the id of a review, and `sq runs list` and `prune` take `--kind run|review|all`. The MCP server has a ninth tool, `start_review`, and `list_runs` and `check_run` cover reviews.
+- **For Amoeba:** `sq runs wait --json` and each entry of `sq runs list --json` have a new key `review`, `null` for a run. The start document has it too. `sq runs list` without `--kind` still lists runs only, so every entry still has a pipeline. A review has `kind` `review` and `pipeline` `null`.
+- **Where things are:** the records and logs are in `~/.config/squadron/background-reviews`, and nothing but `sq runs prune` removes them. A review without a slice, initiative or pull request is saved in `~/.config/squadron/reviews/unnamed`.
+- **Found by the full test run:** `sq review ... --no-save` worked out where to save before it knew that it would not. It no longer does.
+- **Known limit:** two reviews that save the same file at the same moment can have one save refused, as before this slice. The refused review ends as `not_saved`. A background review meets this only beside a foreground one.
+- **Checks:** 14,897 tests pass, and the suite passes in the hostile environment. The posting check used draft pull request #432, now closed.
 
 ## 20261225
 
