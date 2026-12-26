@@ -349,7 +349,10 @@ def test_a_hook_gets_the_kind_and_the_same_text(case: Case) -> None:
 def test_every_empty_scope_has_a_kind(scope: EmptyScopeCase) -> None:
     empty = {EmptyScopeCase.NO_CHANGES, EmptyScopeCase.ALL_EXCLUDED}
     expected = Kind.NOTHING_TO_REVIEW if scope in empty else Kind.INVALID_PARAMETER
-    assert empty_scope_kind(EmptyScopeError("x", case=scope)) is expected
+    error = EmptyScopeError("x", case=scope)
+    assert empty_scope_kind(error) is expected
+    fetched = Kind.GIT_FAILED if scope is EmptyScopeCase.UNCOMPUTABLE else expected
+    assert empty_scope_kind(error, fetched=True) is fetched
 
 
 def test_a_name_that_is_no_alias_and_has_no_profile(

@@ -36,8 +36,13 @@ _EMPTY_SCOPE_KINDS: dict[EmptyScopeCase, StartFailureKind] = {
 }
 
 
-def empty_scope_kind(error: EmptyScopeError) -> StartFailureKind:
-    """An empty range is told from an unknown ref: git checks an explicit range only there."""
+def empty_scope_kind(error: EmptyScopeError, *, fetched: bool = False) -> StartFailureKind:
+    """An empty range is told from an unknown ref: git checks an explicit range only there.
+
+    A *fetched* range is not the caller's, so it is git that failed when it cannot be read.
+    """
+    if fetched and error.case is EmptyScopeCase.UNCOMPUTABLE:
+        return StartFailureKind.GIT_FAILED
     return _EMPTY_SCOPE_KINDS[error.case]
 
 

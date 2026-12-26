@@ -53,12 +53,18 @@ from squadron.cli.commands.review_pr_start import resolve_for_review, with_judge
 from squadron.cli.commands.review_progress import (
     failing_as,
     mark_started,
+    note_failed,
     note_not_saved,
     note_posted,
     review_start,
 )
 from squadron.cli.commands.review_recipe import CliPersist
-from squadron.cli.commands.review_start_checks import check_rules_file, empty_scope_kind
+from squadron.cli.commands.review_start_checks import (
+    check_rules_file,
+    code_host_kind,
+    code_host_message,
+    empty_scope_kind,
+)
 from squadron.codehost.errors import CodeHostError
 from squadron.codehost.models import PullRequestRecord, ResolvedPullRequest
 from squadron.codehost.protocol import CodeHost
@@ -398,12 +404,15 @@ def review_pr(
                 caller_rules=caller_rules,
             )
             mark_started(start, with_judge(reviewer, judge_model))
-        fetched = fetch_pull_request(host, locator, resolved, checkout_cwd)
+        with failing_as(StartFailureKind.GIT_FAILED):
+            fetched = fetch_pull_request(host, locator, resolved, checkout_cwd)
         # Inside the handler: assemble_pr_metadata fetches unresolved discussions over the
         # adapter, so transport/auth failures there are adapter failures like any other and
         # must render the same way rather than escaping as a traceback.
         pr_metadata = assemble_pr_metadata(resolved, host)
     except CodeHostError as exc:
+        # The first note counts: a failed fetch stays git_failed.
+        note_failed(code_host_kind(exc), code_host_message(exc))
         render_code_host_error(exc)
         raise typer.Exit(code=1) from exc
 
@@ -418,7 +427,7 @@ def review_pr(
     try:
         assert_reviewable_scope(diff, checkout_cwd, exclude_patterns)
     except EmptyScopeError as exc:
-        raise printed_failure(empty_scope_kind(exc), str(exc)) from exc
+        raise printed_failure(empty_scope_kind(exc, fetched=True), str(exc)) from exc
 
     if use_json:
         output = "json"
@@ -567,7 +576,8 @@ def review_pr(
         # run: ExitStack lets the try wrap entry alone while the stack owns cleanup.
         with ExitStack() as stack:
             try:
-                worktree = stack.enter_context(scratch)
+                with failing_as(StartFailureKind.GIT_FAILED):
+                    worktree = stack.enter_context(scratch)
             except WorktreeError as exc:
                 render_code_host_error(exc)
                 raise typer.Exit(code=1) from exc

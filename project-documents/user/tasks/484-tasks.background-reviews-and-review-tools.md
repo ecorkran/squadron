@@ -352,12 +352,12 @@ usageByModel:
 
 ## Task 21 — `sq review pr --background`: what follows the start (D2, D6)
 
-- [ ] **21.1 The kinds after the start**: the fetch and entering the worktree run inside `failing_as(git_failed)`. An error of the discussions gets `code_host_kind()`. `EmptyScopeError` with the case `UNCOMPUTABLE` is `git_failed` here, and otherwise as in Task 6
-- [ ] **21.2 Test it** with real processes
-  - [ ] The fetch waits longer than the start's bound, which is shortened: a receipt, then the review goes on. The fetch fails: `git_failed`. The range is empty: `nothing_to_review`
-  - [ ] Without `--post`, `gh` gets no write and `post` is `null`. With it, `posted`. The host refuses the write: `post_failed`, `not_posted`, and the record has the file
-  - [ ] The judge's provider fails: `judge_failed`, `not_posted`, no write, and the record has the file
-  - [ ] The provider fails: `provider_error` with the provider's text and no file. The same for an unnamed review
+- [x] **21.1 The kinds after the start**: the fetch and entering the worktree run inside `failing_as(git_failed)`. An error of the discussions gets `code_host_kind()`. `EmptyScopeError` with the case `UNCOMPUTABLE` is `git_failed` here, and otherwise as in Task 6
+- [x] **21.2 Test it** with real processes
+  - [x] The fetch waits longer than the start's bound, which is shortened: a receipt, then the review goes on. The fetch fails: `git_failed`. The range is empty: `nothing_to_review`
+  - [x] Without `--post`, `gh` gets no write and `post` is `null`. With it, `posted`. The host refuses the write: `post_failed`, `not_posted`, and the record has the file
+  - [x] The judge's provider fails: `judge_failed`, `not_posted`, no write, and the record has the file
+  - [x] The provider fails: `provider_error` with the provider's text and no file. The same for an unnamed review
 
 **Commit**: `feat: say why a started pull request review failed`
 

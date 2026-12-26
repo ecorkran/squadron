@@ -59,6 +59,7 @@ class SshMode(StrEnum):
     SERVE = "serve"
     HANG = "hang"
     FAIL = "fail"
+    HOLD = "hold"  # until the mode is another
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,7 @@ class GhCall:
 _SSH_SCRIPT = """#!/bin/sh
 here=$(dirname "$0")
 echo $$ >> "$here/ssh-calls"
+while [ "$(cat "$here/ssh-mode")" = hold ]; do sleep 0.1; done
 case "$(cat "$here/ssh-mode")" in
   hang) exec sleep 600 ;;
   fail) echo "ssh: connect to host github.com port 22: refused" >&2; exit 255 ;;
@@ -100,7 +102,10 @@ class CodeHost:
         (self.directory / "behavior.json").write_text(json.dumps(self._behaviors))
 
     def set_ssh(self, mode: SshMode) -> None:
-        (self.directory / "ssh-mode").write_text(mode.value)
+        # Whole, for a stand-in that is reading it.
+        path = self.directory / "ssh-mode"
+        path.with_suffix(".new").write_text(mode.value)
+        path.with_suffix(".new").rename(path)
 
     def describe(self, base_sha: str, head_sha: str) -> None:
         """Set what the host says about the pull request."""
