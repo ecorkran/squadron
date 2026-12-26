@@ -43,6 +43,10 @@ def test_host_state_vars_are_scrubbed() -> None:
     assert leaked == []
 
 
+def test_nothing_leads_past_the_fresh_home() -> None:
+    assert [v for v in _hermetic.HOME_BYPASS_ENV_VARS if v in os.environ] == []
+
+
 def test_credential_list_covers_built_in_profiles() -> None:
     names = _hermetic.credential_env_vars()
     assert {"OPENAI_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY"} <= names

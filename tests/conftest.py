@@ -46,6 +46,8 @@ def hermetic_environment(
         # A fresh directory beside tmp_path, not inside it: tests that list
         # tmp_path must not find a home directory there.
         home = tmp_path_factory.mktemp("home")
+        for var in _hermetic.HOME_BYPASS_ENV_VARS:
+            monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("HOME", str(home))
 
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(hermetic_git_config))
