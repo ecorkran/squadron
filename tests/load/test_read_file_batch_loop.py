@@ -20,6 +20,8 @@ import pytest
 from squadron.tools import builtin, limits, registry  # noqa: F401  # builtin registers on import
 from squadron.tools.models import ToolExecutor
 
+pytestmark = pytest.mark.timing
+
 FILE_COUNT = 5
 MAX_LOOP_GAP_S = 0.050
 

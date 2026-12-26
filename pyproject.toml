@@ -99,11 +99,13 @@ select = ["E", "F", "W", "I", "UP", "BLE", "ASYNC", "B"]
 asyncio_mode = "auto"
 testpaths = ["tests"]
 # ``live_docker`` tests need a Docker daemon and the trial image, so the default run skips them.
-addopts = "-m 'not live_docker'"
+# ``loadgroup`` acts only in a parallel run (``-n``): tests of one ``xdist_group`` share a worker.
+addopts = "-m 'not live_docker' --dist loadgroup"
 markers = [
     "live_docker: needs a Docker daemon and the trial image; the confinement test also calls the Claude Code CLI (not in the default run; run with '-m live_docker')",
     "network: marks tests that require network access (deselect with '-m \"not network\"')",
     "host_cf: test needs cf's real project registry under the host's home (deselect with '-m \"not host_cf\"')",
+    "timing: asserts a short time limit, so it needs an idle machine; scripts/test-parallel runs these alone",
     "locked_versions: holds only for the versions in uv.lock; the CI job with the newest libraries leaves it out",
 ]
 
@@ -130,5 +132,6 @@ dev = [
     "pyright>=1.1.414",
     "pytest>=9.0.2",
     "pytest-asyncio>=1.3.0",
+    "pytest-xdist>=3.8",
     "ruff>=0.17.7",
 ]

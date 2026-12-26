@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import anyio
+import pytest
 from mcp import Client, StdioServerParameters
 
 from squadron.pipeline.loader import project_pipelines_dir
@@ -19,6 +20,8 @@ from tests.pipeline.run_listing_support import (
     write_batch_pipeline,
     write_step_pipeline,
 )
+
+pytestmark = pytest.mark.timing
 
 SQ_MCP = Path(sys.executable).parent / "sq-mcp"
 WAITS = 20

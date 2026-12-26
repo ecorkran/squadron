@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock
 
+import pytest
+
 from squadron.codehost.models import IssueSnapshot, RepositoryLocator
 from squadron.codehost.protocol import CodeHost
 from squadron.core.process_runner import SubprocessRunner
@@ -23,6 +25,8 @@ from squadron.pipeline.fix_issue import IssueText, IssueTextLoader
 from squadron.pipeline.fix_keys import CommitTo, IssueSource
 from squadron.pipeline.models import ActionContext
 from tests.pipeline.fix_fetch_helpers import add_github_remote, snapshot
+
+pytestmark = pytest.mark.timing
 
 # How long the fake loader blocks its thread, and the share of it the loop may be late by.
 BLOCK_SECONDS = 0.6

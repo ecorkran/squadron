@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -82,7 +83,9 @@ class PublicCli:
 
 
 @pytest.fixture
-def cli(tmp_path: Path) -> PublicCli:
+def cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> PublicCli:
+    # The command keeps its logs in the machine's temporary folder, under a name these tests share.
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     return PublicCli(tmp_path)
 
 

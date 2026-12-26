@@ -75,7 +75,14 @@ def test_every_type_has_a_case() -> None:
     assert set(ASKING) == set(ReviewType)
 
 
-@pytest.mark.parametrize("review_type", ReviewType)
+@pytest.mark.parametrize(
+    "review_type",
+    # The host's own time limit ends a pull request's start only just before the start's limit.
+    [
+        pytest.param(kind, marks=pytest.mark.timing if kind is ReviewType.PR else ())
+        for kind in ReviewType
+    ],
+)
 def test_a_program_that_hangs(
     review_type: ReviewType, scratch: Scratch, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
