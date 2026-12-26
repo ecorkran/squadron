@@ -78,7 +78,7 @@ def test_curated_mcp_tool_exists(mcp_tool: str) -> None:
     sorted({(tool, arg) for tool, args in EXPECTED_CALLS for arg in args}),
 )
 def test_sent_argument_exists_in_schema(mcp_tool: str, argument: str) -> None:
-    schema = LIVE_BY_NAME[mcp_tool].inputSchema
+    schema = LIVE_BY_NAME[mcp_tool].input_schema
     properties = schema.get("properties") or {}
     assert argument in properties, f"context-forge '{mcp_tool}' no longer accepts '{argument}'"
 

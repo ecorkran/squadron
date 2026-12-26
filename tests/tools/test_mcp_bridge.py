@@ -13,23 +13,11 @@ import time
 from pathlib import Path
 
 import pytest
-from mcp import ClientSession, StdioServerParameters
-from mcp.types import CallToolResult, ErrorData
+from mcp import ClientSession, MCPError, StdioServerParameters
+from mcp.types import METHOD_NOT_FOUND, CallToolResult
 
-from squadron.tools.mcp_bridge import MCPProtocolError, call_mcp_tool
+from squadron.tools.mcp_bridge import call_mcp_tool
 from tests.tools.conftest import fake_server_params
-
-
-def _protocol_error(code: int, message: str) -> MCPProtocolError:
-    """Build a protocol error across both mcp major versions.
-
-    mcp 1.x takes an ``ErrorData``; 2.x renamed the class and takes ``(code, message, data)``.
-    """
-    try:
-        return MCPProtocolError(ErrorData(code=code, message=message))  # type: ignore[arg-type,call-arg]
-    except TypeError:
-        return MCPProtocolError(code, message)  # type: ignore[arg-type,call-arg]
-
 
 # Generous enough that a cold interpreter start never trips it, short enough to keep the
 # suite quick.
@@ -81,15 +69,14 @@ async def test_nontext_block_noted_by_type() -> None:
 async def test_unknown_tool_name(caplog: pytest.LogCaptureFixture) -> None:
     """The protocol-error row: a bad tool name returns an error result, never an exception.
 
-    The mcp SDK converts the server-side handler exception into a ``CallToolResult`` with
-    ``isError`` set, so this arrives through the isError mapping path rather than as an
-    ``McpError``. Either way the observable signal required by the failure-mode table — a
-    WARNING naming the tool — must be present.
+    The server answers with an error of the protocol, so this is the real ``MCPError`` path. The
+    signal the failure-mode table requires is a WARNING naming the tool.
     """
     with caplog.at_level(logging.WARNING, logger="squadron.tools.mcp_bridge"):
         result = await call_mcp_tool(fake_server_params(), "no_such_tool", {}, ROUND_TRIP_TIMEOUT_S)
 
     assert result.is_error is True
+    assert "protocol error" in result.content.lower()
     assert any("no_such_tool" in record.getMessage() for record in caplog.records)
 
 
@@ -153,18 +140,14 @@ async def test_spawn_failure_is_error_result(caplog: pytest.LogCaptureFixture) -
 async def test_protocol_error_maps_to_error_result(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A genuine McpError mid-call becomes an error result, not an exception.
+    """An ``MCPError`` raised mid-call becomes an error result, not an exception."""
 
-    The fake server cannot produce one on demand — the SDK converts a server-side handler
-    exception into an ``isError`` result instead (see ``test_unknown_tool_name``). So the
-    protocol failure is injected at the session boundary, which still drives the real
-    ``except McpError`` branch in ``call_mcp_tool``.
-    """
+    async def raise_protocol_error(
+        self: ClientSession, *args: object, **kwargs: object
+    ) -> CallToolResult:
+        raise MCPError(METHOD_NOT_FOUND, "method not found")
 
-    async def raise_mcp_error(self: ClientSession, *args: object, **kwargs: object) -> CallToolResult:
-        raise _protocol_error(-32601, "method not found")
-
-    monkeypatch.setattr(ClientSession, "call_tool", raise_mcp_error)
+    monkeypatch.setattr(ClientSession, "call_tool", raise_protocol_error)
 
     with caplog.at_level(logging.WARNING, logger="squadron.tools.mcp_bridge"):
         result = await call_mcp_tool(fake_server_params(), "echo", {"text": "x"}, ROUND_TRIP_TIMEOUT_S)
