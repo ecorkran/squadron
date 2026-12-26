@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.4] - 20261225
+
 ### Changed
 - The `mcp` library must be 2.3 or newer; 1.x is no longer supported.
 

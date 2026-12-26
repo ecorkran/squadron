@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261225
 
+### Release 0.26.4
+
+- **Contents:** the Context Forge tool bridge on `mcp` 2.x (#74, #431). With the 2.x that a new install gets, every successful call came back as an error; the lockfile held 1.26.0, so CI did not see it. 1.x is no longer supported.
+
 ### Release 0.26.3
 
 - **Contents:** slices 957 (Claude Code's `/code-review` as a reviewer), 480 (`sq overview`), 481 (how to continue a run, in JSON and at the end of `sq run`) and 482 (`sq run --background`); fix #429 (`--model` on a resume, #430).
