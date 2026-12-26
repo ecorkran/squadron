@@ -30,6 +30,7 @@ from squadron import __version__
 from squadron.capabilities import CapabilityCatalog, load_capabilities
 from squadron.mcp_server.review_tools import READ_REVIEW, RECORD_FINDING_OUTCOME
 from squadron.mcp_server.run_tools import CHECK_RUN, LIST_PIPELINES, LIST_RUNS
+from squadron.mcp_server.sq_command import sq_path
 from squadron.mcp_server.tool_spec import (
     Document,
     ToolArguments,
@@ -64,6 +65,8 @@ _OK = "ok"
 
 def main() -> None:
     """The script ``sq-mcp``: serve the tools to the client that started this process."""
+    if not sq_path().is_file():
+        sys.exit(f"sq-mcp: there is no sq at {sq_path()}. Install squadron again.")
     serve(build_server(TOOLS, load_capabilities()))
 
 

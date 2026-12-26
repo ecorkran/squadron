@@ -309,17 +309,17 @@ usageByModel:
 
 ## Task 18 — Running `sq` (`mcp_server/sq_command.py`, D9)
 
-- [ ] **18.1 Find `sq`** in the directory of `sys.executable`, without following a link of the interpreter: in a virtual environment that link leads out of it. `main()` looks first. When it is not there, it prints one line on stderr and exits 1
-- [ ] **18.2 `run_start(arguments, directory)`** runs `sq` with a list of arguments, input from the null device, and both outputs captured as UTF-8. The client's environment is passed on
-  - [ ] Exit 0 or 1 with a JSON object that has `started`: the document. `started` `false` becomes a `ToolFailure` with the document's kind and message, and the whole document as structured content and after the first line of the text (D5)
-  - [ ] Anything else is `internal_error` with the last 20 lines of stderr
-  - [ ] After 45 seconds, or when the call is cancelled: SIGTERM to that process, SIGKILL after 5 seconds, and it is always waited on. The stop runs to its end although the call is cancelled. The bound passing is `no_answer`, and its message says that the run may have started and that `list_runs` shows it
-- [ ] **18.3 Test it** in `tests/mcp_server/test_sq_command.py`, with stand-in scripts
-  - [ ] A receipt; a failure with a `holder`; a kind that this version does not know, which passes through
-  - [ ] Exit 2 with text on stderr, exit 0 without a document, and output that is not JSON: `internal_error`
-  - [ ] A script that reads its input gets the end of the file
-  - [ ] A script that never returns, one that ignores SIGTERM too, and a cancelled call, with the times shortened: the process is gone, and the server answers the next call
-  - [ ] No `sq` beside the interpreter: exit 1, one line on stderr, nothing on stdout
+- [x] **18.1 Find `sq`** in the directory of `sys.executable`, without following a link of the interpreter: in a virtual environment that link leads out of it. `main()` looks first. When it is not there, it prints one line on stderr and exits 1
+- [x] **18.2 `run_start(arguments, directory)`** runs `sq` with a list of arguments, input from the null device, and both outputs captured as UTF-8. The client's environment is passed on
+  - [x] Exit 0 or 1 with a JSON object that has `started`: the document. `started` `false` becomes a `ToolFailure` with the document's kind and message, and the whole document as structured content and after the first line of the text (D5)
+  - [x] Anything else is `internal_error` with the last 20 lines of stderr
+  - [x] After 45 seconds, or when the call is cancelled: SIGTERM to that process, SIGKILL after 5 seconds, and it is always waited on. The stop runs to its end although the call is cancelled. The bound passing is `no_answer`, and its message says that the run may have started and that `list_runs` shows it
+- [x] **18.3 Test it** in `tests/mcp_server/test_sq_command.py`, with stand-in scripts
+  - [x] A receipt; a failure with a `holder`; a kind that this version does not know, which passes through
+  - [x] Exit 2 with text on stderr, exit 0 without a document, and output that is not JSON: `internal_error`
+  - [x] A script that reads its input gets the end of the file
+  - [x] A script that never returns, one that ignores SIGTERM too, and a cancelled call, with the times shortened: the process is gone, and the server answers the next call
+  - [x] No `sq` beside the interpreter: exit 1, one line on stderr, nothing on stdout
 
 **Commit**: `feat: run sq from the MCP server`
 
