@@ -26,6 +26,9 @@ import pytest
 
 from squadron.documents.schema import MACHINE_ARTIFACT_DOC_TYPES, DocType, DocumentStatus
 
+# These tests write into this checkout's documents, and some count them: one worker runs them all.
+pytestmark = pytest.mark.xdist_group("checkout_documents")
+
 _DOC_ROOT = Path("project-documents/user")
 
 

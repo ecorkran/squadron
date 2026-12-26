@@ -35,13 +35,15 @@ EXPECTED_FILES = {
 
 
 def _receipts_dir(target: Path) -> Path:
-    """Receipts location for a test, always under the test's own tmp_path.
+    """Receipts location for a test, beside *target* and named after it.
+
+    Named after it because *target* may be ``tmp_path`` itself, whose parent all tests share.
 
     Never the real ``~/.config/squadron/receipts``: these tests install and uninstall
     for real, and a receipt written to the user's actual directory would make the next
     real ``sq uninstall-commands`` delete files this test invented.
     """
-    return target.parent / "receipts"
+    return target.parent / f"{target.name}-receipts"
 
 
 def _install(runner_: CliRunner, target: Path) -> object:
