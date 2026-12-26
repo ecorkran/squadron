@@ -213,16 +213,16 @@ usageByModel:
 
 ## Task 11 — `ReviewJob` (`pipeline/review_job.py`, D6)
 
-- [ ] **11.1 `ReviewFailureKind`**, a `StrEnum` with the five kinds that only D6 has
-- [ ] **11.2 `ReviewJob`**: it takes a `ReviewRecordWriter` and the interval of the heartbeat. It imports nothing from `cli/`
-  - [ ] `start()` begins a daemon thread that calls the writer's `heartbeat()`. An unexpected error in it is logged with its traceback, and the review goes on
-  - [ ] `saved(path, verdict, counts)`, `not_saved(message)`, `posted()`, `failed(kind, message)`, of which the first call counts, and `reached_end()`
-  - [ ] `end(message)` stops and joins the thread, then writes the end once. The kind is, in this order: `not_saved` when a file could not be written; the kind given to `failed()`; `no_verdict` when a verdict is `UNKNOWN`. With none of these, the review is `completed` if it reached its end, and otherwise `failed` with `null`
-  - [ ] The message is that of the kind, else the one given to `end()`. A `post` that is still `pending` becomes `not_posted`
-- [ ] **11.3 Test it** in `tests/pipeline/test_review_job.py`
-  - [ ] Each row of D6, and each pair where two kinds compete
-  - [ ] Every file saved but the end not reached: `failed` with `null`
-  - [ ] The heartbeat writes while the main thread adds files, with a short interval: nothing is lost, and no write follows the end
+- [x] **11.1 `ReviewFailureKind`**, a `StrEnum` with the five kinds that only D6 has
+- [x] **11.2 `ReviewJob`**: it takes a `ReviewRecordWriter` and the interval of the heartbeat. It imports nothing from `cli/`
+  - [x] `start()` begins a daemon thread that calls the writer's `heartbeat()`. An unexpected error in it is logged with its traceback, and the review goes on
+  - [x] `saved(path, verdict, counts)`, `not_saved(message)`, `posted()`, `failed(kind, message)`, of which the first call counts, and `reached_end()`
+  - [x] `end(message)` stops and joins the thread, then writes the end once. The kind is, in this order: `not_saved` when a file could not be written; the kind given to `failed()`; `no_verdict` when a verdict is `UNKNOWN`. With none of these, the review is `completed` if it reached its end, and otherwise `failed` with `null`
+  - [x] The message is that of the kind, else the one given to `end()`. A `post` that is still `pending` becomes `not_posted`
+- [x] **11.3 Test it** in `tests/pipeline/test_review_job.py`
+  - [x] Each row of D6, and each pair where two kinds compete
+  - [x] Every file saved but the end not reached: `failed` with `null`
+  - [x] The heartbeat writes while the main thread adds files, with a short interval: nothing is lost, and no write follows the end
 
 **Commit**: `feat(pipeline): decide how a background review ended`
 
