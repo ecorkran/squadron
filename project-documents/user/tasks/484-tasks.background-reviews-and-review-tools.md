@@ -396,19 +396,20 @@ The project's Python rules require a load test for concurrent code.
 
 ## Task 25 — `start_review` (`mcp_server/start_tools.py`, D9)
 
-- [ ] **25.1 Add the tool**, with its sentence in `capabilities.toml` under `review-work`, through `run_start()` in `directory`
-  - [ ] One table says which arguments each type takes and which it needs. An unused or a missing one is `invalid_arguments`. `review_type` is a closed set from `ReviewType`
-  - [ ] Options have the form `--name=value`. `--post` and `--inline` are added only for `true`. `target` follows `--`
-  - [ ] The hints of D9. The description says that `post` publishes to the pull request under the user's account, and that `check_run` follows the review
-  - [ ] The message of `no_answer` in `sq_command.py` says "run or review"
-- [ ] **25.2 Test it** in `tests/mcp_server/test_start_review.py`
-  - [ ] A receipt for each type that equals the output of the `sq` that the tool ran. The review completes after the client has gone
-  - [ ] `post` for `code`, `against` for `arch`, `slice` without `target`: `invalid_arguments`, and `sq` is not started. `inline` without `post`: `invalid_parameter` from `sq`
-  - [ ] A `target` of `--post` with `post` `false`: `sq` gets it after `--`, the answer is `target_not_found`, and `gh` got no write
-  - [ ] `post` left out, `false` and `true`: writes to the host only for `true`
-  - [ ] `resume_run` with a review's id: `run_not_found`
-  - [ ] An `sq` that never returns, with 483's bound of 45 seconds shortened: `no_answer` for this tool, and the process is gone
-  - [ ] Every call goes through 483's `call`, which checks the result against the output schema and for text of the decoy project. The tests of `test_server.py` over every published tool pass with `start_review` among them
+- [x] **25.1 Add the tool**, with its sentence in `capabilities.toml` under `review-work`, through `run_start()` in `directory`
+  - [x] One table says which arguments each type takes and which it needs. An unused or a missing one is `invalid_arguments`. `review_type` is a closed set from `ReviewType`
+  - [x] Options have the form `--name=value`. `--post` and `--inline` are added only for `true`. `target` follows `--`
+  - [x] The hints of D9. The description says that `post` publishes to the pull request under the user's account, and that `check_run` follows the review
+  - [x] The message of `no_answer` in `sq_command.py` says "run or review"
+  - Decided: `post: false` and `inline: false` are accepted for every type, since they ask for nothing.
+- [x] **25.2 Test it** in `tests/mcp_server/test_start_review.py`
+  - [x] A receipt for each type that equals the output of the `sq` that the tool ran. The review completes after the client has gone
+  - [x] `post` for `code`, `against` for `arch`, `slice` without `target`: `invalid_arguments`, and `sq` is not started. `inline` without `post`: `invalid_parameter` from `sq`
+  - [x] A `target` of `--post` with `post` `false`: `sq` gets it after `--`, the answer is `target_not_found`, and `gh` got no write
+  - [x] `post` left out, `false` and `true`: writes to the host only for `true`
+  - [x] `resume_run` with a review's id: `run_not_found`
+  - [x] An `sq` that never returns, with 483's bound of 45 seconds shortened: `no_answer` for this tool, and the process is gone
+  - [x] Every call goes through 483's `call`, which checks the result against the output schema and for text of the decoy project. The tests of `test_server.py` over every published tool pass with `start_review` among them
 
 **Commit**: `feat: add start_review to the MCP server`
 

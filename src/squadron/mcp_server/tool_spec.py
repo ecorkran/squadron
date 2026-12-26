@@ -43,7 +43,8 @@ MAX_LIMIT = 50
 type Document = dict[str, object]
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
-#: A pipeline can change files, merge and call models.
+#: A pipeline can change files, merge and call models. A review replaces an earlier one's file
+#: and can publish.
 STARTS_A_RUN = ToolAnnotations(
     read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=True
 )

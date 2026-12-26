@@ -32,7 +32,7 @@ from squadron.mcp_server.instructions import build_instructions
 from squadron.mcp_server.review_tools import READ_REVIEW, RECORD_FINDING_OUTCOME
 from squadron.mcp_server.run_tools import CHECK_RUN, LIST_PIPELINES, LIST_RUNS
 from squadron.mcp_server.sq_command import sq_path
-from squadron.mcp_server.start_tools import RESUME_RUN, START_PIPELINE
+from squadron.mcp_server.start_tools import RESUME_RUN, START_PIPELINE, START_REVIEW
 from squadron.mcp_server.tool_spec import (
     Document,
     ToolArguments,
@@ -53,6 +53,7 @@ TOOLS: tuple[ToolSpec[Any], ...] = (
     LIST_PIPELINES,
     START_PIPELINE,
     RESUME_RUN,
+    START_REVIEW,
     LIST_RUNS,
     CHECK_RUN,
     READ_REVIEW,

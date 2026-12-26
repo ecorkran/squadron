@@ -65,6 +65,7 @@ A result is the JSON document that the `sq` command prints. `directory` is alway
 | `list_pipelines` | `directory` | `pipelines`: the list of [`sq pipelines list --json`](COMMANDS.md#pipelines-list) |
 | `start_pipeline` | `directory`, `pipeline`, `target?`, `params?`, `start_new?`, `max_cost_usd?` | The start document of [`sq run --background`](COMMANDS.md#run---background) |
 | `resume_run` | `run_id`, `instructions?`, `decision?`, `max_cost_usd?` | The same |
+| `start_review` | `directory`, `review_type`, `target?`, `against?`, `diff?`, `model?`, `post?`, `inline?` | The start document of [`sq review --background`](COMMANDS.md#review---background) |
 | `list_runs` | `directory?`, `pipeline?`, `include_finished?`, `limit?` | `runs`: the list of [`sq runs list --json`](COMMANDS.md#runs-list), and `omitted` |
 | `check_run` | `run_id`, `wait_seconds?`, `directory?` | The document of [`sq runs wait --json`](COMMANDS.md#runs-wait) |
 | `read_review` | `directory`, `review_file` | The document of [`sq review show --json`](COMMANDS.md#review-show) |
@@ -82,6 +83,21 @@ A result is the JSON document that the `sq` command prints. `directory` is alway
 
 - `resume_options`, from `check_run` or `list_runs`, says what a run takes: `instructions` stands for `--instructions`, and `decision`, which can only be `accept`, for `--decision`. With neither it is a plain resume.
 - An option with `--flagged`, or with `needs_terminal`, cannot be used here. Its `command` works in a shell.
+
+**`start_review`** starts one review and returns when it has started. `review_type` says what is reviewed:
+
+| `review_type` | `target` | Also takes |
+|---|---|---|
+| `slice`, `tasks` | A slice number, or the path of the document | `against`: the parent document, when `target` is a path |
+| `arch` | An initiative number, or the path of the document | |
+| `code` | A slice number. Not needed with `diff` | `diff`: a git ref or range |
+| `pr` | A pull request, by number or URL | `post`, `inline` |
+
+- `model` is a model alias or a recipe, for every type.
+- An argument that the type does not have, or a missing `target` of `slice`, `tasks` or `arch`, is `invalid_arguments`.
+- `post` publishes the review to the pull request, under the account that `gh` is signed in with. `inline` also puts the findings beside the code. Nothing is published unless `post` is `true`.
+- One review of a target runs at a time. Another start is refused with `review_running`, whose `holder` names the first.
+- A review never pauses and cannot be resumed. Start it again.
 
 **`check_run`** answers at once, or waits up to `wait_seconds` (at most 30) for the run to stop. The outcome `timed_out` means that it is still running. `directory` is only for an old run that did not record its own.
 
@@ -108,7 +124,7 @@ A result is the JSON document that the `sq` command prints. `directory` is alway
 
 A failed call has `isError`. Its text starts with the kind and the message. The structured content has them in `failure`, as `kind` and `message`. Match on `kind`; the wording of a message may change. A run that failed or is paused is no error.
 
-`start_pipeline` and `resume_run` return the whole start document, so `failure` also has `holder` and `paused_run`. Its kinds are listed under [`run --background`](COMMANDS.md#run---background). Four of them can come from other tools too:
+`start_pipeline`, `resume_run` and `start_review` return the whole start document, so `failure` also has `holder` and `paused_run`. Its kinds are listed under [`run --background`](COMMANDS.md#run---background) and [`review --background`](COMMANDS.md#review---background). Four of them can come from other tools too:
 
 | Kind | Tools | Cause |
 |---|---|---|
@@ -126,10 +142,10 @@ The rest are the server's own:
 | `outcome_refused` | The review has no outcome record, the record has no such finding, or the run's reviser answered it |
 | `store_failed` | The project has no identity, such as a git remote, or the store of outcomes cannot be used |
 | `report_failed` | `git` failed, or there is no such slice |
-| `no_answer` | The call took more than 45 seconds. After a start the run may have started all the same: `list_runs` shows it |
+| `no_answer` | The call took more than 45 seconds. After a start the run or review may have started all the same: `list_runs` shows it |
 | `internal_error` | Anything else. The server's log has the details |
 
 ## Limits
 
-- Starting a review on its own, `--from` and `--until`, and retrying the items of a batch are not among the tools. Use `sq` in a shell; `sq overview` says how.
-- Runs in the background work on macOS and Linux only.
+- `--from` and `--until` of a run, the other options of `sq review`, and retrying the items of a batch are not among the tools. Use `sq` in a shell; `sq overview` says how.
+- Runs and reviews in the background work on macOS and Linux only.

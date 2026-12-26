@@ -32,6 +32,7 @@ _HINTS = {
     "list_pipelines": _READ,
     "start_pipeline": _START,
     "resume_run": _START,
+    "start_review": _START,
     "list_runs": _READ,
     "check_run": _READ,
     "read_review": _READ,

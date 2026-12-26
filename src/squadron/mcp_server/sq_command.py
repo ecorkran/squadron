@@ -1,4 +1,4 @@
-"""Runs ``sq`` for the tools that start a run (slice 483 D5, D6, D9)."""
+"""Runs ``sq`` for the tools that start a run or a review (slice 483 D5, D6, D9)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from squadron.mcp_server.tool_spec import Document, ToolErrorKind, ToolFailure, 
 
 _logger = logging.getLogger(__name__)
 
-#: ``sq run --background`` answers within 35 seconds by itself.
+#: A start with ``--background`` answers within 35 seconds by itself.
 START_LIMIT_S = 45.0
 #: How long ``sq`` has to end after SIGTERM, before SIGKILL.
 STOP_GRACE_S = 5.0
@@ -58,8 +58,8 @@ async def run_start(arguments: Sequence[str], directory: Path) -> Document:
                 await in_thread(process.stop, finish_if_cancelled=True)
     raise ToolFailure(
         ToolErrorKind.NO_ANSWER,
-        f"sq gave no answer within {START_LIMIT_S:g} seconds and was stopped. The run may have "
-        "started: list_runs shows it",
+        f"sq gave no answer within {START_LIMIT_S:g} seconds and was stopped. The run or review may "
+        "have started: list_runs shows it",
     )
 
 
@@ -134,7 +134,7 @@ def _started(process: _SqProcess) -> Document:
 
 
 def _start_document(text: str) -> Document | None:
-    """The document of ``sq run --background``; ``None`` when *text* is something else."""
+    """The document of a start with ``--background``; ``None`` when *text* is something else."""
     try:
         parsed: object = json.loads(text)
     except ValueError:
