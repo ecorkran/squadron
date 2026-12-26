@@ -194,11 +194,11 @@ usageByModel:
 
 ## Task 9 — The reviewer function (D2, Credentials)
 
-- [ ] **9.1 `resolve_reviewer(...)`** in `review.py`: the part of `_run_review_command()` that turns the flags and the config into a recipe, or into a model with its profile, alias, effort, tools and output limit. It returns a frozen `ResolvedReviewer` and takes the directory to search for recipes and whether there is a diff. `_run_review_command()` calls it where that code is today
-  - [ ] `ResolvedReviewer.name`: the alias or the recipe as given, `None` when nothing names a model
-  - [ ] `ResolvedReviewer.profiles`: pairs of alias and profile; for a recipe one for each of `member_aliases`
-- [ ] **9.2 Test it** in `tests/cli/test_review_resolve_reviewer.py`: an alias; a literal id with `--profile`; a recipe with members of two providers; no model at all; the default of a code review
-  - [ ] `test_review_profile.py`, `test_review_command_recipe.py` and `test_review_profile_parity.py` pass unchanged
+- [x] **9.1 `resolve_reviewer(...)`** in `review.py`: the part of `_run_review_command()` that turns the flags and the config into a recipe, or into a model with its profile, alias, effort, tools and output limit. It returns a frozen `ResolvedReviewer` and takes the directory to search for recipes and whether there is a diff. `_run_review_command()` calls it where that code is today
+  - [x] `ResolvedReviewer.name`: the alias or the recipe as given, `None` when nothing names a model
+  - [x] `ResolvedReviewer.profiles`: pairs of alias and profile; for a recipe one for each of `member_aliases`
+- [x] **9.2 Test it** in `tests/cli/test_review_resolve_reviewer.py`: an alias; a literal id with `--profile`; a recipe with members of two providers; no model at all; the default of a code review
+  - [x] `test_review_profile.py`, `test_review_command_recipe.py` and `test_review_profile_parity.py` pass unchanged
 
 **Commit**: `refactor(cli): resolve a review's reviewer in one function`
 

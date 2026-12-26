@@ -7,6 +7,7 @@ import json
 import logging
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
@@ -52,6 +53,7 @@ from squadron.pipeline.actions.judge import judge_verdict
 from squadron.pipeline.actions.review_recipe import recipe_isolation_failure
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.project_rules.errors import ProjectRulesError
+from squadron.providers.base import ProfileName
 from squadron.providers.errors import ProviderError
 from squadron.recipes.model_ref import (
     MissingKeyError,
@@ -809,7 +811,9 @@ def _classify_or_exit(
     name: str | None,
     profile_flag: str | None,
     template: ReviewTemplate,
-    inputs: dict[str, str],
+    *,
+    recipe_dir: Path,
+    has_diff: bool,
     no_tools: bool,
     caller_rules: bool,
 ) -> RecipeRef | None:
@@ -821,9 +825,9 @@ def _classify_or_exit(
         ref = resolve_review_model_ref(
             name,
             profile_source=review_profile_source(profile_flag is not None, template),
-            search_dirs=production_recipe_dirs(Path(inputs.get("cwd") or ".")),
+            search_dirs=production_recipe_dirs(recipe_dir),
             template=template,
-            has_diff=bool(inputs.get("diff")),
+            has_diff=has_diff,
             explicit_profile=profile_flag,
             no_tools=no_tools,
             caller_rules=caller_rules,
@@ -841,6 +845,72 @@ def _classify_or_exit(
     if refusal is not None:
         raise printed_failure(StartFailureKind.CLASSIFICATION_FAILED, str(refusal.error))
     return ref
+
+
+@dataclass(frozen=True)
+class SingleModel:
+    """The one model of a review without a recipe, and what its alias sets."""
+
+    #: ``None`` leaves the choice to the provider.
+    model: str | None
+    profile: str
+    allows_tools: bool
+    max_output_tokens: int | None
+    effort: Effort | None
+
+
+@dataclass(frozen=True)
+class ResolvedReviewer:
+    """Who runs a review, worked out before any call."""
+
+    #: The alias or the recipe as given; ``None`` when nothing names a model.
+    name: str | None
+    runs: SingleModel | RecipeRef
+    #: Every alias that is called, with the profile it signs in with.
+    profiles: tuple[tuple[str | None, str], ...]
+
+
+def resolve_reviewer(
+    template_name: str,
+    template: ReviewTemplate,
+    *,
+    model_flag: str | None,
+    profile_flag: str | None,
+    recipe_dir: Path,
+    has_diff: bool,
+    no_tools: bool = False,
+    caller_rules: bool = False,
+) -> ResolvedReviewer:
+    """Turn the flags and the config into the recipe or the model that reviews.
+
+    *recipe_dir* is the directory whose project recipes count. A name that cannot run
+    prints the error and exits 1.
+    """
+    # flag → per-template config → config → template default. The capabilities are read
+    # from the alias name, before resolution collapses it to a model id (slice 266).
+    name = _resolve_model(model_flag, template, template_name)
+    recipe = _classify_or_exit(
+        name,
+        profile_flag,
+        template,
+        recipe_dir=recipe_dir,
+        has_diff=has_diff,
+        no_tools=no_tools,
+        caller_rules=caller_rules,
+    )
+    if recipe is not None:
+        members = dict.fromkeys(recipe.recipe.member_aliases)
+        return ResolvedReviewer(
+            name,
+            recipe,
+            tuple((alias, resolve_model_alias(alias)[1] or ProfileName.SDK) for alias in members),
+        )
+    allows_tools = model_allows_tools(name)
+    max_output_tokens = model_max_output_tokens(name)
+    effort = model_effort(name)
+    model, profile = _resolve_model_and_profile(model_flag, profile_flag, template, template_name)
+    single = SingleModel(model, profile, allows_tools, max_output_tokens, effort)
+    return ResolvedReviewer(name, single, ((name, profile),))
 
 
 def _require_persist(
@@ -927,13 +997,18 @@ def _run_review_command(
         rules_content = loaded.content
         selected_rules += loaded.language_rules
 
-    # Resolve model from flag → per-template config → config → template default
-    # Read the tool_use capability from the alias name before resolution
-    # collapses it to a model id, after which the alias metadata is
-    # unrecoverable (slice 266).
-    alias_name = _resolve_model(model_flag, template, template_name)
-    recipe = _classify_or_exit(alias_name, profile_flag, template, inputs, no_tools, caller_rules)
-    if recipe is not None:
+    reviewer = resolve_reviewer(
+        template_name,
+        template,
+        model_flag=model_flag,
+        profile_flag=profile_flag,
+        recipe_dir=Path(inputs.get("cwd") or "."),
+        has_diff=bool(inputs.get("diff")),
+        no_tools=no_tools,
+        caller_rules=caller_rules,
+    )
+    runs = reviewer.runs
+    if isinstance(runs, RecipeRef):
         review = CliRecipeReview(
             template=template,
             inputs=inputs,
@@ -941,22 +1016,16 @@ def _run_review_command(
             verbosity=verbosity,
             no_tools=no_tools,
             language_rules=selected_rules,
-            persist=_require_persist(persist, recipe),
+            persist=_require_persist(persist, runs),
             changed_files=list(changed_files),
         )
-        result = run_recipe_cli(recipe, review, json_stdout=output == OutputMode.JSON)
+        result = run_recipe_cli(runs, review, json_stdout=output == OutputMode.JSON)
         display_result(result, output, output_path, verbosity)
         if verbosity >= 1 and output != OutputMode.JSON and result.recipe is not None:
             rprint(escape(result.recipe.stage_section))
         if result.verdict is Verdict.UNKNOWN:
             raise typer.Exit(code=1)
         return result
-    allows_tools = model_allows_tools(alias_name)
-    max_output_tokens = model_max_output_tokens(alias_name)
-    effort = model_effort(alias_name)
-    resolved_model, resolved_profile = _resolve_model_and_profile(
-        model_flag, profile_flag, template, template_name
-    )
 
     try:
         result = asyncio.run(
@@ -964,16 +1033,16 @@ def _run_review_command(
                 template,
                 inputs,
                 rules_content,
-                resolved_model,
-                resolved_profile,
+                runs.model,
+                runs.profile,
                 verbosity=verbosity,
-                model_allows_tools=allows_tools,
+                model_allows_tools=runs.allows_tools,
                 no_tools=no_tools,
                 convention_root=convention_root,
                 setting_sources_override=setting_sources_override,
-                max_output_tokens=max_output_tokens,
-                effort=effort,
-                alias=alias_name,
+                max_output_tokens=runs.max_output_tokens,
+                effort=runs.effort,
+                alias=reviewer.name,
             )
         )
     except RateLimitError as exc:
@@ -990,17 +1059,17 @@ def _run_review_command(
                 exc,
                 template_name,
                 failure_target,
-                model=resolved_model,
+                model=runs.model,
                 source_document=inputs.get("input"),
                 tools_given=(
                     list(template.allowed_tools)
-                    if template.allowed_tools and allows_tools and not no_tools
+                    if template.allowed_tools and runs.allows_tools and not no_tools
                     else None
                 ),
                 reviewed_sha=resolve_reviewed_sha(inputs.get("cwd") or "."),
                 cwd=inputs.get("cwd"),
                 name_suffix=failure_name_suffix,
-                profile=resolved_profile,
+                profile=runs.profile,
             )
             if saved is not None:
                 rprint(f"[yellow]Provider failure recorded: {escape(str(saved))}[/yellow]")
