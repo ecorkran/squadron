@@ -370,8 +370,8 @@ usageByModel:
 
 The project's Python rules (`.claude/rules/python.md`, `tests/load/`) require a load test for concurrent code.
 
-- [ ] **22.1 Calls that wait do not hold up the others**: with the real script and 20 `check_run` calls that wait 5 seconds on a running run, ten `list_runs` over 100 recorded runs are each answered within 2 seconds, and every wait returns within 6
-- [ ] **22.2 CI needs no change**: its `test` and `hermetic` jobs run the whole suite
+- [x] **22.1 Calls that wait do not hold up the others**: with the real script and 20 `check_run` calls that wait 5 seconds on a running run, ten `list_runs` over 100 recorded runs are each answered within 2 seconds, and every wait returns within 6
+- [x] **22.2 CI needs no change**: its `test` and `hermetic` jobs run the whole suite
 
 **Commit**: `test: hold the MCP server to its answer times under load`
 
