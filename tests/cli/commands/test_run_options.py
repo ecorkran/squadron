@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -76,10 +77,15 @@ def test_max_cost_cannot_be_set_through_a_param() -> None:
 
 
 def test_resume_max_cost_replaces_the_stored_cap() -> None:
-    state = MagicMock(spec=RunState)
-    state.params = {"slice": "191", RUN_MAX_COST: 1.0}
-    state.execution_mode = "sdk"
-    state.load_target = "test-pipeline"
+    now = datetime.now(UTC)
+    state = RunState(
+        run_id="run-1",
+        pipeline="test-pipeline",
+        params={"slice": "191", RUN_MAX_COST: 1.0},
+        started_at=now,
+        updated_at=now,
+        status="failed",
+    )
     sdk = MagicMock()
     with (
         patch("squadron.cli.commands.run.StateManager") as manager_cls,

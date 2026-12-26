@@ -1063,6 +1063,8 @@ Squadron resolves the active model for each action through a 5-level cascade, hi
 
 `--model`/`-m` also sets the `model` param, so a step whose model is `"{model}"` runs on it. A step that names a different param (`"{review-model}"`) or a literal alias keeps its own model; set that param to change it.
 
+`sq run --resume <run-id> --model <alias>` does the same for a paused or failed run, and the run keeps that model: a later resume that names none goes on with it. Steps that already finished are not run again.
+
 If all levels are `None`, the run fails with an explicit error. There is no hidden global fallback.
 
 Model values are **aliases** (e.g. `opus`, `sonnet`, `minimax31-flash`, `glm5`, `haiku`), not raw model IDs. Alias resolution happens at execution time. Aliases are defined in `src/squadron/data/models.toml` (built-in) and can be extended or overridden in `~/.config/squadron/models.toml`.

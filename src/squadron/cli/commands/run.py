@@ -360,13 +360,14 @@ def _resume_params(
     resume_from: str,
     decision: ItemDecision | None,
     instructions: str | None,
+    model: str | None = None,
 ) -> dict[str, object]:
-    """The run's params plus a plain ``--resume``'s ``--decision`` / ``--instructions`` (#246).
+    """The run's params plus a plain ``--resume``'s options (#246, ``--model``: #429).
 
     ``retry`` is the default resume. ``accept`` needs the run paused at a loop step, the
     only step it can accept; anything else is a usage error rather than a silent rerun.
     """
-    params = dict(state.params)
+    params = state.resume_params(model)
     if instructions is not None:
         # An answer to a parent conflict rules that loop only, never every later dispatch.
         conflict = state.paused_on_parent_conflict(resume_from)
@@ -383,6 +384,12 @@ def _resume_params(
             )
         params[ACCEPT_DECISION] = True
     return params
+
+
+def _model_of(params: dict[str, object]) -> str | None:
+    """The run's ``model`` param as the resolver's CLI override; ``None`` without one."""
+    model = params.get("model")
+    return str(model) if model else None
 
 
 def _resolve_resume_iteration(state_mgr: StateManager, run_id: str, step_name: str) -> int:
@@ -501,7 +508,15 @@ async def _run_pipeline(
 
     # A failed claim propagates before the try: the run was never ours to finalize.
     heartbeat: AbstractAsyncContextManager[object] = (
-        RunHeartbeat(state_mgr, run_id, interval, claim=resuming, log_path=log_path)
+        RunHeartbeat(
+            state_mgr,
+            run_id,
+            interval,
+            claim=resuming,
+            log_path=log_path,
+            # The model of an item's rerun is for that item only.
+            model=model_override if item_rerun is None else None,
+        )
         if interval is not None
         else nullcontext()
     )
@@ -1105,20 +1120,15 @@ def _handle_prompt_only_next(
         )
         raise typer.Exit(1)
 
-    resume_model = (
-        model_override or str(state.params.get("model"))
-        if state.params.get("model")
-        else model_override
-    )
+    params = state.resume_params(model_override)
     pool_backend = DefaultPoolBackend()
     resolver = ModelResolver(
-        cli_override=resume_model,
+        cli_override=_model_of(params),
         pipeline_model=definition.model,
         pool_backend=pool_backend,
         on_pool_selection=lambda sel: state_mgr.log_pool_selection(run_id, sel),
-        profile_source=has_profile_param(state.params),
+        profile_source=has_profile_param(params),
     )
-    params = dict(state.params)
 
     instructions = _render_prompt_only_step(
         step_config,
@@ -1129,6 +1139,9 @@ def _handle_prompt_only_next(
         run_id=run_id,
         verbosity=verbosity,
     )
+    if model_override is not None:
+        # Saved only now, so that a model that cannot be resolved does not stay with the run.
+        state_mgr.record_resume_model(run_id, model_override)
     print(instructions.to_json())
 
 
@@ -1159,7 +1172,7 @@ async def _run_post_action_bindings_for_step_done(
     actions = step_type_impl.expand(step)
 
     for action_type, action_config in actions:
-        resolved_action_config = resolve_placeholders(action_config, state.params)
+        resolved_action_config = resolve_placeholders(action_config, state.resume_params())
         result = ActionResult(success=True, action_type=action_type, outputs={})
         context = PostActionContext(
             event=EventType.POST_ACTION,
@@ -1689,10 +1702,10 @@ def run(
         if (hook := current_start_hook()) is not None:
             check_terminal_not_needed(state, resume_from)
         resume_iteration = _resolve_resume_iteration(state_mgr, resume, resume_from)
-        resume_params = _resume_params(state, definition, resume_from, decision, instructions)
+        resume_params = _resume_params(state, definition, resume_from, decision, instructions, model)
         _set_run_options(resume_params, max_cost, io_dir)
 
-        resume_model = model or str(state.params.get("model")) if state.params.get("model") else model
+        resume_model = _model_of(resume_params)
 
         run_id = resume
         try:
@@ -1770,7 +1783,7 @@ def run(
                 if not typer.confirm("Start a new run instead?", default=False):
                     raise typer.Exit(0)
             elif typer.confirm(f"Found a paused run ({match.run_id}). Resume?", default=True):
-                implicit_params = dict(match.params)
+                implicit_params = match.resume_params(model)
                 _set_run_options(implicit_params, max_cost, io_dir)
                 if implicit_from is not None:
                     implicit_iteration = _resolve_resume_iteration(
@@ -1784,7 +1797,7 @@ def run(
                                     _run_pipeline_sdk(
                                         match.load_target,
                                         implicit_params,
-                                        model_override=model,
+                                        model_override=_model_of(implicit_params),
                                         run_id=match.run_id,
                                         from_step=implicit_from,
                                         from_iteration=implicit_iteration,
@@ -1798,7 +1811,7 @@ def run(
                                     _run_pipeline(
                                         match.load_target,
                                         implicit_params,
-                                        model_override=model,
+                                        model_override=_model_of(implicit_params),
                                         run_id=match.run_id,
                                         from_step=implicit_from,
                                         from_iteration=implicit_iteration,

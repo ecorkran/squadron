@@ -222,7 +222,7 @@ def _load_run(run_id: str, state_manager: StateManager) -> _Run:
     except BatchReportLoadError as exc:
         _logger.error("item resume: %s", exc)
         raise _Stop(ResumeExit.REJECTED, str(exc)) from None
-    return _Run(state.load_target, dict(state.params), each, report, path)
+    return _Run(state.load_target, state.resume_params(), each, report, path)
 
 
 def _check_record(report: BatchReport, request: ResumeRequest, path: Path) -> None:

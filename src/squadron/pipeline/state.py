@@ -317,6 +317,11 @@ class RunState(BaseModel):
     # 482 D9). None in older files and for a run that never was in the background.
     log_path: str | None = None
 
+    # The model a resume gave the run in place of its ``model`` param (#429). It stays out
+    # of ``params``, which must equal those of the command that started the run for
+    # ``find_matching_run()``. None in older files and while the run keeps its own model.
+    resume_model: str | None = None
+
     # Set when a git fault ended the run before its step was recorded (#381).
     halt_step: str | None = None
     halt_message: str | None = None
@@ -328,6 +333,17 @@ class RunState(BaseModel):
         The recorded source path when there is one (never lowercased), else the name.
         """
         return self.pipeline_path or self.pipeline
+
+    def resume_params(self, model: str | None = None) -> dict[str, object]:
+        """The params the run goes on with, on *model* or else on its last model (#429)."""
+        params = dict(self.params)
+        if (current := model or self.resume_model) is not None:
+            params["model"] = current
+        return params
+
+    def use_model(self, model: str) -> None:
+        """Go on with *model*, now and in every later resume that names none (#429)."""
+        self.resume_model = model if model != self.params.get("model") else None
 
     def paused_on_parent_conflict(self, step_name: str) -> bool:
         """True while *step_name*'s latest record is its parent-conflict pause (438 D5).
@@ -578,11 +594,18 @@ class StateManager:
         self._append_step(run_id, step_result, has_pause_command)
         self._maybe_record_compact_summaries(run_id, step_result)
 
-    def claim(self, run_id: str, owner: RunOwner, *, log_path: str | None = None) -> None:
+    def claim(
+        self,
+        run_id: str,
+        owner: RunOwner,
+        *,
+        log_path: str | None = None,
+        model: str | None = None,
+    ) -> None:
         """Mark a resumed run ``running`` under *owner*, in one write (D13).
 
         With *log_path*, the same write records it; without one, the run keeps the path
-        it has (slice 482 D9).
+        it has (slice 482 D9). *model* works the same way (#429).
 
         Raises ``RunLiveError`` when the run is already ``running`` under a live owner.
         The check and the write happen under ``claim_lock()``, so of two simultaneous
@@ -602,7 +625,16 @@ class StateManager:
             state.updated_at = now
             if log_path is not None:
                 state.log_path = log_path
+            if model is not None:
+                state.use_model(model)
             self._save(state)
+
+    def record_resume_model(self, run_id: str, model: str) -> None:
+        """Save *model* for a prompt-only run, which nothing claims (#429)."""
+        state = self.load(run_id)
+        state.use_model(model)
+        state.updated_at = datetime.now(UTC)
+        self._save(state)
 
     def heartbeat(self, run_id: str) -> None:
         """Rewrite ``heartbeat_at`` only; an I/O or read failure logs a WARNING (D6)."""

@@ -26,7 +26,9 @@ from tests.cli.background.stand_in import COMMAND, StandIn
 from tests.cli.background.support import (
     NO_MODEL,
     ONE_CALL,
+    OTHER_ALIAS,
     PAUSING,
+    PAUSING_ON_MODEL,
     Finished,
     Scratch,
     finish,
@@ -122,9 +124,9 @@ def test_a_run_without_a_directory(scratch: Scratch, no_worker: None) -> None:
 # --- with real processes -----------------------------------------------------
 
 
-def _pause(scratch: Scratch) -> None:
+def _pause(scratch: Scratch, pipeline: str = PAUSING) -> None:
     """Leave ``RUN`` paused, after one model request, with its first worker gone."""
-    receipt = scratch.run_sq("run", PAUSING, "--background", "--run-id", RUN).document
+    receipt = scratch.run_sq("run", pipeline, "--background", "--run-id", RUN).document
     scratch.wait_for_status(RUN, "paused")
     wait_for_end(int(str(receipt["pid"])))
 
@@ -178,11 +180,15 @@ def test_an_accepted_pause_goes_on_from_another_directory(scratch: Scratch, tmp_
 
 
 def test_a_paused_run_with_another_model(scratch: Scratch, tmp_path: Path) -> None:
-    _pause(scratch)
-    resume = ["run", "--resume", RUN, "--model", "stub", "--background"]
+    _pause(scratch, PAUSING_ON_MODEL)
+    resume = ["run", "--resume", RUN, "--model", OTHER_ALIAS, "--background"]
     _assert_resumed_in_its_project(scratch.run_sq(*resume, cwd=tmp_path).document, scratch)
     assert _wait(scratch)["status"] == "paused"  # the loop ran again and is exhausted again
-    assert scratch.model.requests == 2
+    assert scratch.model.asked == ["stub-model", "other-model"]
+
+    # The run keeps that model: the next resume does not have to name it (#429).
+    assert scratch.run_sq("run", "--resume", RUN).code == 0
+    assert scratch.model.asked[2:] == ["other-model"]
 
 
 def test_the_old_pause_is_gone_with_the_receipt(scratch: Scratch, tmp_path: Path) -> None:
