@@ -140,7 +140,7 @@ The cf calls follow Context Forge's switching rule: arch (which switches the ini
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `model` | string | no | Model alias used for summary capture in the true-CLI rotate path |
+| `model` | string | no | Model alias used for summary capture in the true-CLI rotate path. Default: the run's `model` parameter, else the session's model. The summary is a turn of the Claude session, so a model of another provider is not used: the session's model writes it, with a warning |
 | `instructions` | string | no | Passed to `/compact` as prompt body (prompt-only) or summary instructions (true CLI) |
 
 **Note:** `compact:` no longer implicitly captures a summary artifact. If you need a summary artifact around a compaction, use the explicit compose pattern:
@@ -161,7 +161,7 @@ The cf calls follow Context Forge's switching rule: arch (which switches the ini
 
 ```yaml
 - compact:
-    model: minimax31-flash
+    model: haiku
     instructions: Keep the most recent branch results verbatim; drop tool-use details.
 ```
 
