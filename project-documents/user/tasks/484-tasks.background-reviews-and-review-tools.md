@@ -187,8 +187,8 @@ usageByModel:
 
 ## Task 8 — Credentials for any command (`cli/background/credentials.py`)
 
-- [ ] **8.1 `check_profile(profile_name, used_by)`**, taken out of 482's `check_credentials()`, which calls it for each step. It raises `StartFailure` with `missing_credential`, and the message names `used_by`, the profile and the setup hint
-- [ ] **8.2 Test it**: a profile without its key, one that does not exist, an unknown auth type, a Claude profile and a server on localhost. The tests of `check_credentials()` pass unchanged
+- [x] **8.1 `check_profile(profile_name, used_by)`**, taken out of 482's `check_credentials()`, which calls it for each step. It raises `StartFailure` with `missing_credential`, and the message names `used_by`, the profile and the setup hint
+- [x] **8.2 Test it**: a profile without its key, one that does not exist, an unknown auth type, a Claude profile and a server on localhost. The tests of `check_credentials()` pass unchanged
 
 **Commit**: `refactor(cli): check one profile's credentials in one function`
 
