@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 import shutil
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
+from squadron.cli.app import app
+from squadron.cli.background import launcher
 from squadron.pipeline.executor import ExecutionStatus, StepResult
 from squadron.pipeline.failure_kind import AGENT_QUESTION_KEY
 from squadron.pipeline.start_failure_kind import StartFailureKind as Kind
 from squadron.pipeline.state import StateManager
+from tests.cli.background.stand_in import COMMAND, StandIn
 from tests.cli.background.support import (
     LOCKING,
     NEEDS_CF,
@@ -21,13 +26,14 @@ from tests.cli.background.support import (
     PAUSING,
     WITH_WORD,
     CfMode,
+    Finished,
     Scratch,
 )
 from tests.pipeline.pause_support import asked_result
 
 RUN = "run-1"
 
-#: Kinds that only a review has (slice 484 D3), so ``sq run`` has no case for them.
+#: Kinds that only a review has (slice 484 D3); ``review_failure_cases.py`` has their cases.
 REVIEW_KINDS = {
     Kind.TARGET_NOT_FOUND,
     Kind.NOTHING_TO_REVIEW,
@@ -47,6 +53,21 @@ class Case:
     arrange: Arrange = lambda *_: None
     #: Runs in place of the worker, with the command in the test's own process.
     stand_in: str | None = None
+
+
+def run_case(
+    case: Case, arguments: list[str], scratch: Scratch, monkeypatch: pytest.MonkeyPatch
+) -> Finished:
+    """Run ``sq`` with *arguments*; in the test's own process when *case* has a stand-in worker."""
+    if case.stand_in is None:
+        return scratch.run_sq(*arguments)
+    monkeypatch.setattr(COMMAND, StandIn(case.stand_in))
+    # Long enough for a loaded machine to start Python and to write a record.
+    monkeypatch.setattr(launcher, "READY_TIMEOUT_S", 3.0)
+    monkeypatch.setattr(launcher, "END_TIMEOUT_S", 30.0)
+    monkeypatch.setattr(sys, "argv", ["sq", *arguments])
+    result = CliRunner().invoke(app, arguments)
+    return Finished(result.exit_code, result.stdout, result.stderr)
 
 
 def _recorded(_: Scratch, __: pytest.MonkeyPatch) -> None:
@@ -69,7 +90,7 @@ def record_paused(scratch: Scratch, *, directory: Path | None = None, word: str 
     )
 
 
-def _path(value: str) -> Arrange:
+def on_path(value: str) -> Arrange:
     return lambda _, monkeypatch: monkeypatch.setenv("PATH", value)
 
 
@@ -95,7 +116,7 @@ def _log_is_a_directory(scratch: Scratch, _: pytest.MonkeyPatch) -> None:
     (scratch.runs_dir / f"{RUN}.log").mkdir()
 
 
-def _no_platform(_: Scratch, monkeypatch: pytest.MonkeyPatch) -> None:
+def no_platform(_: Scratch, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("squadron.cli.background.start.SUPPORTED_PLATFORMS", {})
 
 
@@ -111,7 +132,7 @@ SLEEP = "time.sleep(600)\n"
 
 NEW_RUN_CASES = {
     "platform": Case(
-        Kind.UNSUPPORTED_PLATFORM, [ONE_CALL], "works on", _no_platform, stand_in="sys.exit(9)\n"
+        Kind.UNSUPPORTED_PLATFORM, [ONE_CALL], "works on", no_platform, stand_in="sys.exit(9)\n"
     ),
     "id is a path": Case(Kind.INVALID_RUN_ID, [ONE_CALL, "--run-id", "../x"], "invalid run id"),
     "id is taken": Case(
@@ -149,7 +170,7 @@ NEW_RUN_CASES = {
     "no key": Case(Kind.MISSING_CREDENTIAL, [OWN_MODEL, "--model", "gpt54"], "no credential found"),
     "paused": Case(Kind.PAUSED_RUN_EXISTS, [PAUSING], f"run {RUN} of this pipeline", _paused),
     "locked": Case(Kind.CHECKOUT_LOCKED, [LOCKING], "holds the project lock"),
-    "no git": Case(Kind.GIT_MISSING, [LOCKING], "cannot find the git dir", _path("/nowhere")),
+    "no git": Case(Kind.GIT_MISSING, [LOCKING], "cannot find the git dir", on_path("/nowhere")),
     "no repository": Case(
         Kind.GIT_FAILED,
         [LOCKING],
@@ -157,7 +178,7 @@ NEW_RUN_CASES = {
         lambda scratch, _: shutil.rmtree(scratch.project / ".git"),
     ),
     "no cf": Case(
-        Kind.CF_MISSING, [NEEDS_CF], "npm install -g @context-forge/cli", _path("/usr/bin:/bin")
+        Kind.CF_MISSING, [NEEDS_CF], "npm install -g @context-forge/cli", on_path("/usr/bin:/bin")
     ),
     "cf refuses": Case(
         Kind.CF_FAILED, [NEEDS_CF], "no project here", lambda scratch, _: scratch.cf.set(CfMode.FAIL)

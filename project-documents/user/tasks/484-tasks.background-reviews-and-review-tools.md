@@ -375,11 +375,11 @@ usageByModel:
 
 ## Task 23 — Every kind of a failed start has a case
 
-- [ ] **23.1 A table for reviews** beside that of 482, from each kind in D3 to how it is caused. Each case checks the document, exit 1, and that no worker, record or log is left. It uses the cases of Tasks 15 to 21 where they exist. `git_failed` is not in it: it only follows a start
-  - [ ] `start_timeout`: a stand-in worker that sends no `ready`, with the bound shortened. `unsupported_platform`: the constant of supported platforms is patched, and no worker is started
-  - [ ] 482's table no longer leaves out the new kinds by name: a test requires that each `StartFailureKind` is in one of the two tables
-  - [ ] `start_unconfirmed` uses a stand-in worker that has made the record: both files stay, and `run_id` is set
-- [ ] **23.2 Two starts for one slice at the same moment**: one receipt and one `review_running`
+- [x] **23.1 A table for reviews** beside that of 482, from each kind in D3 to how it is caused. Each case checks the document, exit 1, and that no worker, record or log is left. It uses the cases of Tasks 15 to 21 where they exist. `git_failed` is not in it: it only follows a start
+  - [x] `start_timeout`: a stand-in worker that sends no `ready`, with the bound shortened. `unsupported_platform`: the constant of supported platforms is patched, and no worker is started
+  - [x] 482's table no longer leaves out the new kinds by name: a test requires that each `StartFailureKind` is in one of the two tables
+  - [x] `start_unconfirmed` uses a stand-in worker that has made the record: both files stay, and `run_id` is set
+- [x] **23.2 Two starts for one slice at the same moment**: one receipt and one `review_running`
 
 **Commit**: `test: cover every failed start of a review`
 

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import shutil
 from pathlib import Path
 
 import pytest
@@ -94,31 +92,6 @@ def test_an_option_after_the_dashes_is_a_target(review_scratch: Scratch, code_ho
     result = review_scratch.run_sq("review", "pr", "--background", "--model", ALIAS, "--", "--post")
     assert failure_of(result.document)["kind"] == "target_not_found"
     assert code_host.writes() == []
-
-
-def _path_without(name: str, directory: Path) -> str:
-    """A ``PATH`` with everything of today's but the program *name*."""
-    directory.mkdir()
-    for entry in os.environ["PATH"].split(os.pathsep):
-        for program in Path(entry).glob("*") if entry else ():
-            link = directory / program.name
-            if program.name != name and not link.is_symlink():
-                link.symlink_to(program)
-    assert shutil.which(name, path=str(directory)) is None
-    return str(directory)
-
-
-@pytest.mark.usefixtures("code_host")
-@pytest.mark.parametrize(("program", "kind"), [("gh", "gh_missing"), ("git", "git_missing")])
-def test_a_program_is_missing(
-    review_scratch: Scratch,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    program: str,
-    kind: str,
-) -> None:
-    monkeypatch.setenv("PATH", _path_without(program, tmp_path / "programs"))
-    assert _refused_kind(review_scratch, PR) == kind
 
 
 @pytest.mark.parametrize(
