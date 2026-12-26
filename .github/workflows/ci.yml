@@ -38,7 +38,7 @@ jobs:
       - run: uv run ruff format --check
       - run: uv run pyright
       - run: cf validate frontmatter
-      - run: uv run pytest -n auto
+      - run: uv run scripts/test-parallel
 
   # `pip install squadron-ai` ignores uv.lock and takes the newest libraries that
   # pyproject.toml allows, so the suite runs with those too.
@@ -59,7 +59,7 @@ jobs:
       - run: uv python install 3.13
       - run: uv lock --upgrade
       - run: uv sync --dev
-      - run: uv run pytest -n auto -m "not live_docker and not locked_versions"
+      - run: uv run scripts/test-parallel -m "not live_docker and not locked_versions"
 
   # The suite in a fresh clone under a deliberately hostile HOME, env and PATH
   # (issue #47). Runs alongside `test`, not after it.

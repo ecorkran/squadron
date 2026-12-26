@@ -20,6 +20,8 @@ import pytest
 from squadron.tools import builtin, limits, registry  # noqa: F401  # builtin registers on import
 from squadron.tools.models import ToolExecutor
 
+pytestmark = pytest.mark.timing
+
 # A long non-matching run of 'a's. ``(a|a)*$`` has exponentially many ways to split it and the
 # trailing anchor forces the engine to exhaust them, so this is the shape the budget exists for.
 PATHOLOGICAL_PATTERN = r"(a|a)*$"

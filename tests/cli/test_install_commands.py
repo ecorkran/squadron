@@ -842,9 +842,8 @@ def test_target_disagreeing_with_the_receipt_exits_one_and_removes_nothing(
     )
     assert result.exit_code == 1  # type: ignore[attr-defined]
 
-    # Rich wraps long paths across lines, so match on the distinguishing final
-    # component rather than the whole path.
-    output = result.output  # type: ignore[attr-defined]
+    # Rich wraps long paths across lines, also inside the final component.
+    output = result.output.replace("\n", "")  # type: ignore[attr-defined]
     assert elsewhere.name in output
     assert installed_at.name in output
 
