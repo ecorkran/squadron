@@ -10,6 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
+from squadron.cli.commands.run import _resume_question  # pyright: ignore[reportPrivateUsage]
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult
 from squadron.pipeline.state import ExecutionMode, RunOwner, StateManager
 
@@ -96,3 +97,23 @@ def test_an_older_record_has_no_model_of_a_resume(manager: StateManager) -> None
     record.pop("resume_model", None)
     path.write_text(json.dumps(record))
     assert manager.load(_RUN).resume_params() == {"model": "haiku"}
+
+
+def test_the_kept_model_is_shown(manager: StateManager) -> None:
+    _record(manager)
+    status = ["run", "--status", _RUN]
+    assert "set by a resume" not in CliRunner().invoke(app, status).output
+    manager.record_resume_model(_RUN, "sonnet")
+    assert "sonnet (set by a resume)" in CliRunner().invoke(app, status).output
+    state = manager.load(_RUN)
+    assert "Resume on sonnet, the model of its last resume?" in _resume_question(state, None)
+    assert _resume_question(state, "opus").endswith(" Resume?")
+
+
+@pytest.mark.parametrize("mode", [["--prompt-only", "--next"], []], ids=["next", "plain"])
+def test_an_empty_model_is_refused(manager: StateManager, mode: list[str]) -> None:
+    _record(manager)
+    result = CliRunner().invoke(app, ["run", *mode, "--resume", _RUN, "--model", ""])
+    assert result.exit_code == 2
+    assert "--model needs a model alias" in result.output
+    assert manager.load(_RUN).resume_model is None

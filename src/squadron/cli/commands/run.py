@@ -89,6 +89,7 @@ from squadron.pipeline.control_params import (
     PARENT_CONFLICT_RULING,
     RUN_IO_DIR,
     RUN_MAX_COST,
+    model_param,
     reserved_param_error,
 )
 from squadron.pipeline.convergence import read_document_max_lines
@@ -386,10 +387,11 @@ def _resume_params(
     return params
 
 
-def _model_of(params: dict[str, object]) -> str | None:
-    """The run's ``model`` param as the resolver's CLI override; ``None`` without one."""
-    model = params.get("model")
-    return str(model) if model else None
+def _resume_question(state: RunState, model: str | None) -> str:
+    """Offer to resume *state*, naming the model when an earlier resume chose it (#429)."""
+    kept = state.resume_model if model is None else None
+    on_model = f" on {kept}, the model of its last resume" if kept else ""
+    return f"Found a paused run ({state.run_id}). Resume{on_model}?"
 
 
 def _resolve_resume_iteration(state_mgr: StateManager, run_id: str, step_name: str) -> int:
@@ -1123,7 +1125,7 @@ def _handle_prompt_only_next(
     params = state.resume_params(model_override)
     pool_backend = DefaultPoolBackend()
     resolver = ModelResolver(
-        cli_override=_model_of(params),
+        cli_override=model_param(params),
         pipeline_model=definition.model,
         pool_backend=pool_backend,
         on_pool_selection=lambda sel: state_mgr.log_pool_selection(run_id, sel),
@@ -1464,6 +1466,10 @@ def run(
     if io_dir is not None and prompt_only:
         rprint("[red]Error: --io-dir cannot be combined with --prompt-only.[/red]")
         raise typer.Exit(1)
+    if model is not None and not model.strip():
+        raise printed_failure(
+            StartFailureKind.INVALID_PARAMETER, "--model needs a model alias.", USAGE_EXIT
+        )
     # ---- mutual exclusivity validation ----
     check_producer_only_flags(producer_only, from_step=from_step, item=item, flagged=flagged)
     check_until_flags(until, producer_only=producer_only)
@@ -1705,7 +1711,7 @@ def run(
         resume_params = _resume_params(state, definition, resume_from, decision, instructions, model)
         _set_run_options(resume_params, max_cost, io_dir)
 
-        resume_model = _model_of(resume_params)
+        resume_model = model_param(resume_params)
 
         run_id = resume
         try:
@@ -1782,7 +1788,7 @@ def run(
                 print_recovery(match, state_mgr.runs_dir, Path.cwd())
                 if not typer.confirm("Start a new run instead?", default=False):
                     raise typer.Exit(0)
-            elif typer.confirm(f"Found a paused run ({match.run_id}). Resume?", default=True):
+            elif typer.confirm(_resume_question(match, model), default=True):
                 implicit_params = match.resume_params(model)
                 _set_run_options(implicit_params, max_cost, io_dir)
                 if implicit_from is not None:
@@ -1797,7 +1803,7 @@ def run(
                                     _run_pipeline_sdk(
                                         match.load_target,
                                         implicit_params,
-                                        model_override=_model_of(implicit_params),
+                                        model_override=model_param(implicit_params),
                                         run_id=match.run_id,
                                         from_step=implicit_from,
                                         from_iteration=implicit_iteration,
@@ -1811,7 +1817,7 @@ def run(
                                     _run_pipeline(
                                         match.load_target,
                                         implicit_params,
-                                        model_override=_model_of(implicit_params),
+                                        model_override=model_param(implicit_params),
                                         run_id=match.run_id,
                                         from_step=implicit_from,
                                         from_iteration=implicit_iteration,
