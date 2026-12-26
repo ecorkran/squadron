@@ -69,7 +69,7 @@ git push origin vX.Y.Z   # only the release tag; never --tags (local squash-back
 
 ## 7. Watch CI and PyPI
 
-The `publish` job in `.github/workflows/ci.yml` runs only on the tag and needs `test` and `newest-libraries` to pass. The second runs the suite with the newest libraries `pyproject.toml` allows, which is what a new install gets. A red one of the two means nothing publishes, silently. A tag alone is not a release: it is not done until PyPI shows the new version.
+The `publish` job in `.github/workflows/ci.yml` runs only on the tag and needs `lint`, `test` and `newest-libraries` to pass. The last runs the suite with the newest libraries `pyproject.toml` allows, which is what a new install gets. A red one of the three means nothing publishes, silently. A tag alone is not a release: it is not done until PyPI shows the new version.
 
 Start a loop via the `loop` skill with a 5 minute interval and this check:
 
