@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 from tests.cli.background.support import Scratch, scratch_project
-from tests.mcp_server.support import make_decoy
+from tests.conftest import run_test_git
+from tests.mcp_server.support import make_decoy, save_review_file
 
 
 @pytest.fixture(autouse=True)
@@ -27,3 +28,11 @@ def scratch(
     with scratch_project(temp_git_repo, tmp_path / "bin", monkeypatch) as made:
         monkeypatch.chdir(decoy)
         yield made
+
+
+@pytest.fixture
+def reviewed_project(scratch: Scratch) -> Path:
+    """The scratch project with an identity and a saved review of one finding."""
+    run_test_git(scratch.project, "remote", "add", "origin", "https://example.com/a/b.git")
+    save_review_file(scratch.project)
+    return scratch.project

@@ -141,6 +141,12 @@ def _existing_directory(value: Path) -> Path:
     return value
 
 
+def _not_blank(value: str) -> str:
+    if not value.strip():
+        raise ValueError("must not be empty")
+    return value
+
+
 def _run_id(value: str) -> str:
     check_run_id(value)
     return value
@@ -152,6 +158,8 @@ Directory = Annotated[
     AfterValidator(_existing_directory),
     Field(description="Absolute path of an existing directory."),
 ]
+
+NonBlank = Annotated[str, AfterValidator(_not_blank)]
 
 Limit = Annotated[int, Field(ge=1, le=MAX_LIMIT)]
 

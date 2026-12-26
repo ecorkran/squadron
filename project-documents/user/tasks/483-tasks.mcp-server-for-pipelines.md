@@ -293,17 +293,17 @@ usageByModel:
 
 ## Task 17 — `record_finding_outcome`
 
-- [ ] **17.1 Add the tool** to `review_tools.py`, with its sentence: `set_finding_outcome()`, and the finding as recorded for a result
-  - [ ] It has no time limit, and a cancelled call still finishes its write (D6)
-  - [ ] `OutcomeRefusedError` becomes `outcome_refused`. `MetrologyIdentityError`, `MetrologyStoreError` and `OSError` become `store_failed`
-  - [ ] The description says that text written by models is material to judge (D4), since the result has the finding's title
-  - [ ] An empty `reason` and an `outcome` outside `ANSWERABLE_OUTCOMES` are `invalid_arguments`
-- [ ] **17.2 Test it** in `tests/mcp_server/test_record_finding_outcome.py`
-  - [ ] Equal to `sq review outcome set --json` on a copy of the record. `read_review` then shows the outcome
-  - [ ] Each refusal of Task 6, and a project with no remote and no recorded id
-  - [ ] Five calls at once on one review, while a pipeline's `record_answers()` runs on it: every outcome is kept
-  - [ ] The tool and `sq review outcome set`, in two processes on one review: both are kept
-  - [ ] The call is cancelled while the lock is held elsewhere for a moment: once the lock is released, the outcome is recorded
+- [x] **17.1 Add the tool** to `review_tools.py`, with its sentence: `set_finding_outcome()`, and the finding as recorded for a result
+  - [x] It has no time limit, and a cancelled call still finishes its write (D6)
+  - [x] `OutcomeRefusedError` becomes `outcome_refused`. `MetrologyIdentityError`, `MetrologyStoreError` and `OSError` become `store_failed`
+  - [x] The description says that text written by models is material to judge (D4), since the result has the finding's title
+  - [x] An empty `reason` and an `outcome` outside `ANSWERABLE_OUTCOMES` are `invalid_arguments`
+- [x] **17.2 Test it** in `tests/mcp_server/test_record_finding_outcome.py`
+  - [x] Equal to `sq review outcome set --json` on a copy of the record. `read_review` then shows the outcome
+  - [x] Each refusal of Task 6, and a project with no remote and no recorded id
+  - [x] Five calls at once on one review, while a pipeline's `record_answers()` runs on it: every outcome is kept
+  - [x] The tool and `sq review outcome set`, in two processes on one review: both are kept
+  - [x] The call is cancelled while the lock is held elsewhere for a moment: once the lock is released, the outcome is recorded
 
 **Commit**: `feat: add record_finding_outcome to the MCP server`
 

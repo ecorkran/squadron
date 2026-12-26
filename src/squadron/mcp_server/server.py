@@ -28,7 +28,7 @@ from pydantic import ValidationError
 
 from squadron import __version__
 from squadron.capabilities import CapabilityCatalog, load_capabilities
-from squadron.mcp_server.review_tools import READ_REVIEW
+from squadron.mcp_server.review_tools import READ_REVIEW, RECORD_FINDING_OUTCOME
 from squadron.mcp_server.run_tools import CHECK_RUN, LIST_PIPELINES, LIST_RUNS
 from squadron.mcp_server.tool_spec import (
     Document,
@@ -46,7 +46,14 @@ _logger = logging.getLogger(__name__)
 
 SERVER_NAME = "squadron"
 #: The tools of ``sq-mcp``. Each has its sentence in ``capabilities.toml``.
-TOOLS: tuple[ToolSpec[Any], ...] = (LIST_PIPELINES, LIST_RUNS, CHECK_RUN, READ_REVIEW, REPORT_USAGE)
+TOOLS: tuple[ToolSpec[Any], ...] = (
+    LIST_PIPELINES,
+    LIST_RUNS,
+    CHECK_RUN,
+    READ_REVIEW,
+    RECORD_FINDING_OUTCOME,
+    REPORT_USAGE,
+)
 #: How long a read may take. The slowest one measured took 3.5 seconds.
 READ_LIMIT_S = 45.0
 

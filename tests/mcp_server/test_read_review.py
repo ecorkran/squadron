@@ -11,32 +11,23 @@ from squadron.mcp_server.review_tools import TEXT_LIMIT
 from squadron.mcp_server.tool_spec import ToolErrorKind
 from squadron.metrology.review_outcome_store import metrology_outcome_store
 from tests.cli.background.support import Scratch
-from tests.conftest import run_test_git
 from tests.mcp_server.support import connected_to_squadron, save_review_file
 from tests.metrology.review_outcome_builders import outcome_finding, save_record
 from tests.pipeline.actions.review_outcome_support import REVIEW_FILE
 
 
-@pytest.fixture
-def project(scratch: Scratch) -> Path:
-    """The scratch project with an identity and a saved review of one finding."""
-    run_test_git(scratch.project, "remote", "add", "origin", "https://example.com/a/b.git")
-    save_review_file(scratch.project)
-    return scratch.project
-
-
 @pytest.mark.parametrize("recorded", [True, False])
 @pytest.mark.parametrize("absolute", [True, False])
 async def test_it_equals_the_command(
-    scratch: Scratch, project: Path, recorded: bool, absolute: bool
+    scratch: Scratch, reviewed_project: Path, recorded: bool, absolute: bool
 ) -> None:
     if recorded:
-        store = metrology_outcome_store(str(project))
-        save_record(project, store, "rout-a", 1, outcome_finding(1))
-    path = str(project / REVIEW_FILE) if absolute else REVIEW_FILE
+        store = metrology_outcome_store(str(reviewed_project))
+        save_record(reviewed_project, store, "rout-a", 1, outcome_finding(1))
+    path = str(reviewed_project / REVIEW_FILE) if absolute else REVIEW_FILE
     printed = scratch.run_sq("review", "show", path, "--json").document
     async with connected_to_squadron() as caller:
-        document = await caller.call("read_review", directory=str(project), review_file=path)
+        document = await caller.call("read_review", directory=str(reviewed_project), review_file=path)
     assert document == printed
     (finding,) = document["findings"]
     assert (finding["outcome"] is not None) is recorded
