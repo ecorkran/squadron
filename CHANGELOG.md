@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.3] - 20261225
+
 ### Added
 - The `claude-code-review` recipe has Claude Code's own `/code-review` do a code review, with its findings in squadron's review file and revise loop. Name it with `--model claude-code-review` on `sq review code` or `sq review pr`, or `-p review-model=claude-code-review` on a pipeline run (`code-review-model` on `P56` and `P456`). It needs a Claude login. No default changed.
 - Recipes take a reviewer option `command: code-review`, so a recipe of your own can run `/code-review` on another model or beside a second reviewer. No shipped pipeline uses it by default. What it refuses and what gates: [docs/PIPELINES.md](docs/PIPELINES.md#claude-codes-code-review-as-a-reviewer).
@@ -23,7 +25,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the same JSON, `checkpoint.message` has the text of what blocks a paused run, such as its `BLOCKED:` line, and `checkpoint.has_pause_command` says whether the pause starts `pipeline.on_pause_command`. `kind` and `untrusted_text` are new too; the second names the keys whose text comes from a model, a document or a provider.
 - `sq runs list --project DIR` lists only the runs of one checkout, and each JSON entry has the run's `project_root`.
 - `sq pipelines list --json` and `sq pipelines show NAME --json` print each pipeline's description, source and parameters. `--cwd DIR` finds the project pipelines of another directory.
-
 - `sq run ... --background` starts a pipeline in a process of its own and returns with one JSON object: the run's id, its log and its process, or the cause when it did not start. The run goes on after the window or session is closed. `sq run --resume <run-id> --background` continues a run the same way. macOS and Linux. See [docs/COMMANDS.md](docs/COMMANDS.md#run---background).
 - A background start is refused while a run of the same pipeline with the same parameters is paused in the checkout. `--new` starts it anyway. It is also refused when a step has no credential for its model, before any work is done.
 - `sq runs wait --json` and `sq runs list --json` have `log_path`, the log of a background run. `sq runs prune` removes the log with the run.

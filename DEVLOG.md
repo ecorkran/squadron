@@ -13,6 +13,11 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261225
 
+### Release 0.26.3
+
+- **Contents:** slices 957 (Claude Code's `/code-review` as a reviewer), 480 (`sq overview`), 481 (how to continue a run, in JSON and at the end of `sq run`) and 482 (`sq run --background`); fix #429 (`--model` on a resume, #430).
+- **CI:** 482's tests failed on GitHub because Typer colours its output there. The suite now switches that off in `tests/_hermetic.py`.
+
 
 **p6: devlog-4**
 - branch-0:branch-0: PASS
