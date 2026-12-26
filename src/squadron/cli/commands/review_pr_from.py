@@ -9,9 +9,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-import click
 import typer
 
+from squadron.cli.commands.param_parsing import was_passed
 from squadron.cli.commands.pr import render_code_host_error, resolve_and_fetch_pull_request
 from squadron.cli.commands.refusal import refuse
 from squadron.cli.commands.review_pr_judge import (
@@ -49,11 +49,6 @@ REVIEW_RUN_OPTIONS: tuple[tuple[str, str], ...] = (
 )
 
 
-def _was_passed(ctx: typer.Context, name: str) -> bool:
-    source = ctx.get_parameter_source(name)
-    return source is not None and source is not click.core.ParameterSource.DEFAULT
-
-
 def check_from_options(
     ctx: typer.Context, *, post: bool, from_file: Path | None, drop: Sequence[str] | None
 ) -> None:
@@ -65,7 +60,7 @@ def check_from_options(
     if not post:
         raise refuse("--from requires --post")
     for name, flag in REVIEW_RUN_OPTIONS:
-        if _was_passed(ctx, name):
+        if was_passed(ctx, name):
             raise refuse(f"{flag} cannot be used with --from: no review runs, so it would do nothing")
 
 

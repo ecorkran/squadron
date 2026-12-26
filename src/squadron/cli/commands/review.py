@@ -25,6 +25,7 @@ from squadron.cli.background.start_hook import reports_start_failure
 from squadron.cli.commands.cwd_resolution import resolve_repo_cwd
 from squadron.cli.commands.param_parsing import STRAY_PARAM_COMMAND
 from squadron.cli.commands.review_model_param import PARAM_OPTION_HELP, resolve_review_model
+from squadron.cli.commands.review_output import OutputMode
 from squadron.cli.commands.review_progress import note_end, note_failed, note_not_saved
 from squadron.cli.commands.review_recipe import CliPersist, CliRecipeReview, run_recipe_cli
 from squadron.cli.commands.review_revise import (
@@ -157,14 +158,6 @@ reports_review_start = reports_start_failure({typer.BadParameter: StartFailureKi
 # ---------------------------------------------------------------------------
 # Output helpers
 # ---------------------------------------------------------------------------
-
-
-class OutputMode(StrEnum):
-    """The ``--output`` values."""
-
-    TERMINAL = "terminal"
-    JSON = "json"
-    FILE = "file"
 
 
 def display_result(

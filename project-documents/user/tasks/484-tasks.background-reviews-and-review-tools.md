@@ -272,9 +272,10 @@ usageByModel:
 
 ## Task 15 — The launcher, the decorator and the start (D1, D2)
 
-- [ ] **15.1 The launcher** in `cli/commands/review_background.py`. The checks before a worker, in this order: the platform; the refused options of D3, from one table, by whether they were given; `--output` with an unknown value, or `file` without a path; for `pr`, a missing or blank target; the records directory can be made (`log_failed`)
-  - [ ] Then a new id that has neither record nor log, and 13.2's function. The document has `kind` `review`, `review` with the type and the target, and `working_directory`. The target and the directory are `null` until the worker has described them
-- [ ] **15.2 Test it** in `tests/cli/test_review_background.py`, called from a small command of the test that has every option of D3's table, with `start_worker()` replaced by one that fails the test: each refused option; `--output xml` and `--output file` alone; a directory that is not writable. Each gives its kind, exit 1 and no record or log
+- [x] **15.1 The launcher** in `cli/commands/review_background.py`. The checks before a worker, in this order: the platform; the refused options of D3, from one table, by whether they were given; `--output` with an unknown value, or `file` without a path; for `pr`, a missing or blank target; the records directory can be made (`log_failed`)
+  - [x] Then a new id that has neither record nor log, and 13.2's function. The document has `kind` `review`, `review` with the type and the target, and `working_directory`. The target and the directory are `null` until the worker has described them
+  - Decided: `OutputMode` moved to `review_output.py`, since `review.py` imports the launcher. An unknown `--output` is refused beside `--json` too
+- [x] **15.2 Test it** in `tests/cli/test_review_background.py`, called from a small command of the test that has every option of D3's table, with `start_worker()` replaced by one that fails the test: each refused option; `--output xml` and `--output file` alone; a directory that is not writable. Each gives its kind, exit 1 and no record or log
 
 **Commit**: `feat(cli): add the launcher of a background review`
 
