@@ -25,7 +25,7 @@ from tests.pipeline.run_listing_support import (
 LATENCY_BUDGET_S = 2.0
 
 
-def test_a_listing_and_a_wait_stay_within_two_seconds_with_ahundred_runs(
+def test_a_listing_and_a_wait_stay_within_two_seconds_with_a_hundred_runs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)

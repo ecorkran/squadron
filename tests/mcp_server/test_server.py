@@ -16,6 +16,7 @@ from squadron.capabilities import CapabilityCatalog, load_capabilities
 from squadron.mcp_server import server as server_module
 from squadron.mcp_server.server import TOOLS, build_server
 from squadron.mcp_server.tool_spec import (
+    JUDGE_MODEL_TEXT,
     READ_ONLY,
     Document,
     ToolArguments,
@@ -194,6 +195,21 @@ async def test_the_capability_file_and_the_server_name_the_same_tools() -> None:
             name: (tool.description or "").split("\n")[0] for name, tool in caller.tools.items()
         }
     assert published == sentences
+
+
+async def test_tools_that_return_text_of_models_say_to_judge_it() -> None:
+    async with connected_to_squadron() as caller:
+        warned = {
+            name for name, tool in caller.tools.items() if JUDGE_MODEL_TEXT in (tool.description or "")
+        }
+    # start_pipeline: the error paused_run_exists has the document of the paused run.
+    assert warned == {
+        "start_pipeline",
+        "list_runs",
+        "check_run",
+        "read_review",
+        "record_finding_outcome",
+    }
 
 
 async def test_one_more_tool_leaves_the_others_unchanged() -> None:

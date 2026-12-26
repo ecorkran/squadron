@@ -33,9 +33,11 @@ def sq_path() -> Path:
     """The ``sq`` that was installed with this server.
 
     ``sys.executable`` is not resolved: in a virtual environment it is a link to an
-    interpreter outside, which has no ``sq`` beside it.
+    interpreter outside, which has no ``sq`` beside it. ``shutil.which()`` is not used: on
+    Windows it looks in the current directory first.
     """
-    return Path(sys.executable).parent / "sq"
+    name = "sq.exe" if sys.platform == "win32" else "sq"
+    return Path(sys.executable).parent / name
 
 
 async def run_start(arguments: Sequence[str], directory: Path) -> Document:

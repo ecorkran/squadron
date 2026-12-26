@@ -9,6 +9,7 @@ from pydantic import AfterValidator, Field
 
 from squadron.mcp_server.sq_command import run_start
 from squadron.mcp_server.tool_spec import (
+    JUDGE_MODEL_TEXT,
     STARTS_A_RUN,
     Directory,
     Document,
@@ -108,7 +109,8 @@ START_PIPELINE = ToolSpec(
     details=(
         f"{_AFTER_A_START} When a paused run of the same work exists, nothing starts: the error "
         "paused_run_exists has that run and its resume_options, for resume_run. start_new starts "
-        "a second run beside it. A pipeline can change files, commit and merge in directory."
+        "a second run beside it. A pipeline can change files, commit and merge in directory. "
+        f"{JUDGE_MODEL_TEXT}"
     ),
     arguments=StartPipelineArguments,
     output_keys=_START_KEYS,

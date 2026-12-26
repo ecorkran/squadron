@@ -13,7 +13,7 @@ import pytest
 
 from squadron.mcp_server import sq_command
 from squadron.mcp_server.server import build_server
-from squadron.mcp_server.sq_command import run_start
+from squadron.mcp_server.sq_command import run_start, sq_path
 from squadron.mcp_server.tool_spec import (
     STARTS_A_RUN,
     Directory,
@@ -142,6 +142,15 @@ async def test_a_script_that_never_returns_is_stopped(
         )
         stand_in(_printing(_RECEIPT))
         assert await caller.call("start", directory=str(tmp_path)) == _RECEIPT
+
+
+@pytest.mark.parametrize(("platform", "name"), [("win32", "sq.exe"), ("darwin", "sq"), ("linux", "sq")])
+def test_sq_has_the_name_its_platform_installs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str, name: str
+) -> None:
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "python"))
+    monkeypatch.setattr(sys, "platform", platform)
+    assert sq_path() == tmp_path / name
 
 
 def test_without_sq_the_server_does_not_start(tmp_path: Path) -> None:

@@ -176,8 +176,8 @@ CHECK_RUN = ToolSpec(
         f"{MAX_WAIT_S}) for the run to stop. The outcome timed_out means that the run is still "
         "running; liveness then says whether its process is there. When paused, checkpoint has "
         "the reason and resume_options the ways to go on. Each review names its file in path, "
-        "for read_review. Give directory only for an old run that did not record its own: the "
-        f"call then fails with directory_unknown. {JUDGE_MODEL_TEXT}"
+        "for read_review. If the call fails with directory_unknown, the run is an old one that "
+        f"did not record its directory: give it as directory. {JUDGE_MODEL_TEXT}"
     ),
     arguments=CheckRunArguments,
     output_keys=(
