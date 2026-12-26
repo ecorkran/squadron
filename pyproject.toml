@@ -99,7 +99,8 @@ select = ["E", "F", "W", "I", "UP", "BLE", "ASYNC", "B"]
 asyncio_mode = "auto"
 testpaths = ["tests"]
 # ``live_docker`` tests need a Docker daemon and the trial image, so the default run skips them.
-addopts = "-m 'not live_docker'"
+# ``loadgroup`` acts only in a parallel run (``-n``): tests of one ``xdist_group`` share a worker.
+addopts = "-m 'not live_docker' --dist loadgroup"
 markers = [
     "live_docker: needs a Docker daemon and the trial image; the confinement test also calls the Claude Code CLI (not in the default run; run with '-m live_docker')",
     "network: marks tests that require network access (deselect with '-m \"not network\"')",
