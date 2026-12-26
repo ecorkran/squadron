@@ -7,7 +7,9 @@ from pathlib import Path
 from squadron.pipeline.background_review import BackgroundReview
 from squadron.review.persistence import REVIEWS_DIR
 from tests.cli.background.review_project import (
+    ARCH_FILE,
     GATED_SLICE,
+    INITIATIVE,
     PASSING,
     SLICE,
     SPLIT_SLICE,
@@ -83,3 +85,42 @@ def test_the_model_fails_on_the_second_task_file(review_scratch: Scratch) -> Non
     assert record.status == "failed" and record.failure is not None
     assert record.failure.kind == "provider_error"
     assert [name for name, _ in _saved(record)] == [f"{SPLIT_SLICE}-review.tasks.example.part-1.md"]
+
+
+# --- an architecture document ------------------------------------------------
+
+ARCH_REVIEW = f"{INITIATIVE}-review.arch.example.md"
+
+
+def test_an_architecture_document_by_index(review_scratch: Scratch) -> None:
+    file = review_scratch.project / REVIEWS_DIR / ARCH_REVIEW
+    assert review_scratch.run_sq("review", "arch", str(INITIATIVE), "--model", ALIAS).code == 0
+    in_the_foreground = without_times(file)
+    file.unlink()
+    receipt = start_review(review_scratch, "arch", str(INITIATIVE))
+    assert receipt["review"] == {"type": "arch", "target": str(INITIATIVE)}
+    record = review_scratch.wait_for_review(receipt)
+    assert (record.status, record.named, record.model) == ("completed", True, ALIAS)
+    assert [saved.path for saved in record.reviews] == [str(file)]
+    assert without_times(file) == in_the_foreground
+
+
+def test_the_index_and_the_path_of_one_document_at_once(review_scratch: Scratch) -> None:
+    review_scratch.model.hold()
+    by_index = start_review(review_scratch, "arch", str(INITIATIVE))
+    by_path = start_review(review_scratch, "arch", ARCH_FILE)
+    assert by_path["review"] == {"type": "arch", "target": ARCH_FILE}
+    refused = refused_review(review_scratch, "arch", str(INITIATIVE))
+    assert failure_of(refused)["kind"] == "review_running"
+    review_scratch.model.release()
+    record = review_scratch.wait_for_review(by_path)
+    assert (record.status, record.named) == ("completed", False)
+    assert [saved.path for saved in record.reviews] == [str(unnamed_file(by_path))]
+    assert review_scratch.wait_for_review(by_index).status == "completed"
+    assert saved_reviews(review_scratch.project) == [ARCH_REVIEW]
+
+
+def test_an_index_without_an_architecture_document(review_scratch: Scratch) -> None:
+    refused = refused_review(review_scratch, "arch", "999")
+    assert failure_of(refused)["kind"] == "target_not_found"
+    assert refused["review"] == {"type": "arch", "target": None}

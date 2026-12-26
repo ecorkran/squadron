@@ -318,8 +318,8 @@ usageByModel:
 
 ## Task 18 — `sq review arch --background`
 
-- [ ] **18.1 The option and the decorator**. The target is the initiative's index. A path is always unnamed (D4), and its save step uses 16.2's function
-- [ ] **18.2 Test it** with real processes: the same file as in the foreground; a path gives an unnamed file; an index and a path of one document run side by side; an index without a document: `target_not_found`
+- [x] **18.1 The option and the decorator**. The target is the initiative's index. A path is always unnamed (D4), and its save step uses 16.2's function
+- [x] **18.2 Test it** with real processes: the same file as in the foreground; a path gives an unnamed file; an index and a path of one document run side by side; an index without a document: `target_not_found`
 
 **Commit**: `feat: review an architecture document in the background`
 

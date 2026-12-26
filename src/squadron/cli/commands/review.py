@@ -1322,7 +1322,7 @@ def _arch_slice_info(index: int, input_file: str) -> SliceInfo:
 
 
 @review_app.command("arch", **STRAY_PARAM_COMMAND)
-@reports_review_start
+@background_review(ReviewType.ARCH)
 def review_arch(
     input_file: str = typer.Argument(help="Architecture document to review (path or initiative index)"),
     cwd: str | None = typer.Option(None, "--cwd", help="Working directory (default: config or .)"),
@@ -1344,6 +1344,7 @@ def review_arch(
     use_json: bool = typer.Option(False, "--json", help="Output and save as JSON instead of markdown"),
     no_save: bool = typer.Option(False, "--no-save", help="Suppress review file save"),
     rules_dir_flag: str | None = typer.Option(None, "--rules-dir", help="Rules directory override"),
+    background: bool = typer.Option(False, "--background", help=BACKGROUND_OPTION_HELP),
 ) -> None:
     """Review an architecture document on its own merits."""
     model = resolve_review_model(model, param)
@@ -1357,43 +1358,45 @@ def review_arch(
 
     verbosity = _resolve_verbosity(verbose)
     review_cwd, resolved_rules_dir, rules_source = _resolve_review_cwd(cwd, rules_dir_flag)
+    start = review_start(
+        ReviewType.ARCH,
+        input_file if arch_index is None else str(arch_index),
+        named=arch_index is not None,
+        directory=review_cwd,
+    )
     inputs = {
         "input": input_file,
         "cwd": review_cwd,
     }
-    # Built before the run, not inside the save closure: a provider failure
-    # never reaches that closure, and without a target there is nothing to
-    # name the failure artifact after.
-    arch_failure_target = _arch_slice_info(arch_index, input_file) if arch_index is not None else None
+    # Only an index names a review. A path stays without a name, also when it is the
+    # document of an initiative (484 D4).
+    failure_target: SliceInfo | None = None
+    place: _SavePlace | None
+    if arch_index is None:
+        place = _unnamed_place(input_file, review_cwd, rules_source)
+    else:
+        # A provider failure is saved under a slice. The review itself never is, or it
+        # would say targetKind: slice.
+        failure_target = _arch_slice_info(arch_index, input_file)
+        arch_target = ArchTarget(arch_index, input_file, cwd=review_cwd, rules_source=rules_source)
+        place = _SavePlace(arch_target, failure_target["project"], None)
 
     def save(result: ReviewResult, paths: list[Path]) -> SaveOutcome:
         return _resolve_save_outcome(
             no_save=no_save,
-            target=arch_index,
-            save=lambda index: _save_arch(result, index, paths),
+            target=place,
+            save=lambda place: _save_and_report(
+                result,
+                "arch",
+                place.target,
+                as_json=use_json,
+                json_stdout=output == OutputMode.JSON,
+                input_file=input_file,
+                project_name=place.project_name,
+                saved_paths=paths,
+                reviews_dir=place.reviews_dir,
+            ),
             review_type="arch",
-        )
-
-    def _save_arch(result: ReviewResult, index: int, paths: list[Path]) -> bool:
-        # Always ArchTarget, never SliceTarget. The reuse of arch_failure_target
-        # that stood here was unreachable in its SliceTarget branch's negation:
-        # this closure runs only when arch_index is not None, which is exactly
-        # when arch_failure_target is not None, so every persisted arch review
-        # rendered targetKind: slice. _arch_slice_info survives for
-        # save_provider_failure alone (D1); the save path names itself from the
-        # document, which is what ArchTarget is for.
-        arch_target: SaveTargetProtocol = ArchTarget(
-            index, input_file, cwd=review_cwd, rules_source=rules_source
-        )
-        return _save_and_report(
-            result,
-            "arch",
-            arch_target,
-            as_json=use_json,
-            json_stdout=output == OutputMode.JSON,
-            input_file=input_file,
-            project_name=cf_project_name(),
-            saved_paths=paths,
         )
 
     persist = CliPersist(save)
@@ -1407,9 +1410,10 @@ def review_arch(
         profile_flag=profile,
         no_tools=no_tools,
         rules_dir=resolved_rules_dir,
-        failure_target=arch_failure_target,
+        failure_target=failure_target,
         no_save=no_save,
         persist=persist,
+        start=start,
     )
 
     _exit_on(result.verdict, persist.run(result))
