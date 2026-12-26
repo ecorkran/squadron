@@ -136,8 +136,8 @@ usageByModel:
 
 ## Task 7 — `sq review outcome set --json` (D7)
 
-- [ ] **7.1 Add `--json`** to `outcome set`: it prints the finding as recorded, as one JSON object with the keys a finding has in `sq review outcome show --json`, and nothing else on stdout
-- [ ] **7.2 Test it** in `tests/cli/test_review_outcome.py`: the output equals the finding with that `number` in the last record that `show --json` prints afterwards. A refusal exits 1 with nothing on stdout
+- [x] **7.1 Add `--json`** to `outcome set`: it prints the finding as recorded, as one JSON object with the keys a finding has in `sq review outcome show --json`, and nothing else on stdout
+- [x] **7.2 Test it** in `tests/cli/test_review_outcome.py`: the output equals the finding with that `number` in the last record that `show --json` prints afterwards. A refusal exits 1 with nothing on stdout
 
 **Commit**: `feat: add --json to sq review outcome set`
 

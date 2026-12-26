@@ -130,3 +130,25 @@ def test_no_project_identity_exits_1(
 
     assert code == 1
     assert "Error:" in output
+
+
+def test_set_json_prints_the_finding_as_show_does(repo: Path, store: FakeOutcomeStore) -> None:
+    save_record(repo, store, "run-a", 1, outcome_finding(1))
+    save_record(repo, store, "run-b", 2, outcome_finding(1), outcome_finding(2))
+    args = ["review", "outcome", "set", REVIEW_FILE, "2", "fixed", "--reason", "done", "--json"]
+
+    result = CliRunner().invoke(app, args)
+
+    assert result.exit_code == 0
+    newest = json.loads(_run("show", REVIEW_FILE, "--json")[1])[-1]
+    (recorded,) = [f for f in newest["findings"] if f["number"] == 2]
+    assert json.loads(result.stdout) == recorded
+    assert (recorded["outcome"], recorded["reason"]) == ("fixed", "done")
+
+
+def test_set_json_refused_prints_nothing_on_stdout(repo: Path, store: FakeOutcomeStore) -> None:
+    args = ["review", "outcome", "set", REVIEW_FILE, "1", "fixed", "--reason", "done", "--json"]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "no outcome record" in result.stderr

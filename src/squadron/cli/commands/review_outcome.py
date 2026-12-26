@@ -83,11 +83,17 @@ def set_outcome(
     number: int = typer.Argument(..., help="The finding's number, as `show` lists it."),
     outcome: str = typer.Argument(..., help=_OUTCOME_NAMES),
     reason: str = typer.Option(..., "--reason", help="Why, in one line."),
+    as_json: bool = typer.Option(False, "--json", help="Print the finding as recorded, as JSON."),
 ) -> None:
     """Record a finding's outcome on the file's newest record."""
     if outcome not in ANSWERABLE_OUTCOMES:
         raise typer.BadParameter(f"'{outcome}' is not one of {_OUTCOME_NAMES}")
     with _store_errors():
         store = metrology_outcome_store(str(Path.cwd()))
-        set_finding_outcome(store, Path.cwd(), review_file, number, AuthorOutcome(outcome), reason)
+        finding = set_finding_outcome(
+            store, Path.cwd(), review_file, number, AuthorOutcome(outcome), reason
+        )
+    if as_json:
+        typer.echo(json.dumps(finding.model_dump(mode="json"), indent=2))
+        return
     typer.echo(f"finding {number}: {outcome}")
