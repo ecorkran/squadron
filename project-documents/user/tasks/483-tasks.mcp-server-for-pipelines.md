@@ -76,15 +76,15 @@ usageByModel:
 
 ## Task 3 — The directory a run recorded (D9)
 
-- [ ] **3.1 Create `pipeline/recorded_directory.py`**
-  - [ ] `RecordedRunError(Exception)` with `kind: StartFailureKind` and a message
-  - [ ] `load_recorded_run(run_id, state_manager) -> RunState` raises it with `run_not_found` or, for `STATE_READ_ERRORS`, `run_unreadable`
-  - [ ] `recorded_directory(state) -> Path` raises it with `directory_unknown`, whose message gives the plain command to use in the project's directory (`resume_command()`), or with `directory_missing`, which names the directory
-- [ ] **3.2 Use both in `cli/commands/run_background.py`** in place of its own checks, in the same order: the record, then prompt-only and live, then the directory. `RecordedRunError` becomes a `StartFailure` with the same kind and message
-  - [ ] A missing directory is now found there, before a worker starts. `enter_run_directory()` calls `recorded_directory()` too, in place of its own check of the directory. A run without a record or with a damaged one is still left, without a message, to the resume path to report. On `directory_missing` it prints that message, which is today's text, and exits 1. A run that recorded none still resumes where the shell is
-- [ ] **3.3 Test it**
-  - [ ] `tests/pipeline/test_recorded_directory.py`: each of the four kinds, and a run with its directory
-  - [ ] `tests/cli/test_run_background_resume.py`: `directory_missing` starts no worker and leaves the record and the log as they were. The other tests there keep what they assert
+- [x] **3.1 Create `pipeline/recorded_directory.py`**
+  - [x] `RecordedRunError(Exception)` with `kind: StartFailureKind` and a message
+  - [x] `load_recorded_run(run_id, state_manager) -> RunState` raises it with `run_not_found` or, for `STATE_READ_ERRORS`, `run_unreadable`
+  - [x] `recorded_directory(state) -> Path` raises it with `directory_unknown`, whose message gives the plain command to use in the project's directory (`resume_command()`), or with `directory_missing`, which names the directory
+- [x] **3.2 Use both in `cli/commands/run_background.py`** in place of its own checks, in the same order: the record, then prompt-only and live, then the directory. `RecordedRunError` becomes a `StartFailure` with the same kind and message
+  - [x] A missing directory is now found there, before a worker starts. `enter_run_directory()` calls `recorded_directory()` too, in place of its own check of the directory. A run without a record or with a damaged one is still left, without a message, to the resume path to report. On `directory_missing` it prints that message, which is today's text, and exits 1. A run that recorded none still resumes where the shell is
+- [x] **3.3 Test it**
+  - [x] `tests/pipeline/test_recorded_directory.py`: each of the four kinds, and a run with its directory
+  - [x] `tests/cli/test_run_background_resume.py`: `directory_missing` starts no worker and leaves the record and the log as they were. The other tests there keep what they assert
 
 **Commit**: `refactor(pipeline): find a run's recorded directory in one place`
 

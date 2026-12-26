@@ -24,6 +24,11 @@ from squadron.cli.background.launcher import (
 from squadron.cli.background.start import check_platform, print_start, start_failure
 from squadron.cli.background.start_failure import StartFailure
 from squadron.cli.commands.run_background_checks import NEW_FLAG
+from squadron.pipeline.recorded_directory import (
+    RecordedRunError,
+    load_recorded_run,
+    recorded_directory,
+)
 from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.run_claim import live_run_text
 from squadron.pipeline.run_holder import run_holder
@@ -207,25 +212,22 @@ def _resume(run_id: str) -> _Attempt:
 def _check_record(manager: StateManager, run_id: str) -> None:
     """Refuse a run whose record already says that no worker can continue it."""
     try:
-        state = manager.load(run_id)
-    except FileNotFoundError:
-        raise StartFailure(StartFailureKind.RUN_NOT_FOUND, f"Run '{run_id}' not found.") from None
-    except STATE_READ_ERRORS as exc:
-        raise StartFailure(
-            StartFailureKind.RUN_UNREADABLE, f"The record of run '{run_id}' cannot be read: {exc}"
-        ) from None
+        state = load_recorded_run(run_id, manager)
+        _refuse_driven(state)
+        recorded_directory(state)
+    except RecordedRunError as exc:
+        raise StartFailure(exc.kind, str(exc)) from None
+
+
+def _refuse_driven(state: RunState) -> None:
+    """Refuse a run that a session or another process drives."""
     if state.execution_mode is ExecutionMode.PROMPT_ONLY:
         raise StartFailure(
             StartFailureKind.PROMPT_ONLY_RUN,
-            f"Run '{run_id}' is driven by a session through /sq:run, so no process can continue it.",
+            f"Run '{state.run_id}' is driven by a session through /sq:run, "
+            "so no process can continue it.",
         )
     _refuse_owned(state)
-    if state.working_directory is None:
-        raise StartFailure(
-            StartFailureKind.DIRECTORY_UNKNOWN,
-            f"Run '{run_id}' did not record its directory. "
-            f"In the project's directory, use: {resume_command(run_id)}",
-        )
 
 
 def _refuse_owned(state: RunState) -> None:

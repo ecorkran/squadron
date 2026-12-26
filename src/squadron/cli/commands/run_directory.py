@@ -15,7 +15,7 @@ from pathlib import Path
 import typer
 
 from squadron.cli.background.start_failure import printed_failure
-from squadron.pipeline.start_failure_kind import StartFailureKind
+from squadron.pipeline.recorded_directory import RecordedRunError, recorded_directory
 from squadron.pipeline.state import STATE_READ_ERRORS, StateManager
 
 
@@ -30,16 +30,13 @@ def enter_run_directory(run_id: str, state_mgr: StateManager | None = None) -> N
     except (FileNotFoundError, *STATE_READ_ERRORS):
         # Not handled here: each resume path loads the run itself and reports the error.
         return
-    recorded = state.working_directory
-    if recorded is None:
+    if state.working_directory is None:
         return
-    target = Path(recorded)
-    if not target.is_dir():
-        raise printed_failure(
-            StartFailureKind.DIRECTORY_MISSING,
-            f"run {run_id} started in {recorded}, which no longer exists.",
-        )
+    try:
+        target = recorded_directory(state)
+    except RecordedRunError as exc:
+        raise printed_failure(exc.kind, str(exc)) from None
     if target.resolve() == Path.cwd().resolve():
         return
     os.chdir(target)
-    typer.echo(f"Resuming {run_id} in {recorded}, where it started.", err=True)
+    typer.echo(f"Resuming {run_id} in {state.working_directory}, where it started.", err=True)
