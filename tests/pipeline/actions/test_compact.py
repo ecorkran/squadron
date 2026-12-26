@@ -10,12 +10,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from squadron.core.models import Effort
+from squadron.models.aliases import resolve_model_alias
 from squadron.pipeline.actions.compact import CompactAction
 from squadron.pipeline.models import ActionContext
+from squadron.pipeline.resolver import ModelResolver
 from squadron.pipeline.usage_capture import EFFORT_SENT_KEY, UsageCapture, UsageCaptureMissingError
 from tests.pipeline.conftest import session_reply
 
-_MOD = "squadron.pipeline.actions.compact"
 _SDK = "claude_agent_sdk"
 
 
@@ -35,7 +36,7 @@ def _make_context(
         step_name="compact-step",
         step_index=1,
         prior_outputs={},
-        resolver=MagicMock(),
+        resolver=ModelResolver(),
         cf_client=MagicMock(),
         cwd="/tmp",
         sdk_session=sdk_session,
@@ -117,7 +118,40 @@ async def test_true_cli_forwards_model(action: CompactAction) -> None:
     await action.execute(ctx)
 
     call_kwargs = session.compact.call_args
-    assert call_kwargs.kwargs.get("summary_model") == "haiku"
+    assert call_kwargs.kwargs.get("summary_model") == resolve_model_alias("haiku")[0]
+
+
+@pytest.mark.asyncio
+async def test_true_cli_gives_claude_the_model_id_not_the_alias(action: CompactAction) -> None:
+    """Claude knows no `opus-high`; a name like `haiku` would hide it (#433)."""
+    from tests.pipeline.conftest import ScriptedClient, scripted_session, sdk_result, sdk_text
+
+    client = ScriptedClient([sdk_text("summary"), sdk_result(total_cost_usd=0.1)])
+    client.set_model = AsyncMock()  # type: ignore[method-assign]
+    session = scripted_session(client)
+
+    await action.execute(_make_context(sdk_session=session, params={"model": "opus-high"}))
+
+    model_id = resolve_model_alias("opus-high")[0]
+    assert model_id != "opus-high"
+    client.set_model.assert_awaited_once_with(model_id)
+
+
+@pytest.mark.asyncio
+async def test_true_cli_keeps_the_session_model_when_the_run_model_is_not_claude(
+    action: CompactAction, caplog: pytest.LogCaptureFixture
+) -> None:
+    session = MagicMock()
+    session.current_model = "claude-opus-4"
+    session.compact = AsyncMock(return_value=session_reply("summary"))
+    ctx = _make_context(sdk_session=session, params={"model": "minimax31-flash"})
+
+    with caplog.at_level(logging.WARNING):
+        result = await action.execute(ctx)
+
+    assert result.success is True
+    assert session.compact.call_args.kwargs["summary_model"] is None
+    assert "minimax31-flash" in caplog.text
 
 
 @pytest.mark.asyncio
@@ -291,7 +325,8 @@ async def test_capture_turn_records_usage(action: CompactAction) -> None:
     result = await action.execute(_make_context(sdk_session=session, params={"model": "haiku"}))
 
     record = UsageRecord.from_dict(result.metadata[USAGE_KEY])  # type: ignore[arg-type]
-    assert (record.turns, record.cost_usd, record.model) == (1, 0.02, "haiku")
+    assert (record.turns, record.cost_usd, record.alias) == (1, 0.02, "haiku")
+    assert record.model == resolve_model_alias("haiku")[0]
     assert record.effort == "high"
     assert result.metadata[EFFORT_SENT_KEY] == "high"
     assert record.duration_seconds is not None
@@ -325,20 +360,17 @@ async def test_compact_alias_with_a_different_effort_warns_once(
     telemetry = RunTelemetry(turns=1, usage=TokenUsage(prompt=5))
     session = MagicMock()
     session.current_model = None
-    session.effort = Effort.high
+    session.effort = Effort.low
     session.compact = AsyncMock(return_value=SessionReply("summary", telemetry))
-    context = _make_context(sdk_session=session, params={"model": "low-effort-alias"})
+    context = _make_context(sdk_session=session, params={"model": "opus-high"})
 
-    with (
-        patch(f"{_MOD}.model_effort", return_value=Effort.low),
-        caplog.at_level(logging.WARNING),
-    ):
+    with caplog.at_level(logging.WARNING):
         await action.execute(context)
         await action.execute(context)
 
     warnings = [r for r in caplog.records if "#216" in r.getMessage()]
     assert len(warnings) == 1
-    assert "low-effort-alias" in warnings[0].getMessage()
+    assert "opus-high" in warnings[0].getMessage()
 
 
 @pytest.mark.asyncio
@@ -354,8 +386,8 @@ async def test_compact_alias_that_sets_no_effort_logs_no_warning(
     session.effort = Effort.high
     session.compact = AsyncMock(return_value=SessionReply("summary", telemetry))
 
-    with patch(f"{_MOD}.model_effort", return_value=None), caplog.at_level(logging.WARNING):
-        await action.execute(_make_context(sdk_session=session, params={"model": "plain-alias"}))
+    with caplog.at_level(logging.WARNING):
+        await action.execute(_make_context(sdk_session=session, params={"model": "haiku"}))
 
     assert not [r for r in caplog.records if "#216" in r.getMessage()]
 

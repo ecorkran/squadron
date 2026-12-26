@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sq review outcome set --json` prints the finding as recorded.
 
 ### Fixed
+- `P56` and `P456` no longer fail at the compact step with `Model 'opus-high' not found`. The step passed the alias to Claude instead of the model it stands for. When the run's model is not a Claude model, the session's own model writes the summary (#433).
 - An outcome recorded with `sq review outcome set` while a pipeline writes its reviser's answers is no longer lost.
 - `sq run --background` works in a new install. It crashed with `There is no active click context`, because `typer` 0.26 and later no longer use the `click` package; squadron now installs an older `typer`. The checks of the options given with `sq review --max` and `sq review pr --from` were wrong too.
 
