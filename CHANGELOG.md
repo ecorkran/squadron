@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `sq-mcp`, an MCP server that is installed with squadron. An agent in Claude Code, Codex or Cursor can list pipelines, start and resume runs, follow them, read their reviews, record what was done with a finding, and see what was spent, without a shell. A run goes on when the session ends. Setup and tools: [docs/MCP.md](docs/MCP.md).
+- `sq review show FILE` prints a saved review. With `--json` it prints the verdict, the findings with what was done about each, and the text. See [docs/COMMANDS.md](docs/COMMANDS.md#review-show).
+- `sq review outcome set --json` prints the finding as recorded.
+
+### Fixed
+- An outcome recorded with `sq review outcome set` while a pipeline writes its reviser's answers is no longer lost.
+- `sq run --background` works in a new install. It crashed with `There is no active click context`, because `typer` 0.26 and later no longer use the `click` package; squadron now installs an older `typer`. The checks of the options given with `sq review --max` and `sq review pr --from` were wrong too.
+
 ## [0.26.4] - 20261225
 
 ### Changed

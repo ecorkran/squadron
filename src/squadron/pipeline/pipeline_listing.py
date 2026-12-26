@@ -1,11 +1,20 @@
-"""What ``sq pipelines list --json`` and ``show --json`` say about a pipeline (slice 481 D9)."""
+"""What ``sq pipelines list --json`` and ``show --json`` say about pipelines (slice 481 D9)."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from pathlib import Path
 
-from squadron.pipeline.loader import PipelineSource
+from squadron.pipeline.loader import PipelineSource, discover_pipelines, project_pipelines_dir
 from squadron.pipeline.models import REQUIRED_PARAM
+
+
+def pipelines_document(directory: Path) -> list[dict[str, object]]:
+    """The array of ``sq pipelines list --json`` in *directory*, sorted by name."""
+    return [
+        pipeline_document(info.name, info.description, info.source, info.params)
+        for info in discover_pipelines(project_dir=project_pipelines_dir(directory))
+    ]
 
 
 def pipeline_document(

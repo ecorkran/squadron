@@ -1,7 +1,7 @@
 """What squadron can do, read from the shipped ``capabilities.toml``.
 
 The file is the one source of the sentences that the README, the overview page, the Claude
-Code commands and the Codex skills carry (slice 480 D1).
+Code commands, the Codex skills and the MCP server's tools carry (slices 480 D1, 483 D8).
 """
 
 from __future__ import annotations
@@ -11,7 +11,15 @@ from collections import Counter
 from pathlib import Path
 from typing import Annotated, Self, cast
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    ValidationError,
+    model_validator,
+)
 
 from squadron.data import data_dir
 
@@ -37,6 +45,28 @@ _Text = Annotated[str, AfterValidator(_not_blank)]
 _Sentence = Annotated[_Text, AfterValidator(_within_limit)]
 
 
+class CapabilityTool(BaseModel):
+    """A tool of the MCP server, and the first line of its description."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: _Text
+    sentence: _Sentence
+
+
+def _tool_entries(value: object) -> object:
+    """The entries of a ``tools`` table, which maps a tool's name to its sentence."""
+    if not isinstance(value, dict):
+        return value
+    entries: list[CapabilityTool] = []
+    for name, sentence in cast("dict[str, object]", value).items():
+        try:
+            entries.append(CapabilityTool.model_validate({"name": name, "sentence": sentence}))
+        except ValidationError as exc:
+            raise ValueError(f"tool {name!r}: {exc.errors()[0]['msg']}") from exc
+    return tuple(entries)
+
+
 class Capability(BaseModel):
     """One thing squadron does, and the ``sq`` and Claude Code commands that do it."""
 
@@ -46,6 +76,7 @@ class Capability(BaseModel):
     does: _Sentence
     use_when: _Sentence
     commands: tuple[_Text, ...] = Field(min_length=1)
+    tools: Annotated[tuple[CapabilityTool, ...], BeforeValidator(_tool_entries)] = ()
 
 
 class ExemptCommand(BaseModel):
@@ -70,8 +101,10 @@ class CapabilityCatalog(BaseModel):
         names = [capability.name for capability in self.capabilities]
         commands = [command for capability in self.capabilities for command in capability.commands]
         commands += [entry.command for entry in self.exempt]
+        tools = [tool.name for capability in self.capabilities for tool in capability.tools]
         problems = [f"capability {name!r} appears more than once" for name in _repeated(names)]
         problems += [f"command {command!r} is listed more than once" for command in _repeated(commands)]
+        problems += [f"tool {tool!r} is listed more than once" for tool in _repeated(tools)]
         if problems:
             raise ValueError("; ".join(problems))
         return self

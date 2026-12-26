@@ -10,6 +10,8 @@ from __future__ import annotations
 import errno
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TextIO
@@ -43,6 +45,40 @@ def test_a_second_open_is_refused_until_the_holder_unlocks(tmp_path: Path) -> No
             file_lock.unlock(rival)
     finally:
         holder.close()
+
+
+def test_a_lock_that_is_released_in_time_is_taken(tmp_path: Path) -> None:
+    lock_path = tmp_path / "x.flock"
+    holder = _lock(lock_path)
+    release = threading.Timer(0.2, holder.close)
+    release.start()
+    with lock_path.open("a") as waiting:
+        file_lock.lock_exclusive_within(waiting, 30)
+        with lock_path.open("a") as rival, pytest.raises(BlockingIOError):
+            file_lock.lock_exclusive_nowait(rival)
+    release.join()
+
+
+def test_waiting_for_a_lock_that_stays_held_gives_up(tmp_path: Path) -> None:
+    lock_path = tmp_path / "x.flock"
+    started = time.monotonic()
+    with _lock(lock_path), lock_path.open("a") as waiting:
+        with pytest.raises(BlockingIOError):
+            file_lock.lock_exclusive_within(waiting, 0.2)
+    assert 0.2 <= time.monotonic() - started < 5
+
+
+def test_any_other_lock_error_is_not_retried(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    tries: list[object] = []
+
+    def broken(lock_file: object) -> None:
+        tries.append(lock_file)
+        raise OSError(errno.ENOLCK, "no locks")
+
+    monkeypatch.setattr(file_lock, "lock_exclusive_nowait", broken)
+    with (tmp_path / "x.flock").open("a") as lock_file, pytest.raises(OSError, match="no locks"):
+        file_lock.lock_exclusive_within(lock_file, 30)
+    assert len(tries) == 1
 
 
 def test_closing_the_holder_releases_the_lock(tmp_path: Path) -> None:

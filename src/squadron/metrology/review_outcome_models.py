@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -109,6 +109,14 @@ class OutcomeStore(Protocol):
 
     def save(self, record: ReviewOutcomes) -> None:
         """Write *record*, replacing any record with its id."""
+        ...
+
+    def update(self, record_id: str, change: Callable[[ReviewOutcomes], None]) -> ReviewOutcomes | None:
+        """Change the record as it is now, with no other write in between, and return it.
+
+        Without a record, returns ``None`` and does not call *change*. When *change*
+        raises, nothing is written and the exception propagates.
+        """
         ...
 
     def load(self, record_id: str) -> ReviewOutcomes | None:

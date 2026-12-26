@@ -8,6 +8,11 @@
 # tests/docs/test_capability_texts.py compares them and names every text that differs, so
 # change a sentence here first and then in the texts the test names.
 #
+# `tools` is optional: the tools of the MCP server `sq-mcp` that belong to the capability,
+# each with a sentence of its own. The server puts that sentence first in the tool's
+# description. tests/mcp_server/test_server.py checks that this file and the server name the
+# same tools.
+#
 # `commands` lists `sq` commands and Claude Code commands. A Codex skill is not listed:
 # `/sq:review` implies the skill `sq-review`. Every shipped Claude Code command is listed
 # under one capability or is exempt. A sentence is at most 100 characters.
@@ -25,11 +30,22 @@ commands = [
     "/sq:review",
 ]
 
+[capability.tools]
+read_review = "Reads a saved review: its verdict, its findings and what was done about each."
+record_finding_outcome = "Records whether a review finding was fixed, wrong, intended or not worth fixing."
+
 [[capability]]
 name = "run-pipeline"
 does = "Runs a multi-step workflow of agents, reviews and revisions from one command."
 use_when = "Use when a piece of work should be written, reviewed and revised without someone driving each step."
 commands = ["sq run", "sq pipelines list", "sq runs list", "sq runs wait", "/sq:run"]
+
+[capability.tools]
+list_pipelines = "Lists the pipelines a project can run, with their purpose and parameters."
+start_pipeline = "Starts a pipeline in the background and returns a receipt with its run id."
+resume_run = "Continues a paused, failed or orphaned run, with an answer if the pause needs one."
+list_runs = "Lists running and resumable runs, for one project or for all."
+check_run = "Reports where a run stands: its status, pause, failure and reviews."
 
 [[capability]]
 name = "watch-run"
@@ -60,6 +76,9 @@ name = "report-usage"
 does = "Reports the tokens, time and cost that runs and reviews spent."
 use_when = "Use when asked what work cost, or how a slice's effort compared with its plan."
 commands = ["sq stats run", "sq stats runs", "sq stats reviews", "sq stats slice", "/sq:stats"]
+
+[capability.tools]
+report_usage = "Reports the tokens, time and cost that runs and reviews spent."
 
 [[capability]]
 name = "compare-document-writers"

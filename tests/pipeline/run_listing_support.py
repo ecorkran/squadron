@@ -20,7 +20,10 @@ from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.models import PipelineDefinition
 from squadron.pipeline.run_resume import DefinitionLoader
 from squadron.pipeline.state import RunOwner, RunState, StateManager
+from tests.pipeline.liveness_support import exited_pid
 
+#: For each kind of run in ``hundred_runs``.
+RUNS_OF_EACH_KIND = 25
 EACH_STEP = "slices"
 SECOND_EACH_STEP = "fixes"
 #: Step names a step pipeline's definition gets from its YAML below.
@@ -165,3 +168,22 @@ def warned(caplog: pytest.LogCaptureFixture, logger: str, *fragments: str) -> bo
         and all(f in r.getMessage() for f in fragments)
         for r in caplog.records
     )
+
+
+def hundred_runs(sm: StateManager) -> list[str]:
+    """Paused, failed, orphaned and completed batch runs, 25 of each.
+
+    All are begun before any ends: ``init_run`` prunes older finished runs of a pipeline.
+    """
+    pid = exited_pid()
+    orphaned = [begin_owned(sm, "steps", pid) for _ in range(RUNS_OF_EACH_KIND)]
+    paused, failed = ([begin(sm, "steps") for _ in range(RUNS_OF_EACH_KIND)] for _ in range(2))
+    batches = [begin(sm, "batch", {"plan": "180"}) for _ in range(RUNS_OF_EACH_KIND)]
+    for run_id in paused:
+        pause_at(sm, run_id, STEP_NAMES[1], done=[STEP_NAMES[0]])
+    for run_id in failed:
+        fail_at(sm, run_id, STEP_NAMES[1], done=[STEP_NAMES[0]])
+    for run_id in batches:
+        write_report(sm, "batch", run_id, mixed_records())
+        end(sm, run_id, ExecutionStatus.COMPLETED)
+    return [*orphaned, *paused, *failed, *batches]

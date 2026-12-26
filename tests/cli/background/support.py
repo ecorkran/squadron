@@ -94,6 +94,7 @@ class StubModel:
     def __init__(self) -> None:
         self.requests = 0
         self.asked: list[str] = []  # the model id of each request
+        self.prompts: list[str] = []  # the last message of each request
         self._count_lock = threading.Lock()
         self._answer = threading.Event()
         self._answer.set()
@@ -128,6 +129,7 @@ class StubModel:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 with stub._count_lock:
                     stub.asked.append(body["model"])
+                    stub.prompts.append(body["messages"][-1]["content"])
                     stub.requests += 1
                 stub._answer.wait()
                 try:
@@ -330,7 +332,7 @@ def wait_for_end(pid: int) -> None:
 def write_home(home: Path, model: StubModel) -> None:
     """Name the stub server as a profile and give it an alias. Localhost needs no key."""
     config = home / ".config" / "squadron"
-    config.mkdir(parents=True)
+    config.mkdir(parents=True, exist_ok=True)
     (config / "providers.toml").write_text(
         f'[profiles.{ALIAS}]\nprovider = "openai"\nbase_url = "{model.url}"\n'
     )

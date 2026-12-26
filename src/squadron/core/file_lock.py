@@ -1,4 +1,4 @@
-"""Exclusive, non-blocking lock on an open file, on POSIX and on Windows.
+"""Exclusive lock on an open file, on POSIX and on Windows.
 
 POSIX uses ``fcntl.flock``. Windows has no ``fcntl``, so it uses ``msvcrt.locking`` on
 the file's first byte. Windows allows a lock on bytes past the end of the file, so the
@@ -15,6 +15,7 @@ from __future__ import annotations
 import errno
 import importlib
 import sys
+import time
 from typing import IO
 
 #: The standard-library module that provides file locks on this platform.
@@ -22,6 +23,9 @@ LOCK_MODULE = "msvcrt" if sys.platform == "win32" else "fcntl"
 
 # msvcrt locks a byte range; every holder locks this same range, from offset 0.
 _LOCKED_BYTES = 1
+
+#: How often a caller that waits for a lock tries again.
+LOCK_RETRY_S = 0.05
 
 
 def check_lock_support() -> None:
@@ -52,8 +56,26 @@ def lock_exclusive_nowait(lock_file: IO[str]) -> None:
         fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
+def lock_exclusive_within(lock_file: IO[str], seconds: float) -> None:
+    """Take an exclusive lock on *lock_file*, trying for up to *seconds*. Blocks its thread.
+
+    Raises:
+        BlockingIOError: another open file held the lock the whole time.
+        OSError: locking failed for any other reason, which waiting would not clear.
+    """
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            lock_exclusive_nowait(lock_file)
+            return
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                raise
+        time.sleep(LOCK_RETRY_S)
+
+
 def unlock(lock_file: IO[str]) -> None:
-    """Release a lock taken by :func:`lock_exclusive_nowait`. Raises ``OSError`` on failure."""
+    """Release a lock on *lock_file*. Raises ``OSError`` on failure."""
     if sys.platform == "win32":
         import msvcrt
 

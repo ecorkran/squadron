@@ -110,6 +110,23 @@ def test_a_stale_run_is_left_to_a_plain_resume(tmp_path: Path) -> None:
     assert f"To take the run over: sq run --resume {RUN}" in str(failure["message"])
 
 
+@pytest.mark.usefixtures("no_worker")
+def test_a_run_whose_directory_is_gone(tmp_path: Path) -> None:
+    gone = tmp_path / "gone"
+    manager = _record(gone)
+    manager.finalize(RUN, PipelineResult(ONE_CALL, ExecutionStatus.FAILED, []))
+    (manager.runs_dir / f"{RUN}.log").write_text("earlier output\n")
+    before = {path.name: path.read_bytes() for path in manager.runs_dir.glob(f"{RUN}.*")}
+
+    failure = _refusal("--resume", RUN)
+
+    assert (failure["kind"], failure["message"]) == (
+        "directory_missing",
+        f"run {RUN} started in {gone}, which no longer exists.",
+    )
+    assert {path.name: path.read_bytes() for path in manager.runs_dir.glob(f"{RUN}.*")} == before
+
+
 def test_a_run_without_a_directory(scratch: Scratch, no_worker: None) -> None:
     manager = _record(None)
     manager.finalize(RUN, PipelineResult(ONE_CALL, ExecutionStatus.FAILED, []))

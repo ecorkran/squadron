@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
+from squadron.core.file_lock import lock_exclusive_nowait
+from squadron.metrology import review_outcome_store
+from squadron.metrology.errors import MetrologyStoreError
 from squadron.metrology.project_id import ProjectId, ProjectIdSource
 from squadron.metrology.review_outcome_models import (
     FixBase,
@@ -14,7 +20,7 @@ from squadron.metrology.review_outcome_models import (
     ReviewOutcomes,
     outcome_record_id,
 )
-from squadron.metrology.review_outcome_store import MetrologyOutcomeStore
+from squadron.metrology.review_outcome_store import OUTCOME_LOCK_NAME, MetrologyOutcomeStore
 from squadron.metrology.store import MetrologyStore
 from squadron.review.models import Severity, Verdict
 from squadron.review.outcomes.vocabulary import AuthorOutcome, FixCheck, OutcomeSource
@@ -124,3 +130,115 @@ def test_lookups_are_per_project_and_oldest_first(store: MetrologyOutcomeStore) 
     assert store.for_review_file(PROJECT, REVIEW_FILE) == [older, newer]
     assert store.for_review_file(PROJECT, "other.md") == []
     assert store.for_project(PROJECT) == [older, newer]
+
+
+# --- writes under the lock (slice 483 D6) ---
+
+
+def _answer_wrong(record: ReviewOutcomes) -> None:
+    record.findings[0].outcome = AuthorOutcome.WRONG
+
+
+def test_update_changes_the_record_and_returns_it(store: MetrologyOutcomeStore) -> None:
+    store.save(_record("rout-a"))
+
+    updated = store.update("rout-a", _answer_wrong)
+
+    assert updated is not None and updated.findings[0].outcome is AuthorOutcome.WRONG
+    assert store.load("rout-a") == updated
+
+
+def test_update_without_a_record_changes_nothing(store: MetrologyOutcomeStore) -> None:
+    called: list[ReviewOutcomes] = []
+
+    assert store.update("rout-gone", called.append) is None
+    assert (called, store.load("rout-gone")) == ([], None)
+
+
+def test_a_change_that_raises_leaves_the_file_as_it_was(
+    store: MetrologyOutcomeStore, tmp_path: Path
+) -> None:
+    store.save(_record("rout-a"))
+    path = tmp_path / "store" / "rout-a.json"
+    before = path.read_bytes()
+
+    def refuse(record: ReviewOutcomes) -> None:
+        _answer_wrong(record)
+        raise LookupError("refused")
+
+    with pytest.raises(LookupError, match="refused"):
+        store.update("rout-a", refuse)
+
+    assert path.read_bytes() == before
+    assert store.update("rout-a", _answer_wrong) is not None  # the lock is free again
+
+
+_APPEND_TWENTY = """
+import sys
+from pathlib import Path
+from squadron.metrology.review_outcome_store import MetrologyOutcomeStore
+from squadron.metrology.store import MetrologyStore
+
+store = MetrologyOutcomeStore(lambda: MetrologyStore(Path(sys.argv[1])))
+for n in range(20):
+    def add(record):
+        record.review_files.append(f"{sys.argv[2]}-{n}")
+    assert store.update("rout-a", add) is not None
+"""
+
+
+def test_two_processes_that_update_one_record_lose_nothing(
+    store: MetrologyOutcomeStore, tmp_path: Path
+) -> None:
+    store.save(_record("rout-a"))
+    processes = [
+        subprocess.Popen([sys.executable, "-c", _APPEND_TWENTY, str(tmp_path / "store"), name])
+        for name in ("a", "b")
+    ]
+    assert [process.wait(timeout=60) for process in processes] == [0, 0]
+
+    record = store.load("rout-a")
+    assert record is not None
+    expected = {f"{name}-{n}" for name in ("a", "b") for n in range(20)}
+    assert set(record.review_files) == {REVIEW_FILE, *expected}
+    assert len(record.review_files) == 41
+
+
+@pytest.mark.parametrize(
+    "write",
+    [
+        lambda store: store.update("rout-a", _answer_wrong),
+        lambda store: store.save(_record("rout-a")),
+        lambda store: store.delete("rout-a"),
+    ],
+    ids=["update", "save", "delete"],
+)
+def test_a_lock_that_stays_held_fails_the_write(
+    store: MetrologyOutcomeStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    write: Callable[[MetrologyOutcomeStore], object],
+) -> None:
+    store.save(_record("rout-a"))
+    path = tmp_path / "store" / "rout-a.json"
+    before = path.read_bytes()
+    monkeypatch.setattr(review_outcome_store, "OUTCOME_LOCK_WAIT_S", 0.1)
+    lock_path = tmp_path / "store" / OUTCOME_LOCK_NAME
+
+    with lock_path.open("a") as holder:
+        lock_exclusive_nowait(holder)
+        with pytest.raises(MetrologyStoreError, match=OUTCOME_LOCK_NAME):
+            write(store)
+        assert store.load("rout-a") is not None  # reading needs no lock
+
+    assert path.read_bytes() == before
+
+
+def test_the_lock_file_is_not_taken_for_a_record(
+    store: MetrologyOutcomeStore, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    store.save(_record("rout-a"))
+
+    assert (tmp_path / "store" / OUTCOME_LOCK_NAME).exists()
+    assert [record.record_id for record in store.for_project(PROJECT)] == ["rout-a"]
+    assert caplog.records == []

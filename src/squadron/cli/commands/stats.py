@@ -17,12 +17,7 @@ from squadron.cli.stats_defect_views import render_defects_report
 from squadron.cli.stats_effort_views import render_slice_report, render_slices_report
 from squadron.cli.stats_producer_views import render_producers_report
 from squadron.cli.stats_runs_views import render_runs_report
-from squadron.cli.stats_views import (
-    render_reviews_report,
-    render_run_report,
-    reviews_report_json,
-    run_report_json,
-)
+from squadron.cli.stats_views import render_reviews_report, render_run_report
 from squadron.config.manager import get_typed_config
 from squadron.metrology.errors import MetrologyIdentityError, MetrologyStoreError
 from squadron.metrology.identity import derive_project_id
@@ -36,11 +31,12 @@ from squadron.stats.defect_git import DefectGit
 from squadron.stats.defect_rules import DEFAULT_WINDOW_DAYS
 from squadron.stats.effort_report import slice_effort_report
 from squadron.stats.effort_rollup import slices_effort_report
-from squadron.stats.git_history import GitHistory, GitHistoryError
+from squadron.stats.git_history import GitHistory, GitHistoryError, load_history
 from squadron.stats.outcome_report import render_outcomes
 from squadron.stats.planning_docs import UnknownSliceError
 from squadron.stats.producer_report import producer_report
 from squadron.stats.producer_units import PHASE_TYPES
+from squadron.stats.report_json import reviews_report_json, run_report_json
 from squadron.stats.reviews_report import reviews_usage_report
 from squadron.stats.usage_report import RunUsageLoadError, run_usage_report, runs_usage_report
 
@@ -100,12 +96,10 @@ def _fail(message: str) -> typer.Exit:
 
 def _loaded_history(project_root: Path) -> GitHistory:
     """The repo's commit graph, loaded; a git failure is an error with exit 1."""
-    history = GitHistory(project_root, run=run_git)
     try:
-        history.load()
+        return load_history(project_root)
     except GitHistoryError as exc:
         raise _fail(str(exc)) from exc
-    return history
 
 
 @stats_app.command("slice")

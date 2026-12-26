@@ -36,6 +36,10 @@ def _entry(
     )
 
 
+def _tools(**sentences: str) -> str:
+    return "[capability.tools]\n" + "".join(f'{k} = "{v}"\n' for k, v in sentences.items())
+
+
 _EXEMPT = '[[exempt]]\ncommand = "/analysis:two"\nreason = "Because."\n'
 
 
@@ -85,6 +89,19 @@ def test_the_shipped_file_loads() -> None:
         pytest.param(
             _entry(commands='["/analysis:two"]') + _EXEMPT, "'/analysis:two'", id="listed-and-exempt"
         ),
+        pytest.param(_entry() + 'tools = "one"\n', "'first': tools", id="tools-not-a-table"),
+        pytest.param(_entry() + _tools(one=" "), "'first': tools: ", id="blank-tool-sentence"),
+        pytest.param(_entry() + _tools(one="x" * 101), "tool 'one'", id="tool-sentence-too-long"),
+        pytest.param(_entry() + "tools = {one = 1}\n", "tool 'one'", id="tool-sentence-not-text"),
+        pytest.param(_entry() + 'tools = {" " = "x"}\n', "tool ' '", id="blank-tool-name"),
+        pytest.param(
+            _entry() + 'tools = {one = "a", one = "b"}\n', "Could not parse", id="tool-twice-in-one"
+        ),
+        pytest.param(
+            _entry() + _tools(one="a") + _entry(name="second", commands='["sq two"]') + _tools(one="b"),
+            "tool 'one' is listed more than once",
+            id="tool-twice-in-two",
+        ),
         pytest.param(_entry(does="x" * 101), "'first': does", id="does-too-long"),
         pytest.param(_entry(use_when="x" * 101), "'first': use_when", id="use-when-too-long"),
     ],
@@ -103,6 +120,19 @@ def test_a_sentence_at_the_limit_loads(tmp_path: Path) -> None:
     assert MAX_SENTENCE_LENGTH == 100
     catalog = load_capabilities(_write(tmp_path, _entry(does=sentence, use_when=sentence)))
     assert catalog.capabilities[0].does == sentence
+
+
+def test_tools_load_as_frozen_entries(tmp_path: Path) -> None:
+    text = _entry() + _tools(one="Does one.", two="x" * 100)
+    text += _entry(name="second", commands='["sq two"]')
+    first, second = load_capabilities(_write(tmp_path, text)).capabilities
+    assert [(tool.name, tool.sentence) for tool in first.tools] == [
+        ("one", "Does one."),
+        ("two", "x" * 100),
+    ]
+    assert second.tools == ()
+    with pytest.raises(ValidationError):
+        first.tools[0].sentence = "Something else."  # type: ignore[misc]
 
 
 def test_the_catalog_cannot_be_changed() -> None:

@@ -8,13 +8,12 @@ Imports nothing from ``state.py``, which imports this module.
 
 from __future__ import annotations
 
-import time
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from squadron.core.file_lock import lock_exclusive_nowait
+from squadron.core.file_lock import lock_exclusive_within
 
 if TYPE_CHECKING:
     from squadron.pipeline.state import RunOwner
@@ -22,7 +21,6 @@ if TYPE_CHECKING:
 CLAIM_LOCK_NAME = "claim.flock"
 #: The lock is held for one read and one write, so a longer wait means that a holder hangs.
 CLAIM_WAIT_S = 2.0
-CLAIM_RETRY_S = 0.05
 
 
 class RunLiveError(RuntimeError):
@@ -55,14 +53,9 @@ def claim_lock(runs_dir: Path, run_id: str) -> Generator[None]:
         RunLiveError: the lock was held for the whole wait.
         OSError: the lock file cannot be opened or locked.
     """
-    deadline = time.monotonic() + CLAIM_WAIT_S
     with (runs_dir / CLAIM_LOCK_NAME).open("a", encoding="utf-8") as lock_file:
-        while True:
-            try:
-                lock_exclusive_nowait(lock_file)
-                break
-            except BlockingIOError:
-                if time.monotonic() >= deadline:
-                    raise RunLiveError(run_id) from None
-                time.sleep(CLAIM_RETRY_S)
+        try:
+            lock_exclusive_within(lock_file, CLAIM_WAIT_S)
+        except BlockingIOError:
+            raise RunLiveError(run_id) from None
         yield  # closing the file drops the lock

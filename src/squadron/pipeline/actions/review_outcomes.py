@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from squadron.metrology.errors import MetrologyIdentityError, MetrologyStoreError
@@ -91,8 +92,12 @@ async def start_answer(context: ActionContext, review: ActionResult) -> None:
             return
         store, record = found
         if record.fix_base is None:
-            record.fix_base = await asyncio.to_thread(_fix_base, context.cwd, context.step_name)
-            await asyncio.to_thread(store.save, record)
+            base = await asyncio.to_thread(_fix_base, context.cwd, context.step_name)
+
+            def set_once(current: ReviewOutcomes) -> None:
+                current.fix_base = current.fix_base or base
+
+            await _update(context, store, record.record_id, set_once)
     except _RECORDING_ERRORS as exc:
         _not_recorded(context, exc)
 
@@ -117,39 +122,52 @@ async def record_answers(context: ActionContext, dispatch_result: ActionResult) 
                 context.step_name,
             )
             return
-        await _apply_answers(context, record, review_input_files(review), reply)
-        await asyncio.to_thread(store.save, record)
+        change = await _answers_of(context, record, review_input_files(review), reply)
+        updated = await _update(context, store, record.record_id, change)
+        if updated is not None:
+            _warn_unanswered(context, updated)
     except _RECORDING_ERRORS as exc:
         _not_recorded(context, exc)
 
 
-async def _apply_answers(
+async def _answers_of(
     context: ActionContext, record: ReviewOutcomes, input_files: list[str], reply: str
-) -> None:
-    """Put *reply*'s answers on *record* and clear its ``fix_base``, so a later dispatch
-    answering the same review measures from its own start."""
+) -> Callable[[ReviewOutcomes], None]:
+    """The change that puts *reply*'s answers on the record as it is when it is applied.
+
+    The diff is worked out here, so the store's lock is not held during a git call. The
+    change clears ``fix_base``, so a later dispatch answering the same review measures
+    from its own start.
+    """
     answers = parse_answers(reply, [finding.number for finding in record.findings])
     diff = None
     if any(answer.outcome is AuthorOutcome.FIXED for answer in answers.values()):
         diff = await _round_diff(context, record.fix_base)
     base_clean = record.fix_base is not None and record.fix_base.clean
-    for finding in record.findings:
-        if finding.source is OutcomeSource.AFTER_RUN:
-            continue
-        _set_answer(finding, answers[finding.number])
-        finding.fix_check = None
-        if finding.outcome is AuthorOutcome.FIXED:
-            finding.fix_check = check_fixed(
-                finding.location, finding.input_file, input_files, diff, base_clean
-            )
+
+    def change(current: ReviewOutcomes) -> None:
+        for finding in current.findings:
+            if finding.source is OutcomeSource.AFTER_RUN:
+                continue
+            _set_answer(finding, answers[finding.number])
+            finding.fix_check = None
+            if finding.outcome is AuthorOutcome.FIXED:
+                finding.fix_check = check_fixed(
+                    finding.location, finding.input_file, input_files, diff, base_clean
+                )
+        current.updated = datetime.now(UTC)
+        current.fix_base = None
+
+    return change
+
+
+def _warn_unanswered(context: ActionContext, record: ReviewOutcomes) -> None:
     if unanswered := sum(f.outcome is AuthorOutcome.UNANSWERED for f in record.findings):
         _logger.warning(
             "review outcomes: step %s: %d finding(s) got no answer line",
             context.step_name,
             unanswered,
         )
-    record.updated = datetime.now(UTC)
-    record.fix_base = None
 
 
 def _set_answer(finding: OutcomeFinding, answer: ParsedAnswer) -> None:
@@ -194,12 +212,29 @@ async def _answered_record(
     if record_id is not None:
         record = await asyncio.to_thread(store.load, str(record_id))
     if record is None:
-        _logger.warning(
-            "review outcomes: step %s: the review has no outcome record; not recorded",
-            context.step_name,
-        )
+        _warn_no_record(context)
         return None
     return store, record
+
+
+async def _update(
+    context: ActionContext,
+    store: OutcomeStore,
+    record_id: str,
+    change: Callable[[ReviewOutcomes], None],
+) -> ReviewOutcomes | None:
+    """Apply *change* to the record as it is now; one WARNING when it is gone (483 D6)."""
+    updated = await asyncio.to_thread(store.update, record_id, change)
+    if updated is None:
+        _warn_no_record(context)
+    return updated
+
+
+def _warn_no_record(context: ActionContext) -> None:
+    _logger.warning(
+        "review outcomes: step %s: the review has no outcome record; not recorded",
+        context.step_name,
+    )
 
 
 def _fix_base(cwd: str, step_name: str) -> FixBase:

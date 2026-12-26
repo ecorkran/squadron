@@ -22,7 +22,7 @@ from squadron.pipeline.loader import (
     project_pipelines_dir,
     resolve_pipeline,
 )
-from squadron.pipeline.pipeline_listing import pipeline_document
+from squadron.pipeline.pipeline_listing import pipeline_document, pipelines_document
 
 _logger = logging.getLogger(__name__)
 
@@ -60,12 +60,11 @@ def list_pipelines(
     cwd: Path | None = _CWD_OPTION,
 ) -> None:
     """List effective pipelines grouped by source (built-in, project, user)."""
-    pipelines = discover_pipelines(project_dir=_project_dir(cwd))
-    if not as_json:
-        render_pipeline_listing(pipelines, verbose=verbose)
+    if as_json:
+        directory = cwd.absolute() if cwd is not None else Path.cwd()
+        typer.echo(json.dumps(pipelines_document(directory), indent=2))
         return
-    documents = [pipeline_document(p.name, p.description, p.source, p.params) for p in pipelines]
-    typer.echo(json.dumps(documents, indent=2))
+    render_pipeline_listing(discover_pipelines(project_dir=_project_dir(cwd)), verbose=verbose)
 
 
 @pipelines_app.command("show")

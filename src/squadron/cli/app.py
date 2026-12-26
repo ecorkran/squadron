@@ -30,10 +30,13 @@ from squadron.cli.commands.replay import replay_app
 from squadron.cli.commands.review import review_app
 from squadron.cli.commands.review_outcome import outcome_app
 
-# Imported for its side effect only: registers "pr" on review_app via
-# @review_app.command("pr"). Must run before review_app is added to `app` below.
+# Imported for their side effect only: they register "pr" and "show" on review_app via
+# @review_app.command(). Must run before review_app is added to `app` below.
 from squadron.cli.commands.review_pr import (
     review_pr as _review_pr,  # noqa: F401  # pyright: ignore[reportUnusedImport]
+)
+from squadron.cli.commands.review_show import (
+    review_show as _review_show,  # noqa: F401  # pyright: ignore[reportUnusedImport]
 )
 from squadron.cli.commands.run import run as run_command
 from squadron.cli.commands.runs import runs_app
