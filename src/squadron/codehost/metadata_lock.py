@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import logging
 import sys
-import time
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -33,9 +32,6 @@ _logger = logging.getLogger(__name__)
 
 # The lock file's name inside the worktree root.
 _LOCK_FILENAME = ".git-metadata.flock"
-
-# How often a waiting acquirer retries the non-blocking flock (design D3).
-_METADATA_LOCK_POLL_SECONDS = 0.05
 
 # Derived, not chosen independently (D3): every wrapped git call is itself bounded by
 # GIT_QUERY_TIMEOUT_SECONDS, so a waiter gets room for one full holder plus margin.
@@ -93,22 +89,16 @@ def git_metadata_lock(root: Path) -> Generator[None]:
 def _acquire(lock_file: TextIO, lock_path: Path) -> None:
     """Poll a non-blocking exclusive lock until held or the deadline passes (D3)."""
     timeout = METADATA_LOCK_TIMEOUT_SECONDS
-    deadline = time.monotonic() + timeout
-    while True:
-        try:
-            file_lock.lock_exclusive_nowait(lock_file)
-            return
-        except BlockingIOError:
-            pass  # held elsewhere — the only error that is retried (D7)
-        except OSError as exc:
-            # ENOLCK, EBADF and the like will not clear by waiting; fail now rather than
-            # pass a persistent error off as a timeout (D7).
-            raise MetadataLockError(lock_path, f"flock failed: {exc.strerror}") from exc
-        if time.monotonic() >= deadline:
-            raise MetadataLockError(
-                lock_path, f"timed out after {timeout}s waiting for the lock", timed_out=True
-            )
-        time.sleep(_METADATA_LOCK_POLL_SECONDS)
+    try:
+        file_lock.lock_exclusive_within(lock_file, timeout)
+    except BlockingIOError:
+        raise MetadataLockError(
+            lock_path, f"timed out after {timeout}s waiting for the lock", timed_out=True
+        ) from None
+    except OSError as exc:
+        # ENOLCK, EBADF and the like are not retried, so a persistent error is never
+        # passed off as a timeout (D7).
+        raise MetadataLockError(lock_path, f"flock failed: {exc.strerror}") from exc
 
 
 def _release(lock_file: TextIO, lock_path: Path) -> None:

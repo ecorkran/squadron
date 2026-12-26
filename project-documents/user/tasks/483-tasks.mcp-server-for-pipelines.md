@@ -90,19 +90,19 @@ usageByModel:
 
 ## Task 4 — A locked update of an outcome record (D6)
 
-- [ ] **4.1 `lock_exclusive_within(lock_file, seconds)`** in `core/file_lock.py`: it tries `lock_exclusive_nowait()` with a short pause until the time has passed, and then raises `BlockingIOError`. Any other `OSError` propagates at once
-  - [ ] `claim_lock()` in `pipeline/run_claim.py` (482) and `_acquire()` in `codehost/metadata_lock.py` (929) use it. Each turns the `BlockingIOError` into the error it raises today: `RunLiveError`, and `MetadataLockError` with `timed_out=True` and its "timed out" message. `_acquire()` still turns any other `OSError` into its "flock failed" `MetadataLockError`. Their times and what their tests assert do not change
-- [ ] **4.2 `OutcomeStore.update(record_id, change) -> ReviewOutcomes | None`**, in the protocol (`metrology/review_outcome_models.py`) and in `MetrologyOutcomeStore`
-  - [ ] It takes the lock, reads the record, calls `change(record)`, writes the record and returns it. Without a record it returns `None` and does not call `change`. When `change` raises, nothing is written and the exception propagates
-  - [ ] The lock is on `outcomes.flock` in `store_dir` of the store that `_open_store()` returns. The store is opened first, since that creates the directory. It tries for up to 5 seconds (a named constant), then raises `MetrologyStoreError`, which names the file
-  - [ ] `save()` and `delete()` take the same lock. `update()` writes through a private function that does not, since a second open of the file would wait for the first
-- [ ] **4.3 `FakeOutcomeStore`** (`tests/metrology/outcome_store_fake.py`) gets `update()` with the same contract, and raises `fail_load` and `fail_save` in it
-- [ ] **4.4 Test it**
-  - [ ] `tests/core/`: `lock_exclusive_within()` gets a lock that is released in time, and gives up on one that is not
-  - [ ] `tests/metrology/test_review_outcome_models.py`: an update, one without a record, and one whose `change` raises, after which the file is unchanged byte for byte
-  - [ ] Two processes that each update one record twenty times: every change is kept
-  - [ ] The lock is held: `MetrologyStoreError` for `update()`, `save()` and `delete()`, with the constant shortened
-  - [ ] `outcomes.flock` is not taken for a record by `for_project()`
+- [x] **4.1 `lock_exclusive_within(lock_file, seconds)`** in `core/file_lock.py`: it tries `lock_exclusive_nowait()` with a short pause until the time has passed, and then raises `BlockingIOError`. Any other `OSError` propagates at once
+  - [x] `claim_lock()` in `pipeline/run_claim.py` (482) and `_acquire()` in `codehost/metadata_lock.py` (929) use it. Each turns the `BlockingIOError` into the error it raises today: `RunLiveError`, and `MetadataLockError` with `timed_out=True` and its "timed out" message. `_acquire()` still turns any other `OSError` into its "flock failed" `MetadataLockError`. Their times and what their tests assert do not change
+- [x] **4.2 `OutcomeStore.update(record_id, change) -> ReviewOutcomes | None`**, in the protocol (`metrology/review_outcome_models.py`) and in `MetrologyOutcomeStore`
+  - [x] It takes the lock, reads the record, calls `change(record)`, writes the record and returns it. Without a record it returns `None` and does not call `change`. When `change` raises, nothing is written and the exception propagates
+  - [x] The lock is on `outcomes.flock` in `store_dir` of the store that `_open_store()` returns. The store is opened first, since that creates the directory. It tries for up to 5 seconds (a named constant), then raises `MetrologyStoreError`, which names the file
+  - [x] `save()` and `delete()` take the same lock. `update()` writes through a private function that does not, since a second open of the file would wait for the first
+- [x] **4.3 `FakeOutcomeStore`** (`tests/metrology/outcome_store_fake.py`) gets `update()` with the same contract, and raises `fail_load` and `fail_save` in it
+- [x] **4.4 Test it**
+  - [x] `tests/core/`: `lock_exclusive_within()` gets a lock that is released in time, and gives up on one that is not
+  - [x] `tests/metrology/test_review_outcome_models.py`: an update, one without a record, and one whose `change` raises, after which the file is unchanged byte for byte
+  - [x] Two processes that each update one record twenty times: every change is kept
+  - [x] The lock is held: `MetrologyStoreError` for `update()`, `save()` and `delete()`, with the constant shortened
+  - [x] `outcomes.flock` is not taken for a record by `for_project()`
 
 **Commit**: `feat(metrology): change an outcome record under a lock`
 

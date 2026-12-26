@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Callable
+
 from squadron.metrology.project_id import ProjectId
 from squadron.metrology.review_outcome_models import ReviewOutcomes
 
@@ -15,11 +18,22 @@ class FakeOutcomeStore:
         self.records: dict[str, ReviewOutcomes] = {}
         self.fail_save = fail_save
         self.fail_load = fail_load
+        self.write_lock = threading.RLock()
 
     def save(self, record: ReviewOutcomes) -> None:
         if self.fail_save is not None:
             raise self.fail_save
-        self.records[record.record_id] = record.model_copy(deep=True)
+        with self.write_lock:
+            self.records[record.record_id] = record.model_copy(deep=True)
+
+    def update(self, record_id: str, change: Callable[[ReviewOutcomes], None]) -> ReviewOutcomes | None:
+        with self.write_lock:
+            record = self.load(record_id)
+            if record is None:
+                return None
+            change(record)
+            self.save(record)
+            return record
 
     def load(self, record_id: str) -> ReviewOutcomes | None:
         if self.fail_load is not None:
