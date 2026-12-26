@@ -363,12 +363,13 @@ usageByModel:
 
 ## Task 22 — How a review ends, with real processes
 
-- [ ] **22.1 Test it** in `tests/cli/test_review_background_end.py`
-  - [ ] FAIL: `completed`, and `sq runs wait` exits 0. No verdict: `no_verdict`, exit 1. The reviews directory is not writable and the verdict is FAIL: `not_saved`
-  - [ ] The worker is killed during the model call: `orphaned`, and a new review of the target starts. Killed during the post: `orphaned`, `post` is `pending`, and the record has the file
-  - [ ] The worker is stopped with SIGSTOP until its heartbeat is overdue, with a short interval: `stale`, and a new review of the target is `review_running`, whose message has the prune command
-  - [ ] That review is pruned by id and goes on, and a new one of the target starts: both save, the earlier file is in `archive/`, and the pruned record does not come back
-  - [ ] The records are damaged: a new review of the target starts, with a warning in its log
+- [x] **22.1 Test it** in `tests/cli/test_review_background_end.py`
+  - [x] FAIL: `completed`, and `sq runs wait` exits 0. No verdict: `no_verdict`, exit 1. The reviews directory is not writable and the verdict is FAIL: `not_saved`
+  - [x] The worker is killed during the model call: `orphaned`, and a new review of the target starts. Killed during the post: `orphaned`, `post` is `pending`, and the record has the file
+  - [x] The worker is stopped with SIGSTOP until its heartbeat is overdue, with a short interval: `stale`, and a new review of the target is `review_running`, whose message has the prune command
+  - [x] That review is pruned by id and goes on, and a new one of the target starts: both save, the earlier file is in `archive/`, and the pruned record does not come back
+  - [x] The records are damaged: a new review of the target starts, with a warning in its log
+  - Decided: the two saves follow each other in the test. Two at the same moment can lose one, as D4 accepts for foreground reviews.
 
 **Commit**: `test: cover the ends of a background review`
 
