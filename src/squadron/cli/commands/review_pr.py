@@ -48,6 +48,7 @@ from squadron.cli.commands.review_pr_judge import (
     run_judge,
 )
 from squadron.cli.commands.review_pr_post import post_review
+from squadron.cli.commands.review_progress import failing_as, note_not_saved, note_posted
 from squadron.cli.commands.review_recipe import CliPersist
 from squadron.cli.commands.review_start_checks import empty_scope_kind
 from squadron.codehost.errors import CodeHostError
@@ -56,6 +57,7 @@ from squadron.codehost.protocol import CodeHost
 from squadron.codehost.worktree import ScratchWorktree, WorktreeError
 from squadron.config.manager import get_config
 from squadron.integrations.context_forge import cf_project_name
+from squadron.pipeline.review_job import ReviewFailureKind
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.recipes.pr_judge import JudgeError, Judgement
 from squadron.review.git_utils import EmptyScopeError, assert_reviewable_scope
@@ -433,6 +435,7 @@ def review_pr(
             # Never a fall-through to the next precedence rule: writing
             # somewhere the operator did not ask for, and reporting success,
             # is the failure this names the path to avoid (D5).
+            note_not_saved(exc)
             console.print(
                 f"[red]Review not saved to {escape(str(reviews_dir))} "
                 f"({escape(str(rule))}): {escape(str(exc))}[/red]"
@@ -501,18 +504,19 @@ def review_pr(
             return None
         # Saved before the judge is asked: a judge that fails leaves a review to retry from.
         persist.run(result)
-        try:
-            return run_judge(
-                PostableReview.from_result(result, fetched.head_sha),
-                model=judge_model,
-                runner=host.runner,
-                record=resolved.record,
-                fetched=fetched,
-                checkout_cwd=checkout_cwd,
-                worktree=worktree,
-            )
-        except JudgeError as exc:
-            raise _judge_failed(exc) from exc
+        with failing_as(ReviewFailureKind.JUDGE_FAILED):
+            try:
+                return run_judge(
+                    PostableReview.from_result(result, fetched.head_sha),
+                    model=judge_model,
+                    runner=host.runner,
+                    record=resolved.record,
+                    fetched=fetched,
+                    checkout_cwd=checkout_cwd,
+                    worktree=worktree,
+                )
+            except JudgeError as exc:
+                raise _judge_failed(exc) from exc
 
     if no_tools:
         # D5: tools disabled → no worktree. Single root, so convention_root is
@@ -554,19 +558,24 @@ def review_pr(
         # of whether the artifact write succeeded.
         review = PostableReview.from_result(result, fetched.head_sha)
         if judgement is not None:
-            try:
-                review = apply_judgement(review, judgement, review_file=_saved_path(), dry_run=dry_run)
-            except JudgeError as exc:
-                raise _judge_failed(exc) from exc
+            with failing_as(ReviewFailureKind.JUDGE_FAILED):
+                try:
+                    review = apply_judgement(
+                        review, judgement, review_file=_saved_path(), dry_run=dry_run
+                    )
+                except JudgeError as exc:
+                    raise _judge_failed(exc) from exc
             verdict = review.verdict
-        post_review(
-            host,
-            resolved.record,
-            review,
-            dry_run=dry_run,
-            cwd=checkout_cwd,
-            inline=inline,
-            fetched=fetched,
-        )
+        with failing_as(ReviewFailureKind.POST_FAILED):
+            post_review(
+                host,
+                resolved.record,
+                review,
+                dry_run=dry_run,
+                cwd=checkout_cwd,
+                inline=inline,
+                fetched=fetched,
+            )
+        note_posted()
 
     _exit_on(verdict, outcome)

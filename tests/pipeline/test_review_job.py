@@ -70,7 +70,7 @@ REACHED: Act = ReviewJob.reached_end
 NOT_SAVED: Act = lambda job: job.not_saved("disk full")  # noqa: E731
 
 
-def failed(kind: ReviewFailureKind | StartFailureKind | None, message: str = "why") -> Act:
+def failed(kind: ReviewFailureKind | StartFailureKind | None, message: str | None = "why") -> Act:
     return lambda job: job.failed(kind, message)
 
 
@@ -96,10 +96,11 @@ class TestEnd:
     def test_not_saved_whatever_the_verdict(self, store: BackgroundReviewStore) -> None:
         assert _end(store, NOT_SAVED, REACHED) == ("failed", "not_saved", "disk full")
 
-    def test_not_saved_without_a_text_has_the_one_of_the_end(
+    def test_a_failure_without_a_text_has_the_one_of_the_end(
         self, store: BackgroundReviewStore
     ) -> None:
-        assert _end(store, ReviewJob.not_saved, REACHED) == ("failed", "not_saved", LOG_TAIL)
+        post_failed = failed(ReviewFailureKind.POST_FAILED, None)
+        assert _end(store, SAVED, post_failed) == ("failed", "post_failed", LOG_TAIL)
 
     @pytest.mark.parametrize(
         "kind",

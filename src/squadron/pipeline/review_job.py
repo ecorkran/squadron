@@ -81,8 +81,8 @@ class ReviewJob:
 
         self._writer.change(add)
 
-    def not_saved(self, message: str | None = None) -> None:
-        """A file could not be written. This counts before any other failure."""
+    def not_saved(self, message: str) -> None:
+        """A file could not be written. This counts before any other failure; the first call counts."""
         if self._not_saved is None:
             self._not_saved = _Failure(ReviewFailureKind.NOT_SAVED, message)
 
@@ -94,8 +94,11 @@ class ReviewJob:
 
         self._writer.change(note)
 
-    def failed(self, kind: FailureKind | None, message: str) -> None:
-        """Something ended the review. Only the first call counts: the rest follow from it."""
+    def failed(self, kind: FailureKind | None, message: str | None) -> None:
+        """Something ended the review. Only the first call counts: the rest follow from it.
+
+        Without a *message* the failure gets the one of ``end()``.
+        """
         if self._failure is None:
             self._failure = _Failure(kind, message)
 

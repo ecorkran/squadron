@@ -228,20 +228,21 @@ usageByModel:
 
 ## Task 12 — What the review commands tell the job (D6)
 
-- [ ] **12.1 Create `cli/commands/review_progress.py`**: `current_review_job()` reads the job from Click's `ctx.meta` under one constant and gives `None` without a context or a job. The functions below do nothing without a job
-  - [ ] `note_saved(result, paths)`; `note_failed(kind, message)`; `note_posted()`; `note_end()`
-  - [ ] `failing_as(kind)`, a context manager: an exception that leaves it is noted with the kind and raised again. The message is that of the exception, or of its cause for a `typer.Exit`
-- [ ] **12.2 Where files are saved**: `CliPersist.run()` calls `note_saved()` after its save step. No path means that the file could not be written. The path is made absolute against the current directory
-  - [ ] The merge-step gate in `review_tasks()` saves each part through a `CliPersist`
-- [ ] **12.3 Where a review ends**: `_exit_on()` calls `note_end()` first
-  - [ ] `RateLimitError` and `ProviderError` in `_run_review_command()`: `provider_error` with the error's text, and the path of the failure file when one was written. Any other exception there: `null` with its text. The same two cases in `run_recipe_cli()`
-  - [ ] A recipe that ends with `UNKNOWN`: `no_verdict`, and the message names each failed stage and its reason
-- [ ] **12.4 `review_pr.py`**: the judge runs inside `failing_as(judge_failed)`, for asking it and for applying its answer, and the post inside `failing_as(post_failed)`, followed by `note_posted()`
-- [ ] **12.5 Test it** in `tests/cli/commands/test_review_progress.py`, with a fake job in the context
-  - [ ] Every place above, for a single model and for a recipe, with the kind and the message
-  - [ ] `--judge` drops the finding behind a FAIL: the verdict noted is that of the saved file
-  - [ ] Split task files where the provider fails on the second: one file noted, then `provider_error`
-  - [ ] Without a job, the existing tests of all review commands pass with imports as their only change
+- [x] **12.1 Create `cli/commands/review_progress.py`**: `current_review_job()` reads the job from Click's `ctx.meta` under one constant and gives `None` without a context or a job. The functions below do nothing without a job
+  - [x] `note_saved(result, paths)`; `note_failed(kind, message)`; `note_posted()`; `note_end()`
+  - [x] `failing_as(kind)`, a context manager: an exception that leaves it is noted with the kind and raised again. The message is that of the exception, or of its cause for a `typer.Exit`
+- [x] **12.2 Where files are saved**: `CliPersist.run()` calls `note_saved()` after its save step. No path means that the file could not be written. The path is made absolute against the current directory
+  - Decided: the two places that catch the `OSError` of a save also call `note_not_saved(error)`, so the record has the reason. A failure without a text of its own gets the message of `end()`.
+  - [x] The merge-step gate in `review_tasks()` saves each part through a `CliPersist`
+- [x] **12.3 Where a review ends**: `_exit_on()` calls `note_end()` first
+  - [x] `RateLimitError` and `ProviderError` in `_run_review_command()`: `provider_error` with the error's text, and the path of the failure file when one was written. Any other exception there: `null` with its text. The same two cases in `run_recipe_cli()`
+  - [x] A recipe that ends with `UNKNOWN`: `no_verdict`, and the message names each failed stage and its reason
+- [x] **12.4 `review_pr.py`**: the judge runs inside `failing_as(judge_failed)`, for asking it and for applying its answer, and the post inside `failing_as(post_failed)`, followed by `note_posted()`
+- [x] **12.5 Test it** in `tests/cli/commands/test_review_progress.py`, with a fake job in the context
+  - [x] Every place above, for a single model and for a recipe, with the kind and the message
+  - [x] `--judge` drops the finding behind a FAIL: the verdict noted is that of the saved file
+  - [x] Split task files where the provider fails on the second: one file noted, then `provider_error`
+  - [x] Without a job, the existing tests of all review commands pass with imports as their only change
 
 **Commit**: `refactor(cli): let a review report its files and failures`
 

@@ -25,6 +25,7 @@ from squadron.cli.background.start_hook import reports_start_failure
 from squadron.cli.commands.cwd_resolution import resolve_repo_cwd
 from squadron.cli.commands.param_parsing import STRAY_PARAM_COMMAND
 from squadron.cli.commands.review_model_param import PARAM_OPTION_HELP, resolve_review_model
+from squadron.cli.commands.review_progress import note_end, note_failed, note_not_saved
 from squadron.cli.commands.review_recipe import CliPersist, CliRecipeReview, run_recipe_cli
 from squadron.cli.commands.review_revise import (
     refuse_revise_model_without_max,
@@ -51,6 +52,7 @@ from squadron.models.aliases import (
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.judge import judge_verdict
 from squadron.pipeline.actions.review_recipe import recipe_isolation_failure
+from squadron.pipeline.review_job import ReviewFailureKind
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.project_rules.errors import ProjectRulesError
 from squadron.providers.base import ProfileName
@@ -74,7 +76,7 @@ from squadron.review.git_utils import (
     resolve_slice_diff_range,
 )
 from squadron.review.models import ReviewResult, Severity, Verdict
-from squadron.review.parts import review_parts, worst_verdict
+from squadron.review.parts import ReviewPart, review_parts, worst_verdict
 from squadron.review.persistence import (
     NO_GATING_FINDINGS_LINE,
     TASKS_DIR,
@@ -482,6 +484,7 @@ def _save_and_report(
             project_name=project_name,
         )
     except OSError as exc:
+        note_not_saved(exc)
         _report_console(json_stdout).print(f"[red]Review not saved: {escape(str(exc))}[/red]")
         return False
     _report_console(json_stdout).print(f"[green]Saved review to {escape(str(path))}[/green]")
@@ -512,6 +515,7 @@ def _exit_on(verdict: Verdict, outcome: SaveOutcome) -> None:
     An UNKNOWN verdict exits 1 whatever the save did: a script gating on the exit
     code must not take a review nobody could read for a pass (issue #360).
     """
+    note_end()
     if verdict == Verdict.FAIL:
         raise typer.Exit(code=2)
     if verdict == Verdict.UNKNOWN or outcome == SaveOutcome.UNSAVED:
@@ -1048,6 +1052,7 @@ def _run_review_command(
             )
         )
     except RateLimitError as exc:
+        note_failed(ReviewFailureKind.PROVIDER_ERROR, str(exc))
         rprint("[red]Error: Rate limited by the API. Please wait a moment and try again.[/red]")
         raise typer.Exit(code=1) from exc
     except ProviderError as exc:
@@ -1056,6 +1061,7 @@ def _run_review_command(
         # Escaped: provider messages can carry brackets that are not Rich tags.
         rprint(f"[red]Error: Review failed — {escape(str(exc))}[/red]")
         rprint(f"[dim]  {escape(RunCost.from_error(exc).summary_line())}[/dim]")
+        reason = str(exc)
         if failure_target is not None and not no_save:
             saved = save_provider_failure(
                 exc,
@@ -1075,8 +1081,11 @@ def _run_review_command(
             )
             if saved is not None:
                 rprint(f"[yellow]Provider failure recorded: {escape(str(saved))}[/yellow]")
+                reason += f"\nProvider failure recorded: {Path(saved).absolute()}"
+        note_failed(ReviewFailureKind.PROVIDER_ERROR, reason)
         raise typer.Exit(code=1) from exc
     except Exception as exc:
+        note_failed(None, str(exc))
         # Escaped: provider messages can carry brackets that are not Rich tags.
         rprint(f"[red]Error: Review failed — {escape(str(exc))}[/red]")
         raise typer.Exit(code=1) from exc
@@ -1451,7 +1460,7 @@ def review_tasks(
     part_inputs = [{"input": part.input_path, "against": against, "cwd": review_cwd} for part in parts]
 
     def _save_part(
-        part_result: ReviewResult, path: str, suf: str | None, paths: list[Path] | None = None
+        part_result: ReviewResult, path: str, suf: str | None, paths: list[Path]
     ) -> SaveOutcome:
         def _save(info: SliceInfo) -> bool:
             return _save_and_report(
@@ -1470,6 +1479,11 @@ def review_tasks(
             no_save=no_save, target=slice_info, save=_save, review_type="tasks"
         )
 
+    def _persist_part(part: ReviewPart) -> CliPersist[SaveOutcome]:
+        return CliPersist(
+            lambda result, paths: _save_part(result, part.input_path, part.name_suffix, paths)
+        )
+
     # Any merge step in any part stops the whole review: offending parts get the
     # gate's FAIL result in their own slot, clean parts get nothing, no model runs.
     gate_results = _gate_task_parts(part_inputs)
@@ -1479,7 +1493,7 @@ def review_tasks(
             if gated is not None:
                 display_result(gated, output, output_path, verbosity)
                 results.append((part.input_path, gated))
-                outcome = _worst_outcome(outcome, _save_part(gated, part.input_path, part.name_suffix))
+                outcome = _worst_outcome(outcome, _persist_part(part).run(gated))
         _exit_on(Verdict.FAIL, outcome)
         return
 
@@ -1492,9 +1506,7 @@ def review_tasks(
             )
         # The suffix is bound before the run so a provider failure lands in this
         # part's own slot, the same one its success path would write.
-        persist = CliPersist(
-            lambda r, paths, task_path=task_path, suffix=suffix: _save_part(r, task_path, suffix, paths)
-        )
+        persist = _persist_part(part)
         result = _run_review_command(
             "tasks",
             inputs,
