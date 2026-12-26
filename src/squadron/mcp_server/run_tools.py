@@ -1,4 +1,4 @@
-"""The tools that read pipelines and runs (slice 483 D2 to D4, D6)."""
+"""The tools that read pipelines, runs and background reviews (slice 483 D2 to D4, D6; 484 D9)."""
 
 from __future__ import annotations
 
@@ -23,13 +23,15 @@ from squadron.mcp_server.tool_spec import (
     ToolSpec,
     in_thread,
 )
+from squadron.pipeline.background_review import BackgroundReviewStore
 from squadron.pipeline.pipeline_listing import pipelines_document
-from squadron.pipeline.run_listing import list_run_summaries, listing_document
+from squadron.pipeline.run_listing import listing_document
 from squadron.pipeline.run_outcome import run_outcome
 from squadron.pipeline.run_resume import RunDirectoryUnknownError
 from squadron.pipeline.run_wait import WaitOutcome, wait_for_run
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.pipeline.state import StateManager
+from squadron.pipeline.work_records import KindFilter, find_store, list_work
 from squadron.review.git_utils import checkout_root
 
 MAX_WAIT_S = 30
@@ -84,8 +86,10 @@ def _runs_document(arguments: ListRunsArguments) -> Document:
                 StartFailureKind.GIT_FAILED,
                 f"git cannot be run in {directory} to find its project",
             )
-    listing = list_run_summaries(
+    listing = list_work(
         StateManager(),
+        BackgroundReviewStore(),
+        KindFilter.ALL,
         pipeline=arguments.pipeline,
         include_all=arguments.include_finished,
         project_root=project_root,
@@ -99,11 +103,12 @@ def _runs_document(arguments: ListRunsArguments) -> Document:
 LIST_RUNS = ToolSpec(
     name="list_runs",
     details=(
-        "With directory, only the runs of the git checkout that holds it; another worktree is "
-        "another checkout. Without it, the runs of every project. Old runs that cannot be placed "
-        "in a project are listed only without directory. include_finished adds completed runs. "
-        f"The newest limit runs are returned (default {DEFAULT_LIMIT}, at most {MAX_LIMIT}), and "
-        f"omitted counts the rest. {JUDGE_MODEL_TEXT}"
+        "kind says which is a run and which a review. With directory, only those of the git "
+        "checkout that holds it; another worktree is another checkout. Without it, those of every "
+        "project. Old runs that cannot be placed in a project are listed only without directory. "
+        "With pipeline, runs only. include_finished adds what completed. "
+        f"The newest limit entries are returned (default {DEFAULT_LIMIT}, at most {MAX_LIMIT}), "
+        f"and omitted counts the rest. {JUDGE_MODEL_TEXT}"
     ),
     arguments=ListRunsArguments,
     output_keys=("runs", "omitted"),
@@ -139,10 +144,10 @@ async def _check_run(arguments: CheckRunArguments) -> Document:
 
 #: Where ``sq runs wait --json`` prints a document without a run, the tool fails (D4).
 _NO_RUN = {
-    WaitOutcome.NOT_FOUND: (StartFailureKind.RUN_NOT_FOUND, "there is no run {run_id}"),
+    WaitOutcome.NOT_FOUND: (StartFailureKind.RUN_NOT_FOUND, "there is no run or review {run_id}"),
     WaitOutcome.UNREADABLE: (
         StartFailureKind.RUN_UNREADABLE,
-        "the record of run {run_id} cannot be read; the server's log has the reason",
+        "the record of {run_id} cannot be read; the server's log has the reason",
     ),
 }
 
@@ -150,7 +155,8 @@ _NO_RUN = {
 def _run_document(arguments: CheckRunArguments, sleep: Callable[[float], None]) -> Document:
     state_manager = StateManager()
     run_id = arguments.run_id
-    result = wait_for_run(state_manager, run_id, timeout=arguments.wait_seconds, sleep=sleep)
+    store = find_store(run_id, state_manager, BackgroundReviewStore())
+    result = wait_for_run(store, run_id, timeout=arguments.wait_seconds, sleep=sleep)
     if result.outcome in _NO_RUN:
         kind, message = _NO_RUN[result.outcome]
         raise ToolFailure(kind, message.format(run_id=run_id))
@@ -173,11 +179,11 @@ CHECK_RUN = ToolSpec(
     name="check_run",
     details=(
         "Answers at once, or waits up to wait_seconds (default 0, at most "
-        f"{MAX_WAIT_S}) for the run to stop. The outcome timed_out means that the run is still "
-        "running; liveness then says whether its process is there. When paused, checkpoint has "
-        "the reason and resume_options the ways to go on. Each review names its file in path, "
-        "for read_review. If the call fails with directory_unknown, the run is an old one that "
-        f"did not record its directory: give it as directory. {JUDGE_MODEL_TEXT}"
+        f"{MAX_WAIT_S}) for it to end. The outcome timed_out means that it is still running; "
+        "liveness then says whether its process is there. When a run is paused, checkpoint has "
+        "the reason and resume_options the ways to go on. Each entry of reviews names its file in "
+        "path, for read_review. If the call fails with directory_unknown, the run is an old one "
+        f"that did not record its directory: give it as directory. {JUDGE_MODEL_TEXT}"
     ),
     arguments=CheckRunArguments,
     output_keys=(

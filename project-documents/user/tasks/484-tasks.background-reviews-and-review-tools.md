@@ -415,13 +415,13 @@ The project's Python rules require a load test for concurrent code.
 
 ## Task 26 — Reviews in the read tools and `instructions` (D9)
 
-- [ ] **26.1 `list_runs`** now returns what `sq runs list --kind all --json` prints, and **`check_run`** finds its record with `find_store()`. Their sentences change to those of D9, in `capabilities.toml`
-- [ ] **26.2 `instructions.py`** names `review-work` too, its first line names reviews, and D9's two lines follow the order of calls
-- [ ] **26.3 Test it**
-  - [ ] The parity test of `list_runs` compares with `--kind all`, as D9 decides. More runs and reviews than `limit`: the newest of both kinds, and `omitted` has the rest. With `pipeline`: runs only
-  - [ ] `check_run` equals `sq runs wait --json --timeout 0` for a review that completed, failed, is running and is orphaned. A damaged record: `run_unreadable`
-  - [ ] The decoy project of 483's fixture gets a background review
-  - [ ] The instructions stay under 2,000 characters, and both client modes receive them and see nine tools
+- [x] **26.1 `list_runs`** now returns what `sq runs list --kind all --json` prints, and **`check_run`** finds its record with `find_store()`. Their sentences change to those of D9, in `capabilities.toml`
+- [x] **26.2 `instructions.py`** names `review-work` too, its first line names reviews, and D9's two lines follow the order of calls
+- [x] **26.3 Test it**
+  - [x] The parity test of `list_runs` compares with `--kind all`, as D9 decides. More runs and reviews than `limit`: the newest of both kinds, and `omitted` has the rest. With `pipeline`: runs only
+  - [x] `check_run` equals `sq runs wait --json --timeout 0` for a review that completed, failed, is running and is orphaned. A damaged record: `run_unreadable`
+  - [x] The decoy project of 483's fixture gets a background review
+  - [x] The instructions stay under 2,000 characters, and both client modes receive them and see nine tools
 
 **Commit**: `feat: show background reviews in the MCP server`
 

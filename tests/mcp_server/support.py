@@ -16,9 +16,11 @@ from mcp.types import CallToolResult, TextContent, Tool
 
 from squadron.capabilities import Capability, CapabilityCatalog, load_capabilities
 from squadron.mcp_server.server import TOOLS, build_server
+from squadron.pipeline.background_review import BackgroundReview, BackgroundReviewStore
 from squadron.pipeline.state import StateManager
 from tests.conftest import run_test_git
 from tests.pipeline.actions.review_outcome_support import REVIEW_FILE
+from tests.pipeline.review_record_support import make_live, review_record
 
 #: In the name and the text of everything the decoy project has. The server's own current
 #: directory is that project, so this in a result means that a tool used it.
@@ -133,8 +135,16 @@ def save_review_file(project: Path, *, findings: int = 1, text: str = "Body.") -
     )
 
 
+def review_record_in(
+    store: BackgroundReviewStore, project: Path, *, target: str = "484"
+) -> BackgroundReview:
+    """The record of a review in *project*, not written yet."""
+    root = str(project.resolve())
+    return review_record(store, target=target, project_root=root, working_directory=root)
+
+
 def make_decoy(directory: Path) -> Path:
-    """A project with a pipeline, a review and a run, all named :data:`DECOY`."""
+    """A project with a pipeline, a review, a run and a background review, all named :data:`DECOY`."""
     project = directory / DECOY
     user = project / "project-documents" / "user"
     (user / "pipelines").mkdir(parents=True)
@@ -150,4 +160,6 @@ def make_decoy(directory: Path) -> Path:
     StateManager().init_run(
         DECOY, {}, working_directory=str(project), project_root=str(project.resolve())
     )
+    store = BackgroundReviewStore()
+    make_live(store, review_record_in(store, project, target=DECOY))
     return project

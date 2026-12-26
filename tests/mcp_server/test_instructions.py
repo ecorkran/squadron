@@ -1,4 +1,4 @@
-"""The server's ``instructions`` (slice 483 D8). The process test shows that clients get them."""
+"""The server's ``instructions`` (483 D8, 484 D9). The process test shows that clients get them."""
 
 from __future__ import annotations
 
@@ -35,6 +35,13 @@ def test_they_open_with_what_the_server_does(text: str) -> None:
     capabilities = {each.name: each for each in load_capabilities().capabilities}
     for name in INTRODUCED_CAPABILITIES:
         assert f"{capabilities[name].does} {capabilities[name].use_when}\n" in text
+
+
+def test_they_name_reviews_and_how_to_follow_one(text: str) -> None:
+    assert "review-work" in INTRODUCED_CAPABILITIES
+    assert "reviews" in text.splitlines()[0]
+    assert "Follow a review with check_run too, then read its file with read_review." in text
+    assert "A review never pauses and cannot be resumed: start it again." in text
 
 
 def test_they_say_which_pauses_to_leave_alone(text: str) -> None:

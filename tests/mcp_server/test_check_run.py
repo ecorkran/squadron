@@ -1,4 +1,4 @@
-"""``check_run`` (slice 483 D4 to D6): ``sq runs wait --json``, with a short wait."""
+"""``check_run`` (slice 483 D4 to D6, 484 D9): ``sq runs wait --json``, with a short wait."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ import pytest
 
 from squadron.mcp_server import run_tools
 from squadron.mcp_server.tool_spec import ToolErrorKind
+from squadron.pipeline.background_review import BackgroundReviewStore
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.owned_record import RunOwner
 from squadron.pipeline.pause_kind import CheckpointKind
@@ -21,9 +22,16 @@ from squadron.pipeline.run_wait import WAIT_POLL_INTERVAL_SECONDS, WaitOutcome, 
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.pipeline.state import StateManager
 from tests.cli.background.support import ONE_CALL, Scratch
-from tests.mcp_server.support import connected_to_squadron
+from tests.mcp_server.support import connected_to_squadron, review_record_in
 from tests.pipeline.liveness_support import exited_pid
 from tests.pipeline.pause_support import paused_run
+from tests.pipeline.review_record_support import (
+    damage,
+    make_completed,
+    make_failed,
+    make_live,
+    make_orphaned,
+)
 from tests.pipeline.run_listing_support import begin, end, fail_at, pause_at
 
 
@@ -57,6 +65,26 @@ def _running(project: Path) -> str:
     return _begin(project, pid=os.getpid())
 
 
+def _completed_review(project: Path) -> str:
+    store = BackgroundReviewStore()
+    return make_completed(store, review_record_in(store, project))
+
+
+def _failed_review(project: Path) -> str:
+    store = BackgroundReviewStore()
+    return make_failed(store, review_record_in(store, project))
+
+
+def _orphaned_review(project: Path) -> str:
+    store = BackgroundReviewStore()
+    return make_orphaned(store, review_record_in(store, project))
+
+
+def _running_review(project: Path) -> str:
+    store = BackgroundReviewStore()
+    return make_live(store, review_record_in(store, project))[0]
+
+
 @pytest.fixture
 def made_run(request: pytest.FixtureRequest, scratch: Scratch) -> str:
     """A run made outside the test's event loop, which ``paused_run`` needs."""
@@ -72,6 +100,10 @@ def made_run(request: pytest.FixtureRequest, scratch: Scratch) -> str:
         (_paused, WaitOutcome.PAUSED),
         (_orphaned, WaitOutcome.ORPHANED),
         (_running, WaitOutcome.TIMED_OUT),
+        (_completed_review, WaitOutcome.COMPLETED),
+        (_failed_review, WaitOutcome.FAILED),
+        (_orphaned_review, WaitOutcome.ORPHANED),
+        (_running_review, WaitOutcome.TIMED_OUT),
     ],
     indirect=["made_run"],
 )
@@ -98,6 +130,15 @@ async def test_a_run_that_cannot_be_read_is_an_error(tmp_path: Path) -> None:
     assert "run_id: " in path[1]
     assert too_long[0] == ToolErrorKind.INVALID_ARGUMENTS
     assert "wait_seconds: " in too_long[1]
+
+
+async def test_a_review_that_cannot_be_read_is_an_error(tmp_path: Path) -> None:
+    damaged = _running_review(tmp_path)
+    damage(BackgroundReviewStore(), damaged)
+    async with connected_to_squadron() as caller:
+        kind, message = await caller.failure("check_run", run_id=damaged)
+    assert kind == StartFailureKind.RUN_UNREADABLE
+    assert damaged in message
 
 
 async def test_a_run_without_a_directory_asks_for_one(tmp_path: Path) -> None:
