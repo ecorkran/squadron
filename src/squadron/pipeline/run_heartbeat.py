@@ -30,8 +30,8 @@ class RunHeartbeat:
 
     *claim* is ``True`` only on the resume and item-resume paths; a new run's
     owner was already written by ``init_run(owner=...)`` (D13). The first
-    heartbeat follows one *interval* after enter. *log_path* is recorded with the
-    claim (slice 482 D9).
+    heartbeat follows one *interval* after enter. *log_path* (slice 482 D9) and *model*
+    (#429) are recorded with the claim.
     """
 
     def __init__(
@@ -42,19 +42,27 @@ class RunHeartbeat:
         *,
         claim: bool,
         log_path: str | None = None,
+        model: str | None = None,
     ) -> None:
         self._state_mgr = state_mgr
         self._run_id = run_id
         self._interval = interval
         self._claim = claim
         self._log_path = log_path
+        self._model = model
         self._task: asyncio.Task[None] | None = None
 
     async def __aenter__(self) -> RunHeartbeat:
         if self._claim:
             # A failed claim is fatal: the run must not start without an owner.
             owner = RunOwner.current(max(1, math.ceil(self._interval)))
-            await asyncio.to_thread(self._state_mgr.claim, self._run_id, owner, log_path=self._log_path)
+            await asyncio.to_thread(
+                self._state_mgr.claim,
+                self._run_id,
+                owner,
+                log_path=self._log_path,
+                model=self._model,
+            )
         self._task = asyncio.create_task(self._beat(), name=f"heartbeat:{self._run_id}")
         self._task.add_done_callback(self._report_crash)
         return self

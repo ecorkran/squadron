@@ -58,3 +58,9 @@ def reserved_param_error(key: str) -> str | None:
     """The rejection message for a reserved *key*; ``None`` when it is not reserved."""
     flag = RESERVED_PARAMS.get(key)
     return None if flag is None else f"'{key}' is reserved; use {flag}"
+
+
+def model_param(params: dict[str, object]) -> str | None:
+    """A resumed run's ``model`` param as the resolver's CLI override; ``None`` without one."""
+    model = params.get("model")
+    return str(model) if model else None

@@ -20,6 +20,7 @@ from rich.markup import escape
 from squadron.cli.background.start_failure import printed_failure
 from squadron.integrations.context_forge import ContextForgeClient
 from squadron.pipeline.batch_report import FlagKind, ItemDecision, ItemRerun
+from squadron.pipeline.control_params import model_param
 from squadron.pipeline.item_resume import (
     ResumeExit,
     ResumeOutcome,
@@ -148,7 +149,7 @@ def _resume_one(
         return await run_pipeline_sdk(
             pipeline,
             params,
-            model_override=model,
+            model_override=model_param(params),
             run_id=run_id,
             from_step=rerun.report.step_name,
             strict=strict,

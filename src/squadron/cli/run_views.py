@@ -78,6 +78,8 @@ def render_run_status(state: RunState) -> None:
         f"[bold]Updated:[/bold]  {state.updated_at:%Y-%m-%d %H:%M:%S}",
         f"[bold]Steps:[/bold]    {len(state.completed_steps)} completed",
     ]
+    if state.resume_model is not None:
+        lines.append(f"[bold]Model:[/bold]    {escape(state.resume_model)} (set by a resume)")
     if state.checkpoint is not None:
         checkpoint = state.checkpoint
         lines.append(

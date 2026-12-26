@@ -217,3 +217,14 @@ async def test_a_complete_slice_fast_forwarded_into_the_target_still_reconciles(
     assert outcome.exit is ResumeExit.RESOLVED
     body.assert_not_awaited()
     assert project.record("401").reason == RECONCILED_REASON
+
+
+@pytest.mark.asyncio
+async def test_an_item_runs_on_the_model_a_resume_gave_the_run(project: Project) -> None:
+    StateManager(runs_dir=project.runs_dir).record_resume_model(project.run_id, "sonnet")
+    body = AsyncMock()
+
+    await _resume(project, "401", body)
+
+    assert body.await_args is not None
+    assert body.await_args.args[1]["model"] == "sonnet"

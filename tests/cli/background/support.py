@@ -30,6 +30,7 @@ from tests.conftest import run_test_git
 SQ = Path(sys.executable).parent / "sq"
 WORKER_MODULE = "squadron.cli.background.worker"
 ALIAS = "stub"
+OTHER_ALIAS = "other"
 #: Long enough for a loaded machine; a test that reaches it has failed.
 PATIENCE_S = 60.0
 _POLL_S = 0.05
@@ -46,6 +47,7 @@ WITH_WORD = "with-word"
 TWO_CALLS = "two-calls"
 OWN_MODEL = "own-model"
 NO_MODEL = "no-model"
+PAUSING_ON_MODEL = "pausing-on-model"
 
 PIPELINES = {
     # One model call.
@@ -66,6 +68,10 @@ PIPELINES = {
     # Runs on the model of ``--model``.
     OWN_MODEL: f"description: d\nparams:\n  model: {ALIAS}\nsteps:\n"
     '  - dispatch:\n      name: ask\n      model: "{model}"\n      prompt: hello\n',
+    # ``PAUSING``, on the model of ``--model``.
+    PAUSING_ON_MODEL: f"description: d\nparams:\n  model: {ALIAS}\n"
+    f"{_LOOP}      until: review.pass\n      on_exhaust: checkpoint\n"
+    '      steps:\n        - dispatch:\n            model: "{model}"\n            prompt: hello\n',
     # Names no model, so only ``--model`` gives it one.
     NO_MODEL: "description: d\nparams: {}\nsteps:\n"
     "  - dispatch:\n      name: ask\n      prompt: hello\n",
@@ -87,6 +93,7 @@ class StubModel:
 
     def __init__(self) -> None:
         self.requests = 0
+        self.asked: list[str] = []  # the model id of each request
         self._count_lock = threading.Lock()
         self._answer = threading.Event()
         self._answer.set()
@@ -118,8 +125,9 @@ class StubModel:
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self) -> None:
-                self.rfile.read(int(self.headers["Content-Length"]))
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 with stub._count_lock:
+                    stub.asked.append(body["model"])
                     stub.requests += 1
                 stub._answer.wait()
                 try:
@@ -328,6 +336,7 @@ def write_home(home: Path, model: StubModel) -> None:
     )
     (config / "models.toml").write_text(
         f'[aliases.{ALIAS}]\nprofile = "{ALIAS}"\nmodel = "stub-model"\n'
+        f'[aliases.{OTHER_ALIAS}]\nprofile = "{ALIAS}"\nmodel = "other-model"\n'
     )
 
 

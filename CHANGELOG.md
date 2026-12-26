@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When two `sq run --resume` of the same run start at the same moment, only one gets it. The other exits 1 with the message for a run in progress. Before, both could run.
 - `sq auth status` and `sq doctor` accept a model server on localhost without an API key, as the runs already did.
 - When a new run loses its session, the message names the run's id instead of `unknown`.
+- `sq run --resume <run-id> --model <alias>` runs the remaining steps on that model. Steps that take the pipeline's `model` parameter, as in `P6` and most shipped pipelines, kept the old model without saying so. The run keeps the new model for later resumes (#429).
 - `sq pipelines list` skips a pipeline file that is not UTF-8 with a warning, like any other broken file, instead of crashing.
 
 ## [0.26.2] - 20261224

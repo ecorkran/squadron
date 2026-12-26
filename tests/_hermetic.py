@@ -8,9 +8,15 @@ half-hour-offset timezone.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from squadron.providers.profiles import BUILT_IN_PROFILES
+
+#: Typer colours its output on GitHub Actions even when nothing reads it from a terminal, and
+#: the codes split the words a test looks for. Typer reads this once, when it is first
+#: imported, so it is set here and not in a fixture; ``sq`` processes inherit it.
+os.environ["_TYPER_FORCE_DISABLE_TERMINAL"] = "1"
 
 PINNED_TZ = "Asia/Kolkata"
 PINNED_COLUMNS = "80"
