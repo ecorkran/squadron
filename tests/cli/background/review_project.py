@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
 from squadron.recipes.recipe_search import PROJECT_RECIPES_DIR
 from squadron.review.persistence import REVIEWS_DIR, TASKS_DIR
+from squadron.review.reviews_dir import unnamed_reviews_dir
 from tests.cli.background.support import ALIAS, OTHER_ALIAS, Scratch
 from tests.conftest import run_test_git
 from tests.review.task_gate_support import CLEAN_BODY, OFFENDING_BODY
@@ -122,6 +125,19 @@ FAILING = answer("FAIL", Finding("FAIL", "wrong result"))
 def saved_reviews(project: Path) -> list[str]:
     """The names of the review files in the project's reviews directory."""
     return sorted(path.name for path in (project / REVIEWS_DIR).iterdir() if path.is_file())
+
+
+def unnamed_file(receipt: Mapping[str, object]) -> Path:
+    """Where the background review of *receipt* is saved when it has no name."""
+    return unnamed_reviews_dir() / f"{receipt['run_id']}.md"
+
+
+#: What two reviews of one thing differ in: dates and durations.
+_TIMES = re.compile(r"(dateCreated|dateUpdated|[Dd]uration\w*): .*")
+
+
+def without_times(path: Path) -> str:
+    return _TIMES.sub("*", path.read_text())
 
 
 def start_review(scratch: Scratch, *arguments: str) -> dict[str, object]:

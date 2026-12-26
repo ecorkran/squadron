@@ -92,10 +92,11 @@ def unnamed_target(document: str | None, cwd: str, rules_source: RulesSource) ->
     return UnnamedTarget(hook.run_id, document, cwd, rules_source)
 
 
-def mark_started(start: ReviewStart | None, reviewer: ResolvedReviewer) -> None:
+def mark_started(start: ReviewStart | None, reviewer: ResolvedReviewer | None) -> None:
     """Record the review and tell the launcher that it runs; only the first call counts.
 
     Every check that needs no model comes before this, and the first model call after it.
+    *reviewer* is ``None`` for a review that is decided without a model.
 
     Raises:
         StartFailure: a credential is missing, the target is being reviewed, or the start
@@ -103,7 +104,8 @@ def mark_started(start: ReviewStart | None, reviewer: ResolvedReviewer) -> None:
     """
     if start is None or current_review_job() is not None:
         return
-    for alias, profile in reviewer.profiles:
+    profiles = () if reviewer is None else reviewer.profiles
+    for alias, profile in profiles:
         check_profile(profile, "the review" if alias is None else f"model '{alias}'")
     # Before ready: once the launcher says go, little may still take time.
     directory = start.working_directory
@@ -122,7 +124,7 @@ def mark_started(start: ReviewStart | None, reviewer: ResolvedReviewer) -> None:
             review_type=start.review_type,
             target=start.target,
             named=start.named,
-            model=reviewer.name,
+            model=None if reviewer is None else reviewer.name,
             working_directory=str(directory),
             project_root=None if project_root is None else str(project_root),
             log_path=start.hook.log_path,

@@ -311,8 +311,8 @@ usageByModel:
 
 ## Task 17 — `sq review tasks --background`
 
-- [ ] **17.1 The option and the decorator**. The target is the slice's index, for a number and for a path that Context Forge matches, else the path as given. Without a slice, the save step uses 16.2's function. One `ReviewStart` serves all parts, so `mark_started()` acts for the first one only. The merge-step gate marks the start, without a reviewer, before its first result is saved
-- [ ] **17.2 Test it** with real processes: the same file as in the foreground; a file with a merge step is `completed` with FAIL, no request to the model, and `model` is `null`; a path without `cf` gives an unnamed file; split files give one record with both files; the provider fails on the second: `provider_error`, and the record has the first file only
+- [x] **17.1 The option and the decorator**. The target is the slice's index, for a number and for a path that Context Forge matches, else the path as given. Without a slice, the save step uses 16.2's function. One `ReviewStart` serves all parts, so `mark_started()` acts for the first one only. The merge-step gate marks the start, without a reviewer, before its first result is saved
+- [x] **17.2 Test it** with real processes: the same file as in the foreground; a file with a merge step is `completed` with FAIL, no request to the model, and `model` is `null`; a path without `cf` gives an unnamed file; split files give one record with both files; the provider fails on the second: `provider_error`, and the record has the first file only
 
 **Commit**: `feat: review a task file in the background`
 

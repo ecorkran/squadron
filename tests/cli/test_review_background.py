@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from typing import Annotated
 
@@ -26,6 +25,8 @@ from tests.cli.background.review_project import (
     refused_review,
     saved_reviews,
     start_review,
+    unnamed_file,
+    without_times,
 )
 from tests.cli.background.support import ALIAS, CfMode, Scratch, finish
 
@@ -165,12 +166,6 @@ def test_a_directory_that_is_not_writable() -> None:
 
 DESIGN = design_file(SLICE)
 SLICE_REVIEW = f"{SLICE}-review.slice.example.md"
-#: What two reviews of one thing differ in: dates and durations.
-_TIMES = re.compile(r"(dateCreated|dateUpdated|[Dd]uration\w*): .*")
-
-
-def _without_times(path: Path) -> str:
-    return _TIMES.sub("*", path.read_text())
 
 
 @pytest.mark.parametrize("arguments", [["--max", "2"], ["--revise-model", ALIAS], ["--no-save"]])
@@ -183,7 +178,7 @@ def test_options_that_a_slice_review_refuses(review_scratch: Scratch, arguments:
 def test_a_slice_by_number(review_scratch: Scratch) -> None:
     file = review_scratch.project / REVIEWS_DIR / SLICE_REVIEW
     assert review_scratch.run_sq("review", "slice", str(SLICE), "--model", ALIAS).code == 0
-    in_the_foreground = _without_times(file)
+    in_the_foreground = without_times(file)
     file.unlink()
     review_scratch.model.hold()
 
@@ -214,7 +209,7 @@ def test_a_slice_by_number(review_scratch: Scratch) -> None:
     assert (record.status, record.failure, record.post) == ("completed", None, None)
     # The stub's answer has no Coverage section, which makes its PASS a CONCERNS.
     assert [(saved.path, saved.verdict) for saved in record.reviews] == [(str(file), "CONCERNS")]
-    assert _without_times(file) == in_the_foreground
+    assert without_times(file) == in_the_foreground
     assert "Saved review to " in log.read_text()
 
 
@@ -236,7 +231,7 @@ def test_a_design_by_its_path_without_context_forge(review_scratch: Scratch) -> 
     assert receipt["review"] == {"type": "slice", "target": DESIGN}
     record = review_scratch.wait_for_review(receipt)
     assert (record.status, record.named) == ("completed", False)
-    file = Path.home() / ".config" / "squadron" / "reviews" / "unnamed" / f"{receipt['run_id']}.md"
+    file = unnamed_file(receipt)
     assert [saved.path for saved in record.reviews] == [str(file)]
     assert "targetKind: unnamed" in file.read_text()
     assert saved_reviews(review_scratch.project) == []

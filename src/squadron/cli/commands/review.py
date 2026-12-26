@@ -1416,7 +1416,7 @@ def review_arch(
 
 
 @review_app.command("tasks", **STRAY_PARAM_COMMAND)
-@reports_review_start
+@background_review(ReviewType.TASKS)
 def review_tasks(
     ctx: typer.Context,
     input_file: str = typer.Argument(help="Task breakdown file to review (or slice number)"),
@@ -1446,6 +1446,7 @@ def review_tasks(
     use_json: bool = typer.Option(False, "--json", help="Output and save as JSON instead of markdown"),
     no_save: bool = typer.Option(False, "--no-save", help="Suppress review file save"),
     rules_dir_flag: str | None = typer.Option(None, "--rules-dir", help="Rules directory override"),
+    background: bool = typer.Option(False, "--background", help=BACKGROUND_OPTION_HELP),
 ) -> None:
     """Run a task plan review.
 
@@ -1485,6 +1486,13 @@ def review_tasks(
         task_file_paths = [input_file]
         slice_info = _slice_for_path(input_file, DocumentKind.TASKS)
 
+    review_cwd, resolved_rules_dir, rules_source = _resolve_review_cwd(cwd, rules_dir_flag)
+    start = review_start(
+        ReviewType.TASKS,
+        input_file if slice_info is None else str(slice_info["index"]),
+        named=slice_info is not None,
+        directory=review_cwd,
+    )
     if not against:
         raise printed_failure(
             StartFailureKind.MISSING_PARAMETER, "--against is required when not using a slice number."
@@ -1494,7 +1502,6 @@ def review_tasks(
         output = OutputMode.JSON
 
     verbosity = _resolve_verbosity(verbose)
-    review_cwd, resolved_rules_dir, rules_source = _resolve_review_cwd(cwd, rules_dir_flag)
 
     results: list[tuple[str, ReviewResult]] = []
     # Seeded with the least-serious outcome; each part's own outcome is folded
@@ -1502,26 +1509,27 @@ def review_tasks(
     outcome = SaveOutcome.SUPPRESSED
     parts = review_parts(task_file_paths)
     part_inputs = [{"input": part.input_path, "against": against, "cwd": review_cwd} for part in parts]
+    # Without a slice there is one part: the path as given.
+    place = _slice_place(slice_info, input_file, review_cwd, rules_source)
 
     def _save_part(
         part_result: ReviewResult, path: str, suf: str | None, paths: list[Path]
     ) -> SaveOutcome:
-        def _save(info: SliceInfo) -> bool:
+        def _save(place: _SavePlace) -> bool:
             return _save_and_report(
                 part_result,
                 "tasks",
-                SliceTarget(info, cwd=review_cwd, rules_source=rules_source),
+                place.target,
                 as_json=use_json,
                 json_stdout=output == OutputMode.JSON,
                 input_file=path,
                 name_suffix=suf,
-                project_name=info["project"],
+                project_name=place.project_name,
                 saved_paths=paths,
+                reviews_dir=place.reviews_dir,
             )
 
-        return _resolve_save_outcome(
-            no_save=no_save, target=slice_info, save=_save, review_type="tasks"
-        )
+        return _resolve_save_outcome(no_save=no_save, target=place, save=_save, review_type="tasks")
 
     def _persist_part(part: ReviewPart) -> CliPersist[SaveOutcome]:
         return CliPersist(
@@ -1532,6 +1540,7 @@ def review_tasks(
     # gate's FAIL result in their own slot, clean parts get nothing, no model runs.
     gate_results = _gate_task_parts(part_inputs)
     if gate_results:
+        mark_started(start, None)
         for part in parts:
             gated = gate_results.get(part.input_path)
             if gated is not None:
@@ -1565,6 +1574,7 @@ def review_tasks(
             no_save=no_save,
             failure_name_suffix=suffix,
             persist=persist,
+            start=start,
         )
         results.append((task_path, result))
         # Every part is saved before the next runs: the reviews have already been
