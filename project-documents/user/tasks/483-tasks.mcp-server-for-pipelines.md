@@ -67,10 +67,10 @@ usageByModel:
 
 ## Task 2 — The list of pipelines for a directory
 
-- [ ] **2.1 `pipelines_document(directory: Path)`** in `pipeline/pipeline_listing.py` returns the array that `sq pipelines list --json --cwd DIR` prints: the pipelines found with `project_pipelines_dir(directory)`, each through `pipeline_document()`, sorted by name. The command calls it
-- [ ] **2.2 Test it** in `tests/pipeline/test_pipeline_listing.py`
-  - [ ] A project pipeline of the directory is in the list, and one of the current directory is not
-  - [ ] The tests of `sq pipelines` pass unchanged
+- [x] **2.1 `pipelines_document(directory: Path)`** in `pipeline/pipeline_listing.py` returns the array that `sq pipelines list --json --cwd DIR` prints: the pipelines found with `project_pipelines_dir(directory)`, each through `pipeline_document()`, sorted by name. The command calls it
+- [x] **2.2 Test it** in `tests/pipeline/test_pipeline_listing.py`
+  - [x] A project pipeline of the directory is in the list, and one of the current directory is not
+  - [x] The tests of `sq pipelines` pass unchanged
 
 **Commit**: `refactor(pipeline): build the list of pipelines in one function`
 
