@@ -427,11 +427,12 @@ The project's Python rules require a load test for concurrent code.
 
 ## Task 27 — Documentation
 
-- [ ] **27.1 `docs/COMMANDS.md`**: a section `## review --background` with what it refuses, the receipt, the kinds of D3, the ends of D6, where an unnamed review is saved, and the records directory, whose finished records stay until they are pruned. `runs list`, `wait` and `prune` get `--kind` and the keys of a review
-  - [ ] 482's test on kinds covers both sections and no longer leaves any out
-- [ ] **27.2 `docs/MCP.md`**: `start_review` with its arguments, and both kinds in `list_runs` and `check_run`
-- [ ] **27.3 `docs/AGENT-OVERVIEW.md`**: how to start and follow a review in the background. The page keeps its word limit, and its examples parse
-- [ ] **27.4 `CHANGELOG.md`**, under `[Unreleased]`: `--background` for `sq review`, `--kind`, the new key `review`, and `start_review`
+- [x] **27.1 `docs/COMMANDS.md`**: a section `## review --background` with what it refuses, the receipt, the kinds of D3, the ends of D6, where an unnamed review is saved, and the records directory, whose finished records stay until they are pruned. `runs list`, `wait` and `prune` get `--kind` and the keys of a review
+  - [x] 482's test on kinds covers both sections and no longer leaves any out
+- [x] **27.2 `docs/MCP.md`**: `start_review` with its arguments, and both kinds in `list_runs` and `check_run`
+- [x] **27.3 `docs/AGENT-OVERVIEW.md`**: how to start and follow a review in the background. The page keeps its word limit, and its examples parse
+- [x] **27.4 `CHANGELOG.md`**, under `[Unreleased]`: `--background` for `sq review`, `--kind`, the new key `review`, and `start_review`
+  - Decided: the entry on `sq-mcp`, which is not released yet, names `start_review` instead of a second entry
 
 **Commit**: `docs: describe background reviews`
 

@@ -1,8 +1,8 @@
 # MCP server
 
-`sq-mcp` gives an AI agent squadron's pipelines as tools: list them, start and resume runs, follow a run, read its reviews, record what was done with a finding, and see what was spent. The agent needs no shell. A run goes on when the session that started it ends, and any later session finds it again.
+`sq-mcp` gives an AI agent squadron's pipelines and reviews as tools: list pipelines, start and resume runs, start a review, follow either, read a review, record what was done with a finding, and see what was spent. The agent needs no shell. A run or a review goes on when the session that started it ends, and any later session finds it again.
 
-`sq-mcp` is installed with squadron. A client starts it and talks to it over standard input and output. It keeps nothing between calls: two sessions and a shell see the same runs.
+`sq-mcp` is installed with squadron. A client starts it and talks to it over standard input and output. It keeps nothing between calls: two sessions and a shell see the same runs and reviews.
 
 ## Set it up
 
@@ -66,7 +66,7 @@ A result is the JSON document that the `sq` command prints. `directory` is alway
 | `start_pipeline` | `directory`, `pipeline`, `target?`, `params?`, `start_new?`, `max_cost_usd?` | The start document of [`sq run --background`](COMMANDS.md#run---background) |
 | `resume_run` | `run_id`, `instructions?`, `decision?`, `max_cost_usd?` | The same |
 | `start_review` | `directory`, `review_type`, `target?`, `against?`, `diff?`, `model?`, `post?`, `inline?` | The start document of [`sq review --background`](COMMANDS.md#review---background) |
-| `list_runs` | `directory?`, `pipeline?`, `include_finished?`, `limit?` | `runs`: the list of [`sq runs list --json`](COMMANDS.md#runs-list), and `omitted` |
+| `list_runs` | `directory?`, `pipeline?`, `include_finished?`, `limit?` | `runs`: the list of [`sq runs list --kind all --json`](COMMANDS.md#runs-list), and `omitted` |
 | `check_run` | `run_id`, `wait_seconds?`, `directory?` | The document of [`sq runs wait --json`](COMMANDS.md#runs-wait) |
 | `read_review` | `directory`, `review_file` | The document of [`sq review show --json`](COMMANDS.md#review-show) |
 | `record_finding_outcome` | `directory`, `review_file`, `number`, `outcome`, `reason` | The finding as recorded, as [`sq review outcome set --json`](COMMANDS.md#review-outcome-set) prints it |
@@ -97,13 +97,13 @@ A result is the JSON document that the `sq` command prints. `directory` is alway
 - An argument that the type does not have, or a missing `target` of `slice`, `tasks` or `arch`, is `invalid_arguments`.
 - `post` publishes the review to the pull request, under the account that `gh` is signed in with. `inline` also puts the findings beside the code. Nothing is published unless `post` is `true`.
 - One review of a target runs at a time. Another start is refused with `review_running`, whose `holder` names the first.
-- A review never pauses and cannot be resumed. Start it again.
+- Follow it with `check_run`, by the `run_id` of the result. A review never pauses and cannot be resumed. Start it again.
 
-**`check_run`** answers at once, or waits up to `wait_seconds` (at most 30) for the run to stop. The outcome `timed_out` means that it is still running. `directory` is only for an old run that did not record its own.
+**`check_run`** takes the id of a run or of a review; `kind` in the result says which it is. It answers at once, or waits up to `wait_seconds` (at most 30) for it to stop. The outcome `timed_out` means that it is still running. For a review, `completed` means that there is a verdict and not that it is a good one: the verdict and the file are in `reviews`. `directory` is only for an old run that did not record its own.
 
-**`list_runs`** without `directory` covers every project on the machine. It lists running, paused, failed and orphaned runs; `include_finished` adds the completed ones.
+**`list_runs`** without `directory` covers every project on the machine. It lists running, paused, failed and orphaned runs, and the reviews that `start_review` or `sq review --background` started and that have not completed. `kind` tells them apart. `include_finished` adds the completed ones of both. With `pipeline` it lists runs only.
 
-**`read_review`** takes a path from the `reviews` of a run, with the run's `working_directory` as `directory`. Any file that is not a saved review is refused. `text` is cut at 40,000 characters, and `text_truncated` says so.
+**`read_review`** takes a path from the `reviews` that `check_run` returns, with the `working_directory` of that run or review as `directory`. Any file that is not a saved review is refused. `text` is cut at 40,000 characters, and `text_truncated` says so.
 
 **`record_finding_outcome`** takes the `number` in a finding's `outcome` and one of `fixed`, `wrong`, `intended` and `not-worth-fixing`. It is refused for a finding that the run's reviser answered.
 
@@ -128,8 +128,8 @@ A failed call has `isError`. Its text starts with the kind and the message. The 
 
 | Kind | Tools | Cause |
 |---|---|---|
-| `run_not_found` | `check_run`, `resume_run`, `report_usage` | No run has this id |
-| `run_unreadable` | `check_run`, `resume_run`, `report_usage` | The record of the run is damaged |
+| `run_not_found` | `check_run`, `resume_run`, `report_usage` | No run has this id, and for `check_run` no review either |
+| `run_unreadable` | `check_run`, `resume_run`, `report_usage` | The record of the run, or for `check_run` of the review, is damaged |
 | `directory_unknown` | `check_run`, `resume_run` | An old run that did not record its directory. Give `directory` to `check_run`; resume it in a shell |
 | `git_failed` | `list_runs` | `git` cannot be run in `directory` |
 
