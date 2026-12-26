@@ -143,24 +143,25 @@ usageByModel:
 
 ## Task 8 — `sq review show` (D7)
 
-- [ ] **8.1 Create `review/saved_review.py`**: `read_saved_review(path: Path)` returns the document of D7's table, with every `outcome` and `outcomes_error` `null` and `text_truncated` `false`
-  - [ ] It reads with `split_document()` and `parse_frontmatter()`. A key that is absent is `null`. A number, such as a date, becomes text
-  - [ ] `SavedReviewError` for a file that is missing, cannot be read or decoded, has no frontmatter, or whose `docType` is not `DocType.REVIEW`. The message names the path and never holds content of the file
-- [ ] **8.2 Test it** in `tests/review/test_saved_review.py`
-  - [ ] A review that `save_review_result()` wrote, with findings with and without a location
-  - [ ] A review with no findings, and a provider failure: `provider_failure` is `true`, the verdict is `UNKNOWN`, and the text is there
-  - [ ] A `.env` file, a design document, a directory, a missing file and bytes that are not UTF-8: `SavedReviewError` without any of the content
-  - [ ] Every file in `project-documents/user/reviews/` whose frontmatter parses and has the `docType` `review` reads, and at least one is found
-- [ ] **8.3 Add the outcomes**: `with_outcomes(document, store, directory)` in `review_outcome_edit.py` (D7, "Matching")
-  - [ ] The newest record of the file. A finding matches on the id, on the text of the finding, which is `title` in the record and `summary` in the review, both with runs of whitespace as one space, and, when the record names more than one review file, on `input_file` being the review's `sourceDocument`
-  - [ ] `MetrologyIdentityError`, `MetrologyStoreError` and `OSError` give `outcomes_error`, and the review is still returned
-- [ ] **8.4 Test that** in `test_review_outcome_edit.py`
-  - [ ] No record: every `outcome` is `null`, and so is `outcomes_error`
-  - [ ] A part of a split review, where two parts have an `F001`: only that part's outcomes
-  - [ ] A file overwritten by a later review that opened no record, with the same id and another title: every `outcome` is `null`
-  - [ ] A project with no remote and no recorded id: the reason in `outcomes_error`
-- [ ] **8.5 The command** in `cli/commands/review_show.py`, registered on `review_app` as `review_pr.py` is, with its import beside that one in `cli/app.py`, before `review_app` is added to `app`: `sq review show FILE [--json]`, relative to the current directory. Without `--json` it prints the review's text. `SavedReviewError` is one line on stderr and exit 1
-- [ ] **8.6 Test the command** in `tests/cli/test_review_show.py`: both forms; with an outcome recorded; a refused file, with nothing on stdout
+- [x] **8.1 Create `review/saved_review.py`**: `read_saved_review(path: Path)` returns the document of D7's table, with every `outcome` and `outcomes_error` `null` and `text_truncated` `false`
+  - [x] It reads with `split_document()` and `parse_frontmatter()`. A key that is absent is `null`. A number, such as a date, becomes text
+  - Decided: the document also has `source_document`, which 8.3 needs to match the parts of a split review. D7's table lists it
+  - [x] `SavedReviewError` for a file that is missing, cannot be read or decoded, has no frontmatter, or whose `docType` is not `DocType.REVIEW`. The message names the path and never holds content of the file
+- [x] **8.2 Test it** in `tests/review/test_saved_review.py`
+  - [x] A review that `save_review_result()` wrote, with findings with and without a location
+  - [x] A review with no findings, and a provider failure: `provider_failure` is `true`, the verdict is `UNKNOWN`, and the text is there
+  - [x] A `.env` file, a design document, a directory, a missing file and bytes that are not UTF-8: `SavedReviewError` without any of the content
+  - [x] Every file in `project-documents/user/reviews/` whose frontmatter parses and has the `docType` `review` reads, and at least one is found
+- [x] **8.3 Add the outcomes**: `with_outcomes(document, store, directory)` in `review_outcome_edit.py` (D7, "Matching")
+  - [x] The newest record of the file. A finding matches on the id, on the text of the finding, which is `title` in the record and `summary` in the review, both with runs of whitespace as one space, and, when the record names more than one review file, on `input_file` being the review's `sourceDocument`
+  - [x] `MetrologyIdentityError`, `MetrologyStoreError` and `OSError` give `outcomes_error`, and the review is still returned
+- [x] **8.4 Test that** in `test_review_outcome_edit.py`
+  - [x] No record: every `outcome` is `null`, and so is `outcomes_error`
+  - [x] A part of a split review, where two parts have an `F001`: only that part's outcomes
+  - [x] A file overwritten by a later review that opened no record, with the same id and another title: every `outcome` is `null`
+  - [x] A project with no remote and no recorded id: the reason in `outcomes_error`
+- [x] **8.5 The command** in `cli/commands/review_show.py`, registered on `review_app` as `review_pr.py` is, with its import beside that one in `cli/app.py`, before `review_app` is added to `app`: `sq review show FILE [--json]`, relative to the current directory. Without `--json` it prints the review's text. `SavedReviewError` is one line on stderr and exit 1
+- [x] **8.6 Test the command** in `tests/cli/test_review_show.py`: both forms; with an outcome recorded; a refused file, with nothing on stdout
 
 **Commit**: `feat: read a saved review with sq review show`
 

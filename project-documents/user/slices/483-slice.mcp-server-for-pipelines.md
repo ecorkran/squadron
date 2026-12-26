@@ -265,6 +265,7 @@ The architecture has `sq` learn what the server needs.
   |---|---|
   | `review_file` | The file's absolute path |
   | `review_type`, `verdict`, `model`, `reviewed_sha`, `run_id`, `date` | The frontmatter's `reviewType`, `verdict`, `aiModel`, `reviewedSha`, `runId` and `dateCreated`; `null` when absent |
+  | `source_document` | The frontmatter's `sourceDocument`: what was reviewed; `null` when absent. The outcomes of a split review are matched on it |
   | `provider_failure` | `true` when the frontmatter has `providerFailure`: the file records a failed call and not a review |
   | `findings` | `id`, `severity`, `category`, `summary` and `location` of each, as in the frontmatter, and `outcome` |
   | `findings[].outcome` | The finding's entry in the file's newest outcome record, including the `number` that `record_finding_outcome` takes; `null` when there is none |
