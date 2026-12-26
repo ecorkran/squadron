@@ -15,7 +15,8 @@ from types import TracebackType
 
 from squadron.config.keys import RUN_HEARTBEAT_INTERVAL_KEY
 from squadron.config.manager import get_positive_int_config
-from squadron.pipeline.state import RunOwner, StateManager
+from squadron.pipeline.owned_record import RunOwner
+from squadron.pipeline.state import StateManager
 
 _logger = logging.getLogger(__name__)
 

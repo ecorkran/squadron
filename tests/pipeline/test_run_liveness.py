@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from squadron.pipeline.owned_record import RUNNING_STATUS, RunOwner
 from squadron.pipeline.run_liveness import (
     STALE_HEARTBEAT_INTERVALS,
     RunLiveness,
@@ -15,7 +16,7 @@ from squadron.pipeline.run_liveness import (
     is_live,
     process_alive,
 )
-from squadron.pipeline.state import RUNNING_STATUS, RunOwner, RunState
+from squadron.pipeline.state import RunState
 from tests.pipeline.liveness_support import exited_pid
 
 NOW = datetime(2026, 10, 7, 12, 0, tzinfo=UTC)

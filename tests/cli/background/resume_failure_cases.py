@@ -8,9 +8,10 @@ from collections.abc import Callable
 import pytest
 
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
+from squadron.pipeline.owned_record import RunOwner
 from squadron.pipeline.run_log import run_log_path
 from squadron.pipeline.start_failure_kind import StartFailureKind as Kind
-from squadron.pipeline.state import ExecutionMode, RunOwner, StateManager
+from squadron.pipeline.state import ExecutionMode, StateManager
 from tests.cli.background.failure_cases import (
     READY,
     RUN,
@@ -95,7 +96,8 @@ def _failed_without_config(scratch: Scratch, monkeypatch: pytest.MonkeyPatch) ->
 
 #: Claims the run as the worker would, and says nothing more.
 CLAIM = (
-    READY + "from squadron.pipeline.state import RunOwner, StateManager\n"
+    READY + "from squadron.pipeline.owned_record import RunOwner\n"
+    "from squadron.pipeline.state import StateManager\n"
     "StateManager().claim(argument['run_id'], RunOwner.current(30), log_path=argument['log_path'])\n"
 )
 

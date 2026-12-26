@@ -11,7 +11,7 @@ projectState: 0.26.2 released; initiative 480 has its architecture, slice plan, 
   (mcp 2.x) is built yet, and all of them have to be before this slice starts
 dateCreated: 20261225
 dateUpdated: 20261225
-status: not_started
+status: in_progress
 turns: 50
 promptTokens: 3640710
 cachedTokens: 3289617
@@ -56,15 +56,15 @@ usageByModel:
 
 ## Task 1 — The part both records share (`src/squadron/pipeline/owned_record.py`)
 
-- [ ] **1.1 Create the module** (Migration Plan). It imports nothing from `state.py`, which imports it
-  - [ ] `RunOwner` and `RUNNING_STATUS` move there from `state.py`. Nothing is re-exported; every importer is updated, in `src/` and `tests/`
-  - [ ] `OwnedRecord(BaseModel)` with `status`, `updated_at`, `owner`, `heartbeat_at` and `progress_at`. `RunState` inherits from it and no longer declares them
-  - [ ] `RecordKind`, a `StrEnum` with `run` and `review`. The constant that 481 uses for `kind` gives way to it
-- [ ] **1.2 `run_liveness.py`**: `assess_liveness()` and `is_live()` take an `OwnedRecord`
-- [ ] **1.3 `run_wait.py`**: `wait_for_run()` takes any store with `load(run_id)`, a small protocol that is generic in the record. `WaitResult.state` has the type of that record. `_poll()` takes the same store, `_already_seen()` and `orphaned_message()` an `OwnedRecord` or `None`, so the module no longer imports `StateManager` or `RunState`
-- [ ] **1.4 Test it**
-  - [ ] `tests/pipeline/test_owned_record.py`: a state file written before this task, kept as a fixture, loads with every value as before. A saved `RunState` has the same keys as that file
-  - [ ] `test_run_liveness.py`, `test_run_wait.py`, `test_run_heartbeat.py` and `test_state.py` pass with changed imports only
+- [x] **1.1 Create the module** (Migration Plan). It imports nothing from `state.py`, which imports it
+  - [x] `RunOwner` and `RUNNING_STATUS` move there from `state.py`. Nothing is re-exported; every importer is updated, in `src/` and `tests/`
+  - [x] `OwnedRecord(BaseModel)` with `status`, `updated_at`, `owner`, `heartbeat_at` and `progress_at`. `RunState` inherits from it and no longer declares them
+  - [x] `RecordKind`, a `StrEnum` with `run` and `review`. The constant that 481 uses for `kind` gives way to it
+- [x] **1.2 `run_liveness.py`**: `assess_liveness()` and `is_live()` take an `OwnedRecord`
+- [x] **1.3 `run_wait.py`**: `wait_for_run()` takes any store with `load(run_id)`, a small protocol that is generic in the record. `WaitResult.state` has the type of that record. `_poll()` takes the same store, `_already_seen()` and `orphaned_message()` an `OwnedRecord` or `None`, so the module no longer imports `StateManager` or `RunState`
+- [x] **1.4 Test it**
+  - [x] `tests/pipeline/test_owned_record.py`: a state file written before this task, kept as a fixture, loads with every value as before. A saved `RunState` has the same keys as that file
+  - [x] `test_run_liveness.py`, `test_run_wait.py`, `test_run_heartbeat.py` and `test_state.py` pass with changed imports only
 
 **Commit**: `refactor(pipeline): share owner and heartbeat between record types`
 

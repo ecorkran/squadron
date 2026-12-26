@@ -8,11 +8,12 @@ import pytest
 
 from squadron.pipeline.batch_report import BatchItemRecord, BatchReport, ItemOutcome
 from squadron.pipeline.executor import ExecutionStatus
+from squadron.pipeline.owned_record import RUNNING_STATUS
 from squadron.pipeline.pause_kind import CheckpointKind, checkpoint_kind
 from squadron.pipeline.resume_options import PAUSE_OFFERS, ResumeAction, ResumeOption, resume_options
 from squadron.pipeline.run_liveness import RunLiveness
 from squadron.pipeline.run_resume import DefinitionCache, resolve_resume, run_definition_loader
-from squadron.pipeline.state import RUNNING_STATUS, RunState, StateManager
+from squadron.pipeline.state import RunState, StateManager
 from tests.pipeline.pause_support import (
     WORK_STEP,
     action,

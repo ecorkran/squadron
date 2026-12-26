@@ -35,11 +35,11 @@ from squadron.pipeline.loader import (
     project_pipelines_dir,
 )
 from squadron.pipeline.models import PipelineDefinition
+from squadron.pipeline.owned_record import RUNNING_STATUS
 from squadron.pipeline.producer_only import ProducerOnlyError, narrow_for_params
 from squadron.pipeline.run_liveness import RunLiveness
 from squadron.pipeline.state import (
     RESUMABLE_STATUSES,
-    RUNNING_STATUS,
     RunState,
     first_unfinished_step_of,
 )

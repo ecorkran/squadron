@@ -18,8 +18,8 @@ from pathlib import Path
 from squadron.pipeline.batch_report import BatchReport
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.models import PipelineDefinition
+from squadron.pipeline.owned_record import RUNNING_STATUS, RecordKind
 from squadron.pipeline.run_document import (
-    RUN_KIND,
     UNTRUSTED_PAUSE_TEXT,
     checkpoint_document,
     resume_options_document,
@@ -42,7 +42,7 @@ from squadron.pipeline.run_resume import (
     resolve_resume,
     run_definition_loader,
 )
-from squadron.pipeline.state import RUNNING_STATUS, ActiveItem, RunState, StateManager
+from squadron.pipeline.state import ActiveItem, RunState, StateManager
 from squadron.review.git_utils import checkout_root
 
 
@@ -148,7 +148,7 @@ def listing_document(listing: RunListing) -> list[dict[str, object]]:
     """``sq runs list --json``: one entry per row, keys documented in docs/COMMANDS.md."""
     return [
         {
-            "kind": RUN_KIND,
+            "kind": RecordKind.RUN.value,
             "run_id": row.run_id,
             "pipeline": row.pipeline,
             "params": row.params,

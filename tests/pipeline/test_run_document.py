@@ -13,13 +13,14 @@ from squadron.pipeline.batch_report import BatchReport
 from squadron.pipeline.control_params import RUN_UNTIL
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.loader import project_pipelines_dir
+from squadron.pipeline.owned_record import RUNNING_STATUS
 from squadron.pipeline.pause_kind import CheckpointKind
 from squadron.pipeline.resume_options import resume_options
 from squadron.pipeline.run_liveness import RunLiveness
 from squadron.pipeline.run_outcome import UNTRUSTED_TEXT, run_outcome
 from squadron.pipeline.run_resume import DefinitionCache, resolve_resume, run_definition_loader
 from squadron.pipeline.run_wait import WaitOutcome
-from squadron.pipeline.state import RUNNING_STATUS, RunState, StateManager
+from squadron.pipeline.state import RunState, StateManager
 from tests.pipeline.pause_support import (
     BLOCKED,
     CONFLICT_QUESTION,

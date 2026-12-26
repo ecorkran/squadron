@@ -17,7 +17,8 @@ import pytest
 from squadron.cli.commands.run import _run_pipeline
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult
 from squadron.pipeline.models import ActionResult
-from squadron.pipeline.state import RUNNING_STATUS, ExecutionMode, RunState, StateManager
+from squadron.pipeline.owned_record import RUNNING_STATUS
+from squadron.pipeline.state import ExecutionMode, RunState, StateManager
 from tests.pipeline.conftest import (
     FIXTURE_PIPELINES_DIR,
     artifact_writing_action,

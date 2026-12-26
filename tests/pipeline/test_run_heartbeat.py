@@ -11,9 +11,10 @@ import pytest
 
 from squadron.core.file_lock import lock_exclusive_nowait
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult
+from squadron.pipeline.owned_record import RUNNING_STATUS, RunOwner
 from squadron.pipeline.run_claim import CLAIM_LOCK_NAME, RunLiveError
 from squadron.pipeline.run_heartbeat import RunHeartbeat
-from squadron.pipeline.state import RUNNING_STATUS, RunOwner, StateManager
+from squadron.pipeline.state import StateManager
 
 INTERVAL = 0.05
 

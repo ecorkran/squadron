@@ -19,6 +19,7 @@ from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.failure_kind import (
     AGENT_TEXT_KEY,
 )
+from squadron.pipeline.owned_record import RecordKind
 from squadron.pipeline.pause_kind import (
     action_metadata,
     action_outputs,
@@ -27,7 +28,6 @@ from squadron.pipeline.pause_kind import (
     last_step,
 )
 from squadron.pipeline.run_document import (
-    RUN_KIND,
     UNTRUSTED_PAUSE_TEXT,
     checkpoint_document,
     resume_options_document,
@@ -79,7 +79,7 @@ def run_outcome(
     # Loaded by now for any run that is paused or has a resume point; no other needs it.
     definition = definitions.get(state) if paused or resume is not None else None
     return doc | {
-        "kind": RUN_KIND,
+        "kind": RecordKind.RUN.value,
         "status": state.status,
         "pipeline": state.pipeline,
         "started_at": state.started_at.isoformat(),

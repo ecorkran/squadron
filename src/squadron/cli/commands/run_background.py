@@ -24,6 +24,7 @@ from squadron.cli.background.launcher import (
 from squadron.cli.background.start import check_platform, print_start, start_failure
 from squadron.cli.background.start_failure import StartFailure
 from squadron.cli.commands.run_background_checks import NEW_FLAG
+from squadron.pipeline.owned_record import RecordKind
 from squadron.pipeline.recorded_directory import (
     RecordedRunError,
     load_recorded_run,
@@ -43,9 +44,6 @@ from squadron.pipeline.state import (
     check_run_id,
     new_run_id,
 )
-
-#: ``kind`` of the start document.
-_KIND = "run"
 
 #: The options of ``sq run`` that run nothing, drive a session, or run one item at a time
 #: (D8), by the name of their parameter.
@@ -89,7 +87,7 @@ def run_in_background(options: Mapping[str, Any], pipeline: str | None) -> NoRet
         keys = _resume_keys(resumed_run)
     else:
         keys = _keys(attempt.run_id, pipeline, os.getcwd(), attempt.log_path, resumed=False)
-    print_start(_KIND, keys, pid=attempt.pid, failure=attempt.failure)
+    print_start(RecordKind.RUN, keys, pid=attempt.pid, failure=attempt.failure)
 
 
 @dataclass(frozen=True)

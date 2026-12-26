@@ -15,10 +15,11 @@ import pytest
 from squadron.mcp_server import run_tools
 from squadron.mcp_server.tool_spec import ToolErrorKind
 from squadron.pipeline.executor import ExecutionStatus
+from squadron.pipeline.owned_record import RunOwner
 from squadron.pipeline.pause_kind import CheckpointKind
 from squadron.pipeline.run_wait import WAIT_POLL_INTERVAL_SECONDS, WaitOutcome, WaitResult
 from squadron.pipeline.start_failure_kind import StartFailureKind
-from squadron.pipeline.state import RunOwner, StateManager
+from squadron.pipeline.state import StateManager
 from tests.cli.background.support import ONE_CALL, Scratch
 from tests.mcp_server.support import connected_to_squadron
 from tests.pipeline.liveness_support import exited_pid

@@ -19,11 +19,12 @@ from rich.text import Text
 from squadron.cli.columns import Column, available_width, render_rows
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.loader import LISTING_ORDER, PipelineInfo, PipelineSource
+from squadron.pipeline.owned_record import RUNNING_STATUS
 from squadron.pipeline.run_listing import RunListing, RunSummary
 from squadron.pipeline.run_liveness import RunLiveness, format_duration
 from squadron.pipeline.run_prune import PruneCandidate, PruneCategory
 from squadron.pipeline.run_resume import ResumeKind, ResumeProblem
-from squadron.pipeline.state import RUNNING_STATUS, RunState
+from squadron.pipeline.state import RunState
 
 # Keyed by ExecutionStatus values; a status not listed renders UNKNOWN_STATUS_COLOR.
 STATUS_COLORS: dict[str, str] = {

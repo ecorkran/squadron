@@ -24,10 +24,11 @@ from squadron.cli.run_views import (
 )
 from squadron.data import data_dir
 from squadron.pipeline.loader import discover_pipelines
+from squadron.pipeline.owned_record import RUNNING_STATUS
 from squadron.pipeline.run_listing import RunSummary
 from squadron.pipeline.run_liveness import LivenessAssessment, RunLiveness, format_duration
 from squadron.pipeline.run_resume import ResumeKind, ResumePoint, ResumeProblem
-from squadron.pipeline.state import RUNNING_STATUS, ActiveItem, CheckpointState, RunState
+from squadron.pipeline.state import ActiveItem, CheckpointState, RunState
 
 
 def write_pipeline(directory: Path, name: str, description: str = "") -> None:

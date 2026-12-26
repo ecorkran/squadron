@@ -93,7 +93,8 @@ def _no_platform(_: Scratch, monkeypatch: pytest.MonkeyPatch) -> None:
 READY = "say('ready'); incoming.readline()\n"
 #: Records the run as the worker would, and says nothing more.
 RECORD = (
-    READY + "from squadron.pipeline.state import RunOwner, StateManager\n"
+    READY + "from squadron.pipeline.owned_record import RunOwner\n"
+    "from squadron.pipeline.state import StateManager\n"
     "StateManager().init_run('one-call', {}, argument['run_id'], owner=RunOwner.current(30),"
     " log_path=argument['log_path'])\n"
 )

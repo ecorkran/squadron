@@ -33,8 +33,6 @@ from squadron.pipeline.run_resume import ResumePoint
 from squadron.pipeline.state import CheckpointState, RunState, StepState
 from squadron.pipeline.steps import StepTypeName
 
-#: The ``kind`` of both documents (D5).
-RUN_KIND = "run"
 #: The keys of a pause whose text can come from a model, a document or a provider (D4).
 UNTRUSTED_PAUSE_TEXT = tuple(
     f"{pause}.{key}"

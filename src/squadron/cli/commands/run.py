@@ -113,6 +113,7 @@ from squadron.pipeline.loader import (
 )
 from squadron.pipeline.loop_config import NOT_CONVERGING_KEY
 from squadron.pipeline.models import REQUIRED_PARAM, ActionResult, PipelineDefinition, StepConfig
+from squadron.pipeline.owned_record import RunOwner
 from squadron.pipeline.pause_hook import pause_command_configured, start_pause_command
 from squadron.pipeline.producer_only import ProducerOnlyError, narrow_for_params
 from squadron.pipeline.prompt_renderer import (
@@ -143,7 +144,6 @@ from squadron.pipeline.state import (
     STATE_READ_ERRORS,
     ExecutionMode,
     ProducerOnlyRecord,
-    RunOwner,
     RunState,
     SchemaVersionError,
     StateManager,

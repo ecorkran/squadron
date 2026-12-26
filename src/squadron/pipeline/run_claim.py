@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from squadron.core.file_lock import lock_exclusive_within
 
 if TYPE_CHECKING:
-    from squadron.pipeline.state import RunOwner
+    from squadron.pipeline.owned_record import RunOwner
 
 CLAIM_LOCK_NAME = "claim.flock"
 #: The lock is held for one read and one write, so a longer wait means that a holder hangs.

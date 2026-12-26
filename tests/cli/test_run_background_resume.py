@@ -19,8 +19,9 @@ from typer.testing import CliRunner
 from squadron.cli.app import app
 from squadron.cli.commands.run_background import REFUSED_WITH_RESUME
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult
+from squadron.pipeline.owned_record import RunOwner
 from squadron.pipeline.run_claim import claim_lock
-from squadron.pipeline.state import RunOwner, StateManager
+from squadron.pipeline.state import StateManager
 from tests.cli.background.resume_failure_cases import CLAIM
 from tests.cli.background.stand_in import COMMAND, StandIn
 from tests.cli.background.support import (

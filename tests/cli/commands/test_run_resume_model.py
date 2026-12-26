@@ -12,7 +12,8 @@ from typer.testing import CliRunner
 from squadron.cli.app import app
 from squadron.cli.commands.run import _resume_question  # pyright: ignore[reportPrivateUsage]
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult
-from squadron.pipeline.state import ExecutionMode, RunOwner, StateManager
+from squadron.pipeline.owned_record import RunOwner
+from squadron.pipeline.state import ExecutionMode, StateManager
 
 _PIPELINE = """\
 description: d

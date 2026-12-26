@@ -24,10 +24,11 @@ from squadron.cli.background.start_hook import StartHook
 from squadron.integrations.context_forge import ContextForgeError, ContextForgeNotAvailable
 from squadron.pipeline.control_params import RUN_UNTIL
 from squadron.pipeline.executor import ExecutionStatus, StepResult
+from squadron.pipeline.owned_record import RunOwner
 from squadron.pipeline.run_claim import claim_lock
 from squadron.pipeline.run_lock import project_run_lock
 from squadron.pipeline.start_failure_kind import StartFailureKind as Kind
-from squadron.pipeline.state import RunOwner, StateManager
+from squadron.pipeline.state import StateManager
 from tests.cli.background.fake_launcher import FakeLauncher
 
 CF = "squadron.cli.commands.run.ContextForgeClient.get_project"

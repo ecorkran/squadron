@@ -18,8 +18,9 @@ from squadron.pipeline.batch_report import BatchItemRecord, BatchReport, FlagKin
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.models import PipelineDefinition
+from squadron.pipeline.owned_record import RunOwner
 from squadron.pipeline.run_resume import DefinitionLoader
-from squadron.pipeline.state import RunOwner, RunState, StateManager
+from squadron.pipeline.state import RunState, StateManager
 from tests.pipeline.liveness_support import exited_pid
 
 #: For each kind of run in ``hundred_runs``.
