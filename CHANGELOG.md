@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.5] - 20261226
+
 ### Added
 - `sq review slice`, `tasks`, `arch`, `code` and `pr` take `--background`. The review goes on when the window or session that started it ends, and the command prints a JSON object with its id, or why it did not start. A review that would only be shown in the terminal is saved. `/sq:review` and `$sq-review` pass the option on. See [docs/COMMANDS.md](docs/COMMANDS.md#review---background).
 - `sq runs wait` takes the id of a background review, and `sq runs list` and `sq runs prune` take `--kind run|review|all`. The default is `run`, so both do what they did.

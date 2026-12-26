@@ -13,6 +13,11 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261226
 
+### Release 0.26.5
+
+- **Contents:** slices 483 (`sq-mcp`, the MCP server) and 484 (`--background` for reviews); `sq run --background` in a new install (`typer` pin); fix #433 (the compact step of `P56` and `P456` with a model alias, #434).
+- **CI:** the new job `newest-libraries` runs the suite with the newest libraries a new install can get, and a release needs it (#435). `hermetic` has 60 minutes, because the suite had grown to its old limit of 30.
+
 
 **p6: devlog-4**
 - branch-0:branch-0: PASS
