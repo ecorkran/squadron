@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The `mcp` library must be 2.3 or newer; 1.x is no longer supported.
+
+### Fixed
+- The Context Forge tools that squadron gives to API models (`cf_build_context` and the others) work with `mcp` 2.x, which a new install gets. Every successful call came back as an error (#74).
+
 ## [0.26.3] - 20261225
 
 ### Added
