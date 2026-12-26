@@ -325,13 +325,14 @@ usageByModel:
 
 ## Task 19 — `sq review code --background`
 
-- [ ] **19.1 The option and the decorator**. The target is the slice's index, else the value of `--diff`, `--commit` or `--files` as given. Without a slice, the save step uses 16.2's function
-- [ ] **19.2 Checks only for the background**, in `review_start_checks.py`: `check_git()` gives `git_missing` when the review has a slice number, `--diff` or `--commit`, before the first git call. `check_rules_file()` gives `invalid_parameter` for a rules file that cannot be read or decoded
-- [ ] **19.3 Test it** with real processes
-  - [ ] By slice number: the same file as in the foreground. Two reviews of `--diff main` at once: both run, each with a file of its own, and pruning both keeps the files
-  - [ ] `--diff HEAD`: `nothing_to_review`. `--diff nosuch` and `--diff nosuch..HEAD`: `invalid_parameter`. No `git` on `PATH`: `git_missing`; with `--files` alone it starts
-  - [ ] A rules file that does not exist, and one that is not text: `invalid_parameter`
-  - [ ] A missing key for one reviewer of a recipe, and for its verifier: `missing_credential`, naming the alias
+- [x] **19.1 The option and the decorator**. The target is the slice's index, else the value of `--diff`, `--commit` or `--files` as given. Without a slice, the save step uses 16.2's function
+  - Decided: the target is described before the slice is looked up, so a failure to find the slice or its diff names it too.
+- [x] **19.2 Checks only for the background**, in `review_start_checks.py`: `check_git()` gives `git_missing` when the review has a slice number, `--diff` or `--commit`, before the first git call. `check_rules_file()` gives `invalid_parameter` for a rules file that cannot be read or decoded
+- [x] **19.3 Test it** with real processes
+  - [x] By slice number: the same file as in the foreground. Two reviews of `--diff main` at once: both run, each with a file of its own, and pruning both keeps the files
+  - [x] `--diff HEAD`: `nothing_to_review`. `--diff nosuch` and `--diff nosuch..HEAD`: `invalid_parameter`. No `git` on `PATH`: `git_missing`; with `--files` alone it starts
+  - [x] A rules file that does not exist, and one that is not text: `invalid_parameter`
+  - [x] A missing key for one reviewer of a recipe, and for its verifier: `missing_credential`, naming the alias
 
 **Commit**: `feat: review code in the background`
 

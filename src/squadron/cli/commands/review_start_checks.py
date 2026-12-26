@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import shutil
+from pathlib import Path
+
+from squadron.cli.background.start_failure import printed_failure
 from squadron.codehost.errors import (
     AmbiguousBranchPullRequestsError,
     AmbiguousHostRemoteError,
@@ -62,3 +66,31 @@ def code_host_message(error: CodeHostError | ProcessTimedOutError) -> str:
     """The text of *error* with its hint, for a reader who does not see the terminal."""
     hint = error.fix_hint if isinstance(error, CodeHostError) else None
     return f"{error}\n{hint}" if hint else str(error)
+
+
+def check_git() -> None:
+    """Refuse the start without ``git``, which else looks like a ref that does not exist."""
+    if shutil.which("git") is None:
+        raise printed_failure(
+            StartFailureKind.GIT_MISSING,
+            "git is not installed or not on PATH, and this review needs it.",
+        )
+
+
+def require_rules_file(path: str) -> None:
+    """Exit when there is no rules file at *path*."""
+    if not Path(path).is_file():
+        raise printed_failure(StartFailureKind.INVALID_PARAMETER, f"Rules file not found: {path}")
+
+
+def check_rules_file(path: str | None) -> None:
+    """Refuse the start when the rules file at *path* is not there or is not readable text."""
+    if not path:
+        return
+    require_rules_file(path)
+    try:
+        Path(path).read_text()
+    except (OSError, UnicodeDecodeError) as exc:
+        raise printed_failure(
+            StartFailureKind.INVALID_PARAMETER, f"Rules file cannot be read: {path}: {exc}"
+        ) from exc

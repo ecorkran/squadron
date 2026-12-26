@@ -140,17 +140,17 @@ def without_times(path: Path) -> str:
     return _TIMES.sub("*", path.read_text())
 
 
-def start_review(scratch: Scratch, *arguments: str) -> dict[str, object]:
-    """The receipt of ``sq review *arguments --background`` on the stub model."""
-    result = scratch.run_sq("review", *arguments, "--background", "--model", ALIAS)
+def start_review(scratch: Scratch, *arguments: str, model: str = ALIAS) -> dict[str, object]:
+    """The receipt of ``sq review *arguments --background``, on the stub model by default."""
+    result = scratch.run_sq("review", *arguments, "--background", "--model", model)
     assert (result.code, result.stderr) == (0, ""), result.stdout + result.stderr
     return result.document
 
 
-def refused_review(scratch: Scratch, *arguments: str) -> dict[str, object]:
+def refused_review(scratch: Scratch, *arguments: str, model: str = ALIAS) -> dict[str, object]:
     """The start document of a review that must not start. It leaves no record and no log."""
     before = _records(scratch)
-    result = scratch.run_sq("review", *arguments, "--background", "--model", ALIAS)
+    result = scratch.run_sq("review", *arguments, "--background", "--model", model)
     assert (result.code, result.stderr) == (1, ""), result.stdout + result.stderr
     document = result.document
     assert [document[key] for key in ("started", "run_id", "log_path", "pid")] == [

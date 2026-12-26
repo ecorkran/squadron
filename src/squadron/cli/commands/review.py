@@ -43,7 +43,12 @@ from squadron.cli.commands.review_revise import (
     run_review_revise,
     validate_max_options,
 )
-from squadron.cli.commands.review_start_checks import empty_scope_kind
+from squadron.cli.commands.review_start_checks import (
+    check_git,
+    check_rules_file,
+    empty_scope_kind,
+    require_rules_file,
+)
 from squadron.config.manager import get_config
 from squadron.core.models import Effort
 from squadron.integrations.context_forge import (
@@ -639,10 +644,8 @@ def _resolve_rules_content(rules_path: str | None) -> str | None:
     """Read rules file content if a path is provided."""
     if not rules_path:
         return None
-    path = Path(rules_path)
-    if not path.is_file():
-        raise printed_failure(StartFailureKind.INVALID_PARAMETER, f"Rules file not found: {rules_path}")
-    return path.read_text()
+    require_rules_file(rules_path)
+    return Path(rules_path).read_text()
 
 
 def _resolve_arch_file(num: str) -> str:
@@ -1589,7 +1592,7 @@ def review_tasks(
 
 
 @review_app.command("code", **STRAY_PARAM_COMMAND)
-@reports_review_start
+@background_review(ReviewType.CODE)
 def review_code(
     ctx: typer.Context,
     slice_number: str | None = typer.Argument(
@@ -1632,6 +1635,7 @@ def review_code(
         "--fan",
         help="Fan-out width (reserved for slice 182; not yet functional)",
     ),
+    background: bool = typer.Option(False, "--background", help=BACKGROUND_OPTION_HELP),
 ) -> None:
     """Run a code review."""
     model = resolve_review_model(model, param)
@@ -1656,6 +1660,26 @@ def review_code(
     exclude_patterns = code_template.diff_exclude_patterns if code_template else None
 
     review_cwd, code_rules_dir, rules_source = _resolve_review_cwd(cwd, rules_dir_flag)
+
+    slice_index = int(slice_number) if slice_number is not None and slice_number.isdigit() else None
+    reviewed = diff or commit or files if slice_index is None else str(slice_index)
+    if not reviewed:
+        if slice_number is not None:
+            raise printed_failure(
+                StartFailureKind.INVALID_PARAMETER,
+                f"slice number '{slice_number}' is not numeric; "
+                "provide a numeric slice, --diff, or --files.",
+            )
+        raise printed_failure(
+            StartFailureKind.MISSING_PARAMETER,
+            "provide a slice number, --diff, --commit, or --files.",
+        )
+    start = review_start(ReviewType.CODE, reviewed, named=slice_index is not None, directory=review_cwd)
+    rules_file = None if no_rules else named_rules_file(rules)
+    if start is not None:
+        if slice_index is not None or diff or commit:
+            check_git()
+        check_rules_file(rules_file)
 
     # A user-supplied --diff is normalized whether or not a slice number came
     # with it: `sq review code 118 --diff main` overrides the range but keeps
@@ -1683,27 +1707,15 @@ def review_code(
             raise printed_failure(StartFailureKind.INVALID_PARAMETER, str(exc)) from exc
 
     slice_info: SliceInfo | None = None
-    if slice_number is not None and slice_number.isdigit():
-        slice_info = _resolve_slice_number(slice_number)
+    if slice_index is not None:
+        slice_info = _resolve_slice_number(str(slice_index))
         if not diff:
             # resolve_slice_diff_range already yields an explicit range — it
             # must not be normalized again.
             try:
-                diff = resolve_slice_diff_range(int(slice_number), review_cwd)
+                diff = resolve_slice_diff_range(slice_index, review_cwd)
             except DiffRangeUnresolvedError as exc:
                 raise printed_failure(StartFailureKind.NOTHING_TO_REVIEW, str(exc)) from exc
-
-    if not slice_info and not diff and not files:
-        if slice_number is not None:
-            raise printed_failure(
-                StartFailureKind.INVALID_PARAMETER,
-                f"slice number '{slice_number}' is not numeric; "
-                "provide a numeric slice, --diff, or --files.",
-            )
-        raise printed_failure(
-            StartFailureKind.MISSING_PARAMETER,
-            "provide a slice number, --diff, --commit, or --files.",
-        )
 
     if use_json:
         output = OutputMode.JSON
@@ -1725,7 +1737,7 @@ def review_code(
     resolved_rules_dir: Path | None = None
 
     if not no_rules:
-        manual_content = _resolve_rules_content(named_rules_file(rules))
+        manual_content = _resolve_rules_content(rules_file)
 
         # Changed-file paths drive language auto-detection for the rules load.
         resolved_rules_dir = code_rules_dir
@@ -1755,18 +1767,21 @@ def review_code(
     if exclude_patterns:
         inputs["diff_exclude_patterns"] = ",".join(exclude_patterns)
 
+    place = _slice_place(slice_info, None, review_cwd, rules_source)
+
     def save(result: ReviewResult, paths: list[Path]) -> SaveOutcome:
         return _resolve_save_outcome(
             no_save=no_save,
-            target=slice_info,
-            save=lambda info: _save_and_report(
+            target=place,
+            save=lambda place: _save_and_report(
                 result,
                 "code",
-                SliceTarget(info, cwd=review_cwd, rules_source=rules_source),
+                place.target,
                 as_json=use_json,
                 json_stdout=output == OutputMode.JSON,
-                project_name=info["project"],
+                project_name=place.project_name,
                 saved_paths=paths,
+                reviews_dir=place.reviews_dir,
             ),
             review_type="code",
         )
@@ -1797,6 +1812,7 @@ def review_code(
         persist=persist,
         changed_files=tuple(changed_files),
         caller_rules=caller_gave_rules(no_rules=no_rules, rules=rules, rules_dir=rules_dir_flag),
+        start=start,
     )
 
     _exit_on(result.verdict, persist.run(result))
