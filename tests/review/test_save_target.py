@@ -13,17 +13,33 @@ from the other would make them agree by construction and prove nothing.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
 from squadron.project_rules.conventions import ConventionsSource
-from squadron.review.models import ReviewResult, Verdict
-from squadron.review.persistence import SaveTargetProtocol, SliceInfo, format_review_markdown
+from squadron.review.models import ReviewFinding, ReviewResult, Severity, Verdict
+from squadron.review.persistence import (
+    SaveTargetProtocol,
+    SliceInfo,
+    format_review_markdown,
+    save_review_result,
+)
+from squadron.review.reviews_dir import unnamed_reviews_dir
 from squadron.review.rules import RulesSource
-from squadron.review.save_target import ArchTarget, SaveTarget, SliceTarget, StepTarget
+from squadron.review.save_target import (
+    ArchTarget,
+    SaveTarget,
+    SliceTarget,
+    StepTarget,
+    UnnamedTarget,
+)
+from squadron.review.saved_review import read_saved_review
 
 _SHA = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c"
+_REVIEW_ID = "review-20261224-code-1a2b3c4d"
 
 
 def _slice_info() -> SliceInfo:
@@ -151,6 +167,71 @@ class TestStepTarget:
         m.assert_called_once_with("/repo")
 
 
+class TestUnnamedTarget:
+    """A background review without a slice, an initiative or a pull request (484 D5)."""
+
+    _DOCUMENT = "notes/design.md"
+
+    def test_the_file_is_named_after_the_review(self) -> None:
+        assert UnnamedTarget(_REVIEW_ID).filename_stem("code") == _REVIEW_ID
+
+    def test_frontmatter_has_no_slice(self) -> None:
+        assert UnnamedTarget(_REVIEW_ID, rules_source=RulesSource.PROJECT).frontmatter_fields() == {
+            "targetKind": "unnamed",
+            "rulesSource": "project",
+        }
+
+    def test_source_document_is_the_reviewed_document(self) -> None:
+        assert UnnamedTarget(_REVIEW_ID, self._DOCUMENT).source_document() == self._DOCUMENT
+        assert UnnamedTarget(_REVIEW_ID).source_document() is None
+
+    def test_it_has_no_heading_label(self) -> None:
+        assert UnnamedTarget(_REVIEW_ID).heading_label() is None
+
+    def test_reviewed_sha_comes_from_git(self) -> None:
+        with patch("squadron.review.save_target.resolve_reviewed_sha", return_value=_SHA) as m:
+            assert UnnamedTarget(_REVIEW_ID, cwd="/repo").reviewed_sha() == _SHA
+        m.assert_called_once_with("/repo")
+
+    @staticmethod
+    def _save(document: str | None, *, as_json: bool = False) -> Path:
+        result = ReviewResult(
+            verdict=Verdict.CONCERNS,
+            findings=[ReviewFinding(severity=Severity.CONCERN, title="Too long", description="Cut.")],
+            raw_output="",
+            template_name="code",
+            input_files={},
+        )
+        return save_review_result(
+            result,
+            "code",
+            as_json=as_json,
+            reviews_dir=unnamed_reviews_dir(),
+            target=UnnamedTarget(_REVIEW_ID, document),
+            project_name="demo",
+        )
+
+    @pytest.mark.parametrize("with_document", [True, False])
+    def test_a_saved_one_reads_back(self, tmp_path: Path, with_document: bool) -> None:
+        document = tmp_path / "design.md"
+        document.write_text("# Design\n")
+        path = self._save(str(document) if with_document else None)
+
+        assert path == Path.home() / ".config/squadron/reviews/unnamed" / f"{_REVIEW_ID}.md"
+        saved = read_saved_review(path)
+        assert (saved["review_type"], saved["verdict"]) == ("code", "CONCERNS")
+        assert saved["source_document"] == (str(document) if with_document else None)
+        assert [finding["summary"] for finding in saved["findings"]] == ["Too long"]
+        front = path.read_text().split("\n---\n", 1)[0].splitlines()
+        assert "targetKind: unnamed" in front
+        assert not any(line.startswith("slice:") for line in front)
+
+    def test_as_json_only_the_ending_differs(self) -> None:
+        path = self._save(None, as_json=True)
+        assert path.name == f"{_REVIEW_ID}.json"
+        assert json.loads(path.read_text())["verdict"] == "CONCERNS"
+
+
 class TestProtocolConformance:
     """Structural conformance, so a drifting implementation fails here first."""
 
@@ -159,6 +240,7 @@ class TestProtocolConformance:
             SliceTarget(_slice_info()),
             ArchTarget(380, "project-documents/user/architecture/380-arch.x.md"),
             StepTarget("review-code", 3),
+            UnnamedTarget(_REVIEW_ID),
         ]
 
         for target in targets:
@@ -178,6 +260,7 @@ class TestProtocolConformance:
             SliceTarget(_slice_info()),
             ArchTarget(380, "project-documents/user/architecture/380-arch.x.md"),
             StepTarget("review-code", 3),
+            UnnamedTarget(_REVIEW_ID),
         ]
 
         for target in targets:
@@ -229,8 +312,9 @@ class TestConventionsSourceFrontmatter:
             SliceTarget(_slice_info()),
             ArchTarget(380, "project-documents/user/architecture/380-arch.pull-request-workflow.md"),
             StepTarget("review-code", 3),
+            UnnamedTarget(_REVIEW_ID),
         ],
-        ids=["slice", "arch", "step"],
+        ids=["slice", "arch", "step", "unnamed"],
     )
     def test_written_next_to_rules_source(self, target: SaveTarget) -> None:
         lines = self._frontmatter(target, ConventionsSource.AGENTS_MD)

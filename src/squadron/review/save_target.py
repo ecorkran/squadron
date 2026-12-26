@@ -118,6 +118,7 @@ class TargetKind(StrEnum):
     ARCH = "arch"
     STEP = "step"
     PR = "pr"
+    UNNAMED = "unnamed"
 
 
 class SliceTarget:
@@ -273,4 +274,45 @@ class StepTarget:
         return None
 
 
-__all__ = ["ArchTarget", "SaveTarget", "SliceTarget", "StepTarget"]
+class UnnamedTarget:
+    """A background review that belongs to no slice, initiative or pull request (484 D5).
+
+    Its findings are only in the file, so it gets one, named after the review itself.
+    """
+
+    def __init__(
+        self,
+        review_id: str,
+        document: str | None = None,
+        cwd: str = ".",
+        rules_source: RulesSource = RulesSource.NONE,
+    ) -> None:
+        self._review_id = review_id
+        self._document = document
+        self._cwd = cwd
+        self._rules_source = rules_source
+
+    def filename_stem(self, review_type: str) -> str:
+        return self._review_id
+
+    def frontmatter_fields(self) -> dict[str, object]:
+        # No slice key: there is none to name.
+        return {
+            "targetKind": TargetKind.UNNAMED.value,
+            RULES_SOURCE_FIELD: self._rules_source.value,
+        }
+
+    def source_document(self) -> str | None:
+        return self._document
+
+    def reviewed_sha(self) -> str | None:
+        return resolve_reviewed_sha(self._cwd)
+
+    def local_document(self, source_document: str | None) -> Path | None:
+        return local_path(source_document)
+
+    def heading_label(self) -> str | None:
+        return None
+
+
+__all__ = ["ArchTarget", "SaveTarget", "SliceTarget", "StepTarget", "UnnamedTarget"]

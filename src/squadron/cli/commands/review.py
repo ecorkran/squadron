@@ -453,6 +453,7 @@ def _save_and_report(
     project_name: str | None = None,
     json_stdout: bool = False,
     saved_paths: list[Path] | None = None,
+    reviews_dir: Path | None = None,
 ) -> bool:
     """Persist a review, reporting either where it landed or why it did not.
 
@@ -474,6 +475,7 @@ def _save_and_report(
             result,
             review_type,
             as_json=as_json,
+            reviews_dir=reviews_dir,
             input_file=input_file,
             name_suffix=name_suffix,
             target=target,

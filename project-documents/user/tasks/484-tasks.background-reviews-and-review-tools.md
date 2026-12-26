@@ -204,10 +204,10 @@ usageByModel:
 
 ## Task 10 — The file of an unnamed review (D5)
 
-- [ ] **10.1 `TargetKind.UNNAMED` and `UnnamedTarget`** in `review/save_target.py`: it takes the review's id, the reviewed document or `None`, the directory and the rules source. The file name is the id. It has no `slice` key and no heading label
-- [ ] **10.2 `unnamed_reviews_dir()`** in `review/reviews_dir.py`: `user_reviews_root() / "unnamed"`
-- [ ] **10.3 `_save_and_report()`** gets an optional `reviews_dir`. Its present callers do not pass it
-- [ ] **10.4 Test it** in `test_save_target.py`: the checks that the other targets have there. A review saved under it reads with `read_saved_review()`, with and without a document, and as `--json` it is `<id>.json`
+- [x] **10.1 `TargetKind.UNNAMED` and `UnnamedTarget`** in `review/save_target.py`: it takes the review's id, the reviewed document or `None`, the directory and the rules source. The file name is the id. It has no `slice` key and no heading label
+- [x] **10.2 `unnamed_reviews_dir()`** in `review/reviews_dir.py`: `user_reviews_root() / "unnamed"`
+- [x] **10.3 `_save_and_report()`** gets an optional `reviews_dir`. Its present callers do not pass it
+- [x] **10.4 Test it** in `test_save_target.py`: the checks that the other targets have there. A review saved under it reads with `read_saved_review()`, with and without a document, and as `--json` it is `<id>.json`
 
 **Commit**: `feat(review): name the file of a review without a slice`
 
