@@ -17,6 +17,7 @@ from squadron.capabilities import load_capabilities
 from squadron.mcp_server.server import TOOLS, build_server
 from squadron.pipeline.state import StateManager
 from tests.conftest import run_test_git
+from tests.pipeline.actions.review_outcome_support import REVIEW_FILE
 
 #: In the name and the text of everything the decoy project has. The server's own current
 #: directory is that project, so this in a result means that a tool used it.
@@ -82,6 +83,19 @@ async def connected_to_squadron() -> AsyncGenerator[Caller]:
     """A client connected to the server that ``sq-mcp`` runs."""
     async with connected(build_server(TOOLS, load_capabilities())) as caller:
         yield caller
+
+
+def save_review_file(project: Path, *, findings: int = 1, text: str = "Body.") -> None:
+    """Save a review with that many findings, ``F001`` on, titled as ``outcome_finding()`` does."""
+    path = project / REVIEW_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    listed = "".join(
+        f"  - id: F{number:03d}\n    severity: concern\n    summary: title {number}\n"
+        for number in range(1, findings + 1)
+    )
+    path.write_text(
+        f"---\ndocType: review\nreviewType: code\nverdict: CONCERNS\nfindings:\n{listed}---\n\n{text}"
+    )
 
 
 def make_decoy(directory: Path) -> Path:

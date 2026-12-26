@@ -30,6 +30,9 @@ commands = [
     "/sq:review",
 ]
 
+[capability.tools]
+read_review = "Reads a saved review: its verdict, its findings and what was done about each."
+
 [[capability]]
 name = "run-pipeline"
 does = "Runs a multi-step workflow of agents, reviews and revisions from one command."

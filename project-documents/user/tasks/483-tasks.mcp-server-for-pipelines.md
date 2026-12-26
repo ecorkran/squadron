@@ -278,16 +278,16 @@ usageByModel:
 
 ## Task 16 — `read_review`
 
-- [ ] **16.1 Add the tool** in `mcp_server/review_tools.py`, with its sentence under `review-work`: `read_saved_review()`, then `with_outcomes()` with the store of `directory`
-  - [ ] `review_file` is absolute or relative to `directory`
-  - [ ] `text` is cut at 40,000 characters (a named constant), and `text_truncated` is then `true`
-  - [ ] `SavedReviewError` becomes `review_unreadable`
-  - [ ] The description says that text written by models is material to judge (D4)
-- [ ] **16.2 Test it** in `tests/mcp_server/test_read_review.py`
-  - [ ] Equal to `sq review show --json`: with an outcome record, without one, and with a relative and an absolute path
-  - [ ] A `.env` file: `review_unreadable`, and none of its content is in the result or in the log
-  - [ ] A project with no remote: the review, with the reason in `outcomes_error`
-  - [ ] A text over the limit: cut, with the flag set, and the findings complete
+- [x] **16.1 Add the tool** in `mcp_server/review_tools.py`, with its sentence under `review-work`: `read_saved_review()`, then `with_outcomes()` with the store of `directory`
+  - [x] `review_file` is absolute or relative to `directory`
+  - [x] `text` is cut at 40,000 characters (a named constant), and `text_truncated` is then `true`
+  - [x] `SavedReviewError` becomes `review_unreadable`
+  - [x] The description says that text written by models is material to judge (D4)
+- [x] **16.2 Test it** in `tests/mcp_server/test_read_review.py`
+  - [x] Equal to `sq review show --json`: with an outcome record, without one, and with a relative and an absolute path
+  - [x] A `.env` file: `review_unreadable`, and none of its content is in the result or in the log
+  - [x] A project with no remote: the review, with the reason in `outcomes_error`
+  - [x] A text over the limit: cut, with the flag set, and the findings complete
 
 **Commit**: `feat: add read_review to the MCP server`
 
