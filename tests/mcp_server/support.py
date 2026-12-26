@@ -1,0 +1,95 @@
+"""A client connected to the MCP server, and the decoy project it runs in (slice 483)."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import AsyncGenerator, Mapping
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any, Literal, cast
+
+import jsonschema
+from mcp import Client
+from mcp.server.lowlevel import Server
+from mcp.types import CallToolResult, TextContent, Tool
+
+from squadron.pipeline.state import StateManager
+from tests.conftest import run_test_git
+
+#: In the name and the text of everything the decoy project has. The server's own current
+#: directory is that project, so this in a result means that a tool used it.
+DECOY = "decoy-7f3a"
+
+type Mode = Literal["legacy", "auto"]
+
+
+class Caller:
+    """Calls tools and checks what every result must have."""
+
+    def __init__(self, client: Client, tools: Mapping[str, Tool]) -> None:
+        self.client = client
+        self.tools = tools
+
+    async def result(
+        self, tool: str, *, decoy_allowed: bool = False, **arguments: Any
+    ) -> CallToolResult:
+        """The result of one call. Only a tool that covers every project may show the decoy."""
+        result = await self.client.call_tool(tool, arguments)
+        if not decoy_allowed:
+            assert DECOY not in result.model_dump_json()
+        return result
+
+    async def call(self, tool: str, *, decoy_allowed: bool = False, **arguments: Any) -> dict[str, Any]:
+        """The document of a call that succeeds, after checking it against the tool's schema."""
+        result = await self.result(tool, decoy_allowed=decoy_allowed, **arguments)
+        assert not result.is_error, text_of(result)
+        document = cast("dict[str, Any]", result.structured_content)
+        assert json.loads(text_of(result)) == document
+        schema = self.tools[tool].output_schema
+        assert schema is not None
+        jsonschema.validate(document, schema)
+        assert set(document) <= set(schema["properties"])
+        return document
+
+    async def failure(self, tool: str, **arguments: Any) -> tuple[str, str]:
+        """The kind and the message of a call that fails."""
+        result = await self.result(tool, **arguments)
+        assert result.is_error, text_of(result)
+        failure = result.structured_content["failure"]
+        first_line = f"{failure['kind']}: {failure['message']}"
+        assert text_of(result).startswith(first_line)
+        return failure["kind"], failure["message"]
+
+
+def text_of(result: CallToolResult) -> str:
+    (block,) = result.content
+    assert isinstance(block, TextContent)
+    return block.text
+
+
+@asynccontextmanager
+async def connected(server: Server[Any], mode: Mode = "legacy") -> AsyncGenerator[Caller]:
+    """A client connected to *server* in memory. ``legacy`` sends real protocol messages."""
+    async with Client(server, mode=mode) as client:
+        listed = await client.list_tools()
+        yield Caller(client, {tool.name: tool for tool in listed.tools})
+
+
+def make_decoy(directory: Path) -> Path:
+    """A project with a pipeline, a review and a run, all named :data:`DECOY`."""
+    project = directory / DECOY
+    user = project / "project-documents" / "user"
+    (user / "pipelines").mkdir(parents=True)
+    (user / "reviews").mkdir()
+    (user / "pipelines" / f"{DECOY}.yaml").write_text(
+        f"description: {DECOY}\nparams: {{}}\nsteps:\n  - devlog: {{mode: auto}}\n"
+    )
+    (user / "reviews" / f"1-review.code.{DECOY}.md").write_text(
+        f"---\ndocType: review\nverdict: PASS\naiModel: {DECOY}\n---\n{DECOY}\n"
+    )
+    run_test_git(project, "init", "-q", "-b", "main")
+    run_test_git(project, "remote", "add", "origin", f"https://example.com/{DECOY}/x.git")
+    StateManager().init_run(
+        DECOY, {}, working_directory=str(project), project_root=str(project.resolve())
+    )
+    return project

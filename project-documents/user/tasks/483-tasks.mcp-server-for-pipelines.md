@@ -175,35 +175,37 @@ usageByModel:
 
 ## Task 10 — What every tool shares (`src/squadron/mcp_server/tool_spec.py`)
 
-- [ ] **10.1 Create the package and the module**
-  - [ ] `ToolErrorKind`, a `StrEnum` with the kinds of D5 that are not in `StartFailureKind`
-  - [ ] `ToolFailure(Exception)` with a kind of either enum, or the text of a kind from a start document, the message, and an optional document for the structured content
-  - [ ] `ToolSpec`: name, the text after the first line of the description, the argument model, the output keys, the hints of D2, whether the server's time limit applies, and the async function to run
-  - [ ] A helper that runs shared code with `anyio.to_thread.run_sync()`. The caller says whether a cancelled call leaves it or waits for it, and can give a limiter of its own
-  - [ ] A base argument model that refuses unknown keys, and one type for `directory`: an absolute path of an existing directory. One type for `run_id`, whose validator calls `check_run_id()`: its `ValueError` becomes part of the `ValidationError`, and so `invalid_arguments`
-  - [ ] An argument schema without `$ref`. A closed set of values is written into the schema from the enum or constant that defines it, such as `ANSWERABLE_OUTCOMES`, and is not repeated
-  - [ ] An output schema built from the output keys. It declares each top-level key and leaves nested objects and further keys open
-- [ ] **10.2 Test it** in `tests/mcp_server/test_tool_spec.py`: a relative directory, a missing one, a file, and an unknown key, each named in the error; no `$ref` in a schema of a model with a closed set
+- [x] **10.1 Create the package and the module**
+  - [x] `ToolErrorKind`, a `StrEnum` with the kinds of D5 that are not in `StartFailureKind`
+  - [x] `ToolFailure(Exception)` with a kind of either enum, or the text of a kind from a start document, the message, and an optional document for the structured content
+  - [x] `ToolSpec`: name, the text after the first line of the description, the argument model, the output keys, the hints of D2, whether the server's time limit applies, and the async function to run
+  - [x] A helper that runs shared code with `anyio.to_thread.run_sync()`. The caller says whether a cancelled call leaves it or waits for it, and can give a limiter of its own
+  - [x] A base argument model that refuses unknown keys, and one type for `directory`: an absolute path of an existing directory. One type for `run_id`, whose validator calls `check_run_id()`: its `ValueError` becomes part of the `ValidationError`, and so `invalid_arguments`
+  - [x] An argument schema without `$ref`. A closed set of values is written into the schema from the enum or constant that defines it, such as `ANSWERABLE_OUTCOMES`, and is not repeated
+  - [x] An output schema built from the output keys. It declares each top-level key and leaves nested objects and further keys open
+- [x] **10.2 Test it** in `tests/mcp_server/test_tool_spec.py`: a relative directory, a missing one, a file, and an unknown key, each named in the error; no `$ref` in a schema of a model with a closed set
 
 ## Task 11 — The error boundary (`mcp_server/server.py`)
 
-- [ ] **11.1 `pyproject.toml`**: the bound `mcp>=2.3,<3`, then `uv lock` and `uv sync`
-- [ ] **11.2 `build_server(tools, capabilities) -> Server`** on the SDK's low-level `Server` (D1). One function turns a call into a result
-  - [ ] The first line of a description is the tool's sentence from the capability catalog. A tool without one stops the server from being built
-  - [ ] The arguments are checked in a thread, since that looks at the disk, and then the tool's function is awaited
-  - [ ] A result is the document as structured content and as one JSON text block (D4)
-  - [ ] An error has `is_error`, text that starts with `{kind}: {message}`, and `failure` in the structured content (D5). A `ValidationError` is `invalid_arguments` and names each argument. Anything unexpected is `internal_error`, logged with its traceback
-  - [ ] A read is given up after 45 seconds (a named constant) with `no_answer`. The limit does not apply to `record_finding_outcome`, which is never cut off, nor to the two start tools, which have their own (Task 18)
-  - [ ] One line is logged per call: tool, duration and error kind, never the arguments (D10)
-  - [ ] A tool name that does not exist is an error of the protocol
-- [ ] **11.3 Test support** in `tests/mcp_server/support.py` and `conftest.py`
-  - [ ] A client connected in memory to `build_server()`, and a function that calls a tool and checks a successful result against the tool's output schema, including that every top-level key is declared
-  - [ ] An autouse fixture that puts the current directory in a decoy project, with its own pipeline, review and run. `call` asserts that nothing of the decoy is in a result. A test turns that off only where the tool covers every project
-  - [ ] 482's fixtures are imported from `tests/cli/background/`, not copied. `run_sq()` in its `support.py` gets an optional keyword `directory` here, the directory the process runs in. Its present callers do not change
-- [ ] **11.4 Test it** in `tests/mcp_server/test_server.py`, with tools and a catalog made by the test
-  - [ ] A tool that raises: `internal_error`, and the next call is answered. One that takes longer than the bound, shortened: `no_answer`
-  - [ ] The log line has no argument in it
-  - [ ] A tool without a sentence: the server is not built
+- [x] **11.1 `pyproject.toml`**: the bound `mcp>=2.3,<3`, then `uv lock` and `uv sync`
+  - #74 already set this bound, so the file does not change
+- [x] **11.2 `build_server(tools, capabilities) -> Server`** on the SDK's low-level `Server` (D1). One function turns a call into a result
+  - [x] The first line of a description is the tool's sentence from the capability catalog. A tool without one stops the server from being built
+  - [x] The arguments are checked in a thread, since that looks at the disk, and then the tool's function is awaited
+  - [x] A result is the document as structured content and as one JSON text block (D4)
+  - [x] An error has `is_error`, text that starts with `{kind}: {message}`, and `failure` in the structured content (D5). A `ValidationError` is `invalid_arguments` and names each argument. Anything unexpected is `internal_error`, logged with its traceback
+  - [x] A read is given up after 45 seconds (a named constant) with `no_answer`. The limit does not apply to `record_finding_outcome`, which is never cut off, nor to the two start tools, which have their own (Task 18)
+  - [x] One line is logged per call: tool, duration and error kind, never the arguments (D10)
+  - [x] A tool name that does not exist is an error of the protocol
+- [x] **11.3 Test support** in `tests/mcp_server/support.py` and `conftest.py`
+  - [x] A client connected in memory to `build_server()`, and a function that calls a tool and checks a successful result against the tool's output schema, including that every top-level key is declared
+  - [x] An autouse fixture that puts the current directory in a decoy project, with its own pipeline, review and run. `call` asserts that nothing of the decoy is in a result. A test turns that off only where the tool covers every project
+  - [x] 482's fixtures are imported from `tests/cli/background/`, not copied. `run_sq()` in its `support.py` gets an optional keyword `directory` here, the directory the process runs in. Its present callers do not change
+  - Decided: `run_sq()` already has this keyword under the name `cwd`, so it is used and nothing is added
+- [x] **11.4 Test it** in `tests/mcp_server/test_server.py`, with tools and a catalog made by the test
+  - [x] A tool that raises: `internal_error`, and the next call is answered. One that takes longer than the bound, shortened: `no_answer`
+  - [x] The log line has no argument in it
+  - [x] A tool without a sentence: the server is not built
 
 **Commit**: `feat: add the error boundary of the MCP server`
 
