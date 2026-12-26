@@ -2,7 +2,7 @@
 
 ## What squadron is
 
-Squadron is a command-line tool, `sq`, that has AI models review work and run multi-step workflows over a git repository. It runs on Claude and ChatGPT subscriptions or on API models. Commands starting with `/sq:` work inside a Claude Code session; in Codex, `/sq:review` is `$sq-review`.
+Squadron is a command-line tool, `sq`, that has AI models review work and run multi-step workflows over a git repository. It runs on Claude and ChatGPT subscriptions or API models. Commands starting with `/sq:` work inside a Claude Code session; in Codex, `/sq:review` is `$sq-review`.
 
 ## When to use it
 
@@ -106,7 +106,7 @@ sq run P4 31 --run-id design-31 --background
 sq runs wait design-31 --timeout 0 --json
 ```
 
-The first returns JSON; if `started` is false, `failure` says why. In the second, the `outcome` `timed_out` means still running; without `--timeout` it waits until the run stops.
+The first returns JSON; if `started` is false, `failure` says why. In the second, `outcome` `timed_out` means still running; without `--timeout` it waits.
 
 **Failed or orphaned.** `sq run --resume <id> --background` continues at the step that stopped. If `failure.kind` is `cost_cap`, resume only if more spending is allowed.
 
@@ -138,3 +138,4 @@ The first returns JSON; if `started` is false, `failure` says why. In the second
 - [Quickstart](https://github.com/ecorkran/squadron/blob/main/docs/QUICKSTART.md)
 - [Command reference](https://github.com/ecorkran/squadron/blob/main/docs/COMMANDS.md)
 - [Pipelines](https://github.com/ecorkran/squadron/blob/main/docs/PIPELINES.md)
+- [`sq-mcp`, pipelines as MCP tools](https://github.com/ecorkran/squadron/blob/main/docs/MCP.md)

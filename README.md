@@ -43,6 +43,8 @@ sq setup                        # installs Context Forge (cf) and the /sq: and /
 
 `sq setup` is interactive and safe to re-run. Squadron drives its project workflow through Context Forge (the `cf` CLI). `cf` ships on npm, not PyPI, so `sq setup` installs it for you.
 
+`sq-mcp`, an MCP server that offers squadron's pipelines as tools, is installed with squadron; [docs/MCP.md](docs/MCP.md) says how to register it.
+
 Then set up each project you want to work on. Open it in Claude Code and run:
 
 ```
@@ -476,6 +478,7 @@ The tracked hook runs `cf validate frontmatter` on staged markdown. `sq doctor` 
 - **[docs/PIPELINES.md](docs/PIPELINES.md)**: pipeline authoring guide
 - **[docs/TEMPLATES.md](docs/TEMPLATES.md)**: review templates and how to write new ones
 - **[docs/EVENTS.md](docs/EVENTS.md)**: bind your own Python callables to squadron's lifecycle events
+- **[docs/MCP.md](docs/MCP.md)**: squadron's pipelines as tools for an AI agent, in Claude Code, Codex and Cursor
 
 ## License
 

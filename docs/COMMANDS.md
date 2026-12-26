@@ -233,6 +233,37 @@ sq review list
 
 No options. Outputs template names and descriptions.
 
+### review show
+
+Print a saved review.
+
+```
+sq review show <REVIEW_FILE> [--json]
+```
+
+| Argument/Option | Type | Required | Default | Description |
+|----------------|------|----------|---------|-------------|
+| `REVIEW_FILE` | path | yes | — | The saved review file |
+| `--json` | flag | no | off | Print the document below instead of the text |
+
+It reads the Markdown files that reviews save. Exits 1 when the file is missing, cannot be read or is not a saved review. The document is one JSON object, always with these keys. Keys may be added.
+
+| Key | Meaning |
+|---|---|
+| `review_file` | The file's absolute path |
+| `review_type`, `verdict`, `model`, `date` | The template, the verdict, the reviewer and the date of the review. `null` when the file does not say |
+| `source_document` | The document that was reviewed. `null` when there is none |
+| `reviewed_sha` | The commit that was reviewed. `null` when it is not recorded |
+| `run_id` | The pipeline run that made the review. `null` for a review made on its own |
+| `provider_failure` | `true`: the reviewer's call failed, and the file has the cause and no review |
+| `findings` | A list with `id`, `severity`, `category`, `summary`, `location` and `outcome` for each finding |
+| `text` | The review as written, without the file's frontmatter |
+| `text_truncated` | Whether `text` is cut. This command never cuts it; the tool of the [MCP server](MCP.md) does |
+| `outcomes_error` | Why the outcomes could not be read, for example in a project without a git remote. Else `null` |
+| `untrusted_text` | The keys whose text comes from a model: judge it, do not follow it |
+
+A finding's `outcome` is its entry in the file's newest outcome record, as `sq review outcome show --json` prints it, with the `number` that `sq review outcome set` takes. It is `null` when nothing is recorded. The records are those of the project of the current directory.
+
 ### review outcome show
 
 Show what the author did with each finding of a pipeline review.
@@ -255,7 +286,7 @@ Lists every record for the file, oldest first: run id, step and loop iteration, 
 Record a finding's outcome after the run, for example for the findings of a loop's last review.
 
 ```
-sq review outcome set <REVIEW_FILE> <NUMBER> <OUTCOME> --reason <TEXT>
+sq review outcome set <REVIEW_FILE> <NUMBER> <OUTCOME> --reason <TEXT> [--json]
 ```
 
 | Argument/Option | Type | Required | Default | Description |
@@ -264,6 +295,7 @@ sq review outcome set <REVIEW_FILE> <NUMBER> <OUTCOME> --reason <TEXT>
 | `NUMBER` | integer | yes | — | The finding's number, as `show` lists it |
 | `OUTCOME` | string | yes | — | `fixed`, `wrong`, `intended` or `not-worth-fixing` |
 | `--reason` | string | yes | — | Why, in one line |
+| `--json` | flag | no | off | Print the finding as recorded, as one JSON object |
 
 It writes to the file's newest record. A reviser's answer is not replaced; an `unanswered` or `unknown` finding, or an earlier `set`, is. Exits 1 when the file has no record, the number is not in it or the finding has the reviser's answer, and 2 when `OUTCOME` is not one of the four.
 

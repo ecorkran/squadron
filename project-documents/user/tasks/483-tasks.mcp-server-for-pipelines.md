@@ -377,20 +377,22 @@ The project's Python rules (`.claude/rules/python.md`, `tests/load/`) require a 
 
 ## Task 23 — Documentation
 
-- [ ] **23.1 Write `docs/MCP.md`** (API Contracts, D9)
-  - [ ] What the server is for, and each tool with its arguments, its result and its limits
-  - [ ] Every error kind with its cause. The kinds of a start link to `## run --background` in `docs/COMMANDS.md`
-  - [ ] The registration in Claude Code, Codex and Cursor. Check each against the client's current documentation, and the first two with the installed `claude` and `codex`
-  - [ ] What the client's environment must hold, and that the session is restarted after an upgrade
+- [x] **23.1 Write `docs/MCP.md`** (API Contracts, D9)
+  - [x] What the server is for, and each tool with its arguments, its result and its limits
+  - [x] Every error kind with its cause. The kinds of a start link to `## run --background` in `docs/COMMANDS.md`
+  - [x] The registration in Claude Code, Codex and Cursor. Check each against the client's current documentation, and the first two with the installed `claude` and `codex`
+  - [x] What the client's environment must hold, and that the session is restarted after an upgrade
 
   When Cursor's documentation still cannot be read, the page gives its `mcp.json` form and says that it was not checked.
-- [ ] **23.2 Test the page** in `tests/docs/test_mcp_page.py`: it names every published tool and every member of `ToolErrorKind`
-- [ ] **23.3 `docs/COMMANDS.md`**: a section `### review show` with the keys of the document, and `--json` for `review outcome set`
-- [ ] **23.4 The README**: `docs/MCP.md` in the documentation list, and one sentence that `sq-mcp` is installed with squadron
-- [ ] **23.5 `docs/AGENT-OVERVIEW.md`**: one line on the server, with an absolute link. The page keeps its word limit
-- [ ] **23.6 `CHANGELOG.md`**, under `[Unreleased]`
-  - [ ] Added: `sq-mcp`; `sq review show`; `sq review outcome set --json`
-  - [ ] Fixed: an outcome recorded while a pipeline writes its reviser's answers is kept
+
+  Found: Cursor's address now redirects to `docs.grok.com/build`, which describes `.cursor/mcp.json` under another product name. The page gives that form, links it and says that it was not tried. Codex 0.163.0 passes on only a few variables, so the page shows `env_vars` for the provider keys; Claude Code 2.1.357 passes on all.
+- [x] **23.2 Test the page** in `tests/docs/test_mcp_page.py`: it names every published tool and every member of `ToolErrorKind`
+- [x] **23.3 `docs/COMMANDS.md`**: a section `### review show` with the keys of the document, and `--json` for `review outcome set`
+- [x] **23.4 The README**: `docs/MCP.md` in the documentation list, and one sentence that `sq-mcp` is installed with squadron
+- [x] **23.5 `docs/AGENT-OVERVIEW.md`**: one line on the server, with an absolute link. The page keeps its word limit
+- [x] **23.6 `CHANGELOG.md`**, under `[Unreleased]`
+  - [x] Added: `sq-mcp`; `sq review show`; `sq review outcome set --json`
+  - [x] Fixed: an outcome recorded while a pipeline writes its reviser's answers is kept
 
 **Commit**: `docs: describe the MCP server`
 
