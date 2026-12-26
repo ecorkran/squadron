@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import shlex
 import shutil
@@ -40,7 +41,8 @@ from tests.benchmark.public_support import Call, DockerScript, docker_missing
 
 CONTAINER = "case-container"
 PID_FILE = re.compile(r"/tmp/testbed-[0-9a-f]+\.pid")
-LONG_SLEEP = "29"  # a sleep no other test uses, so pgrep finds only ours
+# A length only this process uses: pgrep searches the whole machine, other test workers included.
+LONG_SLEEP = f"29.{os.getpid()}"
 
 
 @pytest.fixture
