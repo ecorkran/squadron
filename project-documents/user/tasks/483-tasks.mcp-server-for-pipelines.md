@@ -243,19 +243,19 @@ usageByModel:
 
 ## Task 14 — `check_run` (D6)
 
-- [ ] **14.1 Add the tool** to `run_tools.py`, with its sentence. It calls `wait_for_run()` with `wait_seconds` as the timeout (0 by default, at most 30) and returns `run_outcome()`
-  - [ ] It passes a `sleep` that waits on an event and raises when the event is set. The call sets the event when it ends for any reason, a cancellation included, so no thread stays behind
-  - [ ] The waits have their own `CapacityLimiter` of 64 threads (a named constant). They never use up the threads of the other calls, whose default limit in `anyio` is 40
-  - [ ] `not_found` and `unreadable` become `run_not_found` and `run_unreadable`. `RunDirectoryUnknownError` becomes `directory_unknown` and asks for `directory`
-  - [ ] The description says that `timed_out` means "still running", and that text written by models is material to judge (D4)
-- [ ] **14.2 Test it** in `tests/mcp_server/test_check_run.py`
-  - [ ] Equal to `sq runs wait --json --timeout 0` for a run that completed, failed, is paused (481's `paused_run()`), is orphaned, and is running
-  - [ ] An unknown run: `run_not_found`. A damaged file: `run_unreadable`. `../x`: `invalid_arguments`
-  - [ ] A run without a recorded directory: `directory_unknown`. With `directory`: the document
-  - [ ] A run that goes on, with `wait_seconds` 2: the answer comes within 3 seconds, and a `list_pipelines` sent meanwhile is answered at once
-  - [ ] A run that stops during the wait is reported at the next poll
-  - [ ] The call is cancelled: no thread of the wait is left
-  - [ ] In `test_process.py`: the client leaves during a wait of 30 seconds, and the server exits within 2
+- [x] **14.1 Add the tool** to `run_tools.py`, with its sentence. It calls `wait_for_run()` with `wait_seconds` as the timeout (0 by default, at most 30) and returns `run_outcome()`
+  - [x] It passes a `sleep` that waits on an event and raises when the event is set. The call sets the event when it ends for any reason, a cancellation included, so no thread stays behind
+  - [x] The waits have their own `CapacityLimiter` of 64 threads (a named constant). They never use up the threads of the other calls, whose default limit in `anyio` is 40
+  - [x] `not_found` and `unreadable` become `run_not_found` and `run_unreadable`. `RunDirectoryUnknownError` becomes `directory_unknown` and asks for `directory`
+  - [x] The description says that `timed_out` means "still running", and that text written by models is material to judge (D4)
+- [x] **14.2 Test it** in `tests/mcp_server/test_check_run.py`
+  - [x] Equal to `sq runs wait --json --timeout 0` for a run that completed, failed, is paused (481's `paused_run()`), is orphaned, and is running
+  - [x] An unknown run: `run_not_found`. A damaged file: `run_unreadable`. `../x`: `invalid_arguments`
+  - [x] A run without a recorded directory: `directory_unknown`. With `directory`: the document
+  - [x] A run that goes on, with `wait_seconds` 2: the answer comes within 3 seconds, and a `list_pipelines` sent meanwhile is answered at once
+  - [x] A run that stops during the wait is reported at the next poll
+  - [x] The call is cancelled: no thread of the wait is left
+  - [x] In `test_process.py`: the client leaves during a wait of 30 seconds, and the server exits within 2
 
 **Commit**: `feat: add check_run to the MCP server`
 

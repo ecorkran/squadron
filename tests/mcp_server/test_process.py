@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from mcp import Client, StdioServerParameters
 
+from squadron.pipeline.state import RunOwner, StateManager
 from tests.mcp_server.support import DECOY, Mode
 
 SQ_MCP = Path(sys.executable).parent / "sq-mcp"
@@ -125,3 +126,16 @@ def test_the_process_ends_when_its_input_closes(tmp_path: Path) -> None:
     assert took < EXIT_LIMIT_S
     assert "tool list_pipelines: ok" in errors
     assert str(tmp_path) not in errors
+
+
+def test_the_process_ends_during_a_wait(tmp_path: Path) -> None:
+    run_id = StateManager().init_run(
+        "one", {}, working_directory=str(tmp_path), owner=RunOwner.current(30)
+    )
+    wire = Wire(str(SQ_MCP))
+    wire.request("tools/call", name="check_run", arguments={"run_id": run_id, "wait_seconds": 30})
+    # This answer shows that the wait has begun: calls are taken in their order.
+    assert wire.call("list_pipelines", directory=str(tmp_path))["result"]["isError"] is False
+    took, errors = wire.close()
+    assert wire.process.returncode == 0, errors
+    assert took < EXIT_LIMIT_S
