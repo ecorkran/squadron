@@ -39,6 +39,11 @@ from squadron.pipeline.owned_record import RecordKind
 from squadron.pipeline.run_log import run_log_path
 from squadron.pipeline.start_failure_kind import StartFailureKind
 
+OPTION_HELP = (
+    "Start the review in a process of its own, print a JSON object about the start, "
+    "and return. macOS and Linux."
+)
+
 #: The options that revise what is reviewed, or that leave nothing to find afterwards (D3),
 #: by the name of their parameter. No command has all of them.
 REFUSED_OPTIONS = {

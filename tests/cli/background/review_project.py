@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from squadron.recipes.recipe_search import PROJECT_RECIPES_DIR
 from squadron.review.persistence import REVIEWS_DIR, TASKS_DIR
@@ -121,3 +122,37 @@ FAILING = answer("FAIL", Finding("FAIL", "wrong result"))
 def saved_reviews(project: Path) -> list[str]:
     """The names of the review files in the project's reviews directory."""
     return sorted(path.name for path in (project / REVIEWS_DIR).iterdir() if path.is_file())
+
+
+def start_review(scratch: Scratch, *arguments: str) -> dict[str, object]:
+    """The receipt of ``sq review *arguments --background`` on the stub model."""
+    result = scratch.run_sq("review", *arguments, "--background", "--model", ALIAS)
+    assert (result.code, result.stderr) == (0, ""), result.stdout + result.stderr
+    return result.document
+
+
+def refused_review(scratch: Scratch, *arguments: str) -> dict[str, object]:
+    """The start document of a review that must not start. It leaves no record and no log."""
+    before = _records(scratch)
+    result = scratch.run_sq("review", *arguments, "--background", "--model", ALIAS)
+    assert (result.code, result.stderr) == (1, ""), result.stdout + result.stderr
+    document = result.document
+    assert [document[key] for key in ("started", "run_id", "log_path", "pid")] == [
+        False,
+        None,
+        None,
+        None,
+    ]
+    assert _records(scratch) == before
+    return document
+
+
+def failure_of(document: dict[str, object]) -> dict[str, object]:
+    failure = document["failure"]
+    assert isinstance(failure, dict)
+    return cast("dict[str, object]", failure)
+
+
+def _records(scratch: Scratch) -> set[str]:
+    """The records and logs of the reviews."""
+    return {path.name for path in scratch.reviews.records_dir.glob("review-*")}

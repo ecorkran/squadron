@@ -21,9 +21,11 @@ from rich.table import Table
 from rich.text import Text
 
 from squadron.cli.background.start_failure import StartFailure, printed_failure
-from squadron.cli.background.start_hook import reports_start_failure
+from squadron.cli.background.start_hook import current_start_hook, reports_start_failure
 from squadron.cli.commands.cwd_resolution import resolve_repo_cwd
 from squadron.cli.commands.param_parsing import STRAY_PARAM_COMMAND
+from squadron.cli.commands.review_background import OPTION_HELP as BACKGROUND_OPTION_HELP
+from squadron.cli.commands.review_background import background_review
 from squadron.cli.commands.review_model_param import PARAM_OPTION_HELP, resolve_review_model
 from squadron.cli.commands.review_output import OutputMode
 from squadron.cli.commands.review_progress import (
@@ -32,6 +34,8 @@ from squadron.cli.commands.review_progress import (
     note_end,
     note_failed,
     note_not_saved,
+    review_start,
+    unnamed_target,
 )
 from squadron.cli.commands.review_recipe import CliPersist, CliRecipeReview, run_recipe_cli
 from squadron.cli.commands.review_revise import (
@@ -59,6 +63,7 @@ from squadron.models.aliases import (
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.judge import judge_verdict
 from squadron.pipeline.actions.review_recipe import recipe_isolation_failure
+from squadron.pipeline.background_review import ReviewType
 from squadron.pipeline.review_job import ReviewFailureKind
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.project_rules.errors import ProjectRulesError
@@ -98,6 +103,7 @@ from squadron.review.persistence import (
 )
 from squadron.review.profile_resolution import resolve_review_profile, review_profile_source
 from squadron.review.review_client import run_review_with_profile
+from squadron.review.reviews_dir import unnamed_reviews_dir
 from squadron.review.rounds.gating_scope import OutsideChange, apply_code_diff_scope
 from squadron.review.rounds.sections import (
     OUTSIDE_CHANGE_COLUMNS,
@@ -492,6 +498,30 @@ def _save_and_report(
     return True
 
 
+@dataclass(frozen=True)
+class _SavePlace:
+    """What a review is saved as, and where."""
+
+    target: SaveTargetProtocol
+    project_name: str | None
+    reviews_dir: Path | None  # None is the project's
+
+
+def _slice_place(
+    slice_info: SliceInfo | None, document: str | None, cwd: str, rules_source: RulesSource
+) -> _SavePlace | None:
+    """Where the review of a slice goes. Without one only a background review is saved (484 D5)."""
+    if slice_info is None:
+        return _unnamed_place(document, cwd, rules_source)
+    target = SliceTarget(slice_info, cwd=cwd, rules_source=rules_source)
+    return _SavePlace(target, slice_info["project"], None)
+
+
+def _unnamed_place(document: str | None, cwd: str, rules_source: RulesSource) -> _SavePlace | None:
+    target = unnamed_target(document, cwd, rules_source)
+    return None if target is None else _SavePlace(target, None, unnamed_reviews_dir())
+
+
 def _report_console(json_stdout: bool) -> Console:
     """Where save reports go: stderr under ``--output json`` (slice 195 D12, #139),
     so stdout carries only the JSON payload and pipes into ``jq``."""
@@ -654,16 +684,17 @@ def _resolve_slice_number(num: str) -> SliceInfo:
 def _slice_for_path(path: str, kind: DocumentKind) -> SliceInfo | None:
     """The slice a conventionally named input path belongs to (#142), or None.
 
-    None leaves the review unsaved, which the save step reports as not persistable.
+    None leaves the review without a name. In the foreground it is then not saved, which the
+    save step reports as not persistable.
     """
     try:
         return slice_for_document(
             path, kind, lambda index: resolve_slice_info(ContextForgeClient(), index)
         )
     except (ContextForgeNotAvailable, ContextForgeError, ValueError) as exc:
-        # The review still runs and its result still prints; only the save is lost,
-        # and this says why.
-        _logger.warning("Could not match %s to a slice, so the review will not be saved: %s", path, exc)
+        # The review still runs. This says why it is not saved, or not under the slice.
+        outcome = "will not be saved" if current_start_hook() is None else "is saved without a name"
+        _logger.warning("Could not match %s to a slice, so the review %s: %s", path, outcome, exc)
         return None
 
 
@@ -1145,7 +1176,7 @@ async def _execute_review(
 
 
 @review_app.command("slice", **STRAY_PARAM_COMMAND)
-@reports_review_start
+@background_review(ReviewType.SLICE)
 def review_slice(
     ctx: typer.Context,
     input_file: str = typer.Argument(help="Document to review (or slice number)"),
@@ -1177,6 +1208,7 @@ def review_slice(
     use_json: bool = typer.Option(False, "--json", help="Output and save as JSON instead of markdown"),
     no_save: bool = typer.Option(False, "--no-save", help="Suppress review file save"),
     rules_dir_flag: str | None = typer.Option(None, "--rules-dir", help="Rules directory override"),
+    background: bool = typer.Option(False, "--background", help=BACKGROUND_OPTION_HELP),
 ) -> None:
     """Run a slice design review."""
     model = resolve_review_model(model, param)
@@ -1203,6 +1235,13 @@ def review_slice(
     else:
         slice_info = _slice_for_path(input_file, DocumentKind.SLICE)
 
+    review_cwd, resolved_rules_dir, rules_source = _resolve_review_cwd(cwd, rules_dir_flag)
+    start = review_start(
+        ReviewType.SLICE,
+        input_file if slice_info is None else str(slice_info["index"]),
+        named=slice_info is not None,
+        directory=review_cwd,
+    )
     if not against:
         raise printed_failure(
             StartFailureKind.MISSING_PARAMETER, "--against is required when not using a slice number."
@@ -1212,28 +1251,28 @@ def review_slice(
         output = OutputMode.JSON
 
     verbosity = _resolve_verbosity(verbose)
-    review_cwd, resolved_rules_dir, rules_source = _resolve_review_cwd(cwd, rules_dir_flag)
     inputs = {
         "input": input_file,
         "against": against,
         "cwd": review_cwd,
     }
 
+    place = _slice_place(slice_info, input_file, review_cwd, rules_source)
+
     def save(result: ReviewResult, paths: list[Path]) -> SaveOutcome:
         return _resolve_save_outcome(
             no_save=no_save,
-            # Bound before the closure so the narrowing survives into it: a checker
-            # cannot carry `persistable=... is not None` across the lambda boundary.
-            target=slice_info,
-            save=lambda info: _save_and_report(
+            target=place,
+            save=lambda place: _save_and_report(
                 result,
                 "slice",
-                SliceTarget(info, cwd=review_cwd, rules_source=rules_source),
+                place.target,
                 as_json=use_json,
                 json_stdout=output == OutputMode.JSON,
                 input_file=input_file,
-                project_name=info["project"],
+                project_name=place.project_name,
                 saved_paths=paths,
+                reviews_dir=place.reviews_dir,
             ),
             review_type="slice",
         )
@@ -1252,6 +1291,7 @@ def review_slice(
         failure_target=slice_info,
         no_save=no_save,
         persist=persist,
+        start=start,
     )
 
     _exit_on(result.verdict, persist.run(result))

@@ -295,16 +295,17 @@ usageByModel:
 
 ## Task 16 — `sq review slice --background`
 
-- [ ] **16.1 The option and the decorator**. The target is the slice's index, or the path as given when no slice was found
-- [ ] **16.2 The save target of a review without a name** (D5): one function in `review_progress.py` that gives an `UnnamedTarget` when there is a hook and `None` without one. `review_slice()` uses it when it has no slice, and saves to `unnamed_reviews_dir()` then. With a hook, the warning of `_slice_for_path()` says that the review is saved without a name. Without one its text stays as it is
-- [ ] **16.3 Test it with real processes**, in `tests/cli/test_review_background.py`
-  - [ ] `--max 2`, `--revise-model` and `--no-save`: `invalid_parameter`
-  - [ ] By number: a receipt with every key of D1; the record is there with the same id, log and process; then `completed`. The file has the path of a foreground review and the same content apart from dates and durations
-  - [ ] The terminal is closed and the caller's whole process group is killed after the receipt: the review completes
-  - [ ] By path, without `cf`: the receipt has the path, and the file is `reviews/unnamed/<id>.md`
-  - [ ] By number, and then the design by path while the first runs: `review_running` with its holder. `--against` missing: `missing_parameter`
-  - [ ] A foreground review makes no record and no records directory, also beside a background one
-  - [ ] A background review starts while a run holds the run lock
+- [x] **16.1 The option and the decorator**. The target is the slice's index, or the path as given when no slice was found
+- [x] **16.2 The save target of a review without a name** (D5): one function in `review_progress.py` that gives an `UnnamedTarget` when there is a hook and `None` without one. `review_slice()` uses it when it has no slice, and saves to `unnamed_reviews_dir()` then. With a hook, the warning of `_slice_for_path()` says that the review is saved without a name. Without one its text stays as it is
+  - Decided: the working directory is worked out before the check of `--against`, so that failure names its target too
+- [x] **16.3 Test it with real processes**, in `tests/cli/test_review_background.py`
+  - [x] `--max 2`, `--revise-model` and `--no-save`: `invalid_parameter`
+  - [x] By number: a receipt with every key of D1; the record is there with the same id, log and process; then `completed`. The file has the path of a foreground review and the same content apart from dates and durations
+  - [x] The terminal is closed and the caller's whole process group is killed after the receipt: the review completes
+  - [x] By path, without `cf`: the receipt has the path, and the file is `reviews/unnamed/<id>.md`
+  - [x] By number, and then the design by path while the first runs: `review_running` with its holder. `--against` missing: `missing_parameter`
+  - [x] A foreground review makes no record and no records directory, also beside a background one
+  - [x] A background review starts while a run holds the run lock
 
 **Commit**: `feat: review a slice design in the background`
 

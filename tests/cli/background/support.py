@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import pty
 import signal
 import subprocess
 import sys
@@ -24,7 +25,8 @@ from pathlib import Path
 
 import pytest
 
-from squadron.pipeline.background_review import BackgroundReviewStore
+from squadron.pipeline.background_review import BackgroundReview, BackgroundReviewStore
+from squadron.pipeline.owned_record import RUNNING_STATUS
 from squadron.pipeline.run_liveness import process_alive
 from squadron.pipeline.state import RunState, StateManager
 from tests.conftest import run_test_git
@@ -78,6 +80,18 @@ PIPELINES = {
     NO_MODEL: "description: d\nparams: {}\nsteps:\n"
     "  - dispatch:\n      name: ask\n      prompt: hello\n",
 }
+
+
+#: Takes the terminal on its input as its own, runs a command and stays, as a shell would.
+_CALLER = """
+import fcntl, pathlib, subprocess, sys, termios, time
+fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+done = subprocess.run(sys.argv[2:], stdout=subprocess.PIPE)
+target = pathlib.Path(sys.argv[1])
+target.with_suffix(".part").write_bytes(done.stdout)
+target.with_suffix(".part").rename(target)
+time.sleep(600)
+"""
 
 
 def wait_until[T](probe: Callable[[], T | None], what: str, timeout_s: float = PATIENCE_S) -> T:
@@ -316,6 +330,30 @@ class Scratch:
         """Run ``sq`` to its end."""
         return finish(self.start_sq(*arguments, cwd=cwd), timeout_s)
 
+    def run_sq_from_a_lost_terminal(self, *arguments: str) -> dict[str, object]:
+        """Start work in the background from a terminal. Then the caller's process group is
+        killed and the terminal closed. Returns the receipt."""
+        written = self.cf.directory / "receipt.json"
+        ours, theirs = pty.openpty()
+        caller = subprocess.Popen(
+            [sys.executable, "-c", _CALLER, str(written), str(SQ), *arguments],
+            cwd=self.project,
+            stdin=theirs,
+            stdout=theirs,
+            stderr=theirs,
+            start_new_session=True,
+        )
+        os.close(theirs)
+        try:
+            wait_until(written.exists, "the receipt")
+            receipt = json.loads(written.read_text())
+            assert receipt["started"] is True
+        finally:
+            os.killpg(caller.pid, signal.SIGKILL)
+            caller.wait()
+            os.close(ours)
+        return receipt
+
     def workers(self) -> list[int]:
         """The background workers of this test, by the ``HOME`` of the log in their arguments."""
         # Runs and reviews keep their logs in two directories, both below this one.
@@ -338,6 +376,16 @@ class Scratch:
             return state if state.status == status else None
 
         return wait_until(reached, f"{run_id} to be {status}")
+
+    def wait_for_review(self, receipt: Mapping[str, object]) -> BackgroundReview:
+        """The record of the background review of *receipt*, once it has ended."""
+        review_id = str(receipt["run_id"])
+
+        def ended() -> BackgroundReview | None:
+            review = self.reviews.load(review_id)
+            return None if review.status == RUNNING_STATUS else review
+
+        return wait_until(ended, f"{review_id} to end")
 
     def clean_up(self) -> None:
         """End every process the test started, so a failing test leaves none."""

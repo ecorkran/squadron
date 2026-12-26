@@ -41,6 +41,8 @@ from squadron.pipeline.run_liveness import RunLiveness
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.review.git_utils import checkout_root
 from squadron.review.models import ReviewResult
+from squadron.review.rules import RulesSource
+from squadron.review.save_target import UnnamedTarget
 
 if TYPE_CHECKING:
     from squadron.cli.commands.review import ResolvedReviewer
@@ -78,6 +80,16 @@ def review_start(
     working_directory = Path(directory).resolve()
     hook.describe(described_review(review_type, target), str(working_directory))
     return ReviewStart(hook, review_type, target, named, working_directory, post)
+
+
+def unnamed_target(document: str | None, cwd: str, rules_source: RulesSource) -> UnnamedTarget | None:
+    """What a review without a name is saved as; ``None`` in the foreground, which saves none.
+
+    Nobody sees the terminal of a background review, so its findings need a file (D5).
+    """
+    if (hook := current_start_hook()) is None:
+        return None
+    return UnnamedTarget(hook.run_id, document, cwd, rules_source)
 
 
 def mark_started(start: ReviewStart | None, reviewer: ResolvedReviewer) -> None:

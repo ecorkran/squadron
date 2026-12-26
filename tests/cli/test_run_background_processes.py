@@ -2,12 +2,8 @@
 
 from __future__ import annotations
 
-import json
 import os
-import pty
 import signal
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -18,7 +14,6 @@ from tests.cli.background.support import (
     NEEDS_CF,
     ONE_CALL,
     PAUSING,
-    SQ,
     TWO_CALLS,
     CfMode,
     Finished,
@@ -48,42 +43,13 @@ def test_the_receipt_comes_before_the_answer_from_one_worker(scratch: Scratch) -
     assert scratch.model.requests == 1
 
 
-#: Takes the terminal on its input as its own, starts a run and stays, as a shell would.
-_CALLER = """
-import fcntl, pathlib, subprocess, sys, termios, time
-fcntl.ioctl(0, termios.TIOCSCTTY, 0)
-done = subprocess.run(sys.argv[2:], stdout=subprocess.PIPE)
-target = pathlib.Path(sys.argv[1])
-target.with_suffix(".part").write_bytes(done.stdout)
-target.with_suffix(".part").rename(target)
-time.sleep(600)
-"""
-
-
-def test_the_run_outlives_its_caller_and_the_terminal(scratch: Scratch, tmp_path: Path) -> None:
+def test_the_run_outlives_its_caller_and_the_terminal(scratch: Scratch) -> None:
     scratch.model.hold()
-    written = tmp_path / "receipt.json"
-    ours, theirs = pty.openpty()
-    caller = subprocess.Popen(
-        [sys.executable, "-c", _CALLER, str(written), str(SQ), "run", ONE_CALL, "--background"],
-        stdin=theirs,
-        stdout=theirs,
-        stderr=theirs,
-        start_new_session=True,
-    )
-    os.close(theirs)
-    try:
-        wait_until(written.exists, "the receipt")
-        receipt = json.loads(written.read_text())
-        assert receipt["started"] is True
-        scratch.model.wait_for_request()
-    finally:
-        os.killpg(caller.pid, signal.SIGKILL)
-        caller.wait()
-        os.close(ours)
+    receipt = scratch.run_sq_from_a_lost_terminal("run", ONE_CALL, "--background")
+    scratch.model.wait_for_request()
     assert scratch.workers() == [receipt["pid"]]
     scratch.model.release()
-    scratch.wait_for_status(receipt["run_id"], "completed")
+    scratch.wait_for_status(str(receipt["run_id"]), "completed")
 
 
 def test_a_killed_launcher_leaves_only_a_log(scratch: Scratch) -> None:
