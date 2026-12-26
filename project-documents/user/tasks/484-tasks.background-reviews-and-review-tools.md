@@ -165,10 +165,10 @@ usageByModel:
 
 ## Task 7 — Resolving and fetching a pull request (D2)
 
-- [ ] **7.1 `core/limited_runner.py`**: `LimitedRunner(runner)`, a `ProcessRunner` with a context manager `limit(seconds)`. Inside it, each call gets at most what is left of the time; with none left it raises `ProcessTimedOutError` and starts nothing. Outside it, calls pass through unchanged
-- [ ] **7.2 `cli/commands/pr.py`**: `resolve_pull_request_target(target, repo_cwd, runner=None)` returns the host, the locator and the resolved pull request. `fetch_pull_request(...)` takes these, fetches and prints the adjustments. `resolve_and_fetch_pull_request()` calls both. `resolve_locator()` takes the optional runner
-  - [ ] `review_pr()` calls the two functions in a row, with the same process calls in the same order as today
-- [ ] **7.3 Kinds of code host errors** in `cli/commands/review_start_checks.py`: `code_host_kind(error)` by exact type, from this table (D3). The message of the failure is the error's text with its `fix_hint`
+- [x] **7.1 `core/limited_runner.py`**: `LimitedRunner(runner)`, a `ProcessRunner` with a context manager `limit(seconds)`. Inside it, each call gets at most what is left of the time; with none left it raises `ProcessTimedOutError` and starts nothing. Outside it, calls pass through unchanged
+- [x] **7.2 `cli/commands/pr.py`**: `resolve_pull_request_target(target, repo_cwd, runner=None)` returns the host, the locator and the resolved pull request. `fetch_pull_request(...)` takes these, fetches and prints the adjustments. `resolve_and_fetch_pull_request()` calls both. `resolve_locator()` takes the optional runner
+  - [x] `review_pr()` calls the two functions in a row, with the same process calls in the same order as today
+- [x] **7.3 Kinds of code host errors** in `cli/commands/review_start_checks.py`: `code_host_kind(error)` by exact type, from this table (D3). The message of the failure is the error's text with its `fix_hint`
 
   | Kind | Error |
   |---|---|
@@ -178,10 +178,10 @@ usageByModel:
   | `target_not_found` | `PullRequestNotFoundError`, `NoOpenPullRequestForBranchError`, `AmbiguousBranchPullRequestsError`, `ForeignRepositoryError`, `NoHostRemoteError`, `AmbiguousHostRemoteError`, `TargetUnresolvableError`, and `HostRequestRejectedError` with status 404 |
   | `host_failed` | Every other `CodeHostError`, and `ProcessTimedOutError`, which a `git` call lets through |
 
-- [ ] **7.4 Test it**
-  - [ ] `tests/core/test_limited_runner.py`: calls share the time; the limit ends with the block; an inner error passes through
-  - [ ] `tests/cli/commands/test_review_start_checks.py`: every subclass of `CodeHostError` in `codehost/errors.py` has the kind of the table, with the fixture `graphql-notfound.json` for a number that does not exist. An error with a hint: the message has both
-  - [ ] `test_pr_show.py`, `test_pr_resolve_locator.py`, `test_review_pr*.py` and the tests of `--from` pass unchanged
+- [x] **7.4 Test it**
+  - [x] `tests/core/test_limited_runner.py`: calls share the time; the limit ends with the block; an inner error passes through
+  - [x] `tests/cli/commands/test_review_start_checks.py`: every subclass of `CodeHostError` in `codehost/errors.py` has the kind of the table, with the fixture `graphql-notfound.json` for a number that does not exist. An error with a hint: the message has both
+  - [x] `test_pr_show.py`, `test_pr_resolve_locator.py`, `test_review_pr*.py` and the tests of `--from` pass unchanged
 
 **Commit**: `refactor(cli): resolve and fetch a pull request in two steps`
 

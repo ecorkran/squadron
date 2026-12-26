@@ -22,8 +22,9 @@ from squadron.cli.background.start_failure import StartFailure, printed_failure
 from squadron.cli.commands.cwd_resolution import resolve_repo_cwd
 from squadron.cli.commands.pr import (
     code_host_logging,
+    fetch_pull_request,
     render_code_host_error,
-    resolve_and_fetch_pull_request,
+    resolve_pull_request_target,
 )
 from squadron.cli.commands.review import (
     SaveOutcome,
@@ -354,7 +355,8 @@ def review_pr(
         return
 
     try:
-        host, resolved, fetched = resolve_and_fetch_pull_request(target, checkout_cwd)
+        host, locator, resolved = resolve_pull_request_target(target, checkout_cwd)
+        fetched = fetch_pull_request(host, locator, resolved, checkout_cwd)
         # Inside the handler: assemble_pr_metadata fetches unresolved discussions over the
         # adapter, so transport/auth failures there are adapter failures like any other and
         # must render the same way rather than escaping as a traceback.

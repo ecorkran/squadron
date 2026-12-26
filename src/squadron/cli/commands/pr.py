@@ -27,7 +27,7 @@ from squadron.codehost.models import FetchedRange, RepositoryLocator, ResolvedPu
 from squadron.codehost.protocol import CodeHost
 from squadron.codehost.remotes import GIT_QUERY_TIMEOUT_SECONDS, list_remotes, select_remote
 from squadron.codehost.targets import PullRequestTarget, parse_target
-from squadron.core.process_runner import SubprocessRunner
+from squadron.core.process_runner import ProcessRunner, SubprocessRunner
 from squadron.integrations.context_forge import ContextForgeClient
 from squadron.pr.assembly import PrFacts, assemble_facts
 from squadron.pr.base import protected_branches, select_base
@@ -51,7 +51,7 @@ pr_app = typer.Typer(
 
 
 def resolve_locator(
-    target: str | None, repo_cwd: str
+    target: str | None, repo_cwd: str, runner: ProcessRunner | None = None
 ) -> tuple[CodeHost, RepositoryLocator, PullRequestTarget]:
     """Build the host and resolve *target* to the repository it names.
 
@@ -63,18 +63,48 @@ def resolve_locator(
     these — host, remotes, locator — not an existing PR's refs, so this is
     extracted as the shared prefix rather than duplicated (D6).
 
+    *runner* makes the host's process calls; without one it is a ``SubprocessRunner``.
+
     Raises ``CodeHostError`` on any adapter failure.
     """
-    host = build_github_host(SubprocessRunner())
+    host = build_github_host(runner or SubprocessRunner())
+    parsed = parse_target(target)
     # Git work goes through the host's own runner, not a second one: the
     # factory is the single seam, so substituting the host has to redirect
     # every process call a caller makes, not only the gh ones.
-    runner = host.runner
-
-    parsed = parse_target(target)
-    remotes = list_remotes(runner, repo_cwd)
+    remotes = list_remotes(host.runner, repo_cwd)
     locator = select_remote(parsed, remotes, host.serves_host)
     return host, locator, parsed
+
+
+def resolve_pull_request_target(
+    target: str | None, repo_cwd: str, runner: ProcessRunner | None = None
+) -> tuple[CodeHost, RepositoryLocator, ResolvedPullRequest]:
+    """Resolve *target* to a pull request, without fetching its commits.
+
+    The first half of ``resolve_and_fetch_pull_request``: parse the target, pick the
+    serving remote, resolve the pull request. *runner* is the one the host works with.
+
+    Raises ``CodeHostError`` on any adapter failure.
+    """
+    host, locator, parsed = resolve_locator(target, repo_cwd, runner)
+    return host, locator, host.resolve_pull_request(locator, parsed, cwd=repo_cwd)
+
+
+def fetch_pull_request(
+    host: CodeHost, locator: RepositoryLocator, resolved: ResolvedPullRequest, repo_cwd: str
+) -> FetchedRange:
+    """Fetch the base and head of *resolved*, the second half of the same sequence.
+
+    Also prints each ``RefAdjustment`` once, on stderr. It lives here, not in the
+    callers, so every command sharing this fetch prints it exactly once and none
+    can forget.
+
+    Raises ``CodeHostError`` on any adapter failure.
+    """
+    fetched = host.fetch_pull_request_refs(resolved, remote_name=locator.remote_name, cwd=repo_cwd)
+    _print_adjustments(fetched)
+    return fetched
 
 
 def resolve_and_fetch_pull_request(
@@ -82,24 +112,14 @@ def resolve_and_fetch_pull_request(
 ) -> tuple[CodeHost, ResolvedPullRequest, FetchedRange]:
     """Resolve *target* to a pull request and fetch its base/head endpoints.
 
-    The exact sequence ``sq pr show`` established: parse the target, pick the
-    serving remote, resolve the pull request, fetch its refs. Shared with
-    ``sq review pr`` (slice 382, Task G.1) so the two commands stay provably
-    identical up to the point their behavior diverges — this is not a second
-    implementation of ``pr show``'s resolution, it is the same one.
+    The exact sequence ``sq pr show`` established. ``sq review pr`` makes the same two
+    calls itself, so the commands stay identical up to the point their behavior diverges.
 
     Raises ``CodeHostError`` on any adapter failure; callers render it the
     same way ``pr show`` does.
-
-    Also prints each ``RefAdjustment`` once, on stderr. It lives here, not in the
-    callers, so every command sharing this fetch prints it exactly once and none
-    can forget; a caller that must stay silent needs the helper split first.
     """
-    host, locator, parsed = resolve_locator(target, repo_cwd)
-    resolved = host.resolve_pull_request(locator, parsed, cwd=repo_cwd)
-    fetched = host.fetch_pull_request_refs(resolved, remote_name=locator.remote_name, cwd=repo_cwd)
-    _print_adjustments(fetched)
-    return host, resolved, fetched
+    host, locator, resolved = resolve_pull_request_target(target, repo_cwd)
+    return host, resolved, fetch_pull_request(host, locator, resolved, repo_cwd)
 
 
 def _print_adjustments(fetched: FetchedRange) -> None:

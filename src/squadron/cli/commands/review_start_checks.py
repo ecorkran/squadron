@@ -2,6 +2,21 @@
 
 from __future__ import annotations
 
+from squadron.codehost.errors import (
+    AmbiguousBranchPullRequestsError,
+    AmbiguousHostRemoteError,
+    CodeHostError,
+    ForeignRepositoryError,
+    GitHubCliMissingError,
+    HostRequestRejectedError,
+    HostUnauthenticatedError,
+    NoHostRemoteError,
+    NoOpenPullRequestForBranchError,
+    PullRequestNotFoundError,
+    TargetSyntaxError,
+    TargetUnresolvableError,
+)
+from squadron.core.process_runner import ProcessTimedOutError
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.review.git_utils import EmptyScopeCase, EmptyScopeError
 
@@ -16,3 +31,34 @@ _EMPTY_SCOPE_KINDS: dict[EmptyScopeCase, StartFailureKind] = {
 def empty_scope_kind(error: EmptyScopeError) -> StartFailureKind:
     """An empty range is told from an unknown ref: git checks an explicit range only there."""
     return _EMPTY_SCOPE_KINDS[error.case]
+
+
+#: By exact type: a kind that is not here is not inherited from a base class.
+_CODE_HOST_KINDS: dict[type[Exception], StartFailureKind] = {
+    GitHubCliMissingError: StartFailureKind.GH_MISSING,
+    HostUnauthenticatedError: StartFailureKind.MISSING_CREDENTIAL,
+    TargetSyntaxError: StartFailureKind.INVALID_PARAMETER,
+    PullRequestNotFoundError: StartFailureKind.TARGET_NOT_FOUND,
+    NoOpenPullRequestForBranchError: StartFailureKind.TARGET_NOT_FOUND,
+    AmbiguousBranchPullRequestsError: StartFailureKind.TARGET_NOT_FOUND,
+    ForeignRepositoryError: StartFailureKind.TARGET_NOT_FOUND,
+    NoHostRemoteError: StartFailureKind.TARGET_NOT_FOUND,
+    AmbiguousHostRemoteError: StartFailureKind.TARGET_NOT_FOUND,
+    TargetUnresolvableError: StartFailureKind.TARGET_NOT_FOUND,
+}
+
+#: What ``gh`` gives, as a GraphQL ``NOT_FOUND``, for a number that does not exist.
+_NOT_FOUND_STATUS = 404
+
+
+def code_host_kind(error: CodeHostError | ProcessTimedOutError) -> StartFailureKind:
+    """The kind of a failure to resolve a pull request. A ``git`` call can time out by itself."""
+    if isinstance(error, HostRequestRejectedError) and error.status == _NOT_FOUND_STATUS:
+        return StartFailureKind.TARGET_NOT_FOUND
+    return _CODE_HOST_KINDS.get(type(error), StartFailureKind.HOST_FAILED)
+
+
+def code_host_message(error: CodeHostError | ProcessTimedOutError) -> str:
+    """The text of *error* with its hint, for a reader who does not see the terminal."""
+    hint = error.fix_hint if isinstance(error, CodeHostError) else None
+    return f"{error}\n{hint}" if hint else str(error)
