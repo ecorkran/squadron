@@ -13,6 +13,8 @@ from mcp import Client
 from mcp.server.lowlevel import Server
 from mcp.types import CallToolResult, TextContent, Tool
 
+from squadron.capabilities import load_capabilities
+from squadron.mcp_server.server import TOOLS, build_server
 from squadron.pipeline.state import StateManager
 from tests.conftest import run_test_git
 
@@ -73,6 +75,13 @@ async def connected(server: Server[Any], mode: Mode = "legacy") -> AsyncGenerato
     async with Client(server, mode=mode) as client:
         listed = await client.list_tools()
         yield Caller(client, {tool.name: tool for tool in listed.tools})
+
+
+@asynccontextmanager
+async def connected_to_squadron() -> AsyncGenerator[Caller]:
+    """A client connected to the server that ``sq-mcp`` runs."""
+    async with connected(build_server(TOOLS, load_capabilities())) as caller:
+        yield caller
 
 
 def make_decoy(directory: Path) -> Path:

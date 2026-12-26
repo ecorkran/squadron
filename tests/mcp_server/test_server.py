@@ -24,7 +24,7 @@ from squadron.mcp_server.tool_spec import (
     ToolSpec,
 )
 from tests.cli.background.support import Scratch
-from tests.mcp_server.support import Mode, connected, text_of
+from tests.mcp_server.support import Mode, connected, connected_to_squadron, text_of
 
 _LOGGER = "squadron.mcp_server.server"
 _SENTENCE = "Says what it was given."
@@ -168,7 +168,7 @@ def test_a_tool_without_a_sentence_stops_the_server() -> None:
 
 async def test_list_pipelines_equals_the_command(scratch: Scratch) -> None:
     printed = json.loads(scratch.run_sq("pipelines", "list", "--json").stdout)
-    async with connected(build_server(TOOLS, load_capabilities())) as caller:
+    async with connected_to_squadron() as caller:
         document = await caller.call("list_pipelines", directory=str(scratch.project))
     assert document == {"pipelines": printed}
 
@@ -183,14 +183,14 @@ async def test_list_pipelines_equals_the_command(scratch: Scratch) -> None:
     ],
 )
 async def test_a_wrong_directory_or_argument_is_named(arguments: dict[str, str], named: str) -> None:
-    async with connected(build_server(TOOLS, load_capabilities())) as caller:
+    async with connected_to_squadron() as caller:
         kind, message = await caller.failure("list_pipelines", **arguments)
     assert kind == ToolErrorKind.INVALID_ARGUMENTS
     assert named in message
 
 
 async def test_no_published_schema_has_a_reference() -> None:
-    async with connected(build_server(TOOLS, load_capabilities())) as caller:
+    async with connected_to_squadron() as caller:
         for tool in caller.tools.values():
             assert "$ref" not in json.dumps([tool.input_schema, tool.output_schema]), tool.name
 
@@ -201,7 +201,7 @@ async def test_the_capability_file_and_the_server_name_the_same_tools() -> None:
         for capability in load_capabilities().capabilities
         for tool in capability.tools
     }
-    async with connected(build_server(TOOLS, load_capabilities())) as caller:
+    async with connected_to_squadron() as caller:
         published = {
             name: (tool.description or "").split("\n")[0] for name, tool in caller.tools.items()
         }

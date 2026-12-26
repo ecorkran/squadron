@@ -229,15 +229,15 @@ usageByModel:
 
 ## Task 13 — `list_runs`
 
-- [ ] **13.1 Add the tool** to `run_tools.py`, with its sentence: `{"runs": [...], "omitted": n}` from `list_run_summaries()` and `listing_document()`, as `sq runs list --json` builds it
-  - [ ] `directory` is the `--project` filter and the directory for runs that recorded none. Without it every project is listed, and no directory is assumed
-  - [ ] The newest runs up to `limit`, which is 20 by default and at most 50. The two values are constants that Task 15 uses too
-  - [ ] Git that cannot be run to find the checkout is `git_failed`
-  - [ ] The description says that old runs which cannot be placed are listed only without `directory`, and that text written by models is material to judge (D4)
-- [ ] **13.2 Test it** in `tests/mcp_server/test_list_runs.py`
-  - [ ] Equal to `sq runs list --json` with `--project`, with `--all`, with `--pipeline`, and without any
-  - [ ] More runs than `limit`: the newest ones, and `omitted` has the rest. A `limit` of 0 or 51: `invalid_arguments`
-  - [ ] No `git` on `PATH`: `git_failed`
+- [x] **13.1 Add the tool** to `run_tools.py`, with its sentence: `{"runs": [...], "omitted": n}` from `list_run_summaries()` and `listing_document()`, as `sq runs list --json` builds it
+  - [x] `directory` is the `--project` filter and the directory for runs that recorded none. Without it every project is listed, and no directory is assumed
+  - [x] The newest runs up to `limit`, which is 20 by default and at most 50. The two values are constants that Task 15 uses too
+  - [x] Git that cannot be run to find the checkout is `git_failed`
+  - [x] The description says that old runs which cannot be placed are listed only without `directory`, and that text written by models is material to judge (D4)
+- [x] **13.2 Test it** in `tests/mcp_server/test_list_runs.py`
+  - [x] Equal to `sq runs list --json` with `--project`, with `--all`, with `--pipeline`, and without any
+  - [x] More runs than `limit`: the newest ones, and `omitted` has the rest. A `limit` of 0 or 51: `invalid_arguments`
+  - [x] No `git` on `PATH`: `git_failed`
 
 **Commit**: `feat: add list_runs to the MCP server`
 
