@@ -11,7 +11,6 @@ from pathlib import Path
 import anyio
 import pytest
 
-from squadron.capabilities import CapabilityCatalog
 from squadron.mcp_server import sq_command
 from squadron.mcp_server.server import build_server
 from squadron.mcp_server.sq_command import run_start
@@ -26,7 +25,7 @@ from squadron.mcp_server.tool_spec import (
 )
 from squadron.pipeline.run_liveness import process_alive
 from tests.cli.background.support import wait_until
-from tests.mcp_server.support import connected, text_of
+from tests.mcp_server.support import catalog_with, connected, text_of
 
 _RECEIPT = {"kind": "run", "started": True, "run_id": "run-1", "failure": None}
 
@@ -106,19 +105,7 @@ async def _start(arguments: _Arguments) -> Document:
 
 
 _START = ToolSpec("start", "", _Arguments, tuple(_RECEIPT), STARTS_A_RUN, _start, False)
-_CATALOG = CapabilityCatalog.model_validate(
-    {
-        "capability": [
-            {
-                "name": "one",
-                "does": "Does it.",
-                "use_when": "Use it.",
-                "commands": ["sq one"],
-                "tools": {"start": "Starts it."},
-            }
-        ]
-    }
-)
+_CATALOG = catalog_with({"start": "Starts it."})
 
 
 async def test_a_script_that_reads_its_input_gets_its_end(tmp_path: Path, stand_in: StandIn) -> None:

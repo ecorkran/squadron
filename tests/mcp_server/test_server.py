@@ -24,7 +24,7 @@ from squadron.mcp_server.tool_spec import (
     ToolSpec,
 )
 from tests.cli.background.support import Scratch
-from tests.mcp_server.support import Mode, connected, connected_to_squadron, text_of
+from tests.mcp_server.support import Mode, catalog_with, connected, connected_to_squadron, text_of
 
 _LOGGER = "squadron.mcp_server.server"
 _SENTENCE = "Says what it was given."
@@ -64,19 +64,7 @@ def _spec(name: str = "echo", *, server_time_limit: bool = True) -> ToolSpec[_Ar
 
 
 def _catalog(*tools: str) -> CapabilityCatalog:
-    return CapabilityCatalog.model_validate(
-        {
-            "capability": [
-                {
-                    "name": "one",
-                    "does": "Does it.",
-                    "use_when": "Use it.",
-                    "commands": ["sq one"],
-                    "tools": dict.fromkeys(tools, _SENTENCE),
-                }
-            ]
-        }
-    )
+    return catalog_with(dict.fromkeys(tools, _SENTENCE))
 
 
 @pytest.mark.parametrize("mode", ["legacy", "auto"])
@@ -210,12 +198,9 @@ async def test_the_capability_file_and_the_server_name_the_same_tools() -> None:
 
 async def test_one_more_tool_leaves_the_others_unchanged() -> None:
     catalog = load_capabilities()
-    more = catalog.model_copy(
-        update={"capabilities": (*catalog.capabilities, *_catalog("echo").capabilities)}
-    )
     async with connected(build_server(TOOLS, catalog)) as caller:
         before = caller.tools
-    async with connected(build_server([*TOOLS, _spec()], more)) as caller:
+    async with connected(build_server([*TOOLS, _spec()], _catalog("echo"))) as caller:
         after = dict(caller.tools)
     assert after.pop("echo").name == "echo"
     assert after == before

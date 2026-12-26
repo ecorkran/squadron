@@ -28,6 +28,7 @@ from pydantic import ValidationError
 
 from squadron import __version__
 from squadron.capabilities import CapabilityCatalog, load_capabilities
+from squadron.mcp_server.instructions import build_instructions
 from squadron.mcp_server.review_tools import READ_REVIEW, RECORD_FINDING_OUTCOME
 from squadron.mcp_server.run_tools import CHECK_RUN, LIST_PIPELINES, LIST_RUNS
 from squadron.mcp_server.sq_command import sq_path
@@ -92,7 +93,7 @@ def build_server(tools: Sequence[ToolSpec[Any]], capabilities: CapabilityCatalog
     """The server that publishes *tools*.
 
     Raises:
-        ValueError: a tool has no sentence in *capabilities*.
+        ValueError: *capabilities* lacks a tool's sentence, or a capability of the instructions.
     """
     published = _published(tools, capabilities)
     specs = {spec.name: spec for spec in tools}
@@ -108,7 +109,13 @@ def build_server(tools: Sequence[ToolSpec[Any]], capabilities: CapabilityCatalog
             raise MCPError(code=INVALID_PARAMS, message=f"Unknown tool: {params.name}")
         return await _answer(spec, params.arguments or {})
 
-    return Server(SERVER_NAME, version=__version__, on_list_tools=list_tools, on_call_tool=call_tool)
+    return Server(
+        SERVER_NAME,
+        version=__version__,
+        instructions=build_instructions(capabilities),
+        on_list_tools=list_tools,
+        on_call_tool=call_tool,
+    )
 
 
 def _published(tools: Sequence[ToolSpec[Any]], capabilities: CapabilityCatalog) -> list[Tool]:

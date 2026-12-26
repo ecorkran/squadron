@@ -14,8 +14,34 @@ from typing import Any
 import pytest
 from mcp import Client, StdioServerParameters
 
+from squadron.capabilities import load_capabilities
+from squadron.mcp_server.instructions import build_instructions
 from squadron.pipeline.state import RunOwner, StateManager
 from tests.mcp_server.support import DECOY, Mode
+
+_READ = {"read_only_hint": True, "open_world_hint": False}
+_START = {
+    "read_only_hint": False,
+    "destructive_hint": True,
+    "idempotent_hint": False,
+    "open_world_hint": True,
+}
+#: The tools of the design's D8 with the hints of its D2.
+_HINTS = {
+    "list_pipelines": _READ,
+    "start_pipeline": _START,
+    "resume_run": _START,
+    "list_runs": _READ,
+    "check_run": _READ,
+    "read_review": _READ,
+    "record_finding_outcome": {
+        "read_only_hint": False,
+        "destructive_hint": True,
+        "idempotent_hint": True,
+        "open_world_hint": False,
+    },
+    "report_usage": _READ,
+}
 
 SQ_MCP = Path(sys.executable).parent / "sq-mcp"
 #: How soon the process must end after its input closes.
@@ -24,7 +50,7 @@ EXIT_LIMIT_S = 2.0
 #: The server with one more tool, which prints, and with text printed at exit.
 _PRINTING_SERVER = """
 import atexit, os
-from squadron.capabilities import CapabilityCatalog
+from squadron.capabilities import Capability, load_capabilities
 from squadron.mcp_server.server import build_server, serve
 from squadron.mcp_server.tool_spec import READ_ONLY, ToolArguments, ToolSpec
 
@@ -34,9 +60,11 @@ async def noisy(arguments):
     return {"done": True}
 
 spec = ToolSpec("noisy", "Prints.", ToolArguments, ("done",), READ_ONLY, noisy)
-catalog = CapabilityCatalog.model_validate({"capability": [{
+shipped = load_capabilities()
+more = Capability.model_validate({
     "name": "one", "does": "Does it.", "use_when": "Use it.", "commands": ["sq one"],
-    "tools": {"noisy": "Prints."}}]})
+    "tools": {"noisy": "Prints."}})
+catalog = shipped.model_copy(update={"capabilities": (*shipped.capabilities, more)})
 atexit.register(print, "stray text at exit")
 serve(build_server([spec], catalog))
 """
@@ -93,12 +121,18 @@ class Wire:
 
 
 @pytest.mark.parametrize("mode", ["legacy", "auto"])
-async def test_a_client_lists_the_tools_and_calls_one(mode: Mode, decoy: Path, tmp_path: Path) -> None:
+async def test_a_client_gets_the_instructions_and_the_tools(
+    mode: Mode, decoy: Path, tmp_path: Path
+) -> None:
     server = StdioServerParameters(command=str(SQ_MCP), env=dict(os.environ), cwd=decoy)
     async with Client(server, mode=mode) as client:
         listed = await client.list_tools()
         result = await client.call_tool("list_pipelines", {"directory": str(tmp_path)})
-    assert "list_pipelines" in [tool.name for tool in listed.tools]
+        assert client.instructions == build_instructions(load_capabilities())
+    hints = {tool.name: tool.annotations for tool in listed.tools}
+    assert {
+        name: given.model_dump(exclude_none=True) if given else None for name, given in hints.items()
+    } == _HINTS
     assert not result.is_error
     assert result.structured_content["pipelines"]
     assert DECOY not in result.model_dump_json()

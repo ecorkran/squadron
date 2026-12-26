@@ -14,7 +14,7 @@ from mcp import Client
 from mcp.server.lowlevel import Server
 from mcp.types import CallToolResult, TextContent, Tool
 
-from squadron.capabilities import load_capabilities
+from squadron.capabilities import Capability, CapabilityCatalog, load_capabilities
 from squadron.mcp_server.server import TOOLS, build_server
 from squadron.pipeline.state import StateManager
 from tests.conftest import run_test_git
@@ -103,6 +103,21 @@ async def connected_to_squadron() -> AsyncGenerator[Caller]:
     """A client connected to the server that ``sq-mcp`` runs."""
     async with connected(build_server(TOOLS, load_capabilities())) as caller:
         yield caller
+
+
+def catalog_with(tools: Mapping[str, str]) -> CapabilityCatalog:
+    """The shipped catalog, and one more capability with *tools*, given with their sentences."""
+    shipped = load_capabilities()
+    more = Capability.model_validate(
+        {
+            "name": "one",
+            "does": "Does it.",
+            "use_when": "Use it.",
+            "commands": ["sq one"],
+            "tools": tools,
+        }
+    )
+    return shipped.model_copy(update={"capabilities": (*shipped.capabilities, more)})
 
 
 def save_review_file(project: Path, *, findings: int = 1, text: str = "Body.") -> None:

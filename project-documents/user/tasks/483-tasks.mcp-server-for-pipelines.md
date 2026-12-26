@@ -357,12 +357,12 @@ usageByModel:
 
 ## Task 21 — `instructions` (`mcp_server/instructions.py`, D8)
 
-- [ ] **21.1 Build the text** of D8, with one line for each of `run-pipeline` and `report-usage`: its `does` and its `use_when` sentence. The two names are one constant in this module. A name the capability file does not have stops the server from being built. `build_server()` passes the text on
-- [ ] **21.2 Test it** in `tests/mcp_server/test_instructions.py`
-  - [ ] Under 2,000 characters
-  - [ ] It says to leave a pause alone when `has_pause_command` is `true` or `null`, and what to do with an option that has `--flagged` or `needs_terminal`
-  - [ ] Every tool it names is published
-- [ ] **21.3 Extend the process test**: the clients in `legacy` and `auto` mode both receive this text, and both see exactly the eight tools of D8's table, with the hints of D2
+- [x] **21.1 Build the text** of D8, with one line for each of `run-pipeline` and `report-usage`: its `does` and its `use_when` sentence. The two names are one constant in this module. A name the capability file does not have stops the server from being built. `build_server()` passes the text on
+- [x] **21.2 Test it** in `tests/mcp_server/test_instructions.py`
+  - [x] Under 2,000 characters
+  - [x] It says to leave a pause alone when `has_pause_command` is `true` or `null`, and what to do with an option that has `--flagged` or `needs_terminal`
+  - [x] Every tool it names is published
+- [x] **21.3 Extend the process test**: the clients in `legacy` and `auto` mode both receive this text, and both see exactly the eight tools of D8's table, with the hints of D2
 
 **Commit**: `feat: tell MCP clients when and how to use squadron`
 
