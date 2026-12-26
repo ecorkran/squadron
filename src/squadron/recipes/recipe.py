@@ -42,6 +42,7 @@ from pydantic import (
 )
 
 from squadron.core.finding_categories import ReviewCategory
+from squadron.core.yaml_file import load_yaml_file
 from squadron.metrology.recall_run_models import StageKind
 from squadron.review.command_review.request import CODE_REVIEW_COMMAND
 
@@ -264,7 +265,7 @@ def _error_reason(error: Any) -> str:
 def load_recipe(path: Path) -> Recipe:
     """Read and validate one recipe file; any problem raises ``RecipeError``."""
     try:
-        raw: Any = yaml.safe_load(path.read_text(encoding="utf-8"))
+        raw: Any = load_yaml_file(path)
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
         raise RecipeError(path, f"unreadable: {exc}") from exc
     if not isinstance(raw, dict):

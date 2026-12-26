@@ -12,8 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-import yaml
-
+from squadron.core.yaml_file import load_yaml_file
 from squadron.data import data_dir
 from squadron.pipeline.compact_render import LenientDict
 
@@ -67,8 +66,7 @@ def load_compaction_template(
 
 def _parse_template(path: Path) -> CompactionTemplate:
     """Parse a compaction template YAML file."""
-    with open(path, encoding="utf-8") as f:
-        raw = yaml.safe_load(f)
+    raw = load_yaml_file(path)
 
     if not isinstance(raw, dict):
         raise ValueError(f"Compaction template is not a YAML mapping: {path}")
