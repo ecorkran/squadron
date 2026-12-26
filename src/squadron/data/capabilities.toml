@@ -36,6 +36,9 @@ does = "Runs a multi-step workflow of agents, reviews and revisions from one com
 use_when = "Use when a piece of work should be written, reviewed and revised without someone driving each step."
 commands = ["sq run", "sq pipelines list", "sq runs list", "sq runs wait", "/sq:run"]
 
+[capability.tools]
+list_pipelines = "Lists the pipelines a project can run, with their purpose and parameters."
+
 [[capability]]
 name = "watch-run"
 does = "Watches a running pipeline until it stops, then fixes the review findings that matter."

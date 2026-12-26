@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import sys
 import time
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -13,6 +14,7 @@ import anyio
 from mcp import MCPError
 from mcp.server.context import ServerRequestContext
 from mcp.server.lowlevel import Server
+from mcp.server.stdio import stdio_server
 from mcp.types import (
     INVALID_PARAMS,
     CallToolRequestParams,
@@ -25,7 +27,8 @@ from mcp.types import (
 from pydantic import ValidationError
 
 from squadron import __version__
-from squadron.capabilities import CapabilityCatalog
+from squadron.capabilities import CapabilityCatalog, load_capabilities
+from squadron.mcp_server.run_tools import LIST_PIPELINES
 from squadron.mcp_server.tool_spec import (
     Document,
     ToolArguments,
@@ -40,12 +43,34 @@ from squadron.mcp_server.tool_spec import (
 _logger = logging.getLogger(__name__)
 
 SERVER_NAME = "squadron"
+#: The tools of ``sq-mcp``. Each has its sentence in ``capabilities.toml``.
+TOOLS: tuple[ToolSpec[Any], ...] = (LIST_PIPELINES,)
 #: How long a read may take. The slowest one measured took 3.5 seconds.
 READ_LIMIT_S = 45.0
 
 #: How a call that the client cancelled is logged; it has no result.
 _CANCELLED = "cancelled"
 _OK = "ok"
+
+
+def main() -> None:
+    """The script ``sq-mcp``: serve the tools to the client that started this process."""
+    serve(build_server(TOOLS, load_capabilities()))
+
+
+def serve(server: Server[Any]) -> None:
+    """Serve *server* over standard input and output until the client closes them."""
+    logging.basicConfig(stream=sys.stderr, format="%(asctime)s %(levelname)-8s %(name)s: %(message)s")
+    logging.getLogger("squadron").setLevel(logging.INFO)
+    anyio.run(_serve, server)
+
+
+async def _serve(server: Server[Any]) -> None:
+    async with stdio_server() as (read_stream, write_stream):
+        # The SDK has taken stdout, which carries only the protocol. It gives it back when this
+        # block ends, so the redirection stays: text printed at exit would reach the client too.
+        sys.stdout = sys.stderr
+        await server.run(read_stream, write_stream, server.create_initialization_options())
 
 
 def build_server(tools: Sequence[ToolSpec[Any]], capabilities: CapabilityCatalog) -> Server[Any]:

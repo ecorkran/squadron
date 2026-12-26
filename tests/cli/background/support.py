@@ -330,7 +330,7 @@ def wait_for_end(pid: int) -> None:
 def write_home(home: Path, model: StubModel) -> None:
     """Name the stub server as a profile and give it an alias. Localhost needs no key."""
     config = home / ".config" / "squadron"
-    config.mkdir(parents=True)
+    config.mkdir(parents=True, exist_ok=True)
     (config / "providers.toml").write_text(
         f'[profiles.{ALIAS}]\nprovider = "openai"\nbase_url = "{model.url}"\n'
     )

@@ -211,19 +211,19 @@ usageByModel:
 
 ## Task 12 — `list_pipelines` and the script `sq-mcp`
 
-- [ ] **12.1 `list_pipelines`** in `mcp_server/run_tools.py`: `{"pipelines": pipelines_document(directory)}`. Its sentence goes into `capabilities.toml` under `run-pipeline`. The table of the server's tools is in `server.py`
-- [ ] **12.2 `main()`** in `server.py` (D10): logging to stderr, then `async with stdio_server() as (...)`. `sys.stdout = sys.stderr` is the first statement in the body of that block, after the SDK has taken stdout on entry, and it is not undone
-- [ ] **12.3 The script** `sq-mcp = "squadron.mcp_server.server:main"` in `pyproject.toml`. Run `uv sync`, so that it is beside the interpreter
-- [ ] **12.4 Test the tool and the table** in `tests/mcp_server/test_server.py`
-  - [ ] `list_pipelines` equals `sq pipelines list --json` run in the project
-  - [ ] A relative `directory`, one that does not exist and an unknown argument: `invalid_arguments`, naming it
-  - [ ] No input or output schema of any published tool has a `$ref`
-  - [ ] Every published tool has its sentence, and every tool sentence in the capability file belongs to a published tool
-  - [ ] A server built with one more tool and its sentence publishes the others unchanged
-  - [ ] In a new process, importing `squadron.mcp_server.server` loads neither `squadron.cli` nor `typer`
-- [ ] **12.5 Test the real script** in `tests/mcp_server/test_process.py`, with the SDK's client over stdio, in the modes `legacy` and `auto`. Each lists the tools and calls `list_pipelines`
-  - [ ] Its output read as text: every line on stdout is a JSON-RPC message, through a tool that prints, a print at exit, and an error. The printing tool is added by a small script of the test, which calls the same code as `main()`
-  - [ ] The input closes: the process ends with exit 0 within 2 seconds
+- [x] **12.1 `list_pipelines`** in `mcp_server/run_tools.py`: `{"pipelines": pipelines_document(directory)}`. Its sentence goes into `capabilities.toml` under `run-pipeline`. The table of the server's tools is in `server.py`
+- [x] **12.2 `main()`** in `server.py` (D10): logging to stderr, then `async with stdio_server() as (...)`. `sys.stdout = sys.stderr` is the first statement in the body of that block, after the SDK has taken stdout on entry, and it is not undone
+- [x] **12.3 The script** `sq-mcp = "squadron.mcp_server.server:main"` in `pyproject.toml`. Run `uv sync`, so that it is beside the interpreter
+- [x] **12.4 Test the tool and the table** in `tests/mcp_server/test_server.py`
+  - [x] `list_pipelines` equals `sq pipelines list --json` run in the project
+  - [x] A relative `directory`, one that does not exist and an unknown argument: `invalid_arguments`, naming it
+  - [x] No input or output schema of any published tool has a `$ref`
+  - [x] Every published tool has its sentence, and every tool sentence in the capability file belongs to a published tool
+  - [x] A server built with one more tool and its sentence publishes the others unchanged
+  - [x] In a new process, importing `squadron.mcp_server.server` loads neither `squadron.cli` nor `typer`
+- [x] **12.5 Test the real script** in `tests/mcp_server/test_process.py`, with the SDK's client over stdio, in the modes `legacy` and `auto`. Each lists the tools and calls `list_pipelines`
+  - [x] Its output read as text: every line on stdout is a JSON-RPC message, through a tool that prints, a print at exit, and an error. The printing tool is added by a small script of the test, which calls the same code as `main()`
+  - [x] The input closes: the process ends with exit 0 within 2 seconds
 
 **Commit**: `feat: add the sq-mcp server with list_pipelines`
 

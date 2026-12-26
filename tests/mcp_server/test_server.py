@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import subprocess
+import sys
+from pathlib import Path
 
 import anyio
 import pytest
 from mcp import MCPError
 
-from squadron.capabilities import CapabilityCatalog
+from squadron.capabilities import CapabilityCatalog, load_capabilities
 from squadron.mcp_server import server as server_module
-from squadron.mcp_server.server import build_server
+from squadron.mcp_server.server import TOOLS, build_server
 from squadron.mcp_server.tool_spec import (
     READ_ONLY,
     Document,
@@ -19,6 +23,7 @@ from squadron.mcp_server.tool_spec import (
     ToolFailure,
     ToolSpec,
 )
+from tests.cli.background.support import Scratch
 from tests.mcp_server.support import Mode, connected, text_of
 
 _LOGGER = "squadron.mcp_server.server"
@@ -159,3 +164,70 @@ async def test_an_unknown_tool_is_an_error_of_the_protocol() -> None:
 def test_a_tool_without_a_sentence_stops_the_server() -> None:
     with pytest.raises(ValueError, match="no sentence for the tools: second"):
         build_server([_spec(), _spec("second")], _catalog("echo"))
+
+
+async def test_list_pipelines_equals_the_command(scratch: Scratch) -> None:
+    printed = json.loads(scratch.run_sq("pipelines", "list", "--json").stdout)
+    async with connected(build_server(TOOLS, load_capabilities())) as caller:
+        document = await caller.call("list_pipelines", directory=str(scratch.project))
+    assert document == {"pipelines": printed}
+
+
+@pytest.mark.parametrize(
+    ("arguments", "named"),
+    [
+        ({"directory": "relative"}, "directory: "),
+        ({"directory": "/does/not/exist"}, "directory: "),
+        ({}, "directory: "),
+        ({"directory": "/", "colour": "red"}, "colour: "),
+    ],
+)
+async def test_a_wrong_directory_or_argument_is_named(arguments: dict[str, str], named: str) -> None:
+    async with connected(build_server(TOOLS, load_capabilities())) as caller:
+        kind, message = await caller.failure("list_pipelines", **arguments)
+    assert kind == ToolErrorKind.INVALID_ARGUMENTS
+    assert named in message
+
+
+async def test_no_published_schema_has_a_reference() -> None:
+    async with connected(build_server(TOOLS, load_capabilities())) as caller:
+        for tool in caller.tools.values():
+            assert "$ref" not in json.dumps([tool.input_schema, tool.output_schema]), tool.name
+
+
+async def test_the_capability_file_and_the_server_name_the_same_tools() -> None:
+    sentences = {
+        tool.name: tool.sentence
+        for capability in load_capabilities().capabilities
+        for tool in capability.tools
+    }
+    async with connected(build_server(TOOLS, load_capabilities())) as caller:
+        published = {
+            name: (tool.description or "").split("\n")[0] for name, tool in caller.tools.items()
+        }
+    assert published == sentences
+
+
+async def test_one_more_tool_leaves_the_others_unchanged() -> None:
+    catalog = load_capabilities()
+    more = catalog.model_copy(
+        update={"capabilities": (*catalog.capabilities, *_catalog("echo").capabilities)}
+    )
+    async with connected(build_server(TOOLS, catalog)) as caller:
+        before = caller.tools
+    async with connected(build_server([*TOOLS, _spec()], more)) as caller:
+        after = dict(caller.tools)
+    assert after.pop("echo").name == "echo"
+    assert after == before
+
+
+def test_importing_the_server_does_not_load_the_cli(tmp_path: Path) -> None:
+    code = (
+        "import sys, squadron.mcp_server.server\n"
+        "print([m for m in sys.modules if m.split('.')[0] == 'typer'"
+        " or m.startswith('squadron.cli')])"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True, check=True
+    )
+    assert done.stdout.strip() == "[]"

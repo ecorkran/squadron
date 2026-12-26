@@ -46,6 +46,7 @@ dependencies = [
 [project.scripts]
 sq = "squadron.cli.app:app"
 squadron = "squadron.cli.app:app"
+sq-mcp = "squadron.mcp_server.server:main"
 
 [project.urls]
 Repository = "https://github.com/ecorkran/squadron"
