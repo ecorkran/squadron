@@ -121,16 +121,16 @@ usageByModel:
 
 ## Task 6 — Finding and setting an outcome out of the CLI (`metrology/review_outcome_edit.py`)
 
-- [ ] **6.1 Create the module** with what `cli/commands/review_outcome.py` does today. Its functions take the store and the directory, and print nothing
-  - [ ] `records_for(store, directory, review_file)`: the file's records, oldest first, and an empty list when there is none
-  - [ ] `set_finding_outcome(store, directory, review_file, number, outcome, reason) -> OutcomeFinding`: it picks the newest record and changes it through `update()`. The checks for the number and for a reviser's answer run inside the change. It returns the finding as recorded
-  - [ ] `OutcomeRefusedError`, with today's messages, for no record, no such finding, and a reviser's answer
-- [ ] **6.2 The commands use it**. `review_outcome.py` still calls `metrology_outcome_store()` itself, where its tests replace it, and turns the errors into today's messages and exit codes
-- [ ] **6.3 Test it** in `tests/metrology/test_review_outcome_edit.py`
-  - [ ] Each refusal, after which the record is unchanged
-  - [ ] A directory that is not the current one, with a relative and an absolute file
-  - [ ] Five threads that each set another finding of one record: all five are kept
-  - [ ] `tests/cli/test_review_outcome.py` passes with what it asserts unchanged
+- [x] **6.1 Create the module** with what `cli/commands/review_outcome.py` does today. Its functions take the store and the directory, and print nothing
+  - [x] `records_for(store, directory, review_file)`: the file's records, oldest first, and an empty list when there is none
+  - [x] `set_finding_outcome(store, directory, review_file, number, outcome, reason) -> OutcomeFinding`: it picks the newest record and changes it through `update()`. The checks for the number and for a reviser's answer run inside the change. It returns the finding as recorded
+  - [x] `OutcomeRefusedError`, with today's messages, for no record, no such finding, and a reviser's answer
+- [x] **6.2 The commands use it**. `review_outcome.py` still calls `metrology_outcome_store()` itself, where its tests replace it, and turns the errors into today's messages and exit codes
+- [x] **6.3 Test it** in `tests/metrology/test_review_outcome_edit.py`
+  - [x] Each refusal, after which the record is unchanged
+  - [x] A directory that is not the current one, with a relative and an absolute file
+  - [x] Five threads that each set another finding of one record: all five are kept
+  - [x] `tests/cli/test_review_outcome.py` passes with what it asserts unchanged
 
 **Commit**: `refactor(metrology): move the outcome edit out of the CLI`
 
