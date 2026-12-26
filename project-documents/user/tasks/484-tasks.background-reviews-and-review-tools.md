@@ -338,15 +338,15 @@ usageByModel:
 
 ## Task 20 — `sq review pr --background`: the start (D2)
 
-- [ ] **20.1 The option and the decorator**. With a hook the order is: the options, `check_git()`, resolving within `limit()`, the rules without the changed files through `check_rules_file()` and `load_review_rules_or_exit()`, `resolve_reviewer()` on the checkout with a diff, the credentials with the judge's, `mark_started()`. The target is the pull request's key
-  - [ ] The limit is 15 seconds, a named constant in `review_start_checks.py`. The `LimitedRunner` stays the host's runner, without a limit after that
-  - [ ] Without a hook, nothing of this runs
-- [ ] **20.2 Test the start** with real processes
-  - [ ] The same file as in the foreground. The same pull request from two checkouts: `review_running`
-  - [ ] No such number, and a target of `--post` after `--`: `target_not_found`. `gh` exits 4: `missing_credential`. No `gh`: `gh_missing`. `gh` hangs: `host_failed`. No `git`: `git_missing`. No target, and a blank one: `missing_parameter`. `--inline` without `--post`: `invalid_parameter`
-  - [ ] An unknown model, and a rules file that does not exist: their kinds, and nothing was fetched
-  - [ ] The constant is below the bound of `start_worker()`
-  - [ ] `--from`, `--drop`, `--dry-run` and `--no-save`: `invalid_parameter`, and no worker
+- [x] **20.1 The option and the decorator**. With a hook the order is: the options, `check_git()`, resolving within `limit()`, the rules without the changed files through `check_rules_file()` and `load_review_rules_or_exit()`, `resolve_reviewer()` on the checkout with a diff, the credentials with the judge's, `mark_started()`. The target is the pull request's key
+  - [x] The limit is 15 seconds, a named constant in `review_start_checks.py`. The `LimitedRunner` stays the host's runner, without a limit after that
+  - [x] Without a hook, nothing of this runs
+- [x] **20.2 Test the start** with real processes
+  - [x] The same file as in the foreground. The same pull request from two checkouts: `review_running`
+  - [x] No such number, and a target of `--post` after `--`: `target_not_found`. `gh` exits 4: `missing_credential`. No `gh`: `gh_missing`. `gh` hangs: `host_failed`. No `git`: `git_missing`. No target, and a blank one: `missing_parameter`. `--inline` without `--post`: `invalid_parameter`
+  - [x] An unknown model, and a rules file that does not exist: their kinds, and nothing was fetched
+  - [x] The constant is below the bound of `start_worker()`
+  - [x] `--from`, `--drop`, `--dry-run` and `--no-save`: `invalid_parameter`, and no worker
 
 **Commit**: `feat: review a pull request in the background`
 

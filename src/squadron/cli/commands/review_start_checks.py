@@ -24,6 +24,10 @@ from squadron.core.process_runner import ProcessTimedOutError
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.review.git_utils import EmptyScopeCase, EmptyScopeError
 
+#: What all calls to the code host before the start may take together. The launcher waits
+#: longer than this for the start (``READY_TIMEOUT_S``).
+HOST_CALLS_LIMIT_S = 15.0
+
 _EMPTY_SCOPE_KINDS: dict[EmptyScopeCase, StartFailureKind] = {
     EmptyScopeCase.NO_CHANGES: StartFailureKind.NOTHING_TO_REVIEW,
     EmptyScopeCase.ALL_EXCLUDED: StartFailureKind.NOTHING_TO_REVIEW,

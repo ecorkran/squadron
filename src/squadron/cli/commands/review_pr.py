@@ -24,7 +24,6 @@ from squadron.cli.commands.pr import (
     code_host_logging,
     fetch_pull_request,
     render_code_host_error,
-    resolve_pull_request_target,
 )
 from squadron.cli.commands.review import (
     SaveOutcome,
@@ -36,9 +35,11 @@ from squadron.cli.commands.review import (
     code_review_model,
     load_review_rules_or_exit,
     named_rules_file,
-    reports_review_start,
+    resolve_reviewer,
     review_app,
 )
+from squadron.cli.commands.review_background import OPTION_HELP as BACKGROUND_OPTION_HELP
+from squadron.cli.commands.review_background import background_review
 from squadron.cli.commands.review_pr_from import check_from_options, post_saved_review
 from squadron.cli.commands.review_pr_judge import (
     apply_judgement,
@@ -48,15 +49,23 @@ from squadron.cli.commands.review_pr_judge import (
     run_judge,
 )
 from squadron.cli.commands.review_pr_post import post_review
-from squadron.cli.commands.review_progress import failing_as, note_not_saved, note_posted
+from squadron.cli.commands.review_pr_start import resolve_for_review, with_judge
+from squadron.cli.commands.review_progress import (
+    failing_as,
+    mark_started,
+    note_not_saved,
+    note_posted,
+    review_start,
+)
 from squadron.cli.commands.review_recipe import CliPersist
-from squadron.cli.commands.review_start_checks import empty_scope_kind
+from squadron.cli.commands.review_start_checks import check_rules_file, empty_scope_kind
 from squadron.codehost.errors import CodeHostError
 from squadron.codehost.models import PullRequestRecord, ResolvedPullRequest
 from squadron.codehost.protocol import CodeHost
 from squadron.codehost.worktree import ScratchWorktree, WorktreeError
 from squadron.config.manager import get_config
 from squadron.integrations.context_forge import cf_project_name
+from squadron.pipeline.background_review import ReviewType
 from squadron.pipeline.review_job import ReviewFailureKind
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.recipes.pr_judge import JudgeError, Judgement
@@ -235,7 +244,7 @@ class PrTarget:
 
 
 @review_app.command("pr")
-@reports_review_start
+@background_review(ReviewType.PR)
 def review_pr(
     ctx: typer.Context,
     target: str | None = typer.Argument(
@@ -318,6 +327,7 @@ def review_pr(
             "(for example F002,F007)."
         ),
     ),
+    background: bool = typer.Option(False, "--background", help=BACKGROUND_OPTION_HELP),
 ) -> None:
     """Review a pull request's code over its fetched merge-base range."""
     if dry_run and not post:
@@ -356,8 +366,38 @@ def review_pr(
         )
         return
 
+    load_all_templates()
+    code_template = get_template("code")
+    # A pull request always has a diff.
+    reviewer_name = code_review_model(model, recipe_can_run=not no_tools and profile is None)
+    caller_rules = caller_gave_rules(
+        no_rules=no_rules, rules=rules, rules_dir=rules_dir_flag, cwd=checkout_cwd
+    )
+
     try:
-        host, locator, resolved = resolve_pull_request_target(target, checkout_cwd)
+        host, locator, resolved = resolve_for_review(target, checkout_cwd)
+        start = review_start(
+            ReviewType.PR, resolved.record.key, named=True, directory=checkout_cwd, post=post
+        )
+        if start is not None:
+            # The fetch can take minutes, so the review starts before it (484 D2). What may
+            # stop it is checked here and worked out again below, with the changed files.
+            if code_template is None:
+                raise printed_failure(StartFailureKind.START_FAILED, "there is no template 'code'.")
+            if not no_rules:
+                check_rules_file(named_rules_file(rules, checkout_cwd))
+                _resolve_pr_rules_content(checkout_cwd, rules_dir_flag, rules, [])
+            reviewer = resolve_reviewer(
+                "code",
+                code_template,
+                model_flag=reviewer_name,
+                profile_flag=profile,
+                recipe_dir=Path(checkout_cwd),
+                has_diff=True,
+                no_tools=no_tools,
+                caller_rules=caller_rules,
+            )
+            mark_started(start, with_judge(reviewer, judge_model))
         fetched = fetch_pull_request(host, locator, resolved, checkout_cwd)
         # Inside the handler: assemble_pr_metadata fetches unresolved discussions over the
         # adapter, so transport/auth failures there are adapter failures like any other and
@@ -371,8 +411,6 @@ def review_pr(
     # three-dot merge-base form.
     diff = fetched.diff_range
 
-    load_all_templates()
-    code_template = get_template("code")
     exclude_patterns = code_template.diff_exclude_patterns if code_template else None
 
     # D2: always against the checkout, regardless of whether a worktree exists —
@@ -475,8 +513,7 @@ def review_pr(
             output_path,
             verbosity,
             loaded_rules.content,
-            # A pull request always has a diff.
-            model_flag=code_review_model(model, recipe_can_run=not no_tools and profile is None),
+            model_flag=reviewer_name,
             profile_flag=profile,
             no_tools=no_tools,
             failure_target=None,
@@ -487,9 +524,7 @@ def review_pr(
             language_rules=tuple(loaded_rules.language_rules),
             persist=persist,
             changed_files=tuple(fetched.changed_paths),
-            caller_rules=caller_gave_rules(
-                no_rules=no_rules, rules=rules, rules_dir=rules_dir_flag, cwd=checkout_cwd
-            ),
+            caller_rules=caller_rules,
         )
 
     def _saved_path() -> Path | None:

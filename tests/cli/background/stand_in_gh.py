@@ -49,7 +49,11 @@ def main() -> int:
     if behavior == "unreachable":
         print("error connecting to github.com", file=sys.stderr)
         return 1
-    print(json.dumps(response(called, body, json.loads((directory / "pull_request.json").read_text()))))
+    pull_request = json.loads((directory / "pull_request.json").read_text())
+    if called == "branch" and f"branch={pull_request['headRefName']}" not in arguments:
+        print(json.dumps({"data": {"repository": {"pullRequests": {"nodes": []}}}}))
+        return 0
+    print(json.dumps(response(called, body, pull_request)))
     return 0
 
 

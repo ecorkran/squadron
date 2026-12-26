@@ -21,7 +21,7 @@ from rich.table import Table
 from rich.text import Text
 
 from squadron.cli.background.start_failure import StartFailure, printed_failure
-from squadron.cli.background.start_hook import current_start_hook, reports_start_failure
+from squadron.cli.background.start_hook import current_start_hook
 from squadron.cli.commands.cwd_resolution import resolve_repo_cwd
 from squadron.cli.commands.param_parsing import STRAY_PARAM_COMMAND
 from squadron.cli.commands.review_background import OPTION_HELP as BACKGROUND_OPTION_HELP
@@ -166,10 +166,6 @@ _SEVERITY_COLORS: dict[Severity, str] = {
     Severity.CONCERN: "yellow",
     Severity.FAIL: "red",
 }
-
-
-#: Every review command reports a failed start; a ``StartFailure`` brings its own kind (484 D3).
-reports_review_start = reports_start_failure({typer.BadParameter: StartFailureKind.INVALID_PARAMETER})
 
 
 # ---------------------------------------------------------------------------
