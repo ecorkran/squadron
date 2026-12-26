@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import shlex
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from tests.cli.background.support import Scratch, scratch_project
+from tests.cli.background.support import SQ, Scratch, scratch_project
 from tests.conftest import run_test_git
-from tests.mcp_server.support import make_decoy, save_review_file
+from tests.mcp_server.support import RecordedSq, make_decoy, save_review_file
 
 
 @pytest.fixture(autouse=True)
@@ -36,3 +38,19 @@ def reviewed_project(scratch: Scratch) -> Path:
     run_test_git(scratch.project, "remote", "add", "origin", "https://example.com/a/b.git")
     save_review_file(scratch.project)
     return scratch.project
+
+
+@pytest.fixture
+def recorded_sq(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RecordedSq:
+    """The real ``sq`` for the server, through a script that keeps what it printed."""
+    directory = tmp_path / "recorded-sq"
+    directory.mkdir()
+    output = directory / "output"
+    script = directory / "sq"
+    kept = shlex.quote(str(output))
+    script.write_text(
+        f'#!/bin/sh\n{shlex.quote(str(SQ))} "$@" > {kept}\ncode=$?\ncat {kept}\nexit $code\n'
+    )
+    script.chmod(0o755)
+    monkeypatch.setattr(sys, "executable", str(directory / "python"))
+    return RecordedSq(output)

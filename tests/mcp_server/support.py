@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -62,6 +63,21 @@ class Caller:
         first_line = f"{failure['kind']}: {failure['message']}"
         assert text_of(result).startswith(first_line)
         return failure["kind"], failure["message"]
+
+
+@dataclass(frozen=True)
+class RecordedSq:
+    """What the ``sq`` that a tool ran has printed."""
+
+    output: Path
+
+    @property
+    def started(self) -> bool:
+        return self.output.exists()
+
+    @property
+    def document(self) -> dict[str, Any]:
+        return json.loads(self.output.read_text())
 
 
 def text_of(result: CallToolResult) -> str:

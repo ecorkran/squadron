@@ -325,17 +325,17 @@ usageByModel:
 
 ## Task 19 — `start_pipeline` (`mcp_server/start_tools.py`)
 
-- [ ] **19.1 Add the tool**, with its sentence: `sq run --background` in `directory`
-  - [ ] Every option has the form `--name=value`: one `--param` for each entry of `params`, `--new` for `start_new`, and `--max-cost` for `max_cost_usd`, which must be above 0. `pipeline` and `target` follow `--`
-  - [ ] A boolean in `params` becomes `true` or `false`. A comma in a name or a value, a `=` in a name, and an empty name are `invalid_arguments`, since `param_pairs()` would split them
-  - [ ] The description says that the call returns when the run has started, that a paused run of the same work refuses the start, and what `start_new` does
-- [ ] **19.2 Test it** in `tests/mcp_server/test_start_pipeline.py`, with 482's stub model server
-  - [ ] A receipt that equals the output of the `sq` that the tool ran. The run completes after the client has gone, and `check_run` reports it
-  - [ ] `params` with a string that has spaces, quotes and `=`, a number and a boolean: the run's record has them
-  - [ ] `{"word": "a,b=2"}`: `invalid_arguments`, and `sq` is not started
-  - [ ] A `pipeline` of `--dry-run`: `unknown_pipeline`
-  - [ ] A paused run of the same work: `paused_run_exists`, with that run's `resume_options`. With `start_new`: a second run
-  - [ ] A checkout that is locked: `checkout_locked` with its `holder`
+- [x] **19.1 Add the tool**, with its sentence: `sq run --background` in `directory`
+  - [x] Every option has the form `--name=value`: one `--param` for each entry of `params`, `--new` for `start_new`, and `--max-cost` for `max_cost_usd`, which must be above 0. `pipeline` and `target` follow `--`
+  - [x] A boolean in `params` becomes `true` or `false`. A comma in a name or a value, a `=` in a name, and an empty name are `invalid_arguments`, since `param_pairs()` would split them
+  - [x] The description says that the call returns when the run has started, that a paused run of the same work refuses the start, and what `start_new` does
+- [x] **19.2 Test it** in `tests/mcp_server/test_start_pipeline.py`, with 482's stub model server
+  - [x] A receipt that equals the output of the `sq` that the tool ran. The run completes after the client has gone, and `check_run` reports it
+  - [x] `params` with a string that has spaces, quotes and `=`, a number and a boolean: the run's record has them
+  - [x] `{"word": "a,b=2"}`: `invalid_arguments`, and `sq` is not started
+  - [x] A `pipeline` of `--dry-run`: `unknown_pipeline`
+  - [x] A paused run of the same work: `paused_run_exists`, with that run's `resume_options`. With `start_new`: a second run
+  - [x] A checkout that is locked: `checkout_locked` with its `holder`
 
 **Commit**: `feat: add start_pipeline to the MCP server`
 
