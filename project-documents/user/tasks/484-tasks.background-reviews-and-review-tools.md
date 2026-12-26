@@ -129,17 +129,18 @@ usageByModel:
 
 ## Task 5 — `sq runs prune --kind` (D8)
 
-- [ ] **5.1 `plan_prune()`** takes the scan of the reviews as well, or none
-  - [ ] A review gets its categories from its status and liveness and loads no pipeline. A candidate gets `kind`, `run` by default. Protection, the age and the refusal of a live one are those of runs
-  - [ ] Ids are looked up in both kinds
-- [ ] **5.2 `apply_prune()`** takes the directory of each kind. A review's files are its record and `run_log_path()` in the records directory. The paths in `reviews` are never read
-- [ ] **5.3 `--kind`** on `sq runs prune`, with the enum of 4.2 and `run` by default. With ids it is a usage error (exit 2). The preview shows a review as in 4.2
-- [ ] **5.4 Test it** in `test_run_prune.py` and `test_runs_command.py`
-  - [ ] `--yes` with a failed review: it stays. `--kind review --yes` with a completed, a failed and a stale one: only the failed one goes, with its log
-  - [ ] By id: a stale one goes; a live one is refused; a finished one whose saved file was moved loses record and log. The saved file of a pruned review stays
-  - [ ] A damaged record is selected as `unreadable`; one with a newer version only with `--status unsupported-schema`
-  - [ ] A record whose `log_path` names a file elsewhere: that file stays
-  - [ ] An id given with `--kind`: exit 2
+- [x] **5.1 `plan_prune()`** takes the scan of the reviews as well, or none
+  - [x] A review gets its categories from its status and liveness and loads no pipeline. A candidate gets `kind`, `run` by default. Protection, the age and the refusal of a live one are those of runs
+  - [x] Ids are looked up in both kinds
+- [x] **5.2 `apply_prune()`** takes the directory of each kind. A review's files are its record and `run_log_path()` in the records directory. The paths in `reviews` are never read
+- [x] **5.3 `--kind`** on `sq runs prune`, with the enum of 4.2 and `run` by default. With ids it is a usage error (exit 2). The preview shows a review as in 4.2
+  - Decided: the preview has no Target column, so a review's target follows its type under Pipeline (`review slice 484`). A run's rows stay as they were.
+- [x] **5.4 Test it** in `test_run_prune.py` and `test_runs_command.py`
+  - [x] `--yes` with a failed review: it stays. `--kind review --yes` with a completed, a failed and a stale one: only the failed one goes, with its log
+  - [x] By id: a stale one goes; a live one is refused; a finished one whose saved file was moved loses record and log. The saved file of a pruned review stays
+  - [x] A damaged record is selected as `unreadable`; one with a newer version only with `--status unsupported-schema`
+  - [x] A record whose `log_path` names a file elsewhere: that file stays
+  - [x] An id given with `--kind`: exit 2
 
 **Commit**: `feat: prune background reviews with sq runs prune --kind`
 

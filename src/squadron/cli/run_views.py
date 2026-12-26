@@ -368,13 +368,39 @@ _PRUNE_COLUMNS = (
 )
 
 
+_NOTHING_TO_PRUNE: dict[KindFilter, str] = {
+    KindFilter.RUN: "No runs to prune.",
+    KindFilter.REVIEW: "No reviews to prune.",
+    KindFilter.ALL: "No runs or reviews to prune.",
+}
+
+
+def nothing_to_prune(kind: KindFilter) -> str:
+    return _NOTHING_TO_PRUNE[kind]
+
+
+def pruned_noun(candidates: list[PruneCandidate]) -> str:
+    """What to call the records a prune selects, one or many."""
+    kinds = {candidate.kind for candidate in candidates}
+    return f"{kinds.pop()}(s)" if len(kinds) == 1 else "record(s)"
+
+
+def _pruned_cell(candidate: PruneCandidate) -> str:
+    """The pipeline of a run; the type and target of a review."""
+    if candidate.review is not None:
+        return f"{review_label(candidate.review)} {candidate.review.target}"
+    if candidate.kind is RecordKind.REVIEW:
+        return str(candidate.kind)
+    return candidate.pipeline or _NO_VALUE
+
+
 def render_prune_preview(candidates: list[PruneCandidate], console: Console | None = None) -> None:
-    """Print the runs a prune selects: stored status, matched categories and age."""
+    """Print the records a prune selects: stored status, matched categories and age."""
     target = console or get_console()
     rows = [
         [
             Text(candidate.run_id),
-            Text(candidate.pipeline or _NO_VALUE),
+            Text(_pruned_cell(candidate)),
             Text(candidate.status or _NO_VALUE),
             Text(", ".join(c.value for c in PruneCategory if c in candidate.categories)),
             Text(_NO_VALUE if candidate.age is None else format_duration(candidate.age)),

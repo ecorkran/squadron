@@ -11,6 +11,8 @@ import typer
 
 from squadron.cli.run_views import (
     hidden_reviews_summary,
+    nothing_to_prune,
+    pruned_noun,
     render_prune_preview,
     render_review_status,
     render_run_listing,
@@ -20,6 +22,7 @@ from squadron.cli.run_views import (
     unplaced_summary,
 )
 from squadron.pipeline.background_review import BackgroundReview, BackgroundReviewStore
+from squadron.pipeline.owned_record import OwnedRecord, RecordKind
 from squadron.pipeline.run_listing import listing_document
 from squadron.pipeline.run_liveness import LivenessAssessment, assess_liveness
 from squadron.pipeline.run_outcome import run_outcome
@@ -34,7 +37,7 @@ from squadron.pipeline.run_prune import (
 )
 from squadron.pipeline.run_resume import run_definition_loader
 from squadron.pipeline.run_wait import WAIT_EXIT_CODES, WaitOutcome, orphaned_message, wait_for_run
-from squadron.pipeline.state import RunState, StateManager
+from squadron.pipeline.state import RunScan, StateManager
 from squadron.pipeline.work_records import KindFilter, count_reviews, find_store, list_work
 from squadron.review.git_utils import checkout_root
 
@@ -204,12 +207,17 @@ _PRUNE_DEFAULT_HELP = ", ".join(sorted(DEFAULT_CATEGORIES))
 @runs_app.command("prune")
 def prune(
     run_ids: list[str] | None = typer.Argument(
-        None, help="Prune exactly these runs (any category except a live run)."
+        None, help="Prune exactly these runs or background reviews (any category except a live one)."
     ),
     statuses: list[PruneCategory] | None = typer.Option(
         None,
         "--status",
         help=f"Category to prune; repeatable. Replaces the default set ({_PRUNE_DEFAULT_HELP}).",
+    ),
+    kind: KindFilter | None = typer.Option(
+        None,
+        "--kind",
+        help=f"Prune pipeline runs, background reviews, or both. [default: {KindFilter.RUN}]",
     ),
     pipeline: str | None = typer.Option(None, "--pipeline", help="Only runs of this pipeline."),
     older_than: str | None = typer.Option(
@@ -217,19 +225,26 @@ def prune(
     ),
     yes: bool = typer.Option(False, "--yes", help="Delete. Without it, only preview."),
 ) -> None:
-    """Remove dead run-state files and their reports. Previews unless --yes."""
+    """Remove dead records of runs and background reviews. Previews unless --yes."""
     age = _older_than(older_than)
     state_manager = StateManager()
+    reviews = BackgroundReviewStore()
+    # Ids are looked up in both kinds. Otherwise only the kind asked for is read.
+    chosen = KindFilter.ALL if run_ids else kind or KindFilter.RUN
+    directories = {RecordKind.RUN: state_manager.runs_dir, RecordKind.REVIEW: reviews.records_dir}
     now = datetime.now(UTC)
     hostname = socket.gethostname()
 
-    def assess(state: RunState) -> LivenessAssessment | None:
-        return assess_liveness(state, now=now, hostname=hostname)
+    def assess(record: OwnedRecord) -> LivenessAssessment | None:
+        return assess_liveness(record, now=now, hostname=hostname)
 
     try:
+        if run_ids and kind is not None:
+            raise PruneUsageError("name runs or reviews, or select a --kind, not both")
         plan = plan_prune(
-            state_manager.scan_runs(),
-            runs_dir=state_manager.runs_dir,
+            state_manager.scan_runs() if chosen.includes(RecordKind.RUN) else RunScan([], []),
+            reviews.scan() if chosen.includes(RecordKind.REVIEW) else None,
+            directories=directories,
             statuses=None if not statuses else frozenset(statuses),
             run_ids=run_ids or [],
             pipeline=pipeline,
@@ -242,18 +257,18 @@ def prune(
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
     for refusal in plan.refusals:
-        typer.echo(f"sq runs prune: run {refusal.run_id}: {refusal.reason}", err=True)
+        typer.echo(f"sq runs prune: {refusal.kind} {refusal.run_id}: {refusal.reason}", err=True)
     failed = 0
     if not plan.candidates:
-        typer.echo("No runs to prune.")
+        typer.echo(nothing_to_prune(KindFilter.RUN if run_ids else chosen))
     else:
         render_prune_preview(plan.candidates)
-        count = len(plan.candidates)
+        count, noun = len(plan.candidates), pruned_noun(plan.candidates)
         if yes:
-            result = apply_prune(plan, state_manager.runs_dir)
+            result = apply_prune(plan, directories)
             failed = result.failed
-            typer.echo(f"Removed {result.removed} run(s).")
+            typer.echo(f"Removed {result.removed} {noun}.")
         else:
-            typer.echo(f"{count} run(s) would be removed. Re-run with --yes to delete.")
+            typer.echo(f"{count} {noun} would be removed. Re-run with --yes to delete.")
     if plan.refusals or failed:
         raise typer.Exit(1)

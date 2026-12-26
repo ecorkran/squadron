@@ -37,6 +37,7 @@ from tests.pipeline.review_record_support import (
     make_failed,
     make_live,
     make_orphaned,
+    make_stale,
     review_record,
     saved,
 )
@@ -846,6 +847,97 @@ class TestRunsPrune:
 
         assert "No runs to prune." in _prune("--older-than", " 2D ").stdout
         assert failed in _prune("--older-than", "0s").stdout
+
+
+class TestRunsPruneKind:
+    """``sq runs prune --kind`` (slice 484 D8)."""
+
+    @pytest.fixture
+    def store(self, sm: StateManager) -> BackgroundReviewStore:
+        return BackgroundReviewStore()
+
+    def _records(self, store: BackgroundReviewStore) -> set[str]:
+        return {path.stem for path in store.records_dir.glob("*.json")}
+
+    def test_without_kind_a_failed_review_stays(
+        self, sm: StateManager, store: BackgroundReviewStore
+    ) -> None:
+        review_id = make_failed(store)
+        run_id = begin(sm, "steps")
+        end(sm, run_id, ExecutionStatus.FAILED)
+
+        result = _prune("--yes")
+
+        assert (result.exit_code, result.stderr) == (0, "")
+        assert "Removed 1 run(s)." in result.stdout and review_id not in result.stdout
+        assert self._records(store) == {review_id}
+
+    def test_kind_review_removes_only_the_failed_one_with_its_log(
+        self, sm: StateManager, store: BackgroundReviewStore
+    ) -> None:
+        completed = make_completed(store, review_record(store, target="1"))
+        failed = make_failed(store, review_record(store, target="2"))
+        stale = make_stale(store, review_record(store, target="3"))
+        run_id = begin(sm, "steps")
+        end(sm, run_id, ExecutionStatus.FAILED)
+
+        result = _prune("--kind", "review", "--yes")
+
+        assert result.exit_code == 0, result.output
+        assert "Removed 1 review(s)." in result.stdout
+        assert self._records(store) == {completed, stale}
+        assert not run_log_path(store.records_dir, failed).exists()
+        assert run_log_path(store.records_dir, completed).exists()
+        assert f"{run_id}.json" in _files(sm)
+
+    def test_ids_are_looked_up_in_both_kinds(
+        self, sm: StateManager, store: BackgroundReviewStore
+    ) -> None:
+        stale = make_stale(store)
+        live, _ = make_live(store, review_record(store, target="485"))
+        run_id = begin(sm, "steps")
+        end(sm, run_id, ExecutionStatus.COMPLETED)
+
+        result = _prune(stale, live, run_id, "--yes")
+
+        assert result.exit_code == 1
+        assert f"sq runs prune: review {live}: review is live; not pruned" in result.stderr
+        assert "Removed 2 record(s)." in result.stdout
+        assert self._records(store) == {live}
+
+    def test_the_preview_names_the_type_and_the_target(
+        self, store: BackgroundReviewStore, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("COLUMNS", "200")
+        failed = make_failed(store, review_record(store, ReviewType.TASKS, "484"))
+        damaged = make_completed(store, review_record(store, target="485"))
+        damage(store, damaged)
+
+        result = _prune("--kind", "all")
+
+        rows = {line.split()[0]: line.split()[1:5] for line in result.stdout.splitlines() if line}
+        assert rows[failed] == ["review", "tasks", "484", "failed"]
+        assert rows[damaged][:3] == ["review", "—", "unreadable"]
+        assert "2 review(s) would be removed. Re-run with --yes to delete." in result.stdout
+        assert self._records(store) == {failed, damaged}
+
+    def test_an_id_with_kind_is_a_usage_error(self, store: BackgroundReviewStore) -> None:
+        run_id = make_failed(store)
+
+        for kind in ("run", "review", "all"):
+            assert _prune(run_id, "--kind", kind, "--yes").exit_code == 2
+        assert self._records(store) == {run_id}
+
+    @pytest.mark.parametrize(
+        ("args", "text"),
+        [
+            ((), "No runs to prune."),
+            (("--kind", "review"), "No reviews to prune."),
+            (("--kind", "all"), "No runs or reviews to prune."),
+        ],
+    )
+    def test_nothing_to_prune(self, sm: StateManager, args: tuple[str, ...], text: str) -> None:
+        assert text in _prune(*args).stdout
 
 
 @pytest.mark.parametrize(
