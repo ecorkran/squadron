@@ -17,6 +17,7 @@ from typing import Any, cast
 import yaml
 from pydantic import ValidationError as PydanticValidationError
 
+from squadron.core.yaml_file import load_yaml_file
 from squadron.data import data_dir
 from squadron.pipeline.actions.gate import policy_contract
 from squadron.pipeline.branch_rules import implement_branch_errors
@@ -156,8 +157,7 @@ def load_pipeline_file(path: Path) -> PipelineDefinition:
     Raises FileNotFoundError if the file doesn't exist.
     Raises pydantic.ValidationError on structural validation failure.
     """
-    with open(path, encoding="utf-8") as f:
-        raw = yaml.safe_load(f)
+    raw = load_yaml_file(path)
 
     schema = PipelineSchema.model_validate(raw)
     return schema.to_definition(pipeline_identity(path))
@@ -305,8 +305,7 @@ def discover_pipelines(
             continue
         for yaml_path in sorted(directory.glob("*.yaml")):
             try:
-                with open(yaml_path, encoding="utf-8") as f:
-                    raw = yaml.safe_load(f)
+                raw = load_yaml_file(yaml_path)
                 schema = PipelineSchema.model_validate(raw)
                 pipeline_name = pipeline_identity(yaml_path)
                 previous = found.get(pipeline_name)

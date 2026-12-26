@@ -14,7 +14,7 @@ from squadron.cli.app import app
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult
 from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.models import PipelineDefinition, StepConfig
-from squadron.pipeline.run_lock import pipeline_mutates, project_run_lock
+from squadron.pipeline.run_lock import _LOCK_FILENAME, pipeline_mutates, project_run_lock
 from squadron.pipeline.state import ExecutionMode
 
 runner = CliRunner()
@@ -125,10 +125,9 @@ def test_a_failed_git_dir_read_exits_2_and_runs_nothing(in_repo: Path, runner_sp
 
 
 def test_an_unopenable_lock_file_exits_2_and_runs_nothing(in_repo: Path, runner_spy: MagicMock) -> None:
-    with patch(
-        "squadron.pipeline.run_lock.Path.open", side_effect=PermissionError(13, "Permission denied")
-    ):
-        result = _fresh_p6()
+    # A directory where the lock file goes: only that open fails, not the pipeline's.
+    (in_repo / ".git" / _LOCK_FILENAME).mkdir()
+    result = _fresh_p6()
 
     assert result.exit_code == 2  # type: ignore[attr-defined]
     runner_spy.assert_not_called()

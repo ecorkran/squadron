@@ -9,8 +9,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import cast
 
-import yaml
-
+from squadron.core.yaml_file import load_yaml_file
 from squadron.providers.sdk.settings import REVIEW_SETTING_SOURCES
 from squadron.review.models import TemplateValidationError
 
@@ -158,8 +157,7 @@ def _resolve_output(raw: object) -> TemplateOutput:
 
 def load_template(path: Path) -> ReviewTemplate:
     """Load a ReviewTemplate from a YAML file."""
-    with open(path, encoding="utf-8") as f:
-        raw = yaml.safe_load(f)
+    raw = load_yaml_file(path)
 
     if not isinstance(raw, dict):
         raise TemplateValidationError(f"Template file is not a YAML mapping: {path}")
