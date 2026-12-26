@@ -18,12 +18,13 @@ from typing import TYPE_CHECKING
 import claude_agent_sdk
 from claude_agent_sdk import SystemMessage
 
-from squadron.models.aliases import model_effort
 from squadron.pipeline.actions import ActionType, register_action
 from squadron.pipeline.failure_kind import cost_cap_stamp
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
+from squadron.pipeline.resolver import ResolvedModel
 from squadron.pipeline.usage_capture import require_capture, stamp, stamp_effort_sent
 from squadron.providers.errors import ProviderError
+from squadron.providers.profiles import is_sdk_profile
 
 if TYPE_CHECKING:
     from squadron.pipeline.sdk_session import SDKExecutionSession
@@ -76,17 +77,16 @@ class CompactAction:
         self, context: ActionContext, session: SDKExecutionSession, instructions: str
     ) -> ActionResult:
         """True CLI: rotate the session via SDKExecutionSession.compact()."""
-        model_raw = context.params.get("model")
-        summary_model = str(model_raw) if model_raw is not None else None
+        resolved = self._resolve_summary_model(context)
+        summary_model = resolved.model_id if resolved is not None else None
         restore_model = session.current_model
         capture = require_capture(context.usage_capture, self.action_type)
         # The summary turn runs on the session's own effort, whatever the compact alias
         # says, so that is the effort sent (slice 420 D2). An alias that configures a
         # different effort is warned about once; one that sets none says nothing to drop.
         effort_sent = session.effort
-        alias_effort = model_effort(summary_model)
-        if alias_effort is not None:
-            capture.note_session_mismatch(summary_model, alias_effort, effort_sent)
+        if resolved is not None and resolved.effort is not None:
+            capture.note_session_mismatch(resolved.alias, resolved.effort, effort_sent)
 
         started = time.monotonic()
         try:
@@ -106,7 +106,7 @@ class CompactAction:
                 stamp(
                     failed_metadata,
                     capture.record_from_telemetry(
-                        None,
+                        resolved,
                         exc.telemetry,
                         started=started,
                         model=summary_model,
@@ -121,13 +121,11 @@ class CompactAction:
                 metadata=failed_metadata,
             )
 
-        # The compact model is the alias the step named; no resolution is needed to
-        # attribute spend the SDK already priced (slice 175 D3).
         metadata: dict[str, object] = {}
         stamp(
             metadata,
             capture.record_from_telemetry(
-                None,
+                resolved,
                 reply.telemetry,
                 started=started,
                 model=summary_model,
@@ -141,6 +139,29 @@ class CompactAction:
             outputs={},
             metadata=metadata,
         )
+
+    @staticmethod
+    def _resolve_summary_model(context: ActionContext) -> ResolvedModel | None:
+        """The Claude model that writes the summary, or None for the session's own.
+
+        A step without a ``model`` gets the run's ``model`` parameter, which may name
+        another provider's model. The summary is a turn of the live Claude session, so
+        such a model cannot write it; the session's model does, and that is logged.
+        """
+        name = context.params.get("model")
+        if name is None:
+            return None
+        resolved = context.resolver.resolve_full(action_model=str(name))
+        if is_sdk_profile(resolved.profile):
+            return resolved
+        _logger.warning(
+            "compact step %s: model %s runs on profile %s, not on the Claude session; "
+            "the session's own model writes the summary",
+            context.step_name,
+            name,
+            resolved.profile,
+        )
+        return None
 
     async def _execute_prompt_only(self, context: ActionContext, instructions: str) -> ActionResult:
         """Prompt-only: dispatch /compact via query() and await compact_boundary."""
