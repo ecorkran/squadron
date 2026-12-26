@@ -19,7 +19,7 @@ from enum import StrEnum
 from typing import Protocol
 
 from squadron.pipeline.executor import ExecutionStatus
-from squadron.pipeline.owned_record import RUNNING_STATUS, OwnedRecord
+from squadron.pipeline.owned_record import RUNNING_STATUS, OwnedRecord, RecordKind
 from squadron.pipeline.run_liveness import (
     LivenessAssessment,
     ProcessCheck,
@@ -72,6 +72,9 @@ class RecordStore[RecordT: OwnedRecord](Protocol):
     ``STATE_READ_ERRORS`` for a record that cannot be read.
     """
 
+    @property
+    def kind(self) -> RecordKind: ...
+
     def load(self, run_id: str) -> RecordT: ...
 
 
@@ -105,7 +108,7 @@ def wait_for_run[RecordT: OwnedRecord](
     resume waits here until the resumed process has written a newer state.
     """
     host = socket.gethostname() if hostname is None else hostname
-    watch = _LivenessWatch(run_id)
+    watch = _LivenessWatch(store.kind, run_id)
     deadline = None if timeout is None else clock() + timeout
     while True:
         outcome, state = _poll(store, run_id)
@@ -120,7 +123,7 @@ def wait_for_run[RecordT: OwnedRecord](
             outcome = WaitOutcome.TIMED_OUT
         if outcome is not None:
             if outcome is not WaitOutcome.COMPLETED:
-                _logger.warning("wait on run %s ended: %s", run_id, outcome)
+                _logger.warning("wait on %s %s ended: %s", store.kind, run_id, outcome)
             return WaitResult(outcome, state, liveness)
         # The last sleep before a deadline is cut short so the timeout is not overshot.
         sleep(poll_interval if deadline is None else min(poll_interval, deadline - clock()))
@@ -145,7 +148,7 @@ def _poll[RecordT: OwnedRecord](
         return WaitOutcome.NOT_FOUND, None
     except STATE_READ_ERRORS as exc:
         # Files are replaced atomically, so a failed read is a real fault, not a race.
-        _logger.warning("run %s state unreadable: %s", run_id, exc)
+        _logger.warning("%s %s state unreadable: %s", store.kind, run_id, exc)
         return WaitOutcome.UNREADABLE, None
     if state.status == RUNNING_STATUS:
         return None, state
@@ -156,6 +159,7 @@ def _poll[RecordT: OwnedRecord](
 class _LivenessWatch:
     """Applies D8's policy across polls: orphaned ends the wait; stale is logged once."""
 
+    kind: RecordKind
     run_id: str
     stale: bool = field(default=False)
 
@@ -169,19 +173,20 @@ class _LivenessWatch:
                 self.stale = True
                 overdue = assessment.heartbeat_age
                 _logger.warning(
-                    "run %s heartbeat overdue by %s; still waiting",
+                    "%s %s heartbeat overdue by %s; still waiting",
+                    self.kind,
                     self.run_id,
                     "unknown" if overdue is None else format_duration(overdue),
                 )
             case RunLiveness.LIVE if self.stale:
                 self.stale = False
-                _logger.info("run %s heartbeat resumed", self.run_id)
+                _logger.info("%s %s heartbeat resumed", self.kind, self.run_id)
             case _:
                 pass  # unowned, live, or still stale: keep waiting as before
         return None
 
 
-def orphaned_message(run_id: str, state: OwnedRecord | None) -> str:
+def orphaned_message(run_id: str, state: OwnedRecord | None, kind: RecordKind = RecordKind.RUN) -> str:
     """The stderr line for an orphaned wait: names the process that is gone."""
     pid = "unknown" if state is None or state.owner is None else str(state.owner.pid)
-    return f"sq runs wait: run {run_id} orphaned (process {pid} gone)"
+    return f"sq runs wait: {kind} {run_id} orphaned (process {pid} gone)"

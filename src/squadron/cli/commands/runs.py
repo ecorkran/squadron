@@ -11,12 +11,14 @@ import typer
 
 from squadron.cli.run_views import (
     render_prune_preview,
+    render_review_status,
     render_run_listing,
     render_run_status,
     unavailable_details,
     unavailable_summary,
     unplaced_summary,
 )
+from squadron.pipeline.background_review import BackgroundReview, BackgroundReviewStore
 from squadron.pipeline.run_listing import list_run_summaries, listing_document
 from squadron.pipeline.run_liveness import LivenessAssessment, assess_liveness
 from squadron.pipeline.run_outcome import run_outcome
@@ -32,6 +34,7 @@ from squadron.pipeline.run_prune import (
 from squadron.pipeline.run_resume import run_definition_loader
 from squadron.pipeline.run_wait import WAIT_EXIT_CODES, WaitOutcome, orphaned_message, wait_for_run
 from squadron.pipeline.state import RunState, StateManager
+from squadron.pipeline.work_records import find_store
 from squadron.review.git_utils import checkout_root
 
 runs_app = typer.Typer(
@@ -101,14 +104,15 @@ _STATUS_PANEL_OUTCOMES = frozenset(
 )
 
 
-_WAIT_HELP = "Block until a run leaves 'running', then print its status.\n\nExit codes: " + ", ".join(
-    f"{code} {outcome}" for outcome, code in WAIT_EXIT_CODES.items()
+_WAIT_HELP = (
+    "Block until a run or a background review leaves 'running', then print its status.\n\nExit codes: "
+    + ", ".join(f"{code} {outcome}" for outcome, code in WAIT_EXIT_CODES.items())
 )
 
 
 @runs_app.command("wait", help=_WAIT_HELP)
 def wait(
-    run_id: str = typer.Argument(..., help="The run to wait on."),
+    run_id: str = typer.Argument(..., help="The run or background review to wait on."),
     timeout: float | None = typer.Option(
         None,
         "--timeout",
@@ -134,7 +138,8 @@ def wait(
     ),
 ) -> None:
     state_manager = StateManager()
-    result = wait_for_run(state_manager, run_id, timeout=timeout, after=_seen_at(after))
+    store = find_store(run_id, state_manager, BackgroundReviewStore())
+    result = wait_for_run(store, run_id, timeout=timeout, after=_seen_at(after))
     outcome = result.outcome
     if as_json:
         document = run_outcome(
@@ -147,12 +152,15 @@ def wait(
         )
         typer.echo(json.dumps(document, indent=2))
     elif outcome in _STATUS_PANEL_OUTCOMES and result.state is not None:
-        render_run_status(result.state)
+        if isinstance(result.state, BackgroundReview):
+            render_review_status(result.state)
+        else:
+            render_run_status(result.state)
     code = WAIT_EXIT_CODES[outcome]
     if outcome is WaitOutcome.ORPHANED:
-        typer.echo(orphaned_message(run_id, result.state), err=True)
+        typer.echo(orphaned_message(run_id, result.state, store.kind), err=True)
     elif code != 0:
-        typer.echo(f"sq runs wait: run {run_id} {outcome}", err=True)
+        typer.echo(f"sq runs wait: {store.kind} {run_id} {outcome}", err=True)
     raise typer.Exit(code)
 
 

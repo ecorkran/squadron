@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 
 from squadron.cli.app import app
 from squadron.cli.commands import runs
+from squadron.pipeline.background_review import BackgroundReviewStore, PostState, ReviewType
 from squadron.pipeline.control_params import RUN_UNTIL
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.loader import project_pipelines_dir
@@ -30,6 +31,15 @@ from squadron.review.git_utils import checkout_root
 from tests.conftest import run_test_git
 from tests.pipeline.liveness_support import exited_pid
 from tests.pipeline.pause_support import paused_run
+from tests.pipeline.review_record_support import (
+    damage,
+    make_completed,
+    make_failed,
+    make_live,
+    make_orphaned,
+    review_record,
+    saved,
+)
 from tests.pipeline.run_listing_support import (
     STEP_NAMES,
     begin,
@@ -440,6 +450,107 @@ class TestRunsWait:
 
         assert result.exit_code == WAIT_EXIT_CODES[WaitOutcome.NOT_FOUND]
         assert "sq runs wait: run no-such-run not_found" in result.stderr
+
+
+class TestRunsWaitForAReview:
+    """``sq runs wait`` with the id of a background review (484 D7)."""
+
+    @pytest.fixture
+    def store(self, sm: StateManager) -> BackgroundReviewStore:
+        return BackgroundReviewStore()
+
+    def _wait(self, run_id: str, *args: str) -> Result:
+        return CliRunner().invoke(app, ["runs", "wait", run_id, *args])
+
+    def test_a_completed_review_exits_0_whatever_its_verdict(
+        self, store: BackgroundReviewStore
+    ) -> None:
+        run_id = make_completed(store, None, saved("/r/a.md", "FAIL", fail=1))
+
+        result = self._wait(run_id, "--json")
+
+        assert (result.exit_code, result.stderr) == (0, "")
+        document = json.loads(result.stdout)
+        assert (document["kind"], document["outcome"]) == ("review", "completed")
+        assert document["reviews"][0]["verdict"] == "FAIL"
+
+    def test_a_failed_review_exits_1_and_is_called_a_review(self, store: BackgroundReviewStore) -> None:
+        run_id = make_failed(store, kind="no_verdict")
+
+        result = self._wait(run_id)
+
+        assert result.exit_code == 1
+        assert f"sq runs wait: review {run_id} failed" in result.stderr
+        assert "run " not in result.stderr
+
+    def test_a_live_review_times_out(self, store: BackgroundReviewStore) -> None:
+        run_id, _ = make_live(store)
+
+        result = self._wait(run_id, "--timeout", "0", "--json")
+
+        assert result.exit_code == 4
+        document = json.loads(result.stdout)
+        assert (document["status"], document["liveness"]) == ("running", "live")
+
+    def test_an_orphaned_review_exits_8_with_the_files_saved_so_far(
+        self, store: BackgroundReviewStore
+    ) -> None:
+        run_id = make_orphaned(store, None, saved("/r/a.md"))
+
+        result = self._wait(run_id, "--json")
+
+        assert result.exit_code == 8
+        assert [entry["path"] for entry in json.loads(result.stdout)["reviews"]] == ["/r/a.md"]
+        assert f"sq runs wait: review {run_id} orphaned (process " in result.stderr
+
+    def test_a_damaged_review_exits_6_with_two_keys(self, store: BackgroundReviewStore) -> None:
+        run_id = make_completed(store)
+        damage(store, run_id)
+
+        result = self._wait(run_id, "--json")
+
+        assert result.exit_code == 6
+        assert json.loads(result.stdout) == {"run_id": run_id, "outcome": "unreadable"}
+        assert f"review {run_id} unreadable" in result.stderr
+
+    def test_a_damaged_run_and_an_unknown_id_are_reported_as_runs(self, sm: StateManager) -> None:
+        run_id = begin(sm, "steps")
+        (sm.runs_dir / f"{run_id}.json").write_text("{not json")
+
+        damaged = self._wait(run_id, "--json")
+        unknown = self._wait("no-such-id", "--json")
+
+        assert (damaged.exit_code, unknown.exit_code) == (6, 5)
+        assert json.loads(damaged.stdout) == {"run_id": run_id, "outcome": "unreadable"}
+        assert json.loads(unknown.stdout) == {"run_id": "no-such-id", "outcome": "not_found"}
+        assert "run no-such-id not_found" in unknown.stderr
+
+    def test_the_panel_names_what_was_reviewed_saved_and_posted(
+        self, store: BackgroundReviewStore
+    ) -> None:
+        record = review_record(store, ReviewType.PR, "github.com/o/r#7", post=PostState.POSTED)
+        run_id = make_completed(store, record, saved("/r/a.md", "CONCERNS", concern=1))
+
+        out = " ".join(self._wait(run_id).stdout.split())
+
+        for text in (run_id, "pr", "github.com/o/r#7", "opus", "completed", "posted"):
+            assert text in out
+        assert "/r/a.md (CONCERNS)" in out
+
+    def test_markup_in_a_failure_message_is_printed_as_it_is(
+        self, store: BackgroundReviewStore
+    ) -> None:
+        run_id = make_failed(store, kind=None, message="bad [red]tag[/red] and [/bold]")
+
+        result = self._wait(run_id)
+
+        assert result.exit_code == 1
+        assert "bad [red]tag[/red] and [/bold]" in result.stdout
+
+    def test_reading_creates_no_records_directory(self, store: BackgroundReviewStore) -> None:
+        self._wait("no-such-id")
+
+        assert not store.records_dir.exists()
 
 
 # ---------------------------------------------------------------------------

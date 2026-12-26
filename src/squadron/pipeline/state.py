@@ -27,7 +27,7 @@ from squadron.pipeline.convergence import ComparedReview, NotConvergingPause
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.loop_ledger import LoopCommitLedger
 from squadron.pipeline.models import ActionResult, prior_output_key
-from squadron.pipeline.owned_record import RUNNING_STATUS, OwnedRecord, RunOwner
+from squadron.pipeline.owned_record import RUNNING_STATUS, OwnedRecord, RecordKind, RunOwner
 from squadron.pipeline.run_claim import RunLiveError, claim_lock
 from squadron.pipeline.run_log import remove_run_log, remove_stray_logs
 
@@ -435,6 +435,8 @@ def _default_runs_dir() -> Path:
 
 class StateManager:
     """Manages pipeline run state files on disk."""
+
+    kind = RecordKind.RUN
 
     def __init__(self, runs_dir: Path | None = None) -> None:
         self._runs_dir = runs_dir if runs_dir is not None else _default_runs_dir()

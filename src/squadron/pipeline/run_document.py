@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from squadron.pipeline.actions.review_outputs import ReviewOutputKey
+from squadron.pipeline.background_review import BackgroundReview
 from squadron.pipeline.convergence import NotConvergingPause
 from squadron.pipeline.executor import ExecutionStatus, resolve_placeholders
 from squadron.pipeline.failure_kind import (
@@ -39,6 +40,16 @@ UNTRUSTED_PAUSE_TEXT = tuple(
     for pause in ("checkpoint", "unfinished_pause")
     for key in ("reason", "message", "question", "reply")
 )
+
+
+def review_document(review: BackgroundReview) -> dict[str, object]:
+    """The ``review`` object of a background review (484 D7); a run has ``None`` there."""
+    return {
+        "type": review.review_type.value,
+        "target": review.target,
+        "model": review.model,
+        "post": None if review.post is None else review.post.value,
+    }
 
 
 def resume_options_document(

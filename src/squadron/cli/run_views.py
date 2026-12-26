@@ -17,6 +17,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 from squadron.cli.columns import Column, available_width, render_rows
+from squadron.pipeline.background_review import BackgroundReview
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.loader import LISTING_ORDER, PipelineInfo, PipelineSource
 from squadron.pipeline.owned_record import RUNNING_STATUS
@@ -53,6 +54,7 @@ RESUME_PROBLEM_MARKERS: dict[ResumeProblem, str] = {
     ResumeProblem.PIPELINE_CHANGED: "<pipeline changed>",
 }
 
+_NO_VALUE = "—"
 STARTED_FORMAT = "%Y-%m-%d %H:%M"
 _RESUME_HINTS = (
     "Resume a step:  sq run --resume <run-id>",
@@ -89,6 +91,30 @@ def render_run_status(state: RunState) -> None:
         )
 
     rprint(Panel("\n".join(lines), title="Run Status"))
+
+
+def render_review_status(review: BackgroundReview) -> None:
+    """Print a Rich panel summarising a background *review* (``sq runs wait``)."""
+    color = status_color(review.status)
+    lines: list[str] = [
+        f"[bold]Review:[/bold]  {escape(review.run_id)}",
+        f"[bold]Type:[/bold]    {review.review_type}",
+        f"[bold]Target:[/bold]  {escape(review.target)}",
+        f"[bold]Model:[/bold]   {escape(review.model or _NO_VALUE)}",
+        f"[bold]Status:[/bold]  [{color}]{escape(review.status)}[/{color}]",
+        f"[bold]Started:[/bold] {review.started_at:%Y-%m-%d %H:%M:%S}",
+        f"[bold]Updated:[/bold] {review.updated_at:%Y-%m-%d %H:%M:%S}",
+    ]
+    lines += [
+        f"[bold]File:[/bold]    {escape(saved.path)} ({escape(saved.verdict)})"
+        for saved in review.reviews
+    ]
+    if review.post is not None:
+        lines.append(f"[bold]Post:[/bold]    {review.post}")
+    if review.failure is not None:
+        kind = f"{escape(review.failure.kind)}: " if review.failure.kind is not None else ""
+        lines.append(f"[bold]Failure:[/bold] {kind}{escape(review.failure.message)}")
+    rprint(Panel("\n".join(lines), title="Review Status"))
 
 
 # Params shown per pipeline under ``sq pipelines list -v``; the rest are counted.
@@ -292,7 +318,6 @@ def unavailable_details(listing: RunListing) -> list[str]:
     return [f"  {name}: {message}" for name, message in sorted(listing.unavailable.items())]
 
 
-_NO_VALUE = "—"
 _PRUNE_COLUMNS = (
     Column("Run ID", shrinkable=False),
     Column("Pipeline", shrinkable=True),

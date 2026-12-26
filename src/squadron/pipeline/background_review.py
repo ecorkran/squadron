@@ -23,7 +23,7 @@ from typing import cast
 from pydantic import BaseModel
 
 from squadron.core.file_lock import lock_exclusive_within
-from squadron.pipeline.owned_record import OwnedRecord
+from squadron.pipeline.owned_record import OwnedRecord, RecordKind
 from squadron.pipeline.run_liveness import RunLiveness, assess_liveness
 from squadron.pipeline.run_log import STRAY_LOG_AGE_S, remove_stray_logs
 from squadron.pipeline.state import (
@@ -145,6 +145,8 @@ class ReviewScan:
 
 class BackgroundReviewStore:
     """The directory of review records. Only ``create()`` makes it."""
+
+    kind = RecordKind.REVIEW
 
     def __init__(self, records_dir: Path | None = None) -> None:
         self._records_dir = records_dir or Path.home() / _RECORDS_DIR_UNDER_HOME

@@ -97,16 +97,16 @@ usageByModel:
 
 ## Task 3 — `sq runs wait` for a review (D7)
 
-- [ ] **3.1 Create `pipeline/work_records.py`**: `find_store(run_id, runs, reviews)` returns the run store when it has the id, else the review store when that has it, else the run store, whose `load()` then reports `not_found`
-- [ ] **3.2 `run_outcome()`** takes a `BackgroundReview` too and builds D7's document
-  - [ ] A run's document gets the key `review` with `null`. A review's has every key of a run's, with the values of D7's table: `kind` `review`, `review` with `type`, `target`, `model` and `post`, `untrusted_text` `["failure.message"]`, `log_path` from the record, and `null` for `pipeline`, `checkpoint`, `unfinished_pause` and `resume_options`. A `not_found` or `unreadable` outcome keeps its two keys and has neither `kind` nor `review`
-  - [ ] The output keys of `check_run` in `mcp_server/run_tools.py` get `review` here: 483's tests require every top-level key to be declared
-- [ ] **3.3 `sq runs wait`** looks the id up with `find_store()`. Without `--json` it prints a panel for a review from `cli/run_views.py`: type, target, model, status, each file with its verdict, the post and the failure. Its text on stderr says `review` where it says `run` for a run
-- [ ] **3.4 Test it** in `test_run_outcome.py`, `test_runs_command.py` and `tests/pipeline/test_work_records.py`
-  - [ ] The key set of a review's document is that of a run's, and the values are those of D7's table. `not_found` and `unreadable` have two keys
-  - [ ] Completed with a FAIL verdict: exit 0. Failed with `no_verdict`: exit 1. A live one with `--timeout 0`: exit 4. Orphaned: exit 8, with the files saved so far. A damaged record: exit 6. A damaged run and no review: exit 6
-  - [ ] Text in a failure message that looks like Rich markup is printed as it is
-  - [ ] A run's document has its old keys and values, and `review` `null`
+- [x] **3.1 Create `pipeline/work_records.py`**: `find_store(run_id, runs, reviews)` returns the run store when it has the id, else the review store when that has it, else the run store, whose `load()` then reports `not_found`
+- [x] **3.2 `run_outcome()`** takes a `BackgroundReview` too and builds D7's document
+  - [x] A run's document gets the key `review` with `null`. A review's has every key of a run's, with the values of D7's table: `kind` `review`, `review` with `type`, `target`, `model` and `post`, `untrusted_text` `["failure.message"]`, `log_path` from the record, and `null` for `pipeline`, `checkpoint`, `unfinished_pause` and `resume_options`. A `not_found` or `unreadable` outcome keeps its two keys and has neither `kind` nor `review`
+  - [x] The output keys of `check_run` in `mcp_server/run_tools.py` get `review` here: 483's tests require every top-level key to be declared
+- [x] **3.3 `sq runs wait`** looks the id up with `find_store()`. Without `--json` it prints a panel for a review from `cli/run_views.py`: type, target, model, status, each file with its verdict, the post and the failure. Its text on stderr says `review` where it says `run` for a run
+- [x] **3.4 Test it** in `test_run_outcome.py`, `test_runs_command.py` and `tests/pipeline/test_work_records.py`
+  - [x] The key set of a review's document is that of a run's, and the values are those of D7's table. `not_found` and `unreadable` have two keys
+  - [x] Completed with a FAIL verdict: exit 0. Failed with `no_verdict`: exit 1. A live one with `--timeout 0`: exit 4. Orphaned: exit 8, with the files saved so far. A damaged record: exit 6. A damaged run and no review: exit 6
+  - [x] Text in a failure message that looks like Rich markup is printed as it is
+  - [x] A run's document has its old keys and values, and `review` `null`
 
 **Commit**: `feat: follow a background review with sq runs wait`
 

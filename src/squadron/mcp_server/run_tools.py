@@ -184,6 +184,7 @@ CHECK_RUN = ToolSpec(
         "run_id",
         "outcome",
         "kind",
+        "review",
         "status",
         "pipeline",
         "started_at",
