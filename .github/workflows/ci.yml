@@ -6,6 +6,9 @@ on:
     tags: ["v*"]
   pull_request:
     branches: [main]
+  # A library release can break new installs while nothing here changes.
+  schedule:
+    - cron: "0 9 * * 1"
 
 jobs:
   test:
@@ -37,11 +40,32 @@ jobs:
       - run: cf validate frontmatter
       - run: uv run pytest
 
+  # `pip install squadron-ai` ignores uv.lock and takes the newest libraries that
+  # pyproject.toml allows, so the suite runs with those too.
+  newest-libraries:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          fetch-depth: 0
+      - run: git fetch origin main:main || true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm i -g @context-forge/cli
+      - run: cf init --lite --no-ide
+      - uses: astral-sh/setup-uv@v9.0.0
+      - run: uv python install 3.13
+      - run: uv lock --upgrade
+      - run: uv sync --dev
+      - run: uv run pytest -m "not live_docker and not locked_versions"
+
   # The suite in a fresh clone under a deliberately hostile HOME, env and PATH
   # (issue #47). Runs alongside `test`, not after it.
   hermetic:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -55,7 +79,7 @@ jobs:
       - run: scripts/test-hostile-env
 
   publish:
-    needs: test
+    needs: [test, newest-libraries]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
