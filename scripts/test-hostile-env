@@ -105,7 +105,7 @@ probe_value="$(sed -E -e "s/${esc}\[[0-9;]*m//g" -e 's/^[^=]*=[[:space:]]*([^[:s
 #    hostile FORCE_COLOR still reaches the code under test.
 echo "hostile-env: running pytest at $sha"
 set +e
-(cd "$clone" && "${hostile_env[@]}" pytest -q -p no:cacheprovider --color=no -m "not host_cf and not real_history and not live_docker") 2>&1 \
+(cd "$clone" && "${hostile_env[@]}" pytest -q -n auto -p no:cacheprovider --color=no -m "not host_cf and not real_history and not live_docker") 2>&1 \
     | tee "$work/pytest.log"
 status="${PIPESTATUS[0]}"
 set -e

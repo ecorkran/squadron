@@ -463,7 +463,7 @@ git config core.hooksPath .githooks   # tracked pre-commit hook (sq setup does t
 ```
 
 ```bash
-uv run pytest
+uv run pytest -n auto
 uv run pyright
 uv run ruff check
 uv run ruff format
