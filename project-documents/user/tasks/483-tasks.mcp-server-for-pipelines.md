@@ -108,14 +108,14 @@ usageByModel:
 
 ## Task 5 — The pipeline records through `update()` (D6)
 
-- [ ] **5.1 `start_answer()`** (`pipeline/actions/review_outcomes.py`): when the loaded record has no `fix_base`, it works one out first and then sets it through `update()`, only if the record still has none
-- [ ] **5.2 `record_answers()`**: it parses the reply and computes the diff before the update. The change does to the record as it is then what `_apply_answers()` does today: it sets the answers, skips each finding with the source `after_run`, sets `updated` and clears `fix_base`
-  - [ ] The warning about findings without an answer line counts on the updated record
-- [ ] **5.3 A record that is gone at the update** gives the warning that `_answered_record()` gives today for a missing one
-- [ ] **5.4 Test it** in `tests/pipeline/actions/test_review_outcomes_answer.py`
-  - [ ] An outcome that is recorded by hand while the diff is computed is kept, and the reviser's other answers are too
-  - [ ] No git call runs while the lock is held
-  - [ ] The existing tests of this file and of `test_review_outcomes_executor.py` pass with what they assert unchanged
+- [x] **5.1 `start_answer()`** (`pipeline/actions/review_outcomes.py`): when the loaded record has no `fix_base`, it works one out first and then sets it through `update()`, only if the record still has none
+- [x] **5.2 `record_answers()`**: it parses the reply and computes the diff before the update. The change does to the record as it is then what `_apply_answers()` does today: it sets the answers, skips each finding with the source `after_run`, sets `updated` and clears `fix_base`
+  - [x] The warning about findings without an answer line counts on the updated record
+- [x] **5.3 A record that is gone at the update** gives the warning that `_answered_record()` gives today for a missing one
+- [x] **5.4 Test it** in `tests/pipeline/actions/test_review_outcomes_answer.py`
+  - [x] An outcome that is recorded by hand while the diff is computed is kept, and the reviser's other answers are too
+  - [x] No git call runs while the lock is held
+  - [x] The existing tests of this file and of `test_review_outcomes_executor.py` pass with what they assert unchanged
 
 **Commit**: `fix(pipeline): keep outcomes recorded while a reviser's answers are written`
 

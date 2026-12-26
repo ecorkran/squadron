@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -15,8 +16,10 @@ from squadron.pipeline.actions.review_outcomes import (
     record_answers,
     start_answer,
 )
+from squadron.pipeline.guarded_commit import changed_paths
 from squadron.pipeline.head_stamp import read_head
 from squadron.pipeline.models import ActionResult
+from squadron.review.addressed.screens import RoundDiff, compute_diff_since
 from squadron.review.outcomes.vocabulary import AuthorOutcome, FixCheck, OutcomeSource
 from squadron.review.task_gate import TASK_GATE_CATEGORY
 from tests.metrology.outcome_store_fake import FakeOutcomeStore
@@ -362,3 +365,84 @@ async def test_failed_update_warns_once(
         await record_answers(context, result)
     assert len(_warnings(caplog)) == 1
     assert result.success and result.outputs == {"response": "Finding 1: wrong - x"}
+
+
+# --- another writer in between (483 D6) ---
+
+_MODULE = "squadron.pipeline.actions.review_outcomes"
+
+
+def _during_the_diff(monkeypatch: pytest.MonkeyPatch, act: Callable[[], object]) -> None:
+    """Run *act* while ``record_answers`` works out the round's diff."""
+
+    def diff(sha: str, *, cwd: str) -> RoundDiff:
+        act()
+        return compute_diff_since(sha, cwd=cwd)
+
+    monkeypatch.setattr(f"{_MODULE}.compute_diff_since", diff)
+
+
+@pytest.mark.asyncio
+async def test_an_outcome_recorded_during_the_diff_is_kept(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = FakeOutcomeStore()
+    review = await _opened_of(repo, store, finding(number=1), finding(number=2))
+    await _start(repo, store, review)
+    _commit_change(repo)
+
+    def by_hand(record: ReviewOutcomes) -> None:
+        second = record.findings[1]
+        second.outcome, second.source = AuthorOutcome.INTENDED, OutcomeSource.AFTER_RUN
+
+    record_id = _only(store).record_id
+    _during_the_diff(monkeypatch, lambda: store.update(record_id, by_hand))
+    await _record(repo, store, review, "Finding 1: fixed - x\nFinding 2: wrong - y")
+
+    first, second = _only(store).findings
+    assert (first.outcome, first.fix_check) == (AuthorOutcome.FIXED, FixCheck.TOUCHED)
+    assert (second.outcome, second.source) == (AuthorOutcome.INTENDED, OutcomeSource.AFTER_RUN)
+
+
+@pytest.mark.asyncio
+async def test_no_git_call_runs_under_the_lock(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    store = FakeOutcomeStore()
+    review = await _opened(repo, store)
+    calls: list[str] = []
+
+    def unlocked(name: str) -> None:
+        assert not store.updating, f"{name} ran under the lock"
+        calls.append(name)
+
+    def status(cwd: str) -> object:
+        unlocked("status")
+        return changed_paths(cwd)
+
+    def head(cwd: str) -> str | None:
+        unlocked("head")
+        return read_head(cwd)
+
+    monkeypatch.setattr(f"{_MODULE}.changed_paths", status)
+    monkeypatch.setattr(f"{_MODULE}.read_head", head)
+    _during_the_diff(monkeypatch, lambda: unlocked("diff"))
+
+    await _start(repo, store, review)
+    _commit_change(repo)
+    await _record(repo, store, review, "Finding 1: fixed - x")
+    assert calls == ["status", "head", "diff"]
+
+
+@pytest.mark.asyncio
+async def test_a_record_gone_at_the_update_warns_once(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = FakeOutcomeStore()
+    review = await _opened(repo, store)
+    await _start(repo, store, review)
+    _commit_change(repo)
+    _during_the_diff(monkeypatch, store.records.clear)
+    with caplog.at_level(logging.WARNING, logger=_LOGGER):
+        await _record(repo, store, review, "Finding 1: fixed - x")
+    (warning,) = _warnings(caplog)
+    assert "no outcome record" in warning
+    assert not store.records

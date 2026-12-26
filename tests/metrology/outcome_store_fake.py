@@ -19,6 +19,8 @@ class FakeOutcomeStore:
         self.fail_save = fail_save
         self.fail_load = fail_load
         self.write_lock = threading.RLock()
+        #: An ``update()`` holds the lock.
+        self.updating = False
 
     def save(self, record: ReviewOutcomes) -> None:
         if self.fail_save is not None:
@@ -31,8 +33,12 @@ class FakeOutcomeStore:
             record = self.load(record_id)
             if record is None:
                 return None
-            change(record)
-            self.save(record)
+            self.updating = True
+            try:
+                change(record)
+                self.save(record)
+            finally:
+                self.updating = False
             return record
 
     def load(self, record_id: str) -> ReviewOutcomes | None:
