@@ -1,0 +1,32 @@
+name: Set up the checkout
+description: Context Forge, uv and Python for a job that checked out the full history
+
+inputs:
+  python-version:
+    description: The Python that every later `uv` command uses
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # A tag checkout leaves HEAD detached with no local `main` ref
+    # (full history via fetch-depth:0 covers commits, not branch refs).
+    # Tests resolve --diff against real refs like `main`, so ensure it
+    # exists locally regardless of what triggered this run.
+    - run: git fetch origin main:main || true
+      shell: bash
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+    - run: npm i -g @context-forge/cli
+      shell: bash
+    - run: cf init --lite --no-ide
+      shell: bash
+    - uses: astral-sh/setup-uv@v9.0.0
+    # .python-version would win over an installed Python; UV_PYTHON wins over both.
+    - run: |
+        echo "UV_PYTHON=${{ inputs.python-version }}" >> "$GITHUB_ENV"
+        # Some tests run uv without UV_PYTHON, which takes .python-version. Installed now, not in
+        # the middle of the suite, where the benchmark tests see their environment change.
+        uv python install ${{ inputs.python-version }} "$(cat .python-version)"
+      shell: bash

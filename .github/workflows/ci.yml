@@ -11,61 +11,70 @@ on:
     - cron: "0 9 * * 1"
 
 jobs:
+  # Each test job is split over two machines: `shard: 1/2` and `2/2` together run every test.
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         python-version: ["3.12", "3.13"]
+        shard: ["1/2", "2/2"]
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: true
           fetch-depth: 0
-      # A tag checkout leaves HEAD detached with no local `main` ref
-      # (full history via fetch-depth:0 covers commits, not branch refs).
-      # Tests resolve --diff against real refs like `main`, so ensure it
-      # exists locally regardless of what triggered this run.
-      - run: git fetch origin main:main || true
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version: "22"
-      - run: npm i -g @context-forge/cli
-      - run: cf init --lite --no-ide
-      - uses: astral-sh/setup-uv@v9.0.0
-      - run: uv python install ${{ matrix.python-version }}
+          python-version: ${{ matrix.python-version }}
+      - run: uv sync --dev
+      - run: uv run scripts/test-parallel --shard ${{ matrix.shard }}
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          python-version: "3.13"
       - run: uv sync --dev
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run pyright
       - run: cf validate frontmatter
-      - run: uv run scripts/test-parallel
 
-  # `pip install squadron-ai` ignores uv.lock and takes the newest libraries that
-  # pyproject.toml allows, so the suite runs with those too.
+  # What a new install gets: the newest libraries pyproject.toml allows, not uv.lock, on the
+  # Python that `uv tool install` picks.
   newest-libraries:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/2", "2/2"]
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: true
           fetch-depth: 0
-      - run: git fetch origin main:main || true
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version: "22"
-      - run: npm i -g @context-forge/cli
-      - run: cf init --lite --no-ide
-      - uses: astral-sh/setup-uv@v9.0.0
-      - run: uv python install 3.13
+          python-version: "3.14"
       - run: uv lock --upgrade
       - run: uv sync --dev
-      - run: uv run scripts/test-parallel -m "not live_docker and not locked_versions"
+      - run: uv run scripts/test-parallel -m "not live_docker and not locked_versions" --shard ${{ matrix.shard }}
 
   # The suite in a fresh clone under a deliberately hostile HOME, env and PATH
   # (issue #47). Runs alongside `test`, not after it.
   hermetic:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/2", "2/2"]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,11 +84,11 @@ jobs:
       # clone copies only branches and tags, so give HEAD a branch.
       - run: git checkout -B hermetic-under-test
       - uses: astral-sh/setup-uv@v9.0.0
-      - run: uv python install 3.12
-      - run: scripts/test-hostile-env
+      - run: uv python install 3.13
+      - run: scripts/test-hostile-env --shard ${{ matrix.shard }}
 
   publish:
-    needs: [test, newest-libraries]
+    needs: [lint, test, newest-libraries]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -87,7 +96,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v9.0.0
-      - run: uv python install 3.12
       - run: uv sync
       - run: uv build
       - uses: pypa/gh-action-pypi-publish@release/v1

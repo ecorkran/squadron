@@ -18,7 +18,26 @@ from squadron.config import Settings
 from squadron.config.keys import CONFIG_KEYS
 from squadron.review.default_reviewer import CODE_REVIEW_MODEL
 from tests import _hermetic
+from tests._sharding import parse_shard
 from tests.stats.repo_support import StatsRepo
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--shard", metavar="INDEX/COUNT", help="run one share of the suite, such as 1/2")
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Keep only the tests of this machine's ``--shard``."""
+    text = config.getoption("--shard")
+    if text is None:
+        return
+    try:
+        shard = parse_shard(text)
+    except ValueError as exc:
+        raise pytest.UsageError(str(exc)) from exc
+    kept = [item for item in items if shard.takes(item.nodeid)]
+    config.hook.pytest_deselected(items=[item for item in items if not shard.takes(item.nodeid)])
+    items[:] = kept
 
 
 @pytest.fixture(scope="session")
