@@ -162,6 +162,17 @@ class GitHistory:
         return checked_git(self._run, self._root, args)
 
 
+def load_history(project_root: Path) -> GitHistory:
+    """The commit graph of the repository at *project_root*, loaded.
+
+    Raises:
+        GitHistoryError: git cannot answer.
+    """
+    history = GitHistory(project_root)
+    history.load()
+    return history
+
+
 def checked_git(run: GitRunner, root: Path, args: list[str]) -> str:
     """``git <args>`` in ``root``; its stdout, or ``GitHistoryError`` when git fails."""
     command = "git " + " ".join(args)

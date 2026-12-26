@@ -12,7 +12,7 @@ projectState: 0.26.2 released; initiative 480 has its architecture, slice plan, 
   are built before this slice
 dateCreated: 20261225
 dateUpdated: 20261225
-status: not_started
+status: in_progress
 turns: 44
 promptTokens: 2665471
 cachedTokens: 2396906
@@ -53,15 +53,15 @@ usageByModel:
 
 ## Task 1 — Usage reports out of the CLI (`src/squadron/stats/`)
 
-- [ ] **1.1 Create `stats/report_json.py`**: move `run_report_json()`, `reviews_report_json()` and `_totals_json()` there from `cli/stats_views.py`. `cli/commands/stats.py` imports them from the new place, and nothing is re-exported
-- [ ] **1.2 Move `_loaded_history()`** from `cli/commands/stats.py` to `stats/git_history.py` as `load_history(project_root) -> GitHistory`. It raises `GitHistoryError`
-  - [ ] `sq stats slice` and `sq stats slices` turn that error into today's message and exit 1
-- [ ] **1.3 `RunUsageLoadError` gets `missing: bool`**: `true` for a run without a file, `false` for one that cannot be read. `run_usage_report()` sets it
-- [ ] **1.4 Test it**
-  - [ ] `tests/stats/test_report_json.py`: both documents, with a row without usage and an unreadable one
-  - [ ] `load_history()` outside a repository raises `GitHistoryError`
-  - [ ] `missing` for a run without a file and for a damaged file
-  - [ ] `tests/cli/test_stats.py` and `test_stats_effort.py` pass with what they assert unchanged
+- [x] **1.1 Create `stats/report_json.py`**: move `run_report_json()`, `reviews_report_json()` and `_totals_json()` there from `cli/stats_views.py`. `cli/commands/stats.py` imports them from the new place, and nothing is re-exported
+- [x] **1.2 Move `_loaded_history()`** from `cli/commands/stats.py` to `stats/git_history.py` as `load_history(project_root) -> GitHistory`. It raises `GitHistoryError`
+  - [x] `sq stats slice` and `sq stats slices` turn that error into today's message and exit 1
+- [x] **1.3 `RunUsageLoadError` gets `missing: bool`**: `true` for a run without a file, `false` for one that cannot be read. `run_usage_report()` sets it
+- [x] **1.4 Test it**
+  - [x] `tests/stats/test_report_json.py`: both documents, with a row without usage and an unreadable one
+  - [x] `load_history()` outside a repository raises `GitHistoryError`
+  - [x] `missing` for a run without a file and for a damaged file
+  - [x] `tests/cli/test_stats.py` and `test_stats_effort.py` pass with what they assert unchanged
 
 **Commit**: `refactor(stats): move the report JSON and the history loader out of the CLI`
 
