@@ -261,17 +261,18 @@ usageByModel:
 
 ## Task 15 — `report_usage`
 
-- [ ] **15.1 Add the tool** to `run_tools.py`, with its sentence under `report-usage`: `{"report", "usage", "omitted"}`, where `usage` is the document of `sq stats run`, `runs`, `reviews` or `slice` with `--json`
-  - [ ] One table says which arguments each report needs and which it takes (D3). A missing one and an unused one are `invalid_arguments`. `slice` is an index, except that `reviews` also takes a name
-  - [ ] For `runs`, `pipeline` and `slice` are the filters `--pipeline` and `--slice` of `sq stats runs`. For `reviews`, `slice` is `--slice` of `sq stats reviews`, and the reviews are those under `directory`. For `slice`, `directory` is the project root
-  - [ ] `limit` cuts the rows after the totals are worked out (D4): the last rows of `run`, the newest of `runs`, and for `reviews` the rows sorted by `date`, newest first, those without a date last. `slice` takes no `limit`
-  - [ ] `RunUsageLoadError` becomes `run_not_found` or `run_unreadable` by its flag. `GitHistoryError` and `UnknownSliceError` become `report_failed`
-  - [ ] The description says that `runs` covers every project on the machine
-- [ ] **15.2 Test it** in `tests/mcp_server/test_report_usage.py`
-  - [ ] Each of the four reports equals its command's JSON, apart from D4's order and `limit`. `runs` also with `pipeline` and with `slice`
-  - [ ] `reviews` with more rows than `limit`: the newest by date, whatever their file names. `run` with more rows: its last ones. In both, `omitted` has the rest and the totals are those of all rows
-  - [ ] `run` without `run_id`, `run` with `slice`, `slice` with `limit`, `runs` with a name for `slice`, `run` with the `run_id` `../x`: `invalid_arguments`, naming the argument
-  - [ ] An unknown run, a damaged run file, an unknown slice, and a directory outside a repository for `slice`
+- [x] **15.1 Add the tool** to `run_tools.py`, with its sentence under `report-usage`: `{"report", "usage", "omitted"}`, where `usage` is the document of `sq stats run`, `runs`, `reviews` or `slice` with `--json`
+  - [x] One table says which arguments each report needs and which it takes (D3). A missing one and an unused one are `invalid_arguments`. `slice` is an index, except that `reviews` also takes a name
+  - [x] For `runs`, `pipeline` and `slice` are the filters `--pipeline` and `--slice` of `sq stats runs`. For `reviews`, `slice` is `--slice` of `sq stats reviews`, and the reviews are those under `directory`. For `slice`, `directory` is the project root
+  - [x] `limit` cuts the rows after the totals are worked out (D4): the last rows of `run`, the newest of `runs`, and for `reviews` the rows sorted by `date`, newest first, those without a date last. `slice` takes no `limit`
+  - [x] `RunUsageLoadError` becomes `run_not_found` or `run_unreadable` by its flag. `GitHistoryError` and `UnknownSliceError` become `report_failed`
+  - [x] The description says that `runs` covers every project on the machine
+  - Decided: the tool is in its own module, `usage_tools.py`, which keeps both files under 300 lines. The design's component table is updated
+- [x] **15.2 Test it** in `tests/mcp_server/test_report_usage.py`
+  - [x] Each of the four reports equals its command's JSON, apart from D4's order and `limit`. `runs` also with `pipeline` and with `slice`
+  - [x] `reviews` with more rows than `limit`: the newest by date, whatever their file names. `run` with more rows: its last ones. In both, `omitted` has the rest and the totals are those of all rows
+  - [x] `run` without `run_id`, `run` with `slice`, `slice` with `limit`, `runs` with a name for `slice`, `run` with the `run_id` `../x`: `invalid_arguments`, naming the argument
+  - [x] An unknown run, a damaged run file, an unknown slice, and a directory outside a repository for `slice`
 
 **Commit**: `feat: add report_usage to the MCP server`
 

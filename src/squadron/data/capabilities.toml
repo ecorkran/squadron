@@ -71,6 +71,9 @@ does = "Reports the tokens, time and cost that runs and reviews spent."
 use_when = "Use when asked what work cost, or how a slice's effort compared with its plan."
 commands = ["sq stats run", "sq stats runs", "sq stats reviews", "sq stats slice", "/sq:stats"]
 
+[capability.tools]
+report_usage = "Reports the tokens, time and cost that runs and reviews spent."
+
 [[capability]]
 name = "compare-document-writers"
 does = "Compares models by having each redo a past slice design or task breakdown."

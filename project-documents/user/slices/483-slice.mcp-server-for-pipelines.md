@@ -94,7 +94,8 @@ finding, and see what was spent. Each tool runs code that `sq` runs too.
 | `mcp_server/instructions.py` | Builds `instructions` from the capability file and the fixed text of D8 |
 | `mcp_server/sq_command.py` | Finds the `sq` beside the server's own interpreter and runs it |
 | `mcp_server/start_tools.py` | `start_pipeline`, `resume_run` |
-| `mcp_server/run_tools.py` | `list_pipelines`, `list_runs`, `check_run`, `report_usage` |
+| `mcp_server/run_tools.py` | `list_pipelines`, `list_runs`, `check_run` |
+| `mcp_server/usage_tools.py` | `report_usage` |
 | `mcp_server/review_tools.py` | `read_review`, `record_finding_outcome` |
 | `review/saved_review.py` (new) | Reads a saved review file into the document of D7, without outcomes |
 | `metrology/review_outcome_edit.py` (new) | Finding a review's records and setting an outcome, moved from `cli/commands/review_outcome.py`; adding the outcomes to the document |

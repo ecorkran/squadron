@@ -39,12 +39,13 @@ from squadron.mcp_server.tool_spec import (
     input_schema,
     output_schema,
 )
+from squadron.mcp_server.usage_tools import REPORT_USAGE
 
 _logger = logging.getLogger(__name__)
 
 SERVER_NAME = "squadron"
 #: The tools of ``sq-mcp``. Each has its sentence in ``capabilities.toml``.
-TOOLS: tuple[ToolSpec[Any], ...] = (LIST_PIPELINES, LIST_RUNS, CHECK_RUN)
+TOOLS: tuple[ToolSpec[Any], ...] = (LIST_PIPELINES, LIST_RUNS, CHECK_RUN, REPORT_USAGE)
 #: How long a read may take. The slowest one measured took 3.5 seconds.
 READ_LIMIT_S = 45.0
 

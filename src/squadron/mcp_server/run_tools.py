@@ -1,4 +1,4 @@
-"""The tools that read pipelines, runs and what they cost (slice 483 D2 to D4, D6)."""
+"""The tools that read pipelines and runs (slice 483 D2 to D4, D6)."""
 
 from __future__ import annotations
 
