@@ -70,28 +70,28 @@ usageByModel:
 
 ## Task 2 — The record of a background review (`pipeline/background_review.py`)
 
-- [ ] **2.1 The model** `BackgroundReview(OwnedRecord)` with the fields of "State Management"
-  - [ ] `ReviewType`, a `StrEnum` of the five types, with the template name that a review of the type reports: `code` for `pr`, else its own. `PostState` for `pending`, `posted` and `not_posted`
-  - [ ] A saved review has an absolute path, a verdict and the counts of `severity_counts()`. A failure has `kind` (text or `null`) and `message`
-  - [ ] `new_review_id(review_type)`: `review-<date>-<type>-<8 hex digits>`. It passes `check_run_id()`
-- [ ] **2.2 `BackgroundReviewStore(records_dir=None)`**, by default `~/.config/squadron/background-reviews/`. Building it, loading and scanning never create the directory
-  - [ ] `load(run_id)` raises `FileNotFoundError` or one of `STATE_READ_ERRORS`, `SchemaVersionError` for another version included. `has_record(run_id)` is false for an id that fails `check_run_id()`
-  - [ ] `scan()` returns the readable records and an `UnreadableRun` for each other `*.json`. A missing directory gives none
-  - [ ] `create(record)` checks for a live or stale review of the same target and writes the new record, both while it holds `create.flock` (D4). It gets the lock with `lock_exclusive_within()`, 2 seconds (a named constant). It returns a `ReviewRecordWriter`
-  - [ ] The same target: type and target are equal, compared without regard to case for `pr`; and the project root is equal, except for `pr`. A record without a project root counts with its working directory. A record of an unnamed review never matches; the model says so in a field `named`
-  - [ ] A match raises `ReviewRunningError` with that record. An unreadable record is skipped with a warning
-  - [ ] After the write, still under the lock, it calls `remove_stray_logs()` and removes each `*.tmp` that is older than an hour
-- [ ] **2.3 `ReviewRecordWriter`**: `change(function)` and `heartbeat()`. It keeps the record in memory, with one lock for its threads
-  - [ ] A change is made in memory and the whole file is replaced through a temporary file. `heartbeat()` leaves `updated_at` as it is
-  - [ ] A write that fails is a warning, and the next one has the missed change. When the file is gone, nothing is written
-- [ ] **2.4 Test it** in `tests/pipeline/test_background_review.py`, with a helper in `tests/pipeline/review_record_support.py` that makes a completed, failed, live, stale and orphaned review
-  - [ ] Each field round-trips. A damaged file, and one with a newer version
-  - [ ] Another project, another worktree, another type, an unnamed target: created. The same pull request from two checkouts, in another case too: refused. An orphaned or finished review of the target: created
-  - [ ] Two processes create a review of one target at the same moment, twenty times over: one succeeds each time
-  - [ ] The lock is held: `BlockingIOError` after the bound, which is shortened
-  - [ ] The write that adds a saved file fails once: the record has the file after the next write
-  - [ ] A pruned record does not come back with the next heartbeat
-  - [ ] An old log and an old `.tmp` file without a record go; a recent one of each stays
+- [x] **2.1 The model** `BackgroundReview(OwnedRecord)` with the fields of "State Management"
+  - [x] `ReviewType`, a `StrEnum` of the five types, with the template name that a review of the type reports: `code` for `pr`, else its own. `PostState` for `pending`, `posted` and `not_posted`
+  - [x] A saved review has an absolute path, a verdict and the counts of `severity_counts()`. A failure has `kind` (text or `null`) and `message`
+  - [x] `new_review_id(review_type)`: `review-<date>-<type>-<8 hex digits>`. It passes `check_run_id()`
+- [x] **2.2 `BackgroundReviewStore(records_dir=None)`**, by default `~/.config/squadron/background-reviews/`. Building it, loading and scanning never create the directory
+  - [x] `load(run_id)` raises `FileNotFoundError` or one of `STATE_READ_ERRORS`, `SchemaVersionError` for another version included. `has_record(run_id)` is false for an id that fails `check_run_id()`
+  - [x] `scan()` returns the readable records and an `UnreadableRun` for each other `*.json`. A missing directory gives none
+  - [x] `create(record)` checks for a live or stale review of the same target and writes the new record, both while it holds `create.flock` (D4). It gets the lock with `lock_exclusive_within()`, 2 seconds (a named constant). It returns a `ReviewRecordWriter`
+  - [x] The same target: type and target are equal, compared without regard to case for `pr`; and the project root is equal, except for `pr`. A record without a project root counts with its working directory. A record of an unnamed review never matches; the model says so in a field `named`
+  - [x] A match raises `ReviewRunningError` with that record. An unreadable record is skipped with a warning
+  - [x] After the write, still under the lock, it calls `remove_stray_logs()` and removes each `*.tmp` that is older than an hour
+- [x] **2.3 `ReviewRecordWriter`**: `change(function)` and `heartbeat()`. It keeps the record in memory, with one lock for its threads
+  - [x] A change is made in memory and the whole file is replaced through a temporary file. `heartbeat()` leaves `updated_at` as it is
+  - [x] A write that fails is a warning, and the next one has the missed change. When the file is gone, nothing is written
+- [x] **2.4 Test it** in `tests/pipeline/test_background_review.py`, with a helper in `tests/pipeline/review_record_support.py` that makes a completed, failed, live, stale and orphaned review
+  - [x] Each field round-trips. A damaged file, and one with a newer version
+  - [x] Another project, another worktree, another type, an unnamed target: created. The same pull request from two checkouts, in another case too: refused. An orphaned or finished review of the target: created
+  - [x] Two processes create a review of one target at the same moment, twenty times over: one succeeds each time
+  - [x] The lock is held: `BlockingIOError` after the bound, which is shortened
+  - [x] The write that adds a saved file fails once: the record has the file after the next write
+  - [x] A pruned record does not come back with the next heartbeat
+  - [x] An old log and an old `.tmp` file without a record go; a recent one of each stays
 
 **Commit**: `feat(pipeline): add the record of a background review`
 

@@ -378,7 +378,7 @@ class RunScan:
     unreadable: list[UnreadableRun]
 
 
-def _unreadable(path: Path, exc: Exception) -> UnreadableRun:
+def unreadable_run(path: Path, exc: Exception) -> UnreadableRun:
     try:
         mtime: datetime | None = datetime.fromtimestamp(path.stat().st_mtime, UTC)
     except OSError:
@@ -927,7 +927,7 @@ class StateManager:
             try:
                 states.append(self._load_raw(path))
             except STATE_READ_ERRORS as exc:
-                unreadable.append(_unreadable(path, exc))
+                unreadable.append(unreadable_run(path, exc))
         return RunScan(states, unreadable)
 
     def _state_files(self) -> list[Path]:
