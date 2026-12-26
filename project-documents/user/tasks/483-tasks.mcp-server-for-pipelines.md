@@ -170,6 +170,7 @@ usageByModel:
 - [x] **9.1 `capabilities.py`** accepts an optional `tools` table for a capability: tool name to sentence. The catalog holds it as a tuple of frozen entries, empty when there is none
   - [x] The sentence has the same limit of 100 characters and must not be blank. A tool named twice, in one capability or in two, is refused. Errors name the file and the entry
 - [x] **9.2 Test it** in `tests/test_capabilities.py`: a table, none, and each refusal. The comment at the top of `capabilities.toml` says that the server's descriptions carry these sentences
+  - Verified: a tool named twice in one capability is refused by the TOML parser, as a duplicate key. The error names the file, the tool and the line
 
 **Commit**: `feat: let the capability file describe MCP tools`
 
@@ -372,6 +373,7 @@ The project's Python rules (`.claude/rules/python.md`, `tests/load/`) require a 
 
 - [x] **22.1 Calls that wait do not hold up the others**: with the real script and 20 `check_run` calls that wait 5 seconds on a running run, ten `list_runs` over 100 recorded runs are each answered within 2 seconds, and every wait returns within 6
 - [x] **22.2 CI needs no change**: its `test` and `hermetic` jobs run the whole suite
+  - Verified: read `.github/workflows/ci.yml`. `test` runs `uv run pytest` and `hermetic` runs `scripts/test-hostile-env`, so both collect `tests/load`
 
 **Commit**: `test: hold the MCP server to its answer times under load`
 
@@ -381,6 +383,7 @@ The project's Python rules (`.claude/rules/python.md`, `tests/load/`) require a 
   - [x] What the server is for, and each tool with its arguments, its result and its limits
   - [x] Every error kind with its cause. The kinds of a start link to `## run --background` in `docs/COMMANDS.md`
   - [x] The registration in Claude Code, Codex and Cursor. Check each against the client's current documentation, and the first two with the installed `claude` and `codex`
+    - Verified: ran `claude mcp add` (2.1.357) and `codex mcp add` (0.163.0) with scratch configurations. A Claude session started and found a run through the server, and `codex exec` called `list_pipelines` and quoted the `instructions`
   - [x] What the client's environment must hold, and that the session is restarted after an upgrade
 
   When Cursor's documentation still cannot be read, the page gives its `mcp.json` form and says that it was not checked.
@@ -399,12 +402,16 @@ The project's Python rules (`.claude/rules/python.md`, `tests/load/`) require a 
 ## Task 24 — Validation
 
 - [x] **24.1 Full checks**: `uv run ruff format --check`, `uv run ruff check`, `uv run pyright` and `uv run pytest` are clean, `cf validate frontmatter` passes, and so does `scripts/test-hostile-env`
+  - Verified: at 7c84a664 `ruff format --check`, `ruff check`, `pyright` (0 errors) and `cf validate frontmatter` are clean. The full suite, run in two parts at afaffcd4, had 2,334 and 12,045 passed, and `scripts/test-hostile-env` 14,348. The code changed since then only by the bound on `typer`, whose locked version stays, and its test, which passes
 - [x] **24.2 Run the design's Verification Walkthrough**, steps 1 to 5, and replace the draft's expected output with the real output
+  - Verified: ran steps 1 to 5 with a wheel in a new environment. The run that one session started, `run-20261226-essay-f09fe730` (its date is UTC), was reported as completed by the next; `tests/mcp_server` had 140 passed
   - [x] The design no longer calls the walkthrough a draft
   - [x] Step 5 removed the demo run and both scratch directories
+    - Verified: it printed `Removed 1 run(s).`, and `/tmp/sq-483` is gone
 
   Found: in a new environment `sq run --background` crashed, because `typer` 0.26 and later have their own copy of `click`. Decided: keep `typer` below 0.26, with a test, in this commit. The walkthrough uses one scratch directory with a fixed name, so its `rm -rf` cannot reach the checkout.
 - [x] **24.3 Read the design's Success Criteria** and confirm that each was met by the task that covers it. Note any difference in the design
+  - Verified: each criterion was matched to a test or to a result above. The differences noted in the design are the bound on `typer`, and that Cursor's form was not tried
 - [x] **24.4 Write the DEVLOG entry**
 
 **Commit**: `docs: close slice 483 validation and walkthrough`
