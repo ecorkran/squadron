@@ -258,14 +258,15 @@ usageByModel:
 
 ## Task 14 — Test support for reviews in real processes
 
-- [ ] **14.1 Extend `tests/cli/background/support.py`**
-  - [ ] The stub model server can answer by a function of the request, so that one test can give a PASS, a FAIL, no verdict, a judge's reply and an HTTP error
-  - [ ] The stand-in `cf` answers what `ContextForgeClient` asks for a slice: its slices, its tasks and the project. It can list a slice with split task files
-  - [ ] A scratch project with an architecture document, a slice design, a slice branch with a commit, a recipe with two reviewers, a clean task file, and a second task file that the merge-step gate fails
-- [ ] **14.2 A code host without a network**
-  - [ ] A bare repository with `refs/heads/main` and `refs/pull/7/head`, a checkout with the remote `git@github.com:o/r.git`, and a stand-in for `ssh` in `GIT_SSH_COMMAND` with `GIT_SSH_VARIANT=simple`. It runs the command it is given in the directory of the bare repository (tried: `git fetch` works, and `git remote get-url` still gives the GitHub address). It can wait or fail
-  - [ ] A stand-in `gh`, first on `PATH`. It answers resolving, the discussions, the user, the comments and a post, writes each call to a file, and can hang, exit 4, refuse a write, or say `NOT_FOUND`
-- [ ] **14.3 Smoke tests** with foreground commands: `sq review` of each type saves its file with one request to the server, and `~/.config/squadron/background-reviews/` does not exist afterwards; `sq review pr 7 --post` makes one write to the host
+- [x] **14.1 Extend `tests/cli/background/support.py`**
+  - [x] The stub model server can answer by a function of the request, so that one test can give a PASS, a FAIL, no verdict, a judge's reply and an HTTP error
+  - [x] The stand-in `cf` answers what `ContextForgeClient` asks for a slice: its slices, its tasks and the project. It can list a slice with split task files
+  - [x] A scratch project with an architecture document, a slice design, a slice branch with a commit, a recipe with two reviewers, a clean task file, and a second task file that the merge-step gate fails
+  - Decided: `support.py` gets the answers and what `cf` says; the project is in `review_project.py`, and 14.2 is in `code_host.py` with the script `stand_in_gh.py`, so no file grows too long. `Scratch.workers()` finds a worker by the `HOME` in its arguments, since runs and reviews have two directories.
+- [x] **14.2 A code host without a network**
+  - [x] A bare repository with `refs/heads/main` and `refs/pull/7/head`, a checkout with the remote `git@github.com:o/r.git`, and a stand-in for `ssh` in `GIT_SSH_COMMAND` with `GIT_SSH_VARIANT=simple`. It runs the command it is given in the directory of the bare repository (tried: `git fetch` works, and `git remote get-url` still gives the GitHub address). It can wait or fail
+  - [x] A stand-in `gh`, first on `PATH`. It answers resolving, the discussions, the user, the comments and a post, writes each call to a file, and can hang, exit 4, refuse a write, or say `NOT_FOUND`
+- [x] **14.3 Smoke tests** with foreground commands: `sq review` of each type saves its file with one request to the server, and `~/.config/squadron/background-reviews/` does not exist afterwards; `sq review pr 7 --post` makes one write to the host
 
 **Commit**: `test: add real-process support for background reviews`
 

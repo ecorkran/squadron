@@ -10,6 +10,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from typer.testing import CliRunner
 
+from tests.cli.background.code_host import CodeHost, add_code_host
+from tests.cli.background.review_project import PASSING, write_review_project
 from tests.cli.background.support import Scratch, scratch_project
 
 if TYPE_CHECKING:
@@ -340,3 +342,17 @@ def scratch(temp_git_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     """A project for real ``sq`` processes, with no real model and no real ``cf``."""
     with scratch_project(temp_git_repo, tmp_path / "bin", monkeypatch) as made:
         yield made
+
+
+@pytest.fixture
+def review_scratch(scratch: Scratch) -> Scratch:
+    """``scratch`` with documents and code to review (slice 484). The model passes everything."""
+    write_review_project(scratch)
+    scratch.model.reply = lambda _: PASSING
+    return scratch
+
+
+@pytest.fixture
+def code_host(review_scratch: Scratch, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> CodeHost:
+    """An open pull request on a host that is not there (slice 484)."""
+    return add_code_host(review_scratch.project, tmp_path / "host", monkeypatch)
