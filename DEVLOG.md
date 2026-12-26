@@ -13,6 +13,13 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261226
 
+### CI runs the tests in parallel
+
+- **Delivered:** each CI job runs the suite on all four cores (`scripts/test-parallel`, #436), in 10 to 16 minutes instead of 34 to 38. The 20 tests marked `timing` assert short time limits and run alone afterwards.
+- **For new tests:** they share the machine with other workers. Write only below `tmp_path`. A test that writes into this checkout or starts the real Context Forge server needs an `xdist_group`.
+- **Red `main` after the merge:** GitHub sets `XDG_CONFIG_HOME`, so every test's `cf` shared one project registry (#438). `cf` loses changes when two commands run at once: context-forge#157.
+- **Also:** pipelines, recipes and review templates are read with the faster YAML parser (#437).
+
 ### Release 0.26.5
 
 - **Contents:** slices 483 (`sq-mcp`, the MCP server) and 484 (`--background` for reviews); `sq run --background` in a new install (`typer` pin); fix #433 (the compact step of `P56` and `P456` with a model alias, #434).
