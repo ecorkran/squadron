@@ -13,6 +13,7 @@ from squadron.recipes.model_ref import (
     RecipeRef,
     ReviewModelError,
     classify_review_model,
+    missing_key_reason,
     resolve_review_model_ref,
     unusable_alias_reason,
     validate_recipe_review,
@@ -323,7 +324,7 @@ def test_a_judge_without_its_key_is_told_the_variable(
     else:
         monkeypatch.setenv(KEY_VARIABLE, value)
 
-    assert unusable_alias_reason("judge", "ver-1") == (
+    assert missing_key_reason("judge", "ver-1") == (
         f"judge 'ver-1' needs {KEY_VARIABLE}, which is unset or empty"
     )
 
@@ -340,3 +341,4 @@ def test_a_usable_judge_alias_has_no_reason(
         monkeypatch.delenv(KEY_VARIABLE, raising=False)
 
     assert unusable_alias_reason("judge", alias) is None
+    assert missing_key_reason("judge", alias) is None

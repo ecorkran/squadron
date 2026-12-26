@@ -19,6 +19,8 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from squadron.cli.background.start_failure import StartFailure, printed_failure
+from squadron.cli.background.start_hook import reports_start_failure
 from squadron.cli.commands.cwd_resolution import resolve_repo_cwd
 from squadron.cli.commands.param_parsing import STRAY_PARAM_COMMAND
 from squadron.cli.commands.review_model_param import PARAM_OPTION_HELP, resolve_review_model
@@ -28,6 +30,7 @@ from squadron.cli.commands.review_revise import (
     run_review_revise,
     validate_max_options,
 )
+from squadron.cli.commands.review_start_checks import empty_scope_kind
 from squadron.config.manager import get_config
 from squadron.core.models import Effort
 from squadron.integrations.context_forge import (
@@ -47,9 +50,11 @@ from squadron.models.aliases import (
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.judge import judge_verdict
 from squadron.pipeline.actions.review_recipe import recipe_isolation_failure
+from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.project_rules.errors import ProjectRulesError
 from squadron.providers.errors import ProviderError
 from squadron.recipes.model_ref import (
+    MissingKeyError,
     RecipeRef,
     ReviewModelError,
     resolve_review_model_ref,
@@ -139,6 +144,10 @@ _SEVERITY_COLORS: dict[Severity, str] = {
     Severity.CONCERN: "yellow",
     Severity.FAIL: "red",
 }
+
+
+#: Every review command reports a failed start; a ``StartFailure`` brings its own kind (484 D3).
+reports_review_start = reports_start_failure({typer.BadParameter: StartFailureKind.INVALID_PARAMETER})
 
 
 # ---------------------------------------------------------------------------
@@ -566,8 +575,7 @@ def load_review_rules_or_exit(
             guide_rules_dir=guide_rules_dir(cwd) if cwd is not None else None,
         )
     except ProjectRulesError as exc:
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from exc
+        raise printed_failure(StartFailureKind.INVALID_PARAMETER, str(exc)) from exc
 
 
 def named_rules_file(flag: str | None, cwd: str = ".") -> str | None:
@@ -596,8 +604,7 @@ def _resolve_rules_content(rules_path: str | None) -> str | None:
         return None
     path = Path(rules_path)
     if not path.is_file():
-        rprint(f"[red]Error: Rules file not found: {escape(str(rules_path))}[/red]")
-        raise typer.Exit(code=1)
+        raise printed_failure(StartFailureKind.INVALID_PARAMETER, f"Rules file not found: {rules_path}")
     return path.read_text()
 
 
@@ -610,8 +617,7 @@ def _resolve_arch_file(num: str) -> str:
     try:
         return resolve_arch_file(int(num))
     except FileNotFoundError as exc:
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from None
+        raise printed_failure(StartFailureKind.TARGET_NOT_FOUND, str(exc)) from None
 
 
 def _resolve_slice_number(num: str) -> SliceInfo:
@@ -629,10 +635,13 @@ def _resolve_slice_number(num: str) -> SliceInfo:
             "Install it with: [bold]npm install -g @context-forge/cli[/bold]\n"
             "Then run: [bold]sq install-commands[/bold]"
         )
-        raise typer.Exit(code=1) from None
-    except (ContextForgeError, ValueError) as exc:
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from exc
+        raise StartFailure(
+            StartFailureKind.CF_MISSING, "Context Forge (cf) is not installed or not on PATH."
+        ) from None
+    except ContextForgeError as exc:
+        raise printed_failure(StartFailureKind.CF_FAILED, str(exc)) from exc
+    except ValueError as exc:
+        raise printed_failure(StartFailureKind.TARGET_NOT_FOUND, str(exc)) from exc
 
 
 def _slice_for_path(path: str, kind: DocumentKind) -> SliceInfo | None:
@@ -674,8 +683,7 @@ def _reject_unknown_alias(
         require_known_model(name, profile_source=profile_source)
     except UnknownModelAliasError as exc:
         # Same message and close matches as the pipeline pre-run check (#175).
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from None
+        raise printed_failure(StartFailureKind.CLASSIFICATION_FAILED, str(exc)) from None
 
 
 def _resolve_model_and_profile(
@@ -783,8 +791,7 @@ def _exit_on_missing_inputs(inputs: dict[str, str]) -> None:
     silently absent, and the model reviews a document it never saw (issue #18).
     """
     for key, value in missing_input_files(inputs):
-        rprint(f"[red]Error: {escape(str(key))} file not found: {escape(str(value))}[/red]")
-        raise typer.Exit(code=1)
+        raise printed_failure(StartFailureKind.TARGET_NOT_FOUND, f"{key} file not found: {value}")
 
 
 def _gate_task_parts(part_inputs: list[dict[str, str]]) -> dict[str, ReviewResult]:
@@ -795,8 +802,7 @@ def _gate_task_parts(part_inputs: list[dict[str, str]]) -> dict[str, ReviewResul
         return gate_task_files(part_inputs)
     except TaskFileReadError as exc:
         # Process boundary: report the unreadable file and exit; never skip the scan.
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from exc
+        raise printed_failure(StartFailureKind.TARGET_NOT_FOUND, str(exc)) from exc
 
 
 def _classify_or_exit(
@@ -822,9 +828,10 @@ def _classify_or_exit(
             no_tools=no_tools,
             caller_rules=caller_rules,
         )
+    except MissingKeyError as exc:
+        raise printed_failure(StartFailureKind.MISSING_CREDENTIAL, str(exc)) from None
     except ReviewModelError as exc:
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from None
+        raise printed_failure(StartFailureKind.CLASSIFICATION_FAILED, str(exc)) from None
     if not isinstance(ref, RecipeRef):
         return None
     # The same per-reviewer `tools: false` check a pipeline review step gets (#306).
@@ -832,8 +839,7 @@ def _classify_or_exit(
         ref.recipe, action_type=ActionType.REVIEW, step_name=CLI_STEP_NAME
     )
     if refusal is not None:
-        rprint(f"[red]Error: {escape(str(refusal.error))}[/red]")
-        raise typer.Exit(code=1)
+        raise printed_failure(StartFailureKind.CLASSIFICATION_FAILED, str(refusal.error))
     return ref
 
 
@@ -842,11 +848,11 @@ def _require_persist(
 ) -> CliPersist[SaveOutcome]:
     """Only the subcommands that hand over their save step run recipes."""
     if persist is None:
-        rprint(
-            f"[red]Error: recipe '{escape(ref.recipe.name)}' is not supported here; recipe "
-            "reviews run from sq review code, pr, slice, tasks and arch.[/red]"
+        raise printed_failure(
+            StartFailureKind.CLASSIFICATION_FAILED,
+            f"recipe '{ref.recipe.name}' is not supported here; recipe "
+            "reviews run from sq review code, pr, slice, tasks and arch.",
         )
-        raise typer.Exit(code=1)
     return persist
 
 
@@ -1055,6 +1061,7 @@ async def _execute_review(
 
 
 @review_app.command("slice", **STRAY_PARAM_COMMAND)
+@reports_review_start
 def review_slice(
     ctx: typer.Context,
     input_file: str = typer.Argument(help="Document to review (or slice number)"),
@@ -1104,16 +1111,18 @@ def review_slice(
     if input_file.isdigit():
         slice_info = _resolve_slice_number(input_file)
         if not slice_info["design_file"]:
-            rprint(f"[red]Error: No design file for slice {slice_info['index']}.[/red]")
-            raise typer.Exit(code=1)
+            raise printed_failure(
+                StartFailureKind.TARGET_NOT_FOUND, f"No design file for slice {slice_info['index']}."
+            )
         input_file = slice_info["design_file"]
         against = slice_info["arch_file"]
     else:
         slice_info = _slice_for_path(input_file, DocumentKind.SLICE)
 
     if not against:
-        rprint("[red]Error: --against is required when not using a slice number.[/red]")
-        raise typer.Exit(code=1)
+        raise printed_failure(
+            StartFailureKind.MISSING_PARAMETER, "--against is required when not using a slice number."
+        )
 
     if use_json:
         output = OutputMode.JSON
@@ -1189,6 +1198,7 @@ def _arch_slice_info(index: int, input_file: str) -> SliceInfo:
 
 
 @review_app.command("arch", **STRAY_PARAM_COMMAND)
+@reports_review_start
 def review_arch(
     input_file: str = typer.Argument(help="Architecture document to review (path or initiative index)"),
     cwd: str | None = typer.Option(None, "--cwd", help="Working directory (default: config or .)"),
@@ -1282,6 +1292,7 @@ def review_arch(
 
 
 @review_app.command("tasks", **STRAY_PARAM_COMMAND)
+@reports_review_start
 def review_tasks(
     ctx: typer.Context,
     input_file: str = typer.Argument(help="Task breakdown file to review (or slice number)"),
@@ -1337,11 +1348,13 @@ def review_tasks(
     if input_file.isdigit():
         slice_info = _resolve_slice_number(input_file)
         if not slice_info["task_files"]:
-            rprint(f"[red]Error: No task file for slice {slice_info['index']}.[/red]")
-            raise typer.Exit(code=1)
+            raise printed_failure(
+                StartFailureKind.TARGET_NOT_FOUND, f"No task file for slice {slice_info['index']}."
+            )
         if not slice_info["design_file"]:
-            rprint(f"[red]Error: No design file for slice {slice_info['index']}.[/red]")
-            raise typer.Exit(code=1)
+            raise printed_failure(
+                StartFailureKind.TARGET_NOT_FOUND, f"No design file for slice {slice_info['index']}."
+            )
         task_file_paths = [str(TASKS_DIR / f) for f in slice_info["task_files"]]
         against = slice_info["design_file"]
     else:
@@ -1349,8 +1362,9 @@ def review_tasks(
         slice_info = _slice_for_path(input_file, DocumentKind.TASKS)
 
     if not against:
-        rprint("[red]Error: --against is required when not using a slice number.[/red]")
-        raise typer.Exit(code=1)
+        raise printed_failure(
+            StartFailureKind.MISSING_PARAMETER, "--against is required when not using a slice number."
+        )
 
     if use_json:
         output = OutputMode.JSON
@@ -1434,6 +1448,7 @@ def review_tasks(
 
 
 @review_app.command("code", **STRAY_PARAM_COMMAND)
+@reports_review_start
 def review_code(
     ctx: typer.Context,
     slice_number: str | None = typer.Argument(
@@ -1512,20 +1527,19 @@ def review_code(
             diff = normalize_diff_spec(diff, review_cwd)
         except DiffSpecError as exc:
             _logger.error("review code: %s", exc)
-            rprint(f"[red]Error: {escape(str(exc))}[/red]")
-            raise typer.Exit(code=1) from exc
+            raise printed_failure(StartFailureKind.INVALID_PARAMETER, str(exc)) from exc
 
     if commit:
         if diff:
-            rprint("[red]Error: --commit and --diff cannot be combined; pass one.[/red]")
-            raise typer.Exit(code=1)
+            raise printed_failure(
+                StartFailureKind.INVALID_PARAMETER, "--commit and --diff cannot be combined; pass one."
+            )
         # Already an explicit range — it must not be normalized again.
         try:
             diff = commit_diff_spec(commit, review_cwd)
         except DiffSpecError as exc:
             _logger.error("review code: %s", exc)
-            rprint(f"[red]Error: {escape(str(exc))}[/red]")
-            raise typer.Exit(code=1) from exc
+            raise printed_failure(StartFailureKind.INVALID_PARAMETER, str(exc)) from exc
 
     slice_info: SliceInfo | None = None
     if slice_number is not None and slice_number.isdigit():
@@ -1536,18 +1550,19 @@ def review_code(
             try:
                 diff = resolve_slice_diff_range(int(slice_number), review_cwd)
             except DiffRangeUnresolvedError as exc:
-                rprint(f"[red]Error: {escape(str(exc))}[/red]")
-                raise typer.Exit(code=1) from exc
+                raise printed_failure(StartFailureKind.NOTHING_TO_REVIEW, str(exc)) from exc
 
     if not slice_info and not diff and not files:
         if slice_number is not None:
-            rprint(
-                f"[red]Error: slice number '{slice_number}' is not numeric; "
-                "provide a numeric slice, --diff, or --files.[/red]"
+            raise printed_failure(
+                StartFailureKind.INVALID_PARAMETER,
+                f"slice number '{slice_number}' is not numeric; "
+                "provide a numeric slice, --diff, or --files.",
             )
-        else:
-            rprint("[red]Error: provide a slice number, --diff, --commit, or --files.[/red]")
-        raise typer.Exit(code=1)
+        raise printed_failure(
+            StartFailureKind.MISSING_PARAMETER,
+            "provide a slice number, --diff, --commit, or --files.",
+        )
 
     if use_json:
         output = OutputMode.JSON
@@ -1560,8 +1575,7 @@ def review_code(
         try:
             changed_files = assert_reviewable_scope(diff, review_cwd, exclude_patterns)
         except EmptyScopeError as exc:
-            rprint(f"[red]Error: {escape(str(exc))}[/red]")
-            raise typer.Exit(code=1) from exc
+            raise printed_failure(empty_scope_kind(exc), str(exc)) from exc
 
     verbosity = _resolve_verbosity(verbose)
 

@@ -17,7 +17,7 @@ from squadron.cli.app import app
 from squadron.cli.background import launcher
 from squadron.pipeline.run_lock import project_run_lock
 from squadron.pipeline.start_failure_kind import StartFailureKind as Kind
-from tests.cli.background.failure_cases import NEW_RUN_CASES, RUN, Case
+from tests.cli.background.failure_cases import NEW_RUN_CASES, REVIEW_KINDS, RUN, Case
 from tests.cli.background.resume_failure_cases import EARLIER_OUTPUT, NO_RECORD, RESUME_CASES
 from tests.cli.background.stand_in import COMMAND, StandIn
 from tests.cli.background.support import Finished, Scratch
@@ -73,7 +73,7 @@ def _failed_start(
 
 def test_every_kind_has_a_case() -> None:
     cases = [*NEW_RUN_CASES.values(), *RESUME_CASES.values()]
-    assert {case.kind for case in cases} == set(Kind)
+    assert {case.kind for case in cases} == set(Kind) - REVIEW_KINDS
 
 
 @pytest.mark.parametrize("case", NEW_RUN_CASES.values(), ids=NEW_RUN_CASES)

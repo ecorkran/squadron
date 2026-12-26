@@ -29,6 +29,7 @@ from squadron.pipeline.run_claim import claim_lock
 from squadron.pipeline.run_lock import project_run_lock
 from squadron.pipeline.start_failure_kind import StartFailureKind as Kind
 from squadron.pipeline.state import StateManager
+from tests.cli.background.failure_cases import REVIEW_KINDS
 from tests.cli.background.fake_launcher import FakeLauncher
 
 CF = "squadron.cli.commands.run.ContextForgeClient.get_project"
@@ -431,4 +432,4 @@ def test_the_table_has_every_kind_of_this_task() -> None:
         Kind.START_UNCONFIRMED,
         Kind.START_FAILED,
     }
-    assert {case.kind for case in CASES.values()} | later == set(Kind)
+    assert {case.kind for case in CASES.values()} | later == set(Kind) - REVIEW_KINDS

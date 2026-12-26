@@ -18,6 +18,7 @@ from rich import print as rprint
 from rich.console import Console
 from rich.markup import escape
 
+from squadron.cli.background.start_failure import StartFailure, printed_failure
 from squadron.cli.commands.cwd_resolution import resolve_repo_cwd
 from squadron.cli.commands.pr import (
     code_host_logging,
@@ -34,6 +35,7 @@ from squadron.cli.commands.review import (
     code_review_model,
     load_review_rules_or_exit,
     named_rules_file,
+    reports_review_start,
     review_app,
 )
 from squadron.cli.commands.review_pr_from import check_from_options, post_saved_review
@@ -46,12 +48,14 @@ from squadron.cli.commands.review_pr_judge import (
 )
 from squadron.cli.commands.review_pr_post import post_review
 from squadron.cli.commands.review_recipe import CliPersist
+from squadron.cli.commands.review_start_checks import empty_scope_kind
 from squadron.codehost.errors import CodeHostError
 from squadron.codehost.models import PullRequestRecord, ResolvedPullRequest
 from squadron.codehost.protocol import CodeHost
 from squadron.codehost.worktree import ScratchWorktree, WorktreeError
 from squadron.config.manager import get_config
 from squadron.integrations.context_forge import cf_project_name
+from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.recipes.pr_judge import JudgeError, Judgement
 from squadron.review.git_utils import EmptyScopeError, assert_reviewable_scope
 from squadron.review.models import ReviewResult
@@ -228,6 +232,7 @@ class PrTarget:
 
 
 @review_app.command("pr")
+@reports_review_start
 def review_pr(
     ctx: typer.Context,
     target: str | None = typer.Argument(
@@ -316,11 +321,11 @@ def review_pr(
         # Not a silent no-op: "print what would be posted" is meaningless when
         # nothing would be posted (D3).
         rprint("[red]--dry-run requires --post[/red]")
-        raise typer.Exit(code=1)
+        raise StartFailure(StartFailureKind.INVALID_PARAMETER, "--dry-run requires --post")
 
     if inline and not post:
         rprint("[red]--inline requires --post[/red]")
-        raise typer.Exit(code=1)
+        raise StartFailure(StartFailureKind.INVALID_PARAMETER, "--inline requires --post")
 
     check_from_options(ctx, post=post, from_file=from_file, drop=drop)
 
@@ -371,8 +376,7 @@ def review_pr(
     try:
         assert_reviewable_scope(diff, checkout_cwd, exclude_patterns)
     except EmptyScopeError as exc:
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from exc
+        raise printed_failure(empty_scope_kind(exc), str(exc)) from exc
 
     if use_json:
         output = "json"

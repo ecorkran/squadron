@@ -146,19 +146,20 @@ usageByModel:
 
 ## Task 6 — Failure kinds of the review commands (D3)
 
-- [ ] **6.1 `StartFailureKind`** gets the five kinds marked new in D3. The tests of 482 that require a case or a sentence in the docs for every member leave these five out by name, until Tasks 23 and 27 add them
-- [ ] **6.2 The exits in `review.py`** that D3 lists first print what they print today, to the same stream, and then raise `StartFailure` with today's exit code. The five commands get 482's `reports_start_failure`, which does nothing without a hook
-  - [ ] `_resolve_slice_number()`: `cf_missing`, `cf_failed`, and `target_not_found` for its `ValueError`. `_resolve_arch_file()`, a missing design or task file, `_exit_on_missing_inputs()` and `TaskFileReadError`: `target_not_found`
-  - [ ] A missing `--against`, and nothing given to `sq review code`: `missing_parameter`. A slice number that is not numeric, `--commit` with `--diff`, and every `DiffSpecError`: `invalid_parameter`
-  - [ ] `DiffRangeUnresolvedError`: `nothing_to_review`. `EmptyScopeError` by its `case`: `NO_CHANGES` and `ALL_EXCLUDED` are `nothing_to_review`, the other two `invalid_parameter`
-  - [ ] `_resolve_rules_content()` and `load_review_rules_or_exit()`: `invalid_parameter`
-  - [ ] `_reject_unknown_alias()`, `_classify_or_exit()` and `_require_persist()`: `classification_failed`, except for a missing key (6.4)
-- [ ] **6.3 The option checks of `review_pr.py`** and `check_judge_options()`: `invalid_parameter`, except for a missing key (6.4). `refuse()` in `refusal.py` gets an optional kind, and with one it returns a `StartFailure`
-- [ ] **6.4 A missing key** is `missing_credential`. In `recipes/model_ref.py` the key check at the end of `unusable_alias_reason()` becomes `missing_key_reason(role, alias)`, which also returns a text or `None`. Both callers call it right after `unusable_alias_reason()`, so the order of the checks and the messages stay
-  - [ ] `_refuse_verifiers()` raises `MissingKeyError`, a subclass of `ReviewModelError`, with the text `_refuse()` gives today. `_classify_or_exit()` catches it before `ReviewModelError`. The pipeline's callers catch `ReviewModelError` as before
-  - [ ] `check_judge_options()` passes the text to `refuse()` with that kind. Nothing is raised there but the `StartFailure`
-- [ ] **6.5 Test it** in `tests/cli/commands/test_review_start_failures.py`: one case for each exit above, with a fake hook: the kind, and the exit code, stdout and stderr of the plain command as they were before this task
-  - [ ] The existing tests of the review commands and of `test_model_ref.py` pass with what they assert unchanged. `test_a_judge_without_its_key_is_told_the_variable` calls `missing_key_reason()`, where its text moved
+- [x] **6.1 `StartFailureKind`** gets the five kinds marked new in D3. The tests of 482 that require a case or a sentence in the docs for every member leave these five out by name, until Tasks 23 and 27 add them
+- [x] **6.2 The exits in `review.py`** that D3 lists first print what they print today, to the same stream, and then raise `StartFailure` with today's exit code. The five commands get 482's `reports_start_failure`, which does nothing without a hook
+  - [x] `_resolve_slice_number()`: `cf_missing`, `cf_failed`, and `target_not_found` for its `ValueError`. `_resolve_arch_file()`, a missing design or task file, `_exit_on_missing_inputs()` and `TaskFileReadError`: `target_not_found`
+  - [x] A missing `--against`, and nothing given to `sq review code`: `missing_parameter`. A slice number that is not numeric, `--commit` with `--diff`, and every `DiffSpecError`: `invalid_parameter`
+  - [x] `DiffRangeUnresolvedError`: `nothing_to_review`. `EmptyScopeError` by its `case`: `NO_CHANGES` and `ALL_EXCLUDED` are `nothing_to_review`, the other two `invalid_parameter`
+  - Decided: `review_start_checks.py` starts here, with `empty_scope_kind()`, since `review.py` and `review_pr.py` both need it. The plain half of 6.5's tests also passed on the code from before this task.
+  - [x] `_resolve_rules_content()` and `load_review_rules_or_exit()`: `invalid_parameter`
+  - [x] `_reject_unknown_alias()`, `_classify_or_exit()` and `_require_persist()`: `classification_failed`, except for a missing key (6.4)
+- [x] **6.3 The option checks of `review_pr.py`** and `check_judge_options()`: `invalid_parameter`, except for a missing key (6.4). `refuse()` in `refusal.py` gets an optional kind, and with one it returns a `StartFailure`
+- [x] **6.4 A missing key** is `missing_credential`. In `recipes/model_ref.py` the key check at the end of `unusable_alias_reason()` becomes `missing_key_reason(role, alias)`, which also returns a text or `None`. Both callers call it right after `unusable_alias_reason()`, so the order of the checks and the messages stay
+  - [x] `_refuse_verifiers()` raises `MissingKeyError`, a subclass of `ReviewModelError`, with the text `_refuse()` gives today. `_classify_or_exit()` catches it before `ReviewModelError`. The pipeline's callers catch `ReviewModelError` as before
+  - [x] `check_judge_options()` passes the text to `refuse()` with that kind. Nothing is raised there but the `StartFailure`
+- [x] **6.5 Test it** in `tests/cli/commands/test_review_start_failures.py`: one case for each exit above, with a fake hook: the kind, and the exit code, stdout and stderr of the plain command as they were before this task
+  - [x] The existing tests of the review commands and of `test_model_ref.py` pass with what they assert unchanged. `test_a_judge_without_its_key_is_told_the_variable` calls `missing_key_reason()`, where its text moved
 
 **Commit**: `refactor(cli): give the failures of a review a kind`
 

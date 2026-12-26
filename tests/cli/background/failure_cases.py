@@ -27,6 +27,15 @@ from tests.pipeline.pause_support import asked_result
 
 RUN = "run-1"
 
+#: Kinds that only a review has (slice 484 D3), so ``sq run`` has no case for them.
+REVIEW_KINDS = {
+    Kind.TARGET_NOT_FOUND,
+    Kind.NOTHING_TO_REVIEW,
+    Kind.REVIEW_RUNNING,
+    Kind.GH_MISSING,
+    Kind.HOST_FAILED,
+}
+
 Arrange = Callable[[Scratch, pytest.MonkeyPatch], None]
 
 
