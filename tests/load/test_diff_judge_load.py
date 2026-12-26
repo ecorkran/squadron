@@ -23,6 +23,8 @@ from tests.benchmark.diff_judge_run_support import (
     run_plan,
 )
 
+pytestmark = pytest.mark.timing
+
 ALIASES = {name: 20 for name in ("a", "b", "c", "d")}  # 20·C(4,2) + 20·4 = 200 pairs
 CALL_DELAY_S = 0.002
 BOUND_S = 60.0

@@ -22,6 +22,8 @@ from tests.pipeline.run_listing_support import (
     write_step_pipeline,
 )
 
+pytestmark = pytest.mark.timing
+
 LATENCY_BUDGET_S = 2.0
 
 

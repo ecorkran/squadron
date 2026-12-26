@@ -13,6 +13,8 @@ import copy
 import json
 import time
 
+import pytest
+
 from squadron.codehost.github_cli import MAX_DISCUSSION_PAGES
 from tests.codehost.test_github_issue import (
     GH_GRAPHQL,
@@ -22,6 +24,8 @@ from tests.codehost.test_github_issue import (
     issue_node,
     ok,
 )
+
+pytestmark = pytest.mark.timing
 
 COMMENTS_PER_PAGE = 100  # the page size ``github_queries`` asks for
 LATENCY_BUDGET_S = 5.0

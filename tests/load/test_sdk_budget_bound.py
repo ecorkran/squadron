@@ -32,6 +32,8 @@ from squadron.pipeline.sdk_session import SDK_BUDGET_SUBTYPE, open_pipeline_sess
 from squadron.providers.base import USAGE_KEY
 from tests.pipeline.conftest import ScriptedClient, sdk_text
 
+pytestmark = pytest.mark.timing
+
 RUN_CAP_USD = 1.0
 MESSAGE_COST_USD = 0.01  # what each streamed message adds; one dispatch's worth of overshoot
 STREAMED_MESSAGES = 400  # far more than the budget allows, so the stop is what ends the stream
