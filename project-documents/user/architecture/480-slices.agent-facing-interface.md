@@ -79,7 +79,7 @@ Architecture-level. The architecture expects four slices. This plan has five, be
    - **Risk Level:** Medium. Process handling differs by platform, and a mistake shows up as a lost or doubled run.
    - **Relative Effort:** 3/5
 
-4. [ ] **(483) MCP Server for Pipelines** - `sq-mcp` lets an agent list, start, resume and follow pipelines, read reviews and see usage.
+4. [x] **(483) MCP Server for Pipelines** - `sq-mcp` lets an agent list, start, resume and follow pipelines, read reviews and see usage.
    - A stdio server installed as its own script. Tools: list pipelines, start a pipeline, resume a run, list runs, check on a run, read a review, record a finding's outcome, and usage.
    - Start and resume call 482's background form through the `sq` the server was installed with. The others call the same code as the CLI. Every tool that depends on a project takes its directory; a resume uses the one the run recorded.
    - `sq` gains what the tools need and it lacks: `sq review show`, which gives a saved review as JSON, and `--json` for `sq review outcome set`.

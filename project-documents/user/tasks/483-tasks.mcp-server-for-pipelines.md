@@ -12,7 +12,7 @@ projectState: 0.26.2 released; initiative 480 has its architecture, slice plan, 
   are built before this slice
 dateCreated: 20261225
 dateUpdated: 20261225
-status: in_progress
+status: complete
 turns: 44
 promptTokens: 2665471
 cachedTokens: 2396906
@@ -398,11 +398,13 @@ The project's Python rules (`.claude/rules/python.md`, `tests/load/`) require a 
 
 ## Task 24 — Validation
 
-- [ ] **24.1 Full checks**: `uv run ruff format --check`, `uv run ruff check`, `uv run pyright` and `uv run pytest` are clean, `cf validate frontmatter` passes, and so does `scripts/test-hostile-env`
-- [ ] **24.2 Run the design's Verification Walkthrough**, steps 1 to 5, and replace the draft's expected output with the real output
-  - [ ] The design no longer calls the walkthrough a draft
-  - [ ] Step 5 removed the demo run and both scratch directories
-- [ ] **24.3 Read the design's Success Criteria** and confirm that each was met by the task that covers it. Note any difference in the design
-- [ ] **24.4 Write the DEVLOG entry**
+- [x] **24.1 Full checks**: `uv run ruff format --check`, `uv run ruff check`, `uv run pyright` and `uv run pytest` are clean, `cf validate frontmatter` passes, and so does `scripts/test-hostile-env`
+- [x] **24.2 Run the design's Verification Walkthrough**, steps 1 to 5, and replace the draft's expected output with the real output
+  - [x] The design no longer calls the walkthrough a draft
+  - [x] Step 5 removed the demo run and both scratch directories
+
+  Found: in a new environment `sq run --background` crashed, because `typer` 0.26 and later have their own copy of `click`. Decided: keep `typer` below 0.26, with a test, in this commit. The walkthrough uses one scratch directory with a fixed name, so its `rm -rf` cannot reach the checkout.
+- [x] **24.3 Read the design's Success Criteria** and confirm that each was met by the task that covers it. Note any difference in the design
+- [x] **24.4 Write the DEVLOG entry**
 
 **Commit**: `docs: close slice 483 validation and walkthrough`

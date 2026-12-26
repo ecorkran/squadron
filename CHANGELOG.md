@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - An outcome recorded with `sq review outcome set` while a pipeline writes its reviser's answers is no longer lost.
+- `sq run --background` works in a new install. It crashed with `There is no active click context`, because `typer` 0.26 and later no longer use the `click` package; squadron now installs an older `typer`. The checks of the options given with `sq review --max` and `sq review pr --from` were wrong too.
 
 ## [0.26.4] - 20261225
 

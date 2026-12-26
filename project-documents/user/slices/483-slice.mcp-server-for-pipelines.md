@@ -11,7 +11,7 @@ interfaces:
 - 484
 dateCreated: 20261224
 dateUpdated: 20261225
-status: not_started
+status: complete
 turns: 42
 promptTokens: 2442521
 cachedTokens: 2193816
@@ -71,7 +71,7 @@ finding, and see what was spent. Each tool runs code that `sq` runs too.
 
 - Slices 480, 481 and 482.
 - #74, with `mcp>=2.3,<3` as the bound. 2.3.0 is the oldest release checked that serves both protocol eras.
-  No other new package.
+  No other new package. `typer` is kept below 0.26 (see the walkthrough).
 
 ### Interfaces Required
 
@@ -381,8 +381,9 @@ checkout_locked: <message from sq>
 ```
 
 `docs/MCP.md` documents each tool and the registration in the three clients, and says to restart the session
-after an upgrade. Cursor's documentation could not be read for this design and is checked when the page is
-written.
+after an upgrade. Cursor's address now leads to a page that describes the same `mcp.json` under another product name;
+`docs/MCP.md` links it and says that the form was not tried. Codex passes on only a few variables, so its registration
+names the provider keys.
 
 ## Integration Points
 
@@ -427,25 +428,34 @@ written.
 
 ### Verification Walkthrough
 
-This is a draft, to be refined with real output in Phase 6. `sq-mcp` does not exist yet. Each run makes one haiku
-call, and so does each session's agent. Run from the squadron checkout, and keep the shell for all steps. The
-`claude` flags were tried with the prototype server.
+Run on 2026-12-25 with Claude Code 2.1.357. The output shown is what it printed; run ids and times differ each time.
+Step 3 makes three haiku calls: one by each session's agent and one by the run. Run from the squadron checkout, and
+keep the shell for all steps. The scratch directory has a fixed name, so that the `rm -rf` at the end can reach
+nothing else.
 
-**1. The server from a wheel.**
+**1. The server from a wheel.** A new environment gets the newest libraries that the wheel allows, not those of
+`uv.lock`.
 
 ```bash
-out=$(mktemp -d); uv build --wheel -o "$out"
+mkdir /tmp/sq-483   # if it exists, remove it first
+out=/tmp/sq-483/out; demo=/tmp/sq-483/demo
+uv build --wheel -o "$out"
 uv venv -q "$out/env" && VIRTUAL_ENV="$out/env" uv pip install -q "$out"/*.whl
 (echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"demo","version":"0"}}}'; sleep 2) |
   "$out/env/bin/sq-mcp" 2>/dev/null | jq '.result | {name: .serverInfo.name, chars: (.instructions | length)}'
 ```
 
-Expected: the name `squadron` and fewer than 2,000 characters.
+```
+{
+  "name": "squadron",
+  "chars": 1646
+}
+```
 
-**2. A scratch project and a client with only this server.**
+**2. A scratch project and a client with only this server.** It prints nothing.
 
 ```bash
-demo=$(cd "$(mktemp -d)" && pwd -P); mkdir -p "$demo/project-documents/user/pipelines"; git init -q "$demo"
+mkdir -p "$demo/project-documents/user/pipelines"; git init -q "$demo"
 cat > "$demo/project-documents/user/pipelines/essay.yaml" <<'EOF'
 description: One model call that takes a few seconds
 params:
@@ -469,9 +479,18 @@ sleep 30
 ask "Which squadron runs, finished ones included, are there in $demo, and how did each end?"
 ```
 
-Expected: a run id; then the same run id, reported as completed.
+The wording is the agent's own. What counts is that both name the same run, and that it completed:
 
-**4. The tests.** `uv run pytest tests/mcp_server -q` passes.
+```
+Run id: `run-20261226-essay-f09fe730`
+...
+There is one squadron run in `/tmp/sq-483/demo`, and it finished:
+
+- **run-20261226-essay-f09fe730** (pipeline `essay`, params: model=haiku, word=rivers)
+  - **Outcome:** completed, with no failure, no pause and no reviews recorded.
+```
+
+**4. The tests.** `uv run pytest tests/mcp_server -q` ends with `140 passed`.
 
 **5. A review in the shell, and the clean-up.**
 
@@ -480,10 +499,26 @@ Expected: a run id; then the same run id, reported as completed.
   jq '{verdict, findings: (.findings | length)}'
 ids=$("$out/env/bin/sq" runs list --all --json --project "$demo" | jq -r '.[].run_id')
 [ -n "$ids" ] && "$out/env/bin/sq" runs prune --yes $(echo "$ids") || echo "nothing pruned"
-rm -rf "$out" "$demo"
+rm -rf /tmp/sq-483
 ```
 
-Expected: a verdict and the number of findings; then `Removed 1 run(s).`
+```
+{
+  "verdict": "CONCERNS",
+  "findings": 17
+}
+  Run ID                       Pipeline  Status     Reason     Age
+  ───────────────────────────  ────────  ─────────  ─────────  ───
+  run-20261226-essay-f09fe730  essay     completed  completed  34s
+Removed 1 run(s).
+```
+
+`sq runs list` can also say on stderr how many old runs it left out because they recorded no project.
+
+**What the walkthrough found.** At first, step 3 failed with `internal_error: There is no active click context`. The
+new environment had `typer` 0.29, which no longer uses the `click` package, and so `sq run --background` crashed. The
+lockfile has 0.24, so no test saw it. `pyproject.toml` now keeps `typer` below 0.26, the first release with a `click`
+of its own, and `tests/cli/test_typer_click.py` guards that.
 
 ### Test Cases
 

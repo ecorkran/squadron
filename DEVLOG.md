@@ -13,6 +13,15 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261225
 
+### Slice 483: MCP Server for Pipelines — Implementation Complete
+
+- **Delivered:** `sq-mcp`, a stdio MCP server that is installed with squadron, with eight tools: `list_pipelines`, `start_pipeline`, `resume_run`, `list_runs`, `check_run`, `read_review`, `record_finding_outcome` and `report_usage`. Its `instructions` say in what order to use them and what to do when a run pauses. `docs/MCP.md` has the setup.
+- **Also new:** `sq review show [--json]` and `sq review outcome set --json`. Outcome records are changed under a lock, so an outcome recorded while a pipeline writes its reviser's answers is kept.
+- **Found by the walkthrough:** `sq run --background` crashed in a new install. `typer` 0.26 and later have their own copy of `click`; the lockfile held 0.24, so no test saw it. `typer` is now kept below 0.26. This is the second such case after `mcp` 2.x (#74): CI tests only the locked versions.
+- **Clients:** Claude Code passes its whole environment to the server. Codex passes only a few variables, so provider keys need `env_vars`.
+- **For 484:** a tool is a `ToolSpec` in the table of `mcp_server/server.py` with its sentence in `capabilities.toml`; `run_start()` runs `sq` and passes a start document on. Add `review-work` to `INTRODUCED_CAPABILITIES`.
+- **Checks:** 14,379 tests pass, and the suite passes in the hostile environment.
+
 ### Release 0.26.4
 
 - **Contents:** the Context Forge tool bridge on `mcp` 2.x (#74, #431). With the 2.x that a new install gets, every successful call came back as an error; the lockfile held 1.26.0, so CI did not see it. 1.x is no longer supported.

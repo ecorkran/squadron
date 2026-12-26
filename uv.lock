@@ -1320,7 +1320,7 @@ requires-dist = [
     { name = "tomli-w", specifier = ">=1.0" },
     { name = "tree-sitter", specifier = ">=0.25.2,<0.26" },
     { name = "tree-sitter-typescript", specifier = ">=0.23.2" },
-    { name = "typer", specifier = ">=0.12.0" },
+    { name = "typer", specifier = ">=0.12.0,<0.26" },
 ]
 provides-extras = ["dev"]
 
