@@ -43,6 +43,7 @@ commands = ["sq run", "sq pipelines list", "sq runs list", "sq runs wait", "/sq:
 [capability.tools]
 list_pipelines = "Lists the pipelines a project can run, with their purpose and parameters."
 start_pipeline = "Starts a pipeline in the background and returns a receipt with its run id."
+resume_run = "Continues a paused, failed or orphaned run, with an answer if the pause needs one."
 list_runs = "Lists running and resumable runs, for one project or for all."
 check_run = "Reports where a run stands: its status, pause, failure and reviews."
 

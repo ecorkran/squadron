@@ -341,16 +341,17 @@ usageByModel:
 
 ## Task 20 — `resume_run`
 
-- [ ] **20.1 Add the tool** to `start_tools.py`, with its sentence. It calls `load_recorded_run()` and `recorded_directory()` in a thread, and runs `sq run --background --resume=<id>` in that directory, with `--instructions`, `--decision` and `--max-cost` in the same form
-  - [ ] `RecordedRunError` is passed on with its kind, and `sq` is not started
-  - [ ] An empty `instructions` is `invalid_arguments`
-- [ ] **20.2 Test it** in `tests/mcp_server/test_resume_run.py`
-  - [ ] A run paused with a question, with `instructions`: a receipt that equals the output of the `sq` that the tool ran, and `check_run` right after it does not show the old pause
-  - [ ] `instructions` that start with a dash, and ones with quotes and newlines: the run's record has them unchanged
-  - [ ] `decision` `accept` on a paused loop. Another value: `invalid_arguments`
-  - [ ] A run whose directory is gone, an unknown id, a damaged record and a run without a directory: the kind, and `sq` is not started
-  - [ ] A run whose provider key is only in the project's `.env`: it starts
-  - [ ] A run that needs a terminal: `needs_terminal`, passed through
+- [x] **20.1 Add the tool** to `start_tools.py`, with its sentence. It calls `load_recorded_run()` and `recorded_directory()` in a thread, and runs `sq run --background --resume=<id>` in that directory, with `--instructions`, `--decision` and `--max-cost` in the same form
+  - [x] `RecordedRunError` is passed on with its kind, and `sq` is not started
+  - [x] An empty `instructions` is `invalid_arguments`
+- [x] **20.2 Test it** in `tests/mcp_server/test_resume_run.py`
+  - [x] A run paused with a question, with `instructions`: a receipt that equals the output of the `sq` that the tool ran, and `check_run` right after it does not show the old pause
+  - [x] `instructions` that start with a dash, and ones with quotes and newlines: the run's record has them unchanged
+    Decided: `sq` gives them to the model and does not write them to the run's record, so the test reads the prompt that the stub model got.
+  - [x] `decision` `accept` on a paused loop. Another value: `invalid_arguments`
+  - [x] A run whose directory is gone, an unknown id, a damaged record and a run without a directory: the kind, and `sq` is not started
+  - [x] A run whose provider key is only in the project's `.env`: it starts
+  - [x] A run that needs a terminal: `needs_terminal`, passed through
 
 **Commit**: `feat: add resume_run to the MCP server`
 

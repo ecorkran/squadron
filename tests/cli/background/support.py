@@ -94,6 +94,7 @@ class StubModel:
     def __init__(self) -> None:
         self.requests = 0
         self.asked: list[str] = []  # the model id of each request
+        self.prompts: list[str] = []  # the last message of each request
         self._count_lock = threading.Lock()
         self._answer = threading.Event()
         self._answer.set()
@@ -128,6 +129,7 @@ class StubModel:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 with stub._count_lock:
                     stub.asked.append(body["model"])
+                    stub.prompts.append(body["messages"][-1]["content"])
                     stub.requests += 1
                 stub._answer.wait()
                 try:

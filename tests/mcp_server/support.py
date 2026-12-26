@@ -67,17 +67,21 @@ class Caller:
 
 @dataclass(frozen=True)
 class RecordedSq:
-    """What the ``sq`` that a tool ran has printed."""
+    """The last ``sq`` that a tool ran: its arguments, and what it printed."""
 
-    output: Path
+    directory: Path
 
     @property
     def started(self) -> bool:
-        return self.output.exists()
+        return (self.directory / "arguments").exists()
+
+    @property
+    def arguments(self) -> list[str]:
+        return (self.directory / "arguments").read_text().split("\0")[:-1]
 
     @property
     def document(self) -> dict[str, Any]:
-        return json.loads(self.output.read_text())
+        return json.loads((self.directory / "output").read_text())
 
 
 def text_of(result: CallToolResult) -> str:

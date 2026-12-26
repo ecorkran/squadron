@@ -42,15 +42,16 @@ def reviewed_project(scratch: Scratch) -> Path:
 
 @pytest.fixture
 def recorded_sq(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RecordedSq:
-    """The real ``sq`` for the server, through a script that keeps what it printed."""
+    """The real ``sq`` for the server, through a script that keeps its arguments and output."""
     directory = tmp_path / "recorded-sq"
     directory.mkdir()
-    output = directory / "output"
     script = directory / "sq"
-    kept = shlex.quote(str(output))
     script.write_text(
-        f'#!/bin/sh\n{shlex.quote(str(SQ))} "$@" > {kept}\ncode=$?\ncat {kept}\nexit $code\n'
+        f"#!/bin/sh\nhere={shlex.quote(str(directory))}\n"
+        'printf "%s\\0" "$@" > "$here/arguments"\n'
+        f'{shlex.quote(str(SQ))} "$@" > "$here/output"\n'
+        'code=$?; cat "$here/output"; exit $code\n'
     )
     script.chmod(0o755)
     monkeypatch.setattr(sys, "executable", str(directory / "python"))
-    return RecordedSq(output)
+    return RecordedSq(directory)
