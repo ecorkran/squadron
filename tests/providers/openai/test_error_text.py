@@ -68,12 +68,17 @@ async def test_body_without_a_message_is_not_quoted() -> None:
 
 
 @pytest.mark.asyncio
-async def test_null_error_field_does_not_let_the_response_through() -> None:
+async def test_null_error_field_does_not_let_the_response_through(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """The SDK sets ``body`` to None here, while its text still holds the whole response."""
     body = {"error": None, "metadata": "private", "user_id": _USER_ID}
-    error = await _failure(httpx.Response(502, json=body))
+    with caplog.at_level(logging.WARNING):
+        error = await _failure(httpx.Response(502, json=body))
 
     assert str(error) == "Error code: 502 - no message in the response; see the log"
+    assert "private" in caplog.text
+    assert _USER_ID not in caplog.text
 
 
 @pytest.mark.parametrize("account_id", [_USER_ID, "org-AbCdEf0123456789AbCdEf01"])
