@@ -131,7 +131,7 @@ def _saved_review_entry(review: BackgroundReview, saved: SavedReview) -> dict[st
         "path": saved.path,
         "paths": None,
         "template": review.review_type.template.value,
-        "verdict": saved.verdict,
+        "verdict": saved.verdict.value,
         "step": None,
         "round": None,
         "counts": saved.counts,

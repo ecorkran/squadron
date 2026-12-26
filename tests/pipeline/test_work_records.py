@@ -7,9 +7,10 @@ from pathlib import Path
 import pytest
 
 from squadron.pipeline.background_review import BackgroundReviewStore
+from squadron.pipeline.owned_record import RecordKind
 from squadron.pipeline.state import StateManager
-from squadron.pipeline.work_records import find_store
-from tests.pipeline.review_record_support import damage, make_completed
+from squadron.pipeline.work_records import KindFilter, count_reviews, find_store, list_work
+from tests.pipeline.review_record_support import damage, make_completed, make_live, review_record
 from tests.pipeline.run_listing_support import begin
 
 
@@ -48,3 +49,57 @@ class TestFindStore:
         assert find_store(unknown, runs, reviews) is runs
         with pytest.raises(FileNotFoundError):
             runs.load(unknown)
+
+
+class TestListWork:
+    def test_the_filter_covers_every_kind(self) -> None:
+        assert [k for k in KindFilter if k.includes(RecordKind.RUN)] == [KindFilter.RUN, KindFilter.ALL]
+        assert [k for k in KindFilter if k.includes(RecordKind.REVIEW)] == [
+            KindFilter.REVIEW,
+            KindFilter.ALL,
+        ]
+        assert {kind.value for kind in RecordKind} < {kind.value for kind in KindFilter}
+
+    def test_a_list_of_reviews_reads_no_run(
+        self, runs: StateManager, reviews: BackgroundReviewStore, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        begin(runs, "steps")
+        run_id, _ = make_live(reviews)
+
+        def explode(*_: object, **__: object) -> None:
+            raise AssertionError("a run was read")
+
+        monkeypatch.setattr(runs, "list_runs", explode)
+
+        listing = list_work(
+            runs,
+            reviews,
+            KindFilter.REVIEW,
+            pipeline=None,
+            include_all=True,
+            project_root=None,
+            unrecorded_directory=None,
+        )
+
+        assert [row.run_id for row in listing.rows] == [run_id]
+
+    def test_the_count_is_that_of_the_list(
+        self, runs: StateManager, reviews: BackgroundReviewStore
+    ) -> None:
+        make_completed(reviews)
+        make_live(reviews, review_record(reviews, project_root="/work/other"))
+        make_live(reviews, review_record(reviews, target="485", project_root=None))
+
+        for include_all in (True, False):
+            for root in (None, Path("/work/other")):
+                listing = list_work(
+                    runs,
+                    reviews,
+                    KindFilter.ALL,
+                    pipeline=None,
+                    include_all=include_all,
+                    project_root=root,
+                    unrecorded_directory=None,
+                )
+                counted = count_reviews(reviews, include_all=include_all, project_root=root)
+                assert counted == len(listing.rows) > 0

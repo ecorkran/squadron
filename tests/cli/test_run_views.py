@@ -138,7 +138,7 @@ class TestRunListing:
         assert resume_cell(summary) == expected
 
     def test_target_joins_params(self) -> None:
-        assert target_cell({"slice": "199", "model": "opus"}) == "slice=199 model=opus"
+        assert target_cell(_summary(params={"slice": "199", "model": "opus"})) == "slice=199 model=opus"
 
     def test_table_row_and_hints(self, capsys: pytest.CaptureFixture[str]) -> None:
         render_run_listing([_summary(problem=ResumeProblem.REPORT_UNREADABLE)], include_all=False)

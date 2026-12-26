@@ -34,6 +34,7 @@ from squadron.pipeline.state import (
     state_file_name,
     unreadable_run,
 )
+from squadron.review.models import Verdict
 from squadron.review.templates import BuiltinReviewTemplate
 
 _logger = logging.getLogger(__name__)
@@ -80,7 +81,7 @@ class SavedReview(BaseModel):
     """One file that the review wrote."""
 
     path: str  # absolute
-    verdict: str
+    verdict: Verdict
     counts: dict[str, int]  # as severity_counts() gives them
 
 

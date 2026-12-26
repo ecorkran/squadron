@@ -156,11 +156,12 @@ class TestRunsListJson:
             "log_path",
             "checkpoint",
             "kind",
+            "review",
             "resume_options",
             "unfinished_pause",
             "untrusted_text",
         }
-        assert entry["kind"] == "run"
+        assert (entry["kind"], entry["review"]) == ("run", None)
         assert entry["run_id"] == run_id
         assert entry["pipeline"] == "steps"
         assert entry["params"] == {"slice": "199"}
@@ -361,6 +362,171 @@ class TestRunsListProject:
         assert result.exit_code == 1
         assert result.stdout == ""
         assert "git cannot be run" in result.stderr
+
+
+class TestRunsListKind:
+    """``sq runs list --kind`` (slice 484 D8)."""
+
+    @pytest.fixture
+    def store(self, sm: StateManager) -> BackgroundReviewStore:
+        return BackgroundReviewStore()
+
+    @pytest.fixture
+    def ids(
+        self, sm: StateManager, store: BackgroundReviewStore, temp_git_repo: Path
+    ) -> dict[str, str]:
+        """A paused run, and a live and a completed review; the live one in the repository."""
+        paused = begin(sm, "steps")
+        pause_at(sm, paused, STEP_NAMES[0])
+        here = review_record(store, project_root=str(checkout_root(temp_git_repo)))
+        return {
+            "paused": paused,
+            "live": make_live(store, here)[0],
+            "completed": make_completed(store, review_record(store, target="485")),
+        }
+
+    def _list(self, *args: str) -> Result:
+        result = CliRunner().invoke(app, ["runs", "list", *args])
+        assert result.exit_code == 0, result.output
+        return result
+
+    def _entries(self, *args: str) -> list[dict[str, object]]:
+        return json.loads(self._list("--json", *args).stdout)
+
+    def _names(self, ids: dict[str, str], *args: str) -> list[str]:
+        names = {run_id: name for name, run_id in ids.items()}
+        return [names[str(entry["run_id"])] for entry in self._entries(*args)]
+
+    def test_json_without_kind_has_no_review_and_says_nothing(self, ids: dict[str, str]) -> None:
+        result = self._list("--json")
+
+        assert [entry["run_id"] for entry in json.loads(result.stdout)] == [ids["paused"]]
+        assert result.stderr == ""
+
+    def test_the_table_without_kind_adds_one_line_on_stderr(self, ids: dict[str, str]) -> None:
+        result = self._list()
+
+        assert ids["paused"] in result.stdout
+        assert ids["live"] not in result.stdout
+        assert result.stderr.splitlines() == ["1 review is not listed: add --kind all."]
+        everything = self._list("--all").stderr.splitlines()
+        assert everything == ["2 reviews are not listed: add --kind all."]
+
+    def test_the_table_without_reviews_or_with_a_pipeline_adds_no_line(
+        self, sm: StateManager, ids: dict[str, str], store: BackgroundReviewStore
+    ) -> None:
+        assert self._list("--pipeline", "steps").stderr == ""
+        for path in store.records_dir.glob("*.json"):
+            path.unlink()
+        assert self._list().stderr == ""
+
+    @pytest.mark.parametrize(
+        ("args", "expected"),
+        [
+            (("--kind", "run"), ["paused"]),
+            (("--kind", "review"), ["live"]),
+            (("--kind", "review", "--all"), ["completed", "live"]),
+            (("--kind", "all"), ["live", "paused"]),
+            (("--kind", "all", "--all"), ["completed", "live", "paused"]),
+            (("--kind", "all", "--pipeline", "steps"), ["paused"]),
+            (("--kind", "review", "--all", "--pipeline", "steps"), []),
+        ],
+    )
+    def test_each_kind_with_the_filters_newest_first(
+        self, ids: dict[str, str], args: tuple[str, ...], expected: list[str]
+    ) -> None:
+        assert self._names(ids, *args) == expected
+
+    def test_a_project_has_its_own_reviews(
+        self, ids: dict[str, str], store: BackgroundReviewStore, temp_git_repo: Path
+    ) -> None:
+        make_failed(store, review_record(store, target="486", project_root=None))
+
+        result = self._list("--kind", "all", "--all", "--json", "--project", str(temp_git_repo))
+
+        assert [entry["run_id"] for entry in json.loads(result.stdout)] == [ids["live"]]
+        [line] = result.stderr.splitlines()
+        # The paused run was recorded without a directory, so it cannot be placed either.
+        assert line.startswith("1 run and 1 review were left out: no project root is recorded")
+
+    def test_the_entry_of_a_review(self, store: BackgroundReviewStore) -> None:
+        record = review_record(store, ReviewType.TASKS, "484", working_directory="/work/app/sub")
+        run_id = make_completed(
+            store, record, saved("/r/1.md", "CONCERNS"), saved("/r/2.md", "FAIL"), saved("/r/3.md")
+        )
+
+        [entry] = self._entries("--kind", "review", "--all")
+
+        assert entry == {
+            "kind": "review",
+            "review": {
+                "type": "tasks",
+                "target": "484",
+                "model": "opus",
+                "post": None,
+                "verdict": "FAIL",
+            },
+            "run_id": run_id,
+            "pipeline": None,
+            "params": None,
+            "status": "completed",
+            "started_at": record.started_at.isoformat(),
+            "active_step": None,
+            "liveness": None,
+            "working_directory": "/work/app/sub",
+            "project_root": "/work/app",
+            "log_path": record.log_path,
+            "checkpoint": None,
+            "resume_options": None,
+            "unfinished_pause": None,
+            "untrusted_text": [],
+        }
+
+    def test_a_running_review_has_no_verdict_yet(self, ids: dict[str, str]) -> None:
+        [entry] = self._entries("--kind", "review")
+
+        review = entry["review"]
+        assert isinstance(review, dict) and review["verdict"] is None
+        assert (entry["status"], entry["liveness"]) == ("running", "live")
+
+    def test_the_table_names_the_type_and_the_target(
+        self, store: BackgroundReviewStore, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("COLUMNS", "200")
+        run_id = make_orphaned(store, review_record(store, ReviewType.ARCH, "480"))
+
+        result = self._list("--kind", "review")
+
+        [row] = [line for line in result.stdout.splitlines() if run_id in line]
+        assert row.split()[1:5] == ["review", "arch", "480", "orphaned"]
+        assert "Resume a step" not in result.stdout
+        assert result.stderr == ""
+
+    @pytest.mark.parametrize(
+        ("kind", "text"),
+        [
+            ("review", "No running or failed reviews. Use --all to include completed reviews."),
+            ("all", "No running or resumable runs, and no running or failed reviews."),
+        ],
+    )
+    def test_an_empty_table_names_the_kind(self, sm: StateManager, kind: str, text: str) -> None:
+        assert text in " ".join(self._list("--kind", kind).stdout.split())
+
+    def test_a_damaged_review_does_not_hide_the_rest(
+        self, ids: dict[str, str], store: BackgroundReviewStore, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        damage(store, ids["completed"])
+
+        assert self._names(ids, "--kind", "all", "--all") == ["live", "paused"]
+        assert f"{ids['completed']}.json" in caplog.text
+
+    def test_a_damaged_review_is_not_mentioned_in_a_list_of_runs(
+        self, ids: dict[str, str], store: BackgroundReviewStore, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        damage(store, ids["completed"])
+        damage(store, ids["live"])
+
+        assert self._list().stderr == "" and caplog.text == ""
 
 
 class TestRunsGroup:

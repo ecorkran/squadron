@@ -10,6 +10,7 @@ from pathlib import Path
 import typer
 
 from squadron.cli.run_views import (
+    hidden_reviews_summary,
     render_prune_preview,
     render_review_status,
     render_run_listing,
@@ -19,7 +20,7 @@ from squadron.cli.run_views import (
     unplaced_summary,
 )
 from squadron.pipeline.background_review import BackgroundReview, BackgroundReviewStore
-from squadron.pipeline.run_listing import list_run_summaries, listing_document
+from squadron.pipeline.run_listing import listing_document
 from squadron.pipeline.run_liveness import LivenessAssessment, assess_liveness
 from squadron.pipeline.run_outcome import run_outcome
 from squadron.pipeline.run_prune import (
@@ -34,7 +35,7 @@ from squadron.pipeline.run_prune import (
 from squadron.pipeline.run_resume import run_definition_loader
 from squadron.pipeline.run_wait import WAIT_EXIT_CODES, WaitOutcome, orphaned_message, wait_for_run
 from squadron.pipeline.state import RunState, StateManager
-from squadron.pipeline.work_records import find_store
+from squadron.pipeline.work_records import KindFilter, count_reviews, find_store, list_work
 from squadron.review.git_utils import checkout_root
 
 runs_app = typer.Typer(
@@ -58,6 +59,9 @@ def list_runs(
         file_okay=False,
         help="Only runs of the git checkout that holds DIR. Another worktree is another checkout.",
     ),
+    kind: KindFilter = typer.Option(
+        KindFilter.RUN, "--kind", help="List pipeline runs, background reviews, or both."
+    ),
     verbose: bool = typer.Option(
         False, "-v", "--verbose", help="Name each unavailable pipeline and why it failed to load."
     ),
@@ -69,18 +73,26 @@ def list_runs(
     ),
 ) -> None:
     """List running and resumable runs, newest first: where each is, or where it resumes."""
-    listing = list_run_summaries(
+    reviews = BackgroundReviewStore()
+    project_root = _project_root(project) if project is not None else None
+    listing = list_work(
         StateManager(),
+        reviews,
+        kind,
         pipeline=pipeline,
         include_all=include_all,
-        project_root=_project_root(project) if project is not None else None,
+        project_root=project_root,
         unrecorded_directory=Path.cwd(),
     )
     if as_json:
         typer.echo(json.dumps(listing_document(listing), indent=2))
     else:
-        render_run_listing(listing.rows, include_all=include_all)
-    if listing.unplaced_runs:
+        render_run_listing(listing.rows, include_all=include_all, kind=kind)
+        if kind is KindFilter.RUN and pipeline is None:
+            hidden = count_reviews(reviews, include_all=include_all, project_root=project_root)
+            if hidden:
+                typer.echo(hidden_reviews_summary(hidden), err=True)
+    if listing.unplaced_runs or listing.unplaced_reviews:
         typer.echo(unplaced_summary(listing), err=True)
     if listing.unavailable:
         typer.echo(unavailable_summary(listing), err=True)

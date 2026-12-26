@@ -20,12 +20,13 @@ from squadron.cli.columns import Column, available_width, render_rows
 from squadron.pipeline.background_review import BackgroundReview
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.loader import LISTING_ORDER, PipelineInfo, PipelineSource
-from squadron.pipeline.owned_record import RUNNING_STATUS
+from squadron.pipeline.owned_record import RUNNING_STATUS, RecordKind
 from squadron.pipeline.run_listing import RunListing, RunSummary
 from squadron.pipeline.run_liveness import RunLiveness, format_duration
 from squadron.pipeline.run_prune import PruneCandidate, PruneCategory
 from squadron.pipeline.run_resume import ResumeKind, ResumeProblem
 from squadron.pipeline.state import RunState
+from squadron.pipeline.work_records import KindFilter
 
 # Keyed by ExecutionStatus values; a status not listed renders UNKNOWN_STATUS_COLOR.
 STATUS_COLORS: dict[str, str] = {
@@ -200,8 +201,21 @@ def resume_cell(summary: RunSummary) -> str:
             return f"{text} ({resume.acceptable_items} accept)" if resume.acceptable_items else text
 
 
-def target_cell(params: dict[str, object]) -> str:
-    return " ".join(f"{key}={value}" for key, value in params.items())
+def pipeline_cell(summary: RunSummary) -> str:
+    """What is being run: a pipeline, or a review of some type."""
+    if summary.review is not None:
+        return review_label(summary.review)
+    return summary.pipeline or _NO_VALUE
+
+
+def review_label(review: BackgroundReview) -> str:
+    return f"{RecordKind.REVIEW} {review.review_type}"
+
+
+def target_cell(summary: RunSummary) -> str:
+    if summary.review is not None:
+        return summary.review.target
+    return " ".join(f"{key}={value}" for key, value in (summary.params or {}).items())
 
 
 # Display statuses for running runs whose liveness is in doubt. Derived on every
@@ -263,8 +277,8 @@ class _RunColumn:
 # Run ID (copied into --resume) and Status never shrink; the rest may (174 D11).
 _RUN_COLUMNS: tuple[_RunColumn, ...] = (
     _RunColumn(Column("Run ID", shrinkable=False), lambda s: Text(s.run_id)),
-    _RunColumn(Column("Pipeline", shrinkable=True), lambda s: Text(s.pipeline)),
-    _RunColumn(Column("Target", shrinkable=True), lambda s: Text(target_cell(s.params))),
+    _RunColumn(Column("Pipeline", shrinkable=True), lambda s: Text(pipeline_cell(s))),
+    _RunColumn(Column("Target", shrinkable=True), lambda s: Text(target_cell(s))),
     _RunColumn(Column("Status", shrinkable=False), _status_text),
     _RunColumn(Column("At", shrinkable=True), lambda s: Text(at_cell(s))),
     _RunColumn(Column("Started", shrinkable=True), lambda s: Text(f"{s.started_at:{STARTED_FORMAT}}")),
@@ -279,18 +293,33 @@ def print_lines(lines: list[Text], console: Console | None = None) -> None:
         target.print(line, soft_wrap=True)
 
 
+#: What an empty listing says, and what ``--all`` would add to it.
+_EMPTY_LISTINGS: dict[KindFilter, tuple[str, str]] = {
+    KindFilter.RUN: ("No running or resumable runs.", "runs"),
+    KindFilter.REVIEW: ("No running or failed reviews.", "reviews"),
+    KindFilter.ALL: ("No running or resumable runs, and no running or failed reviews.", "ones"),
+}
+
+
 def render_run_listing(
-    summaries: list[RunSummary], *, include_all: bool, console: Console | None = None
+    summaries: list[RunSummary],
+    *,
+    include_all: bool,
+    kind: KindFilter = KindFilter.RUN,
+    console: Console | None = None,
 ) -> None:
-    """Print the run rows and the resume hints (``sq runs list``)."""
+    """Print the rows, and the resume hints when a run is among them (``sq runs list``)."""
     target = console or get_console()
     if not summaries:
-        hint = "" if include_all else " Use --all to include completed runs."
-        target.print(f"No running or resumable runs.{hint}")
+        nothing, noun = _EMPTY_LISTINGS[kind]
+        hint = "" if include_all else f" Use --all to include completed {noun}."
+        target.print(f"{nothing}{hint}")
         return
     columns = [run_column.column for run_column in _RUN_COLUMNS]
     rows = [[run_column.cell(summary) for run_column in _RUN_COLUMNS] for summary in summaries]
     print_lines(render_rows(columns, rows, available=available_width(target)), target)
+    if all(summary.review is not None for summary in summaries):
+        return
     target.print()
     for hint in _RESUME_HINTS:
         target.print(Text(hint))
@@ -305,12 +334,24 @@ def unavailable_summary(listing: RunListing) -> str:
 
 
 def unplaced_summary(listing: RunListing) -> str:
-    """The one stderr line counting the runs a project filter could not place (481 D7)."""
-    noun = "run was" if listing.unplaced_runs == 1 else "runs were"
+    """The one stderr line counting what a project filter could not place (481 D7)."""
+    counts = [(listing.unplaced_runs, RecordKind.RUN), (listing.unplaced_reviews, RecordKind.REVIEW)]
+    counted = " and ".join(_counted(count, kind) for count, kind in counts if count)
+    verb = "was" if listing.unplaced_runs + listing.unplaced_reviews == 1 else "were"
     return (
-        f"{listing.unplaced_runs} {noun} left out: no project root is recorded and the working "
+        f"{counted} {verb} left out: no project root is recorded and the working "
         "directory is unknown or gone."
     )
+
+
+def hidden_reviews_summary(count: int) -> str:
+    """The one stderr line that says there are reviews the table does not show (484 D8)."""
+    verb = "is" if count == 1 else "are"
+    return f"{_counted(count, RecordKind.REVIEW)} {verb} not listed: add --kind {KindFilter.ALL}."
+
+
+def _counted(count: int, kind: RecordKind) -> str:
+    return f"{count} {kind}" if count == 1 else f"{count} {kind}s"
 
 
 def unavailable_details(listing: RunListing) -> list[str]:

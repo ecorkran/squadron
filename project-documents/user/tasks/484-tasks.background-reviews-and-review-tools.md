@@ -112,18 +112,18 @@ usageByModel:
 
 ## Task 4 — `sq runs list --kind` (D8)
 
-- [ ] **4.1 Gather both kinds** in `work_records.py`: the summaries of `list_run_summaries()` and one for each review, sorted together, newest first
-  - [ ] `RunSummary` gets the review's facts in an optional field, and its `pipeline` and `params` may be `None`. `listing_document()` stays the only builder of an entry. For a review it has `kind` `review`, `log_path`, `project_root` and `working_directory` from the record, D8's `null` keys, an empty `untrusted_text`, and `review` with `verdict` added
-  - [ ] A review is left out once it has completed, unless `--all` is given. The project filter uses its `project_root`; one that recorded none is counted as not placed, like a run. With `pipeline`, there are no reviews
-  - [ ] An unreadable review record is a warning, and the rest is listed
-- [ ] **4.2 `--kind run|review|all`** on `sq runs list`, `run` by default, from one enum in `work_records.py`. `review` loads no pipeline and reads no run
-  - [ ] The table shows a review as `review <type>` under Pipeline and its target under Target. "At" is empty
-  - [ ] With the default, the table is followed by one line on stderr when the same options with `--kind all` would list reviews: how many, and `--kind all`. `--json` and `--pipeline` give no such line
-- [ ] **4.3 Test it** in `test_runs_command.py`, `test_run_listing.py` and `test_work_records.py`
-  - [ ] `--json` without `--kind`, with a running review: no entry for it and nothing on stderr. The table: the same rows as before and the one line
-  - [ ] Each value of `--kind`, with and without `--all`, `--project` and `--pipeline`. The exact key set in `test_runs_command.py` gains `review`
-  - [ ] A review's entry has the values of 4.1. The worst verdict of two files is the one in the entry. Without a file it is `null`
-  - [ ] A damaged review record: the other entries are listed
+- [x] **4.1 Gather both kinds** in `work_records.py`: the summaries of `list_run_summaries()` and one for each review, sorted together, newest first
+  - [x] `RunSummary` gets the review's facts in an optional field, and its `pipeline` and `params` may be `None`. `listing_document()` stays the only builder of an entry. For a review it has `kind` `review`, `log_path`, `project_root` and `working_directory` from the record, D8's `null` keys, an empty `untrusted_text`, and `review` with `verdict` added
+  - [x] A review is left out once it has completed, unless `--all` is given. The project filter uses its `project_root`; one that recorded none is counted as not placed, like a run. With `pipeline`, there are no reviews
+  - [x] An unreadable review record is a warning, and the rest is listed
+- [x] **4.2 `--kind run|review|all`** on `sq runs list`, `run` by default, from one enum in `work_records.py`. `review` loads no pipeline and reads no run
+  - [x] The table shows a review as `review <type>` under Pipeline and its target under Target. "At" is empty
+  - [x] With the default, the table is followed by one line on stderr when the same options with `--kind all` would list reviews: how many, and `--kind all`. `--json` and `--pipeline` give no such line
+- [x] **4.3 Test it** in `test_runs_command.py`, `test_run_listing.py` and `test_work_records.py`
+  - [x] `--json` without `--kind`, with a running review: no entry for it and nothing on stderr. The table: the same rows as before and the one line
+  - [x] Each value of `--kind`, with and without `--all`, `--project` and `--pipeline`. The exact key set in `test_runs_command.py` gains `review`
+  - [x] A review's entry has the values of 4.1. The worst verdict of two files is the one in the entry. Without a file it is `null`
+  - [x] A damaged review record: the other entries are listed
 
 **Commit**: `feat: list background reviews with sq runs list --kind`
 

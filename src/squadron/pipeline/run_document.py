@@ -33,6 +33,7 @@ from squadron.pipeline.resume_options import resume_options
 from squadron.pipeline.run_resume import ResumePoint
 from squadron.pipeline.state import CheckpointState, RunState, StepState
 from squadron.pipeline.steps import StepTypeName
+from squadron.review.parts import worst_verdict
 
 #: The keys of a pause whose text can come from a model, a document or a provider (D4).
 UNTRUSTED_PAUSE_TEXT = tuple(
@@ -50,6 +51,12 @@ def review_document(review: BackgroundReview) -> dict[str, object]:
         "model": review.model,
         "post": None if review.post is None else review.post.value,
     }
+
+
+def listed_review_document(review: BackgroundReview) -> dict[str, object]:
+    """``review`` in a listing entry: with the worst verdict of its files (484 D8)."""
+    verdicts = [saved.verdict.value for saved in review.reviews]
+    return review_document(review) | {"verdict": worst_verdict(verdicts) if verdicts else None}
 
 
 def resume_options_document(
