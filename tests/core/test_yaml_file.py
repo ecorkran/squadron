@@ -29,6 +29,16 @@ def test_a_broken_file_gives_the_error_with_the_offending_line(tmp_path: Path) -
     assert f'"{path}", line 2' in str(raised.value)
 
 
+def test_a_control_character_gives_an_error_that_names_the_file(tmp_path: Path) -> None:
+    path = tmp_path / "pasted.yaml"
+    path.write_text("name: \x1b[31mred\n", encoding="utf-8")
+
+    with pytest.raises(yaml.YAMLError) as raised:
+        load_yaml_file(path)
+
+    assert str(path) in str(raised.value)
+
+
 def test_a_file_that_is_not_utf8_is_refused(tmp_path: Path) -> None:
     path = tmp_path / "latin.yaml"
     path.write_bytes("name: caf\xe9\n".encode("latin-1"))
