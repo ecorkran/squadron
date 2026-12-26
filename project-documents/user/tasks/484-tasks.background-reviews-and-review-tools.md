@@ -387,9 +387,10 @@ usageByModel:
 
 The project's Python rules require a load test for concurrent code.
 
-- [ ] **24.1 The time to an answer**, with the real constants: for each of the five types, a start whose `cf` or `gh` hangs, or whose stand-in worker sends no `ready`, answers within 35 seconds
-- [ ] **24.2 Many at once**: with 200 finished records in the directory, eight starts of different targets at the same moment all give a receipt
-- [ ] **24.3 CI needs no change**: its `test` job runs this file
+- [x] **24.1 The time to an answer**, with the real constants: for each of the five types, a start whose `cf` or `gh` hangs, or whose stand-in worker sends no `ready`, answers within 35 seconds
+  - Decided: a hanging `cf` or `gh` is tested for each type, and the silent worker for one: its command line never runs, so the type makes no difference.
+- [x] **24.2 Many at once**: with 200 finished records in the directory, eight starts of different targets at the same moment all give a receipt
+- [x] **24.3 CI needs no change**: its `test` job runs this file
 
 **Commit**: `test: hold background reviews to their start time`
 
