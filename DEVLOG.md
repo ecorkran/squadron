@@ -16,6 +16,8 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 ### CI runs the tests in parallel
 
 - **Delivered:** each CI job runs the suite on all four cores (`scripts/test-parallel`, #436), in 10 to 16 minutes instead of 34 to 38. The 20 tests marked `timing` assert short time limits and run alone afterwards.
+- **Split over two machines (#439):** `--shard 1/2` and `2/2` together run every test. A full pass takes 8 to 9 minutes.
+- **Python versions (#439):** the job named 3.12 had been running 3.13, because `.python-version` overrode the matrix. CI now tests 3.12 and 3.13, and 3.14 with the newest libraries, which is what a new install gets.
 - **For new tests:** they share the machine with other workers. Write only below `tmp_path`. A test that writes into this checkout or starts the real Context Forge server needs an `xdist_group`.
 - **Red `main` after the merge:** GitHub sets `XDG_CONFIG_HOME`, so every test's `cf` shared one project registry (#438). `cf` loses changes when two commands run at once: context-forge#157.
 - **Also:** pipelines, recipes and review templates are read with the faster YAML parser (#437).
