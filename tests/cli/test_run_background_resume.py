@@ -185,6 +185,7 @@ def test_an_accepted_pause_goes_on_from_another_directory(scratch: Scratch, tmp_
         "run_id": RUN,
         "pipeline": PAUSING,
         "resumed": True,
+        "review": None,
         "working_directory": str(scratch.project),
         "log_path": str(_log(scratch)),
         "pid": receipt["pid"],

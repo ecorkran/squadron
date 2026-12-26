@@ -39,6 +39,7 @@ _START_KEYS = (
     "run_id",
     "pipeline",
     "resumed",
+    "review",
     "working_directory",
     "log_path",
     "pid",

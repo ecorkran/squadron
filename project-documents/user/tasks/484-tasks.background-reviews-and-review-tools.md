@@ -248,10 +248,11 @@ usageByModel:
 
 ## Task 13 — The start that runs and reviews share (D1)
 
-- [ ] **13.1 `StartHook`** gets `ready_blocking()`, which `ready()` calls in a thread, and `describe(review, working_directory)`. What was described goes with the next `ready` or `failed` message, and `start_worker()` returns the last one it got
-- [ ] **13.2 Move from `run_background.py` to `start.py`** what Tasks 15.2 and 15.3 of 482 built for a new run, as one function: lock and empty the log, call `start_worker()`, apply the `start_unconfirmed` rule, take the message and remove the log. It takes the directory, the id, and functions that say whether there is a record and who owns it. `run_background.py` calls it
-- [ ] **13.3 The start document** gets the key `review`, `null` for a run. The output keys of `start_pipeline` and `resume_run` in `mcp_server/start_tools.py` get it here
-- [ ] **13.4 Test it** in `test_start_hook.py`, `test_messages.py` and `test_start.py`: a description with `ready`, with `failed`, and none. The tests of 482 and 483 pass with only the new key added
+- [x] **13.1 `StartHook`** gets `ready_blocking()`, which `ready()` calls in a thread, and `describe(review, working_directory)`. What was described goes with the next `ready` or `failed` message, and `start_worker()` returns the last one it got
+- [x] **13.2 Move from `run_background.py` to `start.py`** what Tasks 15.2 and 15.3 of 482 built for a new run, as one function: lock and empty the log, call `start_worker()`, apply the `start_unconfirmed` rule, take the message and remove the log. It takes the directory, the id, and functions that say whether there is a record and who owns it. `run_background.py` calls it
+  - Decided: it is the class `BackgroundStart` with `new()` and `again()`, since a resume shares the inner half. It takes the store, which has both functions. Two tests now replace `start_worker()` in `start.py`, where it is called.
+- [x] **13.3 The start document** gets the key `review`, `null` for a run. The output keys of `start_pipeline` and `resume_run` in `mcp_server/start_tools.py` get it here
+- [x] **13.4 Test it** in `test_start_hook.py`, `test_messages.py` and `test_start.py`: a description with `ready`, with `failed`, and none. The tests of 482 and 483 pass with only the new key added
 
 **Commit**: `refactor(cli): share the background start between commands`
 

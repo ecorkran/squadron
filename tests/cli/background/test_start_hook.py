@@ -11,7 +11,7 @@ import pytest
 import typer
 from typer.testing import CliRunner, Result
 
-from squadron.cli.background.messages import Message, MessageName
+from squadron.cli.background.messages import Description, Message, MessageName
 from squadron.cli.background.start_failure import StartFailure, printed_failure
 from squadron.cli.background.start_hook import (
     StartHook,
@@ -63,6 +63,26 @@ class TestStartHook:
         with pytest.raises(StartFailure) as raised:
             asyncio.run(hook.ready())
         assert raised.value.kind is StartFailureKind.START_FAILED
+
+    def test_the_blocking_form(self) -> None:
+        launcher = FakeLauncher()
+        _hook(launcher).ready_blocking()
+        assert launcher.messages == [Message(MessageName.READY)]
+        with pytest.raises(StartFailure):
+            _hook(FakeLauncher(present=False)).ready_blocking()
+
+    def test_a_description_goes_with_ready_and_with_failed(self) -> None:
+        launcher = FakeLauncher()
+        hook = _hook(launcher)
+        hook.describe({"type": "code", "target": "1"}, "/first")
+        hook.describe({"type": "code", "target": "2"}, "/second")
+        hook.ready_blocking()
+        hook.failed(FAILURE)
+        latest = Description({"type": "code", "target": "2"}, "/second")
+        assert launcher.messages == [
+            Message(MessageName.READY, description=latest),
+            Message(MessageName.FAILED, FAILURE.document(), latest),
+        ]
 
     def test_waiting_for_go_leaves_the_event_loop_free(self) -> None:
         go = threading.Event()

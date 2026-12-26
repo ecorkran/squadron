@@ -327,12 +327,12 @@ def judge_harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> JudgeHarne
 @pytest.fixture
 def no_worker(monkeypatch: pytest.MonkeyPatch) -> None:
     """Fail the test when ``sq run --background`` gets as far as starting a worker."""
-    from squadron.cli.commands import run_background
+    from squadron.cli.background import start
 
     def fail(*_: object) -> None:
         raise AssertionError("a worker was started")
 
-    monkeypatch.setattr(run_background, "start_worker", fail)
+    monkeypatch.setattr(start, "start_worker", fail)
 
 
 @pytest.fixture

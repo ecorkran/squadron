@@ -15,7 +15,7 @@ from typing import Protocol
 
 import click
 
-from squadron.cli.background.messages import Message, MessageName
+from squadron.cli.background.messages import Description, Message, MessageName
 from squadron.cli.background.start_failure import StartFailure
 from squadron.pipeline.start_failure_kind import StartFailureKind
 
@@ -42,15 +42,24 @@ class StartHook:
         self.log_path = log_path
         self._launcher = launcher
         self._reported = False
+        self._description: Description | None = None
+
+    def describe(self, review: dict[str, object], working_directory: str) -> None:
+        """Say what is being started; it goes with each ``ready`` or ``failed`` from here on."""
+        self._description = Description(review, working_directory)
 
     async def ready(self) -> None:
-        """Say that every check passed, and wait until the launcher lets the run be recorded.
+        """``ready_blocking()`` for a command that has an event loop to keep free."""
+        await asyncio.to_thread(self.ready_blocking)
+
+    def ready_blocking(self) -> None:
+        """Say that every check passed, and wait until the launcher lets the start be recorded.
 
         Raises:
             StartFailure: the launcher is gone, so nothing may be recorded.
         """
-        self._launcher.send(Message(MessageName.READY))
-        if not await asyncio.to_thread(self._launcher.wait_for_go):
+        self._launcher.send(Message(MessageName.READY, description=self._description))
+        if not self._launcher.wait_for_go():
             raise StartFailure(
                 StartFailureKind.START_FAILED, "the command that was starting this run is gone"
             )
@@ -66,7 +75,7 @@ class StartHook:
         if self._reported:
             return
         self._reported = True
-        self._launcher.send(Message(MessageName.FAILED, failure.document()))
+        self._launcher.send(Message(MessageName.FAILED, failure.document(), self._description))
 
 
 def current_start_hook() -> StartHook | None:
