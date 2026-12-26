@@ -30,6 +30,7 @@ from squadron.cli.commands.review_model_param import PARAM_OPTION_HELP, resolve_
 from squadron.cli.commands.review_output import OutputMode
 from squadron.cli.commands.review_progress import (
     ReviewStart,
+    current_review_job,
     mark_started,
     note_end,
     note_failed,
@@ -1119,6 +1120,9 @@ def _run_review_command(
         note_failed(ReviewFailureKind.PROVIDER_ERROR, reason)
         raise typer.Exit(code=1) from exc
     except Exception as exc:
+        if current_review_job() is not None:
+            # Nobody watches a background review, so its log has to say where this came from.
+            _logger.exception("the review ended on an unexpected error")
         note_failed(None, str(exc))
         # Escaped: provider messages can carry brackets that are not Rich tags.
         rprint(f"[red]Error: Review failed — {escape(str(exc))}[/red]")

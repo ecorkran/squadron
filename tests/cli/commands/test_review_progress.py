@@ -216,6 +216,20 @@ class TestSingleModel:
         _, job = _single(RuntimeError("a bug"))
         assert job.notes == [("failed", None, "a bug")]
 
+    @pytest.mark.parametrize("background", [True, False])
+    def test_only_the_log_of_a_background_review_gets_the_traceback(
+        self, project: Path, caplog: pytest.LogCaptureFixture, background: bool
+    ) -> None:
+        mock = AsyncMock(side_effect=KeyError("choices"))
+        parent = _context(FakeJob()) if background else None
+        arguments = ["review", "arch", "100", "--model", "haiku"]
+        with patch(f"{REVIEW}.run_review_with_profile", mock):
+            result = CliRunner().invoke(app, arguments, parent=parent)
+        assert result.exit_code == 1
+        assert "Error: Review failed — 'choices'" in result.output
+        logged = [record.exc_info for record in caplog.records if record.name == REVIEW]
+        assert [info[0] for info in logged if info] == ([KeyError] if background else [])
+
 
 class TestTasks:
     def _tasks(
