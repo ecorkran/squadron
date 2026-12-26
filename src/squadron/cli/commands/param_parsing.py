@@ -48,7 +48,7 @@ def with_stray_pairs(param_list: list[str] | None, extra_args: list[str]) -> lis
     return [*(param_list or []), *extra_args]
 
 
-def was_passed(ctx: typer.Context, name: str) -> bool:
+def was_passed(ctx: click.Context, name: str) -> bool:
     """Whether the caller gave the parameter *name*. ``False`` for one the command lacks."""
     source = ctx.get_parameter_source(name)
     return source is not None and source is not ParameterSource.DEFAULT

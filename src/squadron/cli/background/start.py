@@ -187,7 +187,7 @@ def start_failure(start: WorkerStart, log_path: Path, log_offset: int) -> dict[s
     """
     if start.failure is not None:
         return start.failure
-    written = _log_tail(log_path, log_offset)
+    written = log_tail(log_path, log_offset)
     if start.result is StartResult.TIMED_OUT:
         stopped = "The start took too long and was stopped. Nothing was started."
         message = f"{stopped}\n{written}" if written else stopped
@@ -196,14 +196,14 @@ def start_failure(start: WorkerStart, log_path: Path, log_offset: int) -> dict[s
     return StartFailure(StartFailureKind.START_FAILED, written or silent).document()
 
 
-def _log_tail(log_path: Path, offset: int) -> str:
+def log_tail(log_path: Path, offset: int = 0) -> str:
     """The last lines written to the log from *offset* on; empty when there are none."""
     try:
         with log_path.open("rb") as log_file:
             log_file.seek(offset)
             written = log_file.read()
     except OSError as exc:
-        return f"The log cannot be read: {exc}"  # the start failed; this must not hide that
+        return f"The log cannot be read: {exc}"  # whatever failed, this must not hide it
     # What an agent or git prints need not be UTF-8.
     lines = written.decode("utf-8", errors="replace").strip().splitlines()
     return "\n".join(lines[-LOG_TAIL_LINES:])

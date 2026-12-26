@@ -279,16 +279,17 @@ usageByModel:
 
 **Commit**: `feat(cli): add the launcher of a background review`
 
-- [ ] **15.3 The decorator** `background_review(review_type)`, under `@review_app.command(...)`. Without `--background` it calls the command and does nothing else. With the option and no hook it runs the launcher and never comes back. With a hook it calls the command as the worker
-  - [ ] It takes the place of `reports_start_failure` from Task 6 and does its work too, with `typer.BadParameter` as `invalid_parameter`. Each command changes over in its own task
-  - [ ] As the worker it catches whatever ends the command, calls `end()` when there is a job, and raises the same thing again. A `StartFailure` after the start is noted with its kind and message. For any other exception the message is its type and text, and for a plain exit the last 20 lines of the log
-- [ ] **15.4 `ReviewStart`** in `review_progress.py`: type, target, whether it is named, directory, and whether a post was asked for. A command builds it when its target is known, which also calls `describe()`; without a hook it gets `None`. `mark_started(start, reviewer)` does this once per command (D2):
-  1. [ ] `check_profile()` for each profile of the reviewer
-  2. [ ] It reads the heartbeat interval and `checkout_root()`, so that nothing after `go` runs git
-  3. [ ] `ready_blocking()`, then `create()` with this process as owner. `ReviewRunningError` becomes `review_running` with its holder and the message of D4; a lock that stays held becomes `start_failed`
-  4. [ ] The `ReviewJob` starts and is put into `ctx.meta`, then `started()`
-- [ ] **15.5 `_run_review_command()`** takes an optional `ReviewStart` and calls `mark_started()` after `resolve_reviewer()` and before the first model call
-- [ ] **15.6 Test the decorator and `mark_started()`** on a small command of the test: options, help, usage errors and exit codes with and without a hook. With a fake hook: the order of 15.4, a second call that does nothing, a held lock, and a target that is taken
+- [x] **15.3 The decorator** `background_review(review_type)`, under `@review_app.command(...)`. Without `--background` it calls the command and does nothing else. With the option and no hook it runs the launcher and never comes back. With a hook it calls the command as the worker
+  - [x] It takes the place of `reports_start_failure` from Task 6 and does its work too, with `typer.BadParameter` as `invalid_parameter`. Each command changes over in its own task
+  - [x] As the worker it catches whatever ends the command, calls `end()` when there is a job, and raises the same thing again. A `StartFailure` after the start is noted with its kind and message. For any other exception the message is its type and text, and for a plain exit the last 20 lines of the log
+  - Decided: a hook alone makes the process a worker, since only `--background` starts one. `ReviewStart` carries the hook, and a record that cannot be written is `start_failed`
+- [x] **15.4 `ReviewStart`** in `review_progress.py`: type, target, whether it is named, directory, and whether a post was asked for. A command builds it when its target is known, which also calls `describe()`; without a hook it gets `None`. `mark_started(start, reviewer)` does this once per command (D2):
+  1. [x] `check_profile()` for each profile of the reviewer
+  2. [x] It reads the heartbeat interval and `checkout_root()`, so that nothing after `go` runs git
+  3. [x] `ready_blocking()`, then `create()` with this process as owner. `ReviewRunningError` becomes `review_running` with its holder and the message of D4; a lock that stays held becomes `start_failed`
+  4. [x] The `ReviewJob` starts and is put into `ctx.meta`, then `started()`
+- [x] **15.5 `_run_review_command()`** takes an optional `ReviewStart` and calls `mark_started()` after `resolve_reviewer()` and before the first model call
+- [x] **15.6 Test the decorator and `mark_started()`** on a small command of the test: options, help, usage errors and exit codes with and without a hook. With a fake hook: the order of 15.4, a second call that does nothing, a held lock, and a target that is taken
 
 **Commit**: `feat(cli): add the start of a background review`
 

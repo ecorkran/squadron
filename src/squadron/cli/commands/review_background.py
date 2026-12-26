@@ -1,14 +1,20 @@
-"""``sq review ... --background``: the side that starts the worker and returns (slice 484).
+"""``sq review ... --background`` (slice 484): the decorator of the commands that have it.
 
-Checks only what has to be known before there is a worker and a log. The worker runs the
-same command line as an ordinary review and makes every other check itself. It also works
-out what is reviewed, and sends that for the start document (D1).
+In the caller's process it starts a worker and returns, after checking only what has to be
+known before there is a worker and a log. The worker runs the same command line as an
+ordinary review and makes every other check itself. It also works out what is reviewed,
+and sends that for the start document (D1).
 """
 
 from __future__ import annotations
 
+import sys
+from collections.abc import Callable
+from functools import wraps
+from pathlib import Path
 from typing import NoReturn
 
+import click
 import typer
 
 from squadron.cli.background.start import (
@@ -16,11 +22,18 @@ from squadron.cli.background.start import (
     BackgroundStart,
     check_platform,
     log_failed,
+    log_tail,
     print_start,
 )
 from squadron.cli.background.start_failure import StartFailure
+from squadron.cli.background.start_hook import (
+    StartHook,
+    current_start_hook,
+    reports_start_failure,
+)
 from squadron.cli.commands.param_parsing import was_passed
 from squadron.cli.commands.review_output import OutputMode
+from squadron.cli.commands.review_progress import current_review_job, described_review
 from squadron.pipeline.background_review import BackgroundReviewStore, ReviewType, new_review_id
 from squadron.pipeline.owned_record import RecordKind
 from squadron.pipeline.run_log import run_log_path
@@ -37,8 +50,70 @@ REFUSED_OPTIONS = {
     "dry_run": "--dry-run",
 }
 
+#: A ``StartFailure`` brings its own kind.
+_reports_start = reports_start_failure({typer.BadParameter: StartFailureKind.INVALID_PARAMETER})
 
-def start_review(review_type: ReviewType, ctx: typer.Context) -> NoReturn:
+
+def background_review[**P, R](
+    review_type: ReviewType,
+) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """Decorate a review command that has a ``--background`` option, named ``background``."""
+
+    def decorate(command: Callable[P, R]) -> Callable[P, R]:
+        as_worker = _ends_its_job(_reports_start(command))
+
+        @wraps(command)
+        def review(*args: P.args, **kwargs: P.kwargs) -> R:
+            # The worker has the option on its command line too; its hook tells it apart.
+            if current_start_hook() is not None:
+                return as_worker(*args, **kwargs)
+            context = click.get_current_context()
+            if context.params["background"]:
+                start_review(review_type, context)
+            return command(*args, **kwargs)
+
+        return review
+
+    return decorate
+
+
+def _ends_its_job[**P, R](command: Callable[P, R]) -> Callable[P, R]:
+    """Let the record say how *command* ended, once it had a job. It ends as it would."""
+
+    @wraps(command)
+    def ending(*args: P.args, **kwargs: P.kwargs) -> R:
+        try:
+            result = command(*args, **kwargs)
+        except BaseException as exc:
+            _end_job(exc)
+            raise
+        _end_job(None)
+        return result
+
+    return ending
+
+
+def _end_job(ending: BaseException | None) -> None:
+    """End the job, if the review got that far. *ending* is what left the command."""
+    hook, job = current_start_hook(), current_review_job()
+    if hook is None or job is None:
+        return
+    if isinstance(ending, StartFailure):
+        job.failed(ending.kind, ending.message)
+    job.end(_end_message(hook, ending))
+
+
+def _end_message(hook: StartHook, ending: BaseException | None) -> str:
+    """What to say about a failure that nothing else describes."""
+    if ending is not None and not isinstance(ending, (typer.Exit, SystemExit)):
+        return f"{type(ending).__name__}: {ending}"
+    # An exit has printed why, to the log.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    return log_tail(Path(hook.log_path)) or "the review ended early and wrote nothing"
+
+
+def start_review(review_type: ReviewType, ctx: click.Context) -> NoReturn:
     """Start the command line of this process in a worker, print the start document, exit.
 
     *ctx* is the context of the review command.
@@ -63,18 +138,13 @@ def _keys(review_type: ReviewType, attempt: Attempt) -> dict[str, object]:
         "run_id": attempt.run_id,
         "pipeline": None,
         "resumed": False,
-        "review": review_document(review_type, None) if described is None else described.review,
+        "review": described_review(review_type, None) if described is None else described.review,
         "working_directory": None if described is None else described.working_directory,
         "log_path": None if attempt.log_path is None else str(attempt.log_path),
     }
 
 
-def review_document(review_type: ReviewType, target: str | None) -> dict[str, object]:
-    """The ``review`` of a start document. *target* is ``None`` until it is known."""
-    return {"type": review_type.value, "target": target}
-
-
-def _check_options(ctx: typer.Context) -> None:
+def _check_options(ctx: click.Context) -> None:
     for name, flag in REFUSED_OPTIONS.items():
         if was_passed(ctx, name):
             raise _invalid(f"{flag} cannot be combined with --background.")

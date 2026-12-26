@@ -26,7 +26,13 @@ from squadron.cli.commands.cwd_resolution import resolve_repo_cwd
 from squadron.cli.commands.param_parsing import STRAY_PARAM_COMMAND
 from squadron.cli.commands.review_model_param import PARAM_OPTION_HELP, resolve_review_model
 from squadron.cli.commands.review_output import OutputMode
-from squadron.cli.commands.review_progress import note_end, note_failed, note_not_saved
+from squadron.cli.commands.review_progress import (
+    ReviewStart,
+    mark_started,
+    note_end,
+    note_failed,
+    note_not_saved,
+)
 from squadron.cli.commands.review_recipe import CliPersist, CliRecipeReview, run_recipe_cli
 from squadron.cli.commands.review_revise import (
     refuse_revise_model_without_max,
@@ -945,6 +951,7 @@ def _run_review_command(
     persist: CliPersist[SaveOutcome] | None = None,
     changed_files: tuple[str, ...] = (),
     caller_rules: bool = False,
+    start: ReviewStart | None = None,
 ) -> ReviewResult:
     """Common logic for running a review and displaying results.
 
@@ -955,6 +962,9 @@ def _run_review_command(
 
     ``caller_rules`` is ``caller_gave_rules``'s answer: a recipe whose reviewer runs a command
     is refused then, since the command would not get them (slice 957 D2).
+
+    ``start`` is what a background review starts here, once everything was checked and
+    before the first model call.
 
     ``failure_target`` and ``no_save`` govern what happens when the provider
     raises: a failure artifact is written into the review's own slot so the
@@ -1006,6 +1016,7 @@ def _run_review_command(
         no_tools=no_tools,
         caller_rules=caller_rules,
     )
+    mark_started(start, reviewer)
     runs = reviewer.runs
     if isinstance(runs, RecipeRef):
         review = CliRecipeReview(
