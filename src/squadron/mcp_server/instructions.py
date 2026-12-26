@@ -8,13 +8,15 @@ from __future__ import annotations
 from squadron.capabilities import CapabilityCatalog
 
 #: The capabilities whose sentences open the text: those that the server's tools can do whole.
-INTRODUCED_CAPABILITIES = ("run-pipeline", "report-usage")
+INTRODUCED_CAPABILITIES = ("review-work", "run-pipeline", "report-usage")
 
 _TEXT = """\
-Squadron runs multi-step agent workflows, called pipelines, in a project.
+Squadron runs reviews, and multi-step agent workflows called pipelines, in a project.
 {capabilities}
 Order: list_pipelines for names and parameters, start_pipeline, then go on with other work and look with
 check_run. A run goes on when this session ends; list_runs finds it again.
+Follow a review with check_run too, then read its file with read_review.
+A review never pauses and cannot be resumed: start it again.
 
 When a run is paused, read its checkpoint:
 - has_pause_command is true: another command handles this pause. Leave it and check later. If it is

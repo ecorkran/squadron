@@ -12,7 +12,7 @@ from click.testing import Result
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
-from squadron.cli.commands import run_background
+from squadron.cli.background import start
 from squadron.cli.commands.run_background import REFUSED_OPTIONS, REFUSED_WITH_RESUME
 from squadron.pipeline.run_log import locked_run_log
 from squadron.pipeline.state import StateManager
@@ -24,6 +24,7 @@ KEYS = [
     "run_id",
     "pipeline",
     "resumed",
+    "review",
     "working_directory",
     "log_path",
     "pid",
@@ -45,6 +46,7 @@ def test_a_receipt_and_the_run_behind_it(scratch: Scratch) -> None:
         "run_id": run_id,
         "pipeline": ONE_CALL,
         "resumed": False,
+        "review": None,
         "working_directory": str(scratch.project),
         "log_path": str(log),
         "pid": pid,
@@ -208,7 +210,7 @@ def test_a_worker_that_cannot_be_created(runs_dir: Path, monkeypatch: pytest.Mon
     def fail(*_: object) -> None:
         raise BlockingIOError("no more processes")
 
-    monkeypatch.setattr(run_background, "start_worker", fail)
+    monkeypatch.setattr(start, "start_worker", fail)
     assert _refusal(ONE_CALL) == (
         "start_failed",
         "The worker cannot be started: no more processes",

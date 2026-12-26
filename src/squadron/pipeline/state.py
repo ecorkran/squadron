@@ -12,9 +12,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
-import os
 import re
-import socket
 import uuid
 from collections.abc import Callable, Collection
 from datetime import UTC, datetime
@@ -29,6 +27,7 @@ from squadron.pipeline.convergence import ComparedReview, NotConvergingPause
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.loop_ledger import LoopCommitLedger
 from squadron.pipeline.models import ActionResult, prior_output_key
+from squadron.pipeline.owned_record import RUNNING_STATUS, OwnedRecord, RecordKind, RunOwner
 from squadron.pipeline.run_claim import RunLiveError, claim_lock
 from squadron.pipeline.run_log import remove_run_log, remove_stray_logs
 
@@ -57,10 +56,6 @@ _SUPPORTED_SCHEMA_VERSIONS = {3, 4, 5}
 # (see executor.py), so a failed step is recorded complete by the identical
 # mechanism a paused step is.
 RESUMABLE_STATUSES = frozenset({ExecutionStatus.PAUSED.value, ExecutionStatus.FAILED.value})
-
-# Status init_run writes for a live run. Not an ExecutionStatus member; typing
-# RunState.status as an enum that includes it is a schema change (slice 199 D10).
-RUNNING_STATUS = "running"
 
 
 def first_unfinished_step_of(state: RunState, definition: PipelineDefinition) -> str | None:
@@ -234,25 +229,6 @@ class CompactSummary(BaseModel):
     created_at: datetime
 
 
-class RunOwner(BaseModel):
-    """The process that owns a running run (slice 174 D2)."""
-
-    pid: int
-    hostname: str
-    claimed_at: datetime
-    heartbeat_interval_s: int  # the writer's interval; readers judge staleness by it
-
-    @classmethod
-    def current(cls, heartbeat_interval_s: int) -> RunOwner:
-        """An owner record for this process, claimed now."""
-        return cls(
-            pid=os.getpid(),
-            hostname=socket.gethostname(),
-            claimed_at=datetime.now(UTC),
-            heartbeat_interval_s=heartbeat_interval_s,
-        )
-
-
 class ActiveItem(BaseModel):
     """The ``each`` item a run is working on now (slice 174 D2)."""
 
@@ -268,7 +244,7 @@ class ProducerOnlyRecord(BaseModel, frozen=True):
     skipped: list[str]  # every other top-level step, in definition order
 
 
-class RunState(BaseModel):
+class RunState(OwnedRecord):
     """Complete persisted state of a pipeline run."""
 
     schema_version: int = _SCHEMA_VERSION
@@ -277,8 +253,6 @@ class RunState(BaseModel):
     params: dict[str, object]
     execution_mode: ExecutionMode = ExecutionMode.SDK
     started_at: datetime
-    updated_at: datetime
-    status: str  # ExecutionStatus string value
     current_step: str | None = None
     completed_steps: list[StepState] = []
     checkpoint: CheckpointState | None = None
@@ -286,11 +260,8 @@ class RunState(BaseModel):
 
     pool_selections: list[dict[str, object]] = []
 
-    # Liveness and progress (schema v5, slice 174 D2). None in v3/v4 files.
-    owner: RunOwner | None = None
-    heartbeat_at: datetime | None = None
+    # Progress (schema v5, slice 174 D2). None in v3/v4 files.
     active_step: str | None = None  # the step running now; current_step keeps its meaning
-    progress_at: datetime | None = None  # last step start, item start or step completion
     active_item: ActiveItem | None = None
 
     # Absolute source path when the run started from a pipeline file; None for
@@ -407,7 +378,7 @@ class RunScan:
     unreadable: list[UnreadableRun]
 
 
-def _unreadable(path: Path, exc: Exception) -> UnreadableRun:
+def unreadable_run(path: Path, exc: Exception) -> UnreadableRun:
     try:
         mtime: datetime | None = datetime.fromtimestamp(path.stat().st_mtime, UTC)
     except OSError:
@@ -464,6 +435,8 @@ def _default_runs_dir() -> Path:
 
 class StateManager:
     """Manages pipeline run state files on disk."""
+
+    kind = RecordKind.RUN
 
     def __init__(self, runs_dir: Path | None = None) -> None:
         self._runs_dir = runs_dir if runs_dir is not None else _default_runs_dir()
@@ -956,7 +929,7 @@ class StateManager:
             try:
                 states.append(self._load_raw(path))
             except STATE_READ_ERRORS as exc:
-                unreadable.append(_unreadable(path, exc))
+                unreadable.append(unreadable_run(path, exc))
         return RunScan(states, unreadable)
 
     def _state_files(self) -> list[Path]:

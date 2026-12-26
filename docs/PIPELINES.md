@@ -1319,6 +1319,8 @@ sq pipelines show P4 --path        # just the path, e.g. for $EDITOR
 
 **Launching from another program.** `sq run P4 152 --background` starts the run in a process that outlives the caller and prints one JSON object: the run's id, its log and its process, or why it did not start. `sq run --resume <run-id> --background` continues one the same way. See [Commands § run --background](COMMANDS.md#run---background).
 
+Reviews started with [`sq review --background`](COMMANDS.md#review---background) are waited on with the same command, and `--kind review` or `--kind all` lists and prunes them.
+
 Without `--background`, every fresh run prints `run_id=<id>` on its own line to stderr before its first step. To choose the id yourself, pass `sq run P4 152 --run-id <id>`: letters, digits, `.`, `_` and `-`, starting with a letter or digit, at most 128 characters. It fails if a run with that id already exists, and can't be combined with `--resume`. Use `sq runs wait <id>` for the outcome; its exit codes are the stable contract, while the run-state file is internal.
 
 `sq runs list` shows running runs, paused and failed runs with the step `sq run --resume <run-id>` restarts at, and completed batch runs that still have flagged or not-run items, as `N items in <each-step>` (plus `(K accept)` for items `--decision accept` can take). On a terminal the columns fit its width, cutting the widest with `…`; piped output is never cut.

@@ -7,6 +7,7 @@ import json
 import logging
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
@@ -19,14 +20,35 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from squadron.cli.background.start_failure import StartFailure, printed_failure
+from squadron.cli.background.start_hook import current_start_hook
 from squadron.cli.commands.cwd_resolution import resolve_repo_cwd
 from squadron.cli.commands.param_parsing import STRAY_PARAM_COMMAND
+from squadron.cli.commands.review_background import OPTION_HELP as BACKGROUND_OPTION_HELP
+from squadron.cli.commands.review_background import background_review
 from squadron.cli.commands.review_model_param import PARAM_OPTION_HELP, resolve_review_model
+from squadron.cli.commands.review_output import OutputMode
+from squadron.cli.commands.review_progress import (
+    ReviewStart,
+    current_review_job,
+    mark_started,
+    note_end,
+    note_failed,
+    note_not_saved,
+    review_start,
+    unnamed_target,
+)
 from squadron.cli.commands.review_recipe import CliPersist, CliRecipeReview, run_recipe_cli
 from squadron.cli.commands.review_revise import (
     refuse_revise_model_without_max,
     run_review_revise,
     validate_max_options,
+)
+from squadron.cli.commands.review_start_checks import (
+    check_git,
+    check_rules_file,
+    empty_scope_kind,
+    require_rules_file,
 )
 from squadron.config.manager import get_config
 from squadron.core.models import Effort
@@ -47,9 +69,14 @@ from squadron.models.aliases import (
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.judge import judge_verdict
 from squadron.pipeline.actions.review_recipe import recipe_isolation_failure
+from squadron.pipeline.background_review import ReviewType
+from squadron.pipeline.review_job import ReviewFailureKind
+from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.project_rules.errors import ProjectRulesError
+from squadron.providers.base import ProfileName
 from squadron.providers.errors import ProviderError
 from squadron.recipes.model_ref import (
+    MissingKeyError,
     RecipeRef,
     ReviewModelError,
     resolve_review_model_ref,
@@ -67,7 +94,7 @@ from squadron.review.git_utils import (
     resolve_slice_diff_range,
 )
 from squadron.review.models import ReviewResult, Severity, Verdict
-from squadron.review.parts import review_parts, worst_verdict
+from squadron.review.parts import ReviewPart, review_parts, worst_verdict
 from squadron.review.persistence import (
     NO_GATING_FINDINGS_LINE,
     TASKS_DIR,
@@ -82,6 +109,7 @@ from squadron.review.persistence import (
 )
 from squadron.review.profile_resolution import resolve_review_profile, review_profile_source
 from squadron.review.review_client import run_review_with_profile
+from squadron.review.reviews_dir import unnamed_reviews_dir
 from squadron.review.rounds.gating_scope import OutsideChange, apply_code_diff_scope
 from squadron.review.rounds.sections import (
     OUTSIDE_CHANGE_COLUMNS,
@@ -144,14 +172,6 @@ _SEVERITY_COLORS: dict[Severity, str] = {
 # ---------------------------------------------------------------------------
 # Output helpers
 # ---------------------------------------------------------------------------
-
-
-class OutputMode(StrEnum):
-    """The ``--output`` values."""
-
-    TERMINAL = "terminal"
-    JSON = "json"
-    FILE = "file"
 
 
 def display_result(
@@ -442,6 +462,7 @@ def _save_and_report(
     project_name: str | None = None,
     json_stdout: bool = False,
     saved_paths: list[Path] | None = None,
+    reviews_dir: Path | None = None,
 ) -> bool:
     """Persist a review, reporting either where it landed or why it did not.
 
@@ -463,18 +484,44 @@ def _save_and_report(
             result,
             review_type,
             as_json=as_json,
+            reviews_dir=reviews_dir,
             input_file=input_file,
             name_suffix=name_suffix,
             target=target,
             project_name=project_name,
         )
     except OSError as exc:
+        note_not_saved(exc)
         _report_console(json_stdout).print(f"[red]Review not saved: {escape(str(exc))}[/red]")
         return False
     _report_console(json_stdout).print(f"[green]Saved review to {escape(str(path))}[/green]")
     if saved_paths is not None:
         saved_paths.append(Path(path))
     return True
+
+
+@dataclass(frozen=True)
+class _SavePlace:
+    """What a review is saved as, and where."""
+
+    target: SaveTargetProtocol
+    project_name: str | None
+    reviews_dir: Path | None  # None is the project's
+
+
+def _slice_place(
+    slice_info: SliceInfo | None, document: str | None, cwd: str, rules_source: RulesSource
+) -> _SavePlace | None:
+    """Where the review of a slice goes. Without one only a background review is saved (484 D5)."""
+    if slice_info is None:
+        return _unnamed_place(document, cwd, rules_source)
+    target = SliceTarget(slice_info, cwd=cwd, rules_source=rules_source)
+    return _SavePlace(target, slice_info["project"], None)
+
+
+def _unnamed_place(document: str | None, cwd: str, rules_source: RulesSource) -> _SavePlace | None:
+    target = unnamed_target(document, cwd, rules_source)
+    return None if target is None else _SavePlace(target, None, unnamed_reviews_dir())
 
 
 def _report_console(json_stdout: bool) -> Console:
@@ -499,6 +546,7 @@ def _exit_on(verdict: Verdict, outcome: SaveOutcome) -> None:
     An UNKNOWN verdict exits 1 whatever the save did: a script gating on the exit
     code must not take a review nobody could read for a pass (issue #360).
     """
+    note_end()
     if verdict == Verdict.FAIL:
         raise typer.Exit(code=2)
     if verdict == Verdict.UNKNOWN or outcome == SaveOutcome.UNSAVED:
@@ -566,8 +614,7 @@ def load_review_rules_or_exit(
             guide_rules_dir=guide_rules_dir(cwd) if cwd is not None else None,
         )
     except ProjectRulesError as exc:
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from exc
+        raise printed_failure(StartFailureKind.INVALID_PARAMETER, str(exc)) from exc
 
 
 def named_rules_file(flag: str | None, cwd: str = ".") -> str | None:
@@ -594,11 +641,8 @@ def _resolve_rules_content(rules_path: str | None) -> str | None:
     """Read rules file content if a path is provided."""
     if not rules_path:
         return None
-    path = Path(rules_path)
-    if not path.is_file():
-        rprint(f"[red]Error: Rules file not found: {escape(str(rules_path))}[/red]")
-        raise typer.Exit(code=1)
-    return path.read_text()
+    require_rules_file(rules_path)
+    return Path(rules_path).read_text()
 
 
 def _resolve_arch_file(num: str) -> str:
@@ -610,8 +654,7 @@ def _resolve_arch_file(num: str) -> str:
     try:
         return resolve_arch_file(int(num))
     except FileNotFoundError as exc:
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from None
+        raise printed_failure(StartFailureKind.TARGET_NOT_FOUND, str(exc)) from None
 
 
 def _resolve_slice_number(num: str) -> SliceInfo:
@@ -629,25 +672,29 @@ def _resolve_slice_number(num: str) -> SliceInfo:
             "Install it with: [bold]npm install -g @context-forge/cli[/bold]\n"
             "Then run: [bold]sq install-commands[/bold]"
         )
-        raise typer.Exit(code=1) from None
-    except (ContextForgeError, ValueError) as exc:
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from exc
+        raise StartFailure(
+            StartFailureKind.CF_MISSING, "Context Forge (cf) is not installed or not on PATH."
+        ) from None
+    except ContextForgeError as exc:
+        raise printed_failure(StartFailureKind.CF_FAILED, str(exc)) from exc
+    except ValueError as exc:
+        raise printed_failure(StartFailureKind.TARGET_NOT_FOUND, str(exc)) from exc
 
 
 def _slice_for_path(path: str, kind: DocumentKind) -> SliceInfo | None:
     """The slice a conventionally named input path belongs to (#142), or None.
 
-    None leaves the review unsaved, which the save step reports as not persistable.
+    None leaves the review without a name. In the foreground it is then not saved, which the
+    save step reports as not persistable.
     """
     try:
         return slice_for_document(
             path, kind, lambda index: resolve_slice_info(ContextForgeClient(), index)
         )
     except (ContextForgeNotAvailable, ContextForgeError, ValueError) as exc:
-        # The review still runs and its result still prints; only the save is lost,
-        # and this says why.
-        _logger.warning("Could not match %s to a slice, so the review will not be saved: %s", path, exc)
+        # The review still runs. This says why it is not saved, or not under the slice.
+        outcome = "will not be saved" if current_start_hook() is None else "is saved without a name"
+        _logger.warning("Could not match %s to a slice, so the review %s: %s", path, outcome, exc)
         return None
 
 
@@ -674,8 +721,7 @@ def _reject_unknown_alias(
         require_known_model(name, profile_source=profile_source)
     except UnknownModelAliasError as exc:
         # Same message and close matches as the pipeline pre-run check (#175).
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from None
+        raise printed_failure(StartFailureKind.CLASSIFICATION_FAILED, str(exc)) from None
 
 
 def _resolve_model_and_profile(
@@ -783,8 +829,7 @@ def _exit_on_missing_inputs(inputs: dict[str, str]) -> None:
     silently absent, and the model reviews a document it never saw (issue #18).
     """
     for key, value in missing_input_files(inputs):
-        rprint(f"[red]Error: {escape(str(key))} file not found: {escape(str(value))}[/red]")
-        raise typer.Exit(code=1)
+        raise printed_failure(StartFailureKind.TARGET_NOT_FOUND, f"{key} file not found: {value}")
 
 
 def _gate_task_parts(part_inputs: list[dict[str, str]]) -> dict[str, ReviewResult]:
@@ -795,15 +840,16 @@ def _gate_task_parts(part_inputs: list[dict[str, str]]) -> dict[str, ReviewResul
         return gate_task_files(part_inputs)
     except TaskFileReadError as exc:
         # Process boundary: report the unreadable file and exit; never skip the scan.
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from exc
+        raise printed_failure(StartFailureKind.TARGET_NOT_FOUND, str(exc)) from exc
 
 
 def _classify_or_exit(
     name: str | None,
     profile_flag: str | None,
     template: ReviewTemplate,
-    inputs: dict[str, str],
+    *,
+    recipe_dir: Path,
+    has_diff: bool,
     no_tools: bool,
     caller_rules: bool,
 ) -> RecipeRef | None:
@@ -815,16 +861,17 @@ def _classify_or_exit(
         ref = resolve_review_model_ref(
             name,
             profile_source=review_profile_source(profile_flag is not None, template),
-            search_dirs=production_recipe_dirs(Path(inputs.get("cwd") or ".")),
+            search_dirs=production_recipe_dirs(recipe_dir),
             template=template,
-            has_diff=bool(inputs.get("diff")),
+            has_diff=has_diff,
             explicit_profile=profile_flag,
             no_tools=no_tools,
             caller_rules=caller_rules,
         )
+    except MissingKeyError as exc:
+        raise printed_failure(StartFailureKind.MISSING_CREDENTIAL, str(exc)) from None
     except ReviewModelError as exc:
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from None
+        raise printed_failure(StartFailureKind.CLASSIFICATION_FAILED, str(exc)) from None
     if not isinstance(ref, RecipeRef):
         return None
     # The same per-reviewer `tools: false` check a pipeline review step gets (#306).
@@ -832,9 +879,74 @@ def _classify_or_exit(
         ref.recipe, action_type=ActionType.REVIEW, step_name=CLI_STEP_NAME
     )
     if refusal is not None:
-        rprint(f"[red]Error: {escape(str(refusal.error))}[/red]")
-        raise typer.Exit(code=1)
+        raise printed_failure(StartFailureKind.CLASSIFICATION_FAILED, str(refusal.error))
     return ref
+
+
+@dataclass(frozen=True)
+class SingleModel:
+    """The one model of a review without a recipe, and what its alias sets."""
+
+    #: ``None`` leaves the choice to the provider.
+    model: str | None
+    profile: str
+    allows_tools: bool
+    max_output_tokens: int | None
+    effort: Effort | None
+
+
+@dataclass(frozen=True)
+class ResolvedReviewer:
+    """Who runs a review, worked out before any call."""
+
+    #: The alias or the recipe as given; ``None`` when nothing names a model.
+    name: str | None
+    runs: SingleModel | RecipeRef
+    #: Every alias that is called, with the profile it signs in with.
+    profiles: tuple[tuple[str | None, str], ...]
+
+
+def resolve_reviewer(
+    template_name: str,
+    template: ReviewTemplate,
+    *,
+    model_flag: str | None,
+    profile_flag: str | None,
+    recipe_dir: Path,
+    has_diff: bool,
+    no_tools: bool = False,
+    caller_rules: bool = False,
+) -> ResolvedReviewer:
+    """Turn the flags and the config into the recipe or the model that reviews.
+
+    *recipe_dir* is the directory whose project recipes count. A name that cannot run
+    prints the error and exits 1.
+    """
+    # flag → per-template config → config → template default. The capabilities are read
+    # from the alias name, before resolution collapses it to a model id (slice 266).
+    name = _resolve_model(model_flag, template, template_name)
+    recipe = _classify_or_exit(
+        name,
+        profile_flag,
+        template,
+        recipe_dir=recipe_dir,
+        has_diff=has_diff,
+        no_tools=no_tools,
+        caller_rules=caller_rules,
+    )
+    if recipe is not None:
+        members = dict.fromkeys(recipe.recipe.member_aliases)
+        return ResolvedReviewer(
+            name,
+            recipe,
+            tuple((alias, resolve_model_alias(alias)[1] or ProfileName.SDK) for alias in members),
+        )
+    allows_tools = model_allows_tools(name)
+    max_output_tokens = model_max_output_tokens(name)
+    effort = model_effort(name)
+    model, profile = _resolve_model_and_profile(model_flag, profile_flag, template, template_name)
+    single = SingleModel(model, profile, allows_tools, max_output_tokens, effort)
+    return ResolvedReviewer(name, single, ((name, profile),))
 
 
 def _require_persist(
@@ -842,11 +954,11 @@ def _require_persist(
 ) -> CliPersist[SaveOutcome]:
     """Only the subcommands that hand over their save step run recipes."""
     if persist is None:
-        rprint(
-            f"[red]Error: recipe '{escape(ref.recipe.name)}' is not supported here; recipe "
-            "reviews run from sq review code, pr, slice, tasks and arch.[/red]"
+        raise printed_failure(
+            StartFailureKind.CLASSIFICATION_FAILED,
+            f"recipe '{ref.recipe.name}' is not supported here; recipe "
+            "reviews run from sq review code, pr, slice, tasks and arch.",
         )
-        raise typer.Exit(code=1)
     return persist
 
 
@@ -870,6 +982,7 @@ def _run_review_command(
     persist: CliPersist[SaveOutcome] | None = None,
     changed_files: tuple[str, ...] = (),
     caller_rules: bool = False,
+    start: ReviewStart | None = None,
 ) -> ReviewResult:
     """Common logic for running a review and displaying results.
 
@@ -880,6 +993,9 @@ def _run_review_command(
 
     ``caller_rules`` is ``caller_gave_rules``'s answer: a recipe whose reviewer runs a command
     is refused then, since the command would not get them (slice 957 D2).
+
+    ``start`` is what a background review starts here, once everything was checked and
+    before the first model call.
 
     ``failure_target`` and ``no_save`` govern what happens when the provider
     raises: a failure artifact is written into the review's own slot so the
@@ -921,13 +1037,19 @@ def _run_review_command(
         rules_content = loaded.content
         selected_rules += loaded.language_rules
 
-    # Resolve model from flag → per-template config → config → template default
-    # Read the tool_use capability from the alias name before resolution
-    # collapses it to a model id, after which the alias metadata is
-    # unrecoverable (slice 266).
-    alias_name = _resolve_model(model_flag, template, template_name)
-    recipe = _classify_or_exit(alias_name, profile_flag, template, inputs, no_tools, caller_rules)
-    if recipe is not None:
+    reviewer = resolve_reviewer(
+        template_name,
+        template,
+        model_flag=model_flag,
+        profile_flag=profile_flag,
+        recipe_dir=Path(inputs.get("cwd") or "."),
+        has_diff=bool(inputs.get("diff")),
+        no_tools=no_tools,
+        caller_rules=caller_rules,
+    )
+    mark_started(start, reviewer)
+    runs = reviewer.runs
+    if isinstance(runs, RecipeRef):
         review = CliRecipeReview(
             template=template,
             inputs=inputs,
@@ -935,22 +1057,16 @@ def _run_review_command(
             verbosity=verbosity,
             no_tools=no_tools,
             language_rules=selected_rules,
-            persist=_require_persist(persist, recipe),
+            persist=_require_persist(persist, runs),
             changed_files=list(changed_files),
         )
-        result = run_recipe_cli(recipe, review, json_stdout=output == OutputMode.JSON)
+        result = run_recipe_cli(runs, review, json_stdout=output == OutputMode.JSON)
         display_result(result, output, output_path, verbosity)
         if verbosity >= 1 and output != OutputMode.JSON and result.recipe is not None:
             rprint(escape(result.recipe.stage_section))
         if result.verdict is Verdict.UNKNOWN:
             raise typer.Exit(code=1)
         return result
-    allows_tools = model_allows_tools(alias_name)
-    max_output_tokens = model_max_output_tokens(alias_name)
-    effort = model_effort(alias_name)
-    resolved_model, resolved_profile = _resolve_model_and_profile(
-        model_flag, profile_flag, template, template_name
-    )
 
     try:
         result = asyncio.run(
@@ -958,19 +1074,20 @@ def _run_review_command(
                 template,
                 inputs,
                 rules_content,
-                resolved_model,
-                resolved_profile,
+                runs.model,
+                runs.profile,
                 verbosity=verbosity,
-                model_allows_tools=allows_tools,
+                model_allows_tools=runs.allows_tools,
                 no_tools=no_tools,
                 convention_root=convention_root,
                 setting_sources_override=setting_sources_override,
-                max_output_tokens=max_output_tokens,
-                effort=effort,
-                alias=alias_name,
+                max_output_tokens=runs.max_output_tokens,
+                effort=runs.effort,
+                alias=reviewer.name,
             )
         )
     except RateLimitError as exc:
+        note_failed(ReviewFailureKind.PROVIDER_ERROR, str(exc))
         rprint("[red]Error: Rate limited by the API. Please wait a moment and try again.[/red]")
         raise typer.Exit(code=1) from exc
     except ProviderError as exc:
@@ -979,27 +1096,34 @@ def _run_review_command(
         # Escaped: provider messages can carry brackets that are not Rich tags.
         rprint(f"[red]Error: Review failed — {escape(str(exc))}[/red]")
         rprint(f"[dim]  {escape(RunCost.from_error(exc).summary_line())}[/dim]")
+        reason = str(exc)
         if failure_target is not None and not no_save:
             saved = save_provider_failure(
                 exc,
                 template_name,
                 failure_target,
-                model=resolved_model,
+                model=runs.model,
                 source_document=inputs.get("input"),
                 tools_given=(
                     list(template.allowed_tools)
-                    if template.allowed_tools and allows_tools and not no_tools
+                    if template.allowed_tools and runs.allows_tools and not no_tools
                     else None
                 ),
                 reviewed_sha=resolve_reviewed_sha(inputs.get("cwd") or "."),
                 cwd=inputs.get("cwd"),
                 name_suffix=failure_name_suffix,
-                profile=resolved_profile,
+                profile=runs.profile,
             )
             if saved is not None:
                 rprint(f"[yellow]Provider failure recorded: {escape(str(saved))}[/yellow]")
+                reason += f"\nProvider failure recorded: {Path(saved).absolute()}"
+        note_failed(ReviewFailureKind.PROVIDER_ERROR, reason)
         raise typer.Exit(code=1) from exc
     except Exception as exc:
+        if current_review_job() is not None:
+            # Nobody watches a background review, so its log has to say where this came from.
+            _logger.exception("the review ended on an unexpected error")
+        note_failed(None, str(exc))
         # Escaped: provider messages can carry brackets that are not Rich tags.
         rprint(f"[red]Error: Review failed — {escape(str(exc))}[/red]")
         raise typer.Exit(code=1) from exc
@@ -1055,6 +1179,7 @@ async def _execute_review(
 
 
 @review_app.command("slice", **STRAY_PARAM_COMMAND)
+@background_review(ReviewType.SLICE)
 def review_slice(
     ctx: typer.Context,
     input_file: str = typer.Argument(help="Document to review (or slice number)"),
@@ -1086,6 +1211,7 @@ def review_slice(
     use_json: bool = typer.Option(False, "--json", help="Output and save as JSON instead of markdown"),
     no_save: bool = typer.Option(False, "--no-save", help="Suppress review file save"),
     rules_dir_flag: str | None = typer.Option(None, "--rules-dir", help="Rules directory override"),
+    background: bool = typer.Option(False, "--background", help=BACKGROUND_OPTION_HELP),
 ) -> None:
     """Run a slice design review."""
     model = resolve_review_model(model, param)
@@ -1104,43 +1230,52 @@ def review_slice(
     if input_file.isdigit():
         slice_info = _resolve_slice_number(input_file)
         if not slice_info["design_file"]:
-            rprint(f"[red]Error: No design file for slice {slice_info['index']}.[/red]")
-            raise typer.Exit(code=1)
+            raise printed_failure(
+                StartFailureKind.TARGET_NOT_FOUND, f"No design file for slice {slice_info['index']}."
+            )
         input_file = slice_info["design_file"]
         against = slice_info["arch_file"]
     else:
         slice_info = _slice_for_path(input_file, DocumentKind.SLICE)
 
+    review_cwd, resolved_rules_dir, rules_source = _resolve_review_cwd(cwd, rules_dir_flag)
+    start = review_start(
+        ReviewType.SLICE,
+        input_file if slice_info is None else str(slice_info["index"]),
+        named=slice_info is not None,
+        directory=review_cwd,
+    )
     if not against:
-        rprint("[red]Error: --against is required when not using a slice number.[/red]")
-        raise typer.Exit(code=1)
+        raise printed_failure(
+            StartFailureKind.MISSING_PARAMETER, "--against is required when not using a slice number."
+        )
 
     if use_json:
         output = OutputMode.JSON
 
     verbosity = _resolve_verbosity(verbose)
-    review_cwd, resolved_rules_dir, rules_source = _resolve_review_cwd(cwd, rules_dir_flag)
     inputs = {
         "input": input_file,
         "against": against,
         "cwd": review_cwd,
     }
 
+    place = None if no_save else _slice_place(slice_info, input_file, review_cwd, rules_source)
+
     def save(result: ReviewResult, paths: list[Path]) -> SaveOutcome:
         return _resolve_save_outcome(
             no_save=no_save,
-            # Bound before the closure so the narrowing survives into it: a checker
-            # cannot carry `persistable=... is not None` across the lambda boundary.
-            target=slice_info,
-            save=lambda info: _save_and_report(
+            target=place,
+            save=lambda place: _save_and_report(
                 result,
                 "slice",
-                SliceTarget(info, cwd=review_cwd, rules_source=rules_source),
+                place.target,
                 as_json=use_json,
                 json_stdout=output == OutputMode.JSON,
                 input_file=input_file,
-                project_name=info["project"],
+                project_name=place.project_name,
                 saved_paths=paths,
+                reviews_dir=place.reviews_dir,
             ),
             review_type="slice",
         )
@@ -1159,6 +1294,7 @@ def review_slice(
         failure_target=slice_info,
         no_save=no_save,
         persist=persist,
+        start=start,
     )
 
     _exit_on(result.verdict, persist.run(result))
@@ -1189,6 +1325,7 @@ def _arch_slice_info(index: int, input_file: str) -> SliceInfo:
 
 
 @review_app.command("arch", **STRAY_PARAM_COMMAND)
+@background_review(ReviewType.ARCH)
 def review_arch(
     input_file: str = typer.Argument(help="Architecture document to review (path or initiative index)"),
     cwd: str | None = typer.Option(None, "--cwd", help="Working directory (default: config or .)"),
@@ -1210,6 +1347,7 @@ def review_arch(
     use_json: bool = typer.Option(False, "--json", help="Output and save as JSON instead of markdown"),
     no_save: bool = typer.Option(False, "--no-save", help="Suppress review file save"),
     rules_dir_flag: str | None = typer.Option(None, "--rules-dir", help="Rules directory override"),
+    background: bool = typer.Option(False, "--background", help=BACKGROUND_OPTION_HELP),
 ) -> None:
     """Review an architecture document on its own merits."""
     model = resolve_review_model(model, param)
@@ -1223,43 +1361,45 @@ def review_arch(
 
     verbosity = _resolve_verbosity(verbose)
     review_cwd, resolved_rules_dir, rules_source = _resolve_review_cwd(cwd, rules_dir_flag)
+    start = review_start(
+        ReviewType.ARCH,
+        input_file if arch_index is None else str(arch_index),
+        named=arch_index is not None,
+        directory=review_cwd,
+    )
     inputs = {
         "input": input_file,
         "cwd": review_cwd,
     }
-    # Built before the run, not inside the save closure: a provider failure
-    # never reaches that closure, and without a target there is nothing to
-    # name the failure artifact after.
-    arch_failure_target = _arch_slice_info(arch_index, input_file) if arch_index is not None else None
+    # Only an index names a review. A path stays without a name, also when it is the
+    # document of an initiative (484 D4).
+    failure_target: SliceInfo | None = None
+    place: _SavePlace | None
+    if arch_index is None:
+        place = _unnamed_place(input_file, review_cwd, rules_source)
+    else:
+        # A provider failure is saved under a slice. The review itself never is, or it
+        # would say targetKind: slice.
+        failure_target = _arch_slice_info(arch_index, input_file)
+        arch_target = ArchTarget(arch_index, input_file, cwd=review_cwd, rules_source=rules_source)
+        place = _SavePlace(arch_target, failure_target["project"], None)
 
     def save(result: ReviewResult, paths: list[Path]) -> SaveOutcome:
         return _resolve_save_outcome(
             no_save=no_save,
-            target=arch_index,
-            save=lambda index: _save_arch(result, index, paths),
+            target=place,
+            save=lambda place: _save_and_report(
+                result,
+                "arch",
+                place.target,
+                as_json=use_json,
+                json_stdout=output == OutputMode.JSON,
+                input_file=input_file,
+                project_name=place.project_name,
+                saved_paths=paths,
+                reviews_dir=place.reviews_dir,
+            ),
             review_type="arch",
-        )
-
-    def _save_arch(result: ReviewResult, index: int, paths: list[Path]) -> bool:
-        # Always ArchTarget, never SliceTarget. The reuse of arch_failure_target
-        # that stood here was unreachable in its SliceTarget branch's negation:
-        # this closure runs only when arch_index is not None, which is exactly
-        # when arch_failure_target is not None, so every persisted arch review
-        # rendered targetKind: slice. _arch_slice_info survives for
-        # save_provider_failure alone (D1); the save path names itself from the
-        # document, which is what ArchTarget is for.
-        arch_target: SaveTargetProtocol = ArchTarget(
-            index, input_file, cwd=review_cwd, rules_source=rules_source
-        )
-        return _save_and_report(
-            result,
-            "arch",
-            arch_target,
-            as_json=use_json,
-            json_stdout=output == OutputMode.JSON,
-            input_file=input_file,
-            project_name=cf_project_name(),
-            saved_paths=paths,
         )
 
     persist = CliPersist(save)
@@ -1273,15 +1413,17 @@ def review_arch(
         profile_flag=profile,
         no_tools=no_tools,
         rules_dir=resolved_rules_dir,
-        failure_target=arch_failure_target,
+        failure_target=failure_target,
         no_save=no_save,
         persist=persist,
+        start=start,
     )
 
     _exit_on(result.verdict, persist.run(result))
 
 
 @review_app.command("tasks", **STRAY_PARAM_COMMAND)
+@background_review(ReviewType.TASKS)
 def review_tasks(
     ctx: typer.Context,
     input_file: str = typer.Argument(help="Task breakdown file to review (or slice number)"),
@@ -1311,6 +1453,7 @@ def review_tasks(
     use_json: bool = typer.Option(False, "--json", help="Output and save as JSON instead of markdown"),
     no_save: bool = typer.Option(False, "--no-save", help="Suppress review file save"),
     rules_dir_flag: str | None = typer.Option(None, "--rules-dir", help="Rules directory override"),
+    background: bool = typer.Option(False, "--background", help=BACKGROUND_OPTION_HELP),
 ) -> None:
     """Run a task plan review.
 
@@ -1337,26 +1480,35 @@ def review_tasks(
     if input_file.isdigit():
         slice_info = _resolve_slice_number(input_file)
         if not slice_info["task_files"]:
-            rprint(f"[red]Error: No task file for slice {slice_info['index']}.[/red]")
-            raise typer.Exit(code=1)
+            raise printed_failure(
+                StartFailureKind.TARGET_NOT_FOUND, f"No task file for slice {slice_info['index']}."
+            )
         if not slice_info["design_file"]:
-            rprint(f"[red]Error: No design file for slice {slice_info['index']}.[/red]")
-            raise typer.Exit(code=1)
+            raise printed_failure(
+                StartFailureKind.TARGET_NOT_FOUND, f"No design file for slice {slice_info['index']}."
+            )
         task_file_paths = [str(TASKS_DIR / f) for f in slice_info["task_files"]]
         against = slice_info["design_file"]
     else:
         task_file_paths = [input_file]
         slice_info = _slice_for_path(input_file, DocumentKind.TASKS)
 
+    review_cwd, resolved_rules_dir, rules_source = _resolve_review_cwd(cwd, rules_dir_flag)
+    start = review_start(
+        ReviewType.TASKS,
+        input_file if slice_info is None else str(slice_info["index"]),
+        named=slice_info is not None,
+        directory=review_cwd,
+    )
     if not against:
-        rprint("[red]Error: --against is required when not using a slice number.[/red]")
-        raise typer.Exit(code=1)
+        raise printed_failure(
+            StartFailureKind.MISSING_PARAMETER, "--against is required when not using a slice number."
+        )
 
     if use_json:
         output = OutputMode.JSON
 
     verbosity = _resolve_verbosity(verbose)
-    review_cwd, resolved_rules_dir, rules_source = _resolve_review_cwd(cwd, rules_dir_flag)
 
     results: list[tuple[str, ReviewResult]] = []
     # Seeded with the least-serious outcome; each part's own outcome is folded
@@ -1364,37 +1516,44 @@ def review_tasks(
     outcome = SaveOutcome.SUPPRESSED
     parts = review_parts(task_file_paths)
     part_inputs = [{"input": part.input_path, "against": against, "cwd": review_cwd} for part in parts]
+    # Without a slice there is one part: the path as given.
+    place = None if no_save else _slice_place(slice_info, input_file, review_cwd, rules_source)
 
     def _save_part(
-        part_result: ReviewResult, path: str, suf: str | None, paths: list[Path] | None = None
+        part_result: ReviewResult, path: str, suf: str | None, paths: list[Path]
     ) -> SaveOutcome:
-        def _save(info: SliceInfo) -> bool:
+        def _save(place: _SavePlace) -> bool:
             return _save_and_report(
                 part_result,
                 "tasks",
-                SliceTarget(info, cwd=review_cwd, rules_source=rules_source),
+                place.target,
                 as_json=use_json,
                 json_stdout=output == OutputMode.JSON,
                 input_file=path,
                 name_suffix=suf,
-                project_name=info["project"],
+                project_name=place.project_name,
                 saved_paths=paths,
+                reviews_dir=place.reviews_dir,
             )
 
-        return _resolve_save_outcome(
-            no_save=no_save, target=slice_info, save=_save, review_type="tasks"
+        return _resolve_save_outcome(no_save=no_save, target=place, save=_save, review_type="tasks")
+
+    def _persist_part(part: ReviewPart) -> CliPersist[SaveOutcome]:
+        return CliPersist(
+            lambda result, paths: _save_part(result, part.input_path, part.name_suffix, paths)
         )
 
     # Any merge step in any part stops the whole review: offending parts get the
     # gate's FAIL result in their own slot, clean parts get nothing, no model runs.
     gate_results = _gate_task_parts(part_inputs)
     if gate_results:
+        mark_started(start, None)
         for part in parts:
             gated = gate_results.get(part.input_path)
             if gated is not None:
                 display_result(gated, output, output_path, verbosity)
                 results.append((part.input_path, gated))
-                outcome = _worst_outcome(outcome, _save_part(gated, part.input_path, part.name_suffix))
+                outcome = _worst_outcome(outcome, _persist_part(part).run(gated))
         _exit_on(Verdict.FAIL, outcome)
         return
 
@@ -1407,9 +1566,7 @@ def review_tasks(
             )
         # The suffix is bound before the run so a provider failure lands in this
         # part's own slot, the same one its success path would write.
-        persist = CliPersist(
-            lambda r, paths, task_path=task_path, suffix=suffix: _save_part(r, task_path, suffix, paths)
-        )
+        persist = _persist_part(part)
         result = _run_review_command(
             "tasks",
             inputs,
@@ -1424,6 +1581,7 @@ def review_tasks(
             no_save=no_save,
             failure_name_suffix=suffix,
             persist=persist,
+            start=start,
         )
         results.append((task_path, result))
         # Every part is saved before the next runs: the reviews have already been
@@ -1434,6 +1592,7 @@ def review_tasks(
 
 
 @review_app.command("code", **STRAY_PARAM_COMMAND)
+@background_review(ReviewType.CODE)
 def review_code(
     ctx: typer.Context,
     slice_number: str | None = typer.Argument(
@@ -1476,6 +1635,7 @@ def review_code(
         "--fan",
         help="Fan-out width (reserved for slice 182; not yet functional)",
     ),
+    background: bool = typer.Option(False, "--background", help=BACKGROUND_OPTION_HELP),
 ) -> None:
     """Run a code review."""
     model = resolve_review_model(model, param)
@@ -1501,6 +1661,26 @@ def review_code(
 
     review_cwd, code_rules_dir, rules_source = _resolve_review_cwd(cwd, rules_dir_flag)
 
+    slice_index = int(slice_number) if slice_number is not None and slice_number.isdigit() else None
+    reviewed = diff or commit or files if slice_index is None else str(slice_index)
+    if not reviewed:
+        if slice_number is not None:
+            raise printed_failure(
+                StartFailureKind.INVALID_PARAMETER,
+                f"slice number '{slice_number}' is not numeric; "
+                "provide a numeric slice, --diff, or --files.",
+            )
+        raise printed_failure(
+            StartFailureKind.MISSING_PARAMETER,
+            "provide a slice number, --diff, --commit, or --files.",
+        )
+    start = review_start(ReviewType.CODE, reviewed, named=slice_index is not None, directory=review_cwd)
+    rules_file = None if no_rules else named_rules_file(rules)
+    if start is not None:
+        if slice_index is not None or diff or commit:
+            check_git()
+        check_rules_file(rules_file)
+
     # A user-supplied --diff is normalized whether or not a slice number came
     # with it: `sq review code 118 --diff main` overrides the range but keeps
     # the slice's metadata for saving, and that ref needs merge-base semantics
@@ -1512,42 +1692,30 @@ def review_code(
             diff = normalize_diff_spec(diff, review_cwd)
         except DiffSpecError as exc:
             _logger.error("review code: %s", exc)
-            rprint(f"[red]Error: {escape(str(exc))}[/red]")
-            raise typer.Exit(code=1) from exc
+            raise printed_failure(StartFailureKind.INVALID_PARAMETER, str(exc)) from exc
 
     if commit:
         if diff:
-            rprint("[red]Error: --commit and --diff cannot be combined; pass one.[/red]")
-            raise typer.Exit(code=1)
+            raise printed_failure(
+                StartFailureKind.INVALID_PARAMETER, "--commit and --diff cannot be combined; pass one."
+            )
         # Already an explicit range — it must not be normalized again.
         try:
             diff = commit_diff_spec(commit, review_cwd)
         except DiffSpecError as exc:
             _logger.error("review code: %s", exc)
-            rprint(f"[red]Error: {escape(str(exc))}[/red]")
-            raise typer.Exit(code=1) from exc
+            raise printed_failure(StartFailureKind.INVALID_PARAMETER, str(exc)) from exc
 
     slice_info: SliceInfo | None = None
-    if slice_number is not None and slice_number.isdigit():
-        slice_info = _resolve_slice_number(slice_number)
+    if slice_index is not None:
+        slice_info = _resolve_slice_number(str(slice_index))
         if not diff:
             # resolve_slice_diff_range already yields an explicit range — it
             # must not be normalized again.
             try:
-                diff = resolve_slice_diff_range(int(slice_number), review_cwd)
+                diff = resolve_slice_diff_range(slice_index, review_cwd)
             except DiffRangeUnresolvedError as exc:
-                rprint(f"[red]Error: {escape(str(exc))}[/red]")
-                raise typer.Exit(code=1) from exc
-
-    if not slice_info and not diff and not files:
-        if slice_number is not None:
-            rprint(
-                f"[red]Error: slice number '{slice_number}' is not numeric; "
-                "provide a numeric slice, --diff, or --files.[/red]"
-            )
-        else:
-            rprint("[red]Error: provide a slice number, --diff, --commit, or --files.[/red]")
-        raise typer.Exit(code=1)
+                raise printed_failure(StartFailureKind.NOTHING_TO_REVIEW, str(exc)) from exc
 
     if use_json:
         output = OutputMode.JSON
@@ -1560,8 +1728,7 @@ def review_code(
         try:
             changed_files = assert_reviewable_scope(diff, review_cwd, exclude_patterns)
         except EmptyScopeError as exc:
-            rprint(f"[red]Error: {escape(str(exc))}[/red]")
-            raise typer.Exit(code=1) from exc
+            raise printed_failure(empty_scope_kind(exc), str(exc)) from exc
 
     verbosity = _resolve_verbosity(verbose)
 
@@ -1570,7 +1737,7 @@ def review_code(
     resolved_rules_dir: Path | None = None
 
     if not no_rules:
-        manual_content = _resolve_rules_content(named_rules_file(rules))
+        manual_content = _resolve_rules_content(rules_file)
 
         # Changed-file paths drive language auto-detection for the rules load.
         resolved_rules_dir = code_rules_dir
@@ -1600,18 +1767,21 @@ def review_code(
     if exclude_patterns:
         inputs["diff_exclude_patterns"] = ",".join(exclude_patterns)
 
+    place = None if no_save else _slice_place(slice_info, None, review_cwd, rules_source)
+
     def save(result: ReviewResult, paths: list[Path]) -> SaveOutcome:
         return _resolve_save_outcome(
             no_save=no_save,
-            target=slice_info,
-            save=lambda info: _save_and_report(
+            target=place,
+            save=lambda place: _save_and_report(
                 result,
                 "code",
-                SliceTarget(info, cwd=review_cwd, rules_source=rules_source),
+                place.target,
                 as_json=use_json,
                 json_stdout=output == OutputMode.JSON,
-                project_name=info["project"],
+                project_name=place.project_name,
                 saved_paths=paths,
+                reviews_dir=place.reviews_dir,
             ),
             review_type="code",
         )
@@ -1642,6 +1812,7 @@ def review_code(
         persist=persist,
         changed_files=tuple(changed_files),
         caller_rules=caller_gave_rules(no_rules=no_rules, rules=rules, rules_dir=rules_dir_flag),
+        start=start,
     )
 
     _exit_on(result.verdict, persist.run(result))

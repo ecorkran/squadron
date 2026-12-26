@@ -18,7 +18,14 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from typing import BinaryIO
 
-from squadron.cli.background.messages import Message, MessageName, MessageReader, NoMessage, send
+from squadron.cli.background.messages import (
+    Description,
+    Message,
+    MessageName,
+    MessageReader,
+    NoMessage,
+    send,
+)
 from squadron.cli.background.worker import WorkerArgument
 
 _logger = logging.getLogger(__name__)
@@ -48,6 +55,7 @@ class WorkerStart:
     go_sent: bool  # the worker may have recorded something
     failure: dict[str, object] | None = None  # set for FAILED
     exit_code: int | None = None  # None while the worker runs
+    description: Description | None = None  # the last one the worker sent
 
     @property
     def receipt(self) -> bool:
@@ -98,6 +106,7 @@ class _Start:
         self._process = process
         self._connection = connection
         self._go_sent = False
+        self._description: Description | None = None
 
     def wait(self, ready_by: float) -> WorkerStart:
         try:
@@ -118,13 +127,19 @@ class _Start:
     def _exchange(self, ready_by: float) -> Message | NoMessage:
         """The message that decides, or why there is none."""
         reader = MessageReader(self._connection)
-        received = reader.receive(ready_by)
-        if received != Message(MessageName.READY):
+        received = self._receive(reader, ready_by)
+        if not isinstance(received, Message) or received.name is not MessageName.READY:
             return received
         self._go_sent = True  # before it is sent: an interrupt may come in between
         if not send(self._connection, Message(MessageName.GO)):
             return NoMessage.CLOSED
-        return reader.receive(time.monotonic() + STARTED_TIMEOUT_S)
+        return self._receive(reader, time.monotonic() + STARTED_TIMEOUT_S)
+
+    def _receive(self, reader: MessageReader, deadline: float) -> Message | NoMessage:
+        received = reader.receive(deadline)
+        if isinstance(received, Message) and received.description is not None:
+            self._description = received.description
+        return received
 
     def _result(self, received: Message | NoMessage) -> StartResult:
         if received == Message(MessageName.STARTED) and self._go_sent:
@@ -141,7 +156,14 @@ class _Start:
             pass  # it is stopped like any other
 
     def _ended(self, result: StartResult, failure: dict[str, object] | None = None) -> WorkerStart:
-        return WorkerStart(result, self._process.pid, self._go_sent, failure, self._process.returncode)
+        return WorkerStart(
+            result,
+            self._process.pid,
+            self._go_sent,
+            failure,
+            self._process.returncode,
+            self._description,
+        )
 
     def _stop(self) -> None:
         """End the worker and everything it started, and reap it.

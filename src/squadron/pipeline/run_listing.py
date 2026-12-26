@@ -15,13 +15,15 @@ from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
 
+from squadron.pipeline.background_review import BackgroundReview
 from squadron.pipeline.batch_report import BatchReport
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.models import PipelineDefinition
+from squadron.pipeline.owned_record import RUNNING_STATUS, RecordKind
 from squadron.pipeline.run_document import (
-    RUN_KIND,
     UNTRUSTED_PAUSE_TEXT,
     checkpoint_document,
+    listed_review_document,
     resume_options_document,
     unfinished_pause_document,
 )
@@ -42,15 +44,17 @@ from squadron.pipeline.run_resume import (
     resolve_resume,
     run_definition_loader,
 )
-from squadron.pipeline.state import RUNNING_STATUS, ActiveItem, RunState, StateManager
+from squadron.pipeline.state import ActiveItem, RunState, StateManager
 from squadron.review.git_utils import checkout_root
 
 
 @dataclass(frozen=True)
 class RunSummary:
+    """One row: a run, or the background review in ``review`` (slice 484)."""
+
     run_id: str
-    pipeline: str
-    params: dict[str, object]
+    pipeline: str | None  # this and params are None for a review
+    params: dict[str, object] | None
     status: str  # RunState.status (D10)
     resume: ResumePoint | None
     problem: ResumeProblem | None  # set only when resume is None
@@ -66,6 +70,7 @@ class RunSummary:
     unfinished_pause: dict[str, object] | None = None
     project_root: str | None = None  # None for runs recorded before slice 481
     log_path: str | None = None  # None for a run that never was in the background
+    review: BackgroundReview | None = None
 
 
 @dataclass(frozen=True)
@@ -74,7 +79,9 @@ class RunListing:
 
     rows: list[RunSummary]
     unavailable: dict[str, str]  # pipeline -> loader message
-    unplaced_runs: int = 0  # left out by a project filter: their checkout cannot be told
+    # Left out by a project filter: their checkout cannot be told.
+    unplaced_runs: int = 0
+    unplaced_reviews: int = 0
 
     @property
     def unavailable_runs(self) -> int:
@@ -148,7 +155,8 @@ def listing_document(listing: RunListing) -> list[dict[str, object]]:
     """``sq runs list --json``: one entry per row, keys documented in docs/COMMANDS.md."""
     return [
         {
-            "kind": RUN_KIND,
+            "kind": (RecordKind.RUN if row.review is None else RecordKind.REVIEW).value,
+            "review": None if row.review is None else listed_review_document(row.review),
             "run_id": row.run_id,
             "pipeline": row.pipeline,
             "params": row.params,
@@ -162,7 +170,7 @@ def listing_document(listing: RunListing) -> list[dict[str, object]]:
             "checkpoint": row.checkpoint,
             "resume_options": row.resume_options,
             "unfinished_pause": row.unfinished_pause,
-            "untrusted_text": list(UNTRUSTED_PAUSE_TEXT),
+            "untrusted_text": list(UNTRUSTED_PAUSE_TEXT) if row.review is None else [],
         }
         for row in listing.rows
     ]

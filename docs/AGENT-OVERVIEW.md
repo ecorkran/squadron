@@ -85,28 +85,29 @@ A *slice* is one numbered unit of planned work. It has a design document, then a
 ## What you can build
 
 ```bash
-# A review loop: review, revise, review again, up to three rounds
+# Review and revise, up to three rounds
 sq review slice 31 --max 3 --revise-model sonnet
 
 # Your own pipeline: write project-documents/user/pipelines/my-pipeline.yaml, then check it
 sq run my-pipeline --validate
 
-# A comparison of two models on a past design
+# Two models compared on a past design
 sq replay run --phase design --slice 31 --config sonnet --config haiku --reviewer opus --max-revisions 1 --yes
 ```
 
-A handoff: `/sq:summary` in one session, `/sq:summary --restore` in the next.
-
 ## Following a run
 
-With `--background` a run outlives your session:
+With `--background` a run or review outlives your session:
 
 ```bash
 sq run P4 31 --run-id design-31 --background
+sq review code 31 --background
 sq runs wait design-31 --timeout 0 --json
 ```
 
-The first returns JSON; if `started` is false, `failure` says why. In the second, `outcome` `timed_out` means still running; without `--timeout` it waits.
+The first two return JSON with `run_id`; if `started` is false, `failure` says why. In the last, `outcome` `timed_out` means still running; without `--timeout` it waits.
+
+**A review.** Wait for it by its `run_id`; `reviews` then has verdict and file. If it failed, start it again. `sq runs list --kind all` shows both.
 
 **Failed or orphaned.** `sq run --resume <id> --background` continues at the step that stopped. If `failure.kind` is `cost_cap`, resume only if more spending is allowed.
 
@@ -120,12 +121,12 @@ The first returns JSON; if `started` is false, `failure` says why. In the second
 ## Limits
 
 - One phase pipeline (`P4`, `P6` and so on) per checkout; a second is refused. Separate git worktrees can run in parallel. `fix` pipelines skip that check: never run two together.
-- Without `--background`, a run ends with its window or session. It then reads `orphaned` and can be resumed.
-- `--background` refuses a new run while the same work is paused; `--new` overrides. Without a terminal, plain `sq run` never checks.
+- Without `--background`, a run or review ends with its session.
+- `--background` refuses a new run while the same work is paused; `--new` overrides.
 - Reviews and pipelines cost money or subscription allowance, and need a signed-in provider.
 - A CONCERNS review exits 0. Read the verdict, not the exit code.
-- A slice number works only in a project set up with Context Forge.
-- `P6`, `P456` and other implementing pipelines merge the slice branch locally after its review, unless `-p merge=false`.
+- Slice numbers need a project set up with Context Forge.
+- Implementing pipelines (`P6`, `P456`) merge the slice branch locally after its review, unless `-p merge=false`.
 - `sq review pr` posts nothing without `--post`.
 - `bash`, for models that use squadron's own tools, is not sandboxed.
 - Inside a run, do not review your own work: the pipeline does.

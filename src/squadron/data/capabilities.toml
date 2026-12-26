@@ -31,6 +31,7 @@ commands = [
 ]
 
 [capability.tools]
+start_review = "Starts a review of a document, code or a pull request in the background and returns its id."
 read_review = "Reads a saved review: its verdict, its findings and what was done about each."
 record_finding_outcome = "Records whether a review finding was fixed, wrong, intended or not worth fixing."
 
@@ -44,8 +45,8 @@ commands = ["sq run", "sq pipelines list", "sq runs list", "sq runs wait", "/sq:
 list_pipelines = "Lists the pipelines a project can run, with their purpose and parameters."
 start_pipeline = "Starts a pipeline in the background and returns a receipt with its run id."
 resume_run = "Continues a paused, failed or orphaned run, with an answer if the pause needs one."
-list_runs = "Lists running and resumable runs, for one project or for all."
-check_run = "Reports where a run stands: its status, pause, failure and reviews."
+list_runs = "Lists running and resumable runs, and background reviews, for one project or for all."
+check_run = "Reports where a run or a review stands: its status, pause, failure and reviews."
 
 [[capability]]
 name = "watch-run"

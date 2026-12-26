@@ -12,8 +12,9 @@ from typer.testing import CliRunner
 from squadron.cli.app import app
 from squadron.cli.commands.run import _refuse_live_run  # pyright: ignore[reportPrivateUsage]
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult
+from squadron.pipeline.owned_record import RUNNING_STATUS, RunOwner
 from squadron.pipeline.run_claim import claim_lock
-from squadron.pipeline.state import RUNNING_STATUS, RunOwner, StateManager
+from squadron.pipeline.state import StateManager
 from tests.pipeline.liveness_support import exited_pid
 from tests.pipeline.pause_support import PIPELINE, WORK_STEP, plain_pause, single, write_definition
 

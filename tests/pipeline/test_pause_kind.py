@@ -9,6 +9,7 @@ import pytest
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
 from squadron.pipeline.models import ActionResult
+from squadron.pipeline.owned_record import RUNNING_STATUS
 from squadron.pipeline.pause_kind import (
     CheckpointKind,
     checkpoint_kind,
@@ -16,7 +17,7 @@ from squadron.pipeline.pause_kind import (
     failure_kind_of,
     unfinished_pause_kind,
 )
-from squadron.pipeline.state import RUNNING_STATUS, RunState, StateManager
+from squadron.pipeline.state import RunState, StateManager
 from tests.pipeline.pause_support import over_limit_run, paused_run
 
 

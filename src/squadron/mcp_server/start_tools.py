@@ -1,11 +1,12 @@
-"""The tools that start a run: ``sq run --background`` (slice 483 D2, D3, D6, D9)."""
+"""The tools that start a run or a review in the background (slice 483 D2, D3, D6, D9; 484 D9)."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Self
 
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator, Field, model_validator
 
 from squadron.mcp_server.sq_command import run_start
 from squadron.mcp_server.tool_spec import (
@@ -21,6 +22,7 @@ from squadron.mcp_server.tool_spec import (
     ToolSpec,
     in_thread,
 )
+from squadron.pipeline.background_review import ReviewType
 from squadron.pipeline.batch_report import ItemDecision
 from squadron.pipeline.recorded_directory import (
     RecordedRunError,
@@ -39,6 +41,7 @@ _START_KEYS = (
     "run_id",
     "pipeline",
     "resumed",
+    "review",
     "working_directory",
     "log_path",
     "pid",
@@ -166,5 +169,88 @@ RESUME_RUN = ToolSpec(
     output_keys=_START_KEYS,
     hints=STARTS_A_RUN,
     run=_resume_run,
+    server_time_limit=False,
+)
+
+
+@dataclass(frozen=True)
+class _Takes:
+    """What ``sq review`` takes for one type, beside what every type has."""
+
+    options: tuple[str, ...] = ()
+    needs_target: bool = False
+
+
+#: By type; the arguments' names are those of the options.
+_REVIEWS = {
+    ReviewType.SLICE: _Takes(("against",), needs_target=True),
+    ReviewType.TASKS: _Takes(("against",), needs_target=True),
+    ReviewType.ARCH: _Takes(needs_target=True),
+    ReviewType.CODE: _Takes(("diff",)),
+    ReviewType.PR: _Takes(("post", "inline")),  # sq says itself that it needs a target
+}
+#: The arguments that not every type has.
+_OWN_OPTIONS = ("against", "diff", "post", "inline")
+
+
+class StartReviewArguments(ToolArguments):
+    directory: Directory
+    review_type: Annotated[ReviewType, OneOf(tuple(ReviewType))]
+    target: Annotated[
+        NonBlank | None,
+        Field(
+            description="A slice number, for arch an initiative number; the path of a document; "
+            "or a pull request, by number or URL."
+        ),
+    ] = None
+    against: Annotated[
+        NonBlank | None,
+        Field(description="slice and tasks: the parent document, when target is a path."),
+    ] = None
+    diff: Annotated[NonBlank | None, Field(description="code: a git ref or range.")] = None
+    model: Annotated[NonBlank | None, Field(description="A model alias or a recipe.")] = None
+    post: Annotated[bool, Field(description="pr: publish the review on the pull request.")] = False
+    inline: Annotated[
+        bool, Field(description="pr: with post, also publish the findings beside the code.")
+    ] = False
+
+    @model_validator(mode="after")
+    def _fit_the_type(self) -> Self:
+        takes = _REVIEWS[self.review_type]
+        # ``post: false`` asks for nothing, so it is no mistake for any type.
+        given = [name for name in _OWN_OPTIONS if getattr(self, name)]
+        if unused := [name for name in given if name not in takes.options]:
+            raise ValueError(f"a review of type {self.review_type} has no {', '.join(unused)}")
+        if takes.needs_target and self.target is None:
+            raise ValueError(f"a review of type {self.review_type} needs a target")
+        return self
+
+
+async def _start_review(arguments: StartReviewArguments) -> Document:
+    named = {"against": arguments.against, "diff": arguments.diff, "model": arguments.model}
+    options = [f"--{name}={value}" for name, value in named.items() if value is not None]
+    options += [f"--{name}" for name in ("post", "inline") if getattr(arguments, name) is True]
+    # After ``--`` a target cannot be read as an option, such as one that posts.
+    positional = [] if arguments.target is None else [arguments.target]
+    return await run_start(
+        ["review", arguments.review_type.value, "--background", *options, "--", *positional],
+        arguments.directory,
+    )
+
+
+START_REVIEW = ToolSpec(
+    name="start_review",
+    details=(
+        "The call returns when the review has started, not when it ends; follow it with check_run, "
+        "which then names the saved file for read_review. The file replaces that of an earlier "
+        "review of the same target. slice, tasks and arch need a target; code reviews a slice's "
+        "changes or a diff; pr needs a pull request as its target. post publishes the review to "
+        "the pull request under the user's account: set it only when the user asked for that. "
+        "While a review of the target is going on, the error review_running names it."
+    ),
+    arguments=StartReviewArguments,
+    output_keys=_START_KEYS,
+    hints=STARTS_A_RUN,
+    run=_start_review,
     server_time_limit=False,
 )

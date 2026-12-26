@@ -14,9 +14,10 @@ from squadron.cli.app import app
 from squadron.cli.background.messages import Message, MessageName
 from squadron.cli.background.start_hook import StartHook
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult
+from squadron.pipeline.owned_record import RunOwner
 from squadron.pipeline.run_lock import RunLockHeldError, project_run_lock
 from squadron.pipeline.start_failure_kind import StartFailureKind
-from squadron.pipeline.state import RunOwner, RunState, StateManager
+from squadron.pipeline.state import RunState, StateManager
 from tests.cli.background.fake_launcher import FakeLauncher
 
 _RUN = "squadron.cli.commands.run"

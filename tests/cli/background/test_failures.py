@@ -8,18 +8,14 @@ and a failed resume leaves the record as it was.
 from __future__ import annotations
 
 import json
-import sys
 
 import pytest
-from typer.testing import CliRunner
 
-from squadron.cli.app import app
-from squadron.cli.background import launcher
 from squadron.pipeline.run_lock import project_run_lock
 from squadron.pipeline.start_failure_kind import StartFailureKind as Kind
-from tests.cli.background.failure_cases import NEW_RUN_CASES, RUN, Case
+from tests.cli.background.failure_cases import NEW_RUN_CASES, RUN, Case, run_case
 from tests.cli.background.resume_failure_cases import EARLIER_OUTPUT, NO_RECORD, RESUME_CASES
-from tests.cli.background.stand_in import COMMAND, StandIn
+from tests.cli.background.review_failure_cases import REVIEW_CASES
 from tests.cli.background.support import Finished, Scratch
 
 WITH_HOLDER = {Kind.CHECKOUT_LOCKED, Kind.RUN_LIVE}
@@ -30,15 +26,7 @@ def _run(case: Case, scratch: Scratch, monkeypatch: pytest.MonkeyPatch) -> Finis
     if case.kind is Kind.CHECKOUT_LOCKED:
         with project_run_lock(str(scratch.project)):
             return scratch.run_sq(*arguments)
-    if case.stand_in is None:
-        return scratch.run_sq(*arguments)
-    monkeypatch.setattr(COMMAND, StandIn(case.stand_in))
-    # Long enough for a loaded machine to start Python and to write a record.
-    monkeypatch.setattr(launcher, "READY_TIMEOUT_S", 3.0)
-    monkeypatch.setattr(launcher, "END_TIMEOUT_S", 30.0)
-    monkeypatch.setattr(sys, "argv", ["sq", *arguments])
-    result = CliRunner().invoke(app, arguments)
-    return Finished(result.exit_code, result.stdout, result.stderr)
+    return run_case(case, arguments, scratch, monkeypatch)
 
 
 def _contents(scratch: Scratch) -> dict[str, bytes | None]:
@@ -72,7 +60,7 @@ def _failed_start(
 
 
 def test_every_kind_has_a_case() -> None:
-    cases = [*NEW_RUN_CASES.values(), *RESUME_CASES.values()]
+    cases = [*NEW_RUN_CASES.values(), *RESUME_CASES.values(), *REVIEW_CASES.values()]
     assert {case.kind for case in cases} == set(Kind)
 
 

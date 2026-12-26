@@ -192,24 +192,18 @@ def _refuse_verifiers(recipe: Recipe, template: ReviewTemplate, has_diff: bool) 
             f"template '{template.name}' has no diff input here",
         )
     for alias in verifiers:
-        if (reason := _unfit_alias_reason("verifier", alias)) is not None:
+        if (reason := unusable_alias_reason("verifier", alias)) is not None:
             raise _refuse(recipe, reason)
-        if (reason := _missing_key_reason("verifier", alias)) is not None:
+        if (reason := missing_key_reason("verifier", alias)) is not None:
             raise MissingKeyError(str(_refuse(recipe, reason)))
 
 
 def unusable_alias_reason(role: str, alias: str) -> str | None:
-    """Why *alias* cannot check claims against code as *role*, or ``None`` when it can.
+    """Why *alias* could not check a claim against code as *role* even with a key, or ``None``.
 
-    It must be allowed tools, and have a provider profile whose own key variable is set.
-    Only that variable is read: the auth strategy would also accept ``OPENAI_API_KEY``
-    for any profile. A profile with no key variable has nothing to check.
+    It must be allowed tools, and have a known provider profile. ``missing_key_reason()`` is
+    asked next.
     """
-    return _unfit_alias_reason(role, alias) or _missing_key_reason(role, alias)
-
-
-def _unfit_alias_reason(role: str, alias: str) -> str | None:
-    """Why *alias* could not check a claim even with a key: no tools, or no known profile."""
     if not model_allows_tools(alias):
         return f"{role} '{alias}' has tool_use = false and could not read the code to check a claim"
     _, profile_name = resolve_model_alias(alias)
@@ -222,10 +216,15 @@ def _unfit_alias_reason(role: str, alias: str) -> str | None:
     return None
 
 
-def _missing_key_reason(role: str, alias: str) -> str | None:
-    """Which key variable of *alias*'s profile is unset, or ``None``. The profile must exist."""
+def missing_key_reason(role: str, alias: str) -> str | None:
+    """Which key variable of *alias*'s profile is unset, or ``None``.
+
+    For an alias without an ``unusable_alias_reason()``, so its profile exists. Only the
+    profile's own variable is read: the auth strategy would also accept ``OPENAI_API_KEY``
+    for any profile. A profile with no key variable has nothing to check.
+    """
     _, profile_name = resolve_model_alias(alias)
-    assert profile_name is not None  # _unfit_alias_reason
+    assert profile_name is not None  # unusable_alias_reason
     profile = get_profile(profile_name)
     if profile.api_key_env is not None and not os.environ.get(profile.api_key_env):
         return f"{role} '{alias}' needs {profile.api_key_env}, which is unset or empty"

@@ -13,12 +13,14 @@ from pathlib import Path
 
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.review_outputs import ReviewOutputKey
+from squadron.pipeline.background_review import BackgroundReview, SavedReview
 from squadron.pipeline.batch_report import BatchReport
 from squadron.pipeline.convergence import severity_counts
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.failure_kind import (
     AGENT_TEXT_KEY,
 )
+from squadron.pipeline.owned_record import RecordKind
 from squadron.pipeline.pause_kind import (
     action_metadata,
     action_outputs,
@@ -27,10 +29,10 @@ from squadron.pipeline.pause_kind import (
     last_step,
 )
 from squadron.pipeline.run_document import (
-    RUN_KIND,
     UNTRUSTED_PAUSE_TEXT,
     checkpoint_document,
     resume_options_document,
+    review_document,
     unfinished_pause_document,
 )
 from squadron.pipeline.run_liveness import RunLiveness
@@ -49,12 +51,14 @@ _logger = logging.getLogger(__name__)
 
 #: The keys whose text can come from a model, a document or a provider (481 D4).
 UNTRUSTED_TEXT = (*UNTRUSTED_PAUSE_TEXT, "failure.message", "failure.agent_text")
+#: A review never pauses and has no agent (484 D7).
+UNTRUSTED_REVIEW_TEXT = ("failure.message",)
 
 
 def run_outcome(
     run_id: str,
     outcome: WaitOutcome,
-    state: RunState | None,
+    state: RunState | BackgroundReview | None,
     load_definition: DefinitionLoader | None = None,
     *,
     runs_dir: Path,
@@ -62,6 +66,8 @@ def run_outcome(
     unrecorded_directory: Path | None = None,
 ) -> dict[str, object]:
     """The outcome document for *run_id*; *state* is ``None`` when it could not be read.
+
+    A background review has every key of a run (484 D7). It needs only *liveness*.
 
     *runs_dir* holds the batch reports of completed runs. *liveness* is what the wait last
     saw of a run still ``running``.
@@ -71,6 +77,8 @@ def run_outcome(
     doc: dict[str, object] = {"run_id": run_id, "outcome": outcome.value}
     if state is None:
         return doc
+    if isinstance(state, BackgroundReview):
+        return doc | _review_outcome(state, liveness)
     definitions = DefinitionCache(load_definition or run_definition_loader(unrecorded_directory))
     resume, problem = resolve_resume(state, runs_dir, definitions, BatchReport.load, liveness)
     if problem is not None:
@@ -79,7 +87,8 @@ def run_outcome(
     # Loaded by now for any run that is paused or has a resume point; no other needs it.
     definition = definitions.get(state) if paused or resume is not None else None
     return doc | {
-        "kind": RUN_KIND,
+        "kind": RecordKind.RUN.value,
+        "review": None,
         "status": state.status,
         "pipeline": state.pipeline,
         "started_at": state.started_at.isoformat(),
@@ -92,6 +101,40 @@ def run_outcome(
         "unfinished_pause": unfinished_pause_document(state, resume, definition),
         "reviews": _reviews(state),
         "untrusted_text": list(UNTRUSTED_TEXT),
+    }
+
+
+def _review_outcome(review: BackgroundReview, liveness: RunLiveness | None) -> dict[str, object]:
+    failure = review.failure
+    return {
+        "kind": RecordKind.REVIEW.value,
+        "review": review_document(review),
+        "status": review.status,
+        "pipeline": None,
+        "started_at": review.started_at.isoformat(),
+        "updated_at": review.updated_at.isoformat(),
+        "liveness": None if liveness is None else liveness.value,
+        "log_path": review.log_path,
+        "checkpoint": None,
+        "failure": None
+        if failure is None
+        else {"kind": failure.kind, "step": None, "message": failure.message, "agent_text": None},
+        "resume_options": None,
+        "unfinished_pause": None,
+        "reviews": [_saved_review_entry(review, saved) for saved in review.reviews],
+        "untrusted_text": list(UNTRUSTED_REVIEW_TEXT),
+    }
+
+
+def _saved_review_entry(review: BackgroundReview, saved: SavedReview) -> dict[str, object]:
+    return {
+        "path": saved.path,
+        "paths": None,
+        "template": review.review_type.template.value,
+        "verdict": saved.verdict.value,
+        "step": None,
+        "round": None,
+        "counts": saved.counts,
     }
 
 

@@ -11,8 +11,9 @@ import pytest
 
 from squadron.core.file_lock import lock_exclusive_nowait
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult
+from squadron.pipeline.owned_record import RunOwner
 from squadron.pipeline.run_claim import CLAIM_LOCK_NAME, CLAIM_WAIT_S, RunLiveError, claim_lock
-from squadron.pipeline.state import RunOwner, StateManager
+from squadron.pipeline.state import StateManager
 
 ROUNDS = 20
 
@@ -22,7 +23,8 @@ CLAIMER = """
 import sys
 from pathlib import Path
 from squadron.pipeline.run_claim import RunLiveError
-from squadron.pipeline.state import RunOwner, StateManager
+from squadron.pipeline.owned_record import RunOwner
+from squadron.pipeline.state import StateManager
 
 manager = StateManager(runs_dir=Path(sys.argv[1]))
 print("up", flush=True)

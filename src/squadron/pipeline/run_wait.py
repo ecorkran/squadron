@@ -16,8 +16,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Protocol
 
 from squadron.pipeline.executor import ExecutionStatus
+from squadron.pipeline.owned_record import RUNNING_STATUS, OwnedRecord, RecordKind
 from squadron.pipeline.run_liveness import (
     LivenessAssessment,
     ProcessCheck,
@@ -26,7 +28,7 @@ from squadron.pipeline.run_liveness import (
     format_duration,
     process_alive,
 )
-from squadron.pipeline.state import RUNNING_STATUS, STATE_READ_ERRORS, RunState, StateManager
+from squadron.pipeline.state import STATE_READ_ERRORS
 
 _logger = logging.getLogger(__name__)
 
@@ -63,15 +65,28 @@ _TERMINAL_OUTCOMES: dict[str, WaitOutcome] = {
 }
 
 
+class RecordStore[RecordT: OwnedRecord](Protocol):
+    """Where a wait reads records from.
+
+    ``load()`` raises ``FileNotFoundError`` for an id without a record, and one of
+    ``STATE_READ_ERRORS`` for a record that cannot be read.
+    """
+
+    @property
+    def kind(self) -> RecordKind: ...
+
+    def load(self, run_id: str) -> RecordT: ...
+
+
 @dataclass(frozen=True)
-class WaitResult:
+class WaitResult[RecordT: OwnedRecord]:
     outcome: WaitOutcome
-    state: RunState | None  # the last state read; None when it could not be read
+    state: RecordT | None  # the last state read; None when it could not be read
     liveness: RunLiveness | None = None  # at the last poll; None unless the run was ``running``
 
 
-def wait_for_run(
-    state_manager: StateManager,
+def wait_for_run[RecordT: OwnedRecord](
+    store: RecordStore[RecordT],
     run_id: str,
     *,
     timeout: float | None,
@@ -82,7 +97,7 @@ def wait_for_run(
     hostname: str | None = None,
     process_alive: ProcessCheck = process_alive,
     after: datetime | None = None,
-) -> WaitResult:
+) -> WaitResult[RecordT]:
     """Re-read *run_id*'s state every *poll_interval* until it leaves ``running``.
 
     ``timeout=None`` waits indefinitely; a caller that needs a bound passes one.
@@ -93,10 +108,10 @@ def wait_for_run(
     resume waits here until the resumed process has written a newer state.
     """
     host = socket.gethostname() if hostname is None else hostname
-    watch = _LivenessWatch(run_id)
+    watch = _LivenessWatch(store.kind, run_id)
     deadline = None if timeout is None else clock() + timeout
     while True:
-        outcome, state = _poll(state_manager, run_id)
+        outcome, state = _poll(store, run_id)
         liveness: RunLiveness | None = None
         if _already_seen(outcome, state, after):
             outcome = None
@@ -108,28 +123,32 @@ def wait_for_run(
             outcome = WaitOutcome.TIMED_OUT
         if outcome is not None:
             if outcome is not WaitOutcome.COMPLETED:
-                _logger.warning("wait on run %s ended: %s", run_id, outcome)
+                _logger.warning("wait on %s %s ended: %s", store.kind, run_id, outcome)
             return WaitResult(outcome, state, liveness)
         # The last sleep before a deadline is cut short so the timeout is not overshot.
         sleep(poll_interval if deadline is None else min(poll_interval, deadline - clock()))
 
 
-def _already_seen(outcome: WaitOutcome | None, state: RunState | None, after: datetime | None) -> bool:
+def _already_seen(
+    outcome: WaitOutcome | None, state: OwnedRecord | None, after: datetime | None
+) -> bool:
     """True when *state* is the finished or paused state the caller saw at *after*."""
     if after is None or state is None or outcome not in _TERMINAL_OUTCOMES.values():
         return False
     return state.updated_at <= after
 
 
-def _poll(state_manager: StateManager, run_id: str) -> tuple[WaitOutcome | None, RunState | None]:
+def _poll[RecordT: OwnedRecord](
+    store: RecordStore[RecordT], run_id: str
+) -> tuple[WaitOutcome | None, RecordT | None]:
     """The run's outcome (``None`` while it is still running) and the state read."""
     try:
-        state = state_manager.load(run_id)
+        state = store.load(run_id)
     except FileNotFoundError:
         return WaitOutcome.NOT_FOUND, None
     except STATE_READ_ERRORS as exc:
         # Files are replaced atomically, so a failed read is a real fault, not a race.
-        _logger.warning("run %s state unreadable: %s", run_id, exc)
+        _logger.warning("%s %s state unreadable: %s", store.kind, run_id, exc)
         return WaitOutcome.UNREADABLE, None
     if state.status == RUNNING_STATUS:
         return None, state
@@ -140,6 +159,7 @@ def _poll(state_manager: StateManager, run_id: str) -> tuple[WaitOutcome | None,
 class _LivenessWatch:
     """Applies D8's policy across polls: orphaned ends the wait; stale is logged once."""
 
+    kind: RecordKind
     run_id: str
     stale: bool = field(default=False)
 
@@ -153,19 +173,20 @@ class _LivenessWatch:
                 self.stale = True
                 overdue = assessment.heartbeat_age
                 _logger.warning(
-                    "run %s heartbeat overdue by %s; still waiting",
+                    "%s %s heartbeat overdue by %s; still waiting",
+                    self.kind,
                     self.run_id,
                     "unknown" if overdue is None else format_duration(overdue),
                 )
             case RunLiveness.LIVE if self.stale:
                 self.stale = False
-                _logger.info("run %s heartbeat resumed", self.run_id)
+                _logger.info("%s %s heartbeat resumed", self.kind, self.run_id)
             case _:
                 pass  # unowned, live, or still stale: keep waiting as before
         return None
 
 
-def orphaned_message(run_id: str, state: RunState | None) -> str:
+def orphaned_message(run_id: str, state: OwnedRecord | None, kind: RecordKind = RecordKind.RUN) -> str:
     """The stderr line for an orphaned wait: names the process that is gone."""
     pid = "unknown" if state is None or state.owner is None else str(state.owner.pid)
-    return f"sq runs wait: run {run_id} orphaned (process {pid} gone)"
+    return f"sq runs wait: {kind} {run_id} orphaned (process {pid} gone)"

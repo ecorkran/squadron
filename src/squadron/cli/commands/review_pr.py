@@ -18,11 +18,12 @@ from rich import print as rprint
 from rich.console import Console
 from rich.markup import escape
 
+from squadron.cli.background.start_failure import StartFailure, printed_failure
 from squadron.cli.commands.cwd_resolution import resolve_repo_cwd
 from squadron.cli.commands.pr import (
     code_host_logging,
+    fetch_pull_request,
     render_code_host_error,
-    resolve_and_fetch_pull_request,
 )
 from squadron.cli.commands.review import (
     SaveOutcome,
@@ -34,8 +35,11 @@ from squadron.cli.commands.review import (
     code_review_model,
     load_review_rules_or_exit,
     named_rules_file,
+    resolve_reviewer,
     review_app,
 )
+from squadron.cli.commands.review_background import OPTION_HELP as BACKGROUND_OPTION_HELP
+from squadron.cli.commands.review_background import background_review
 from squadron.cli.commands.review_pr_from import check_from_options, post_saved_review
 from squadron.cli.commands.review_pr_judge import (
     apply_judgement,
@@ -45,13 +49,31 @@ from squadron.cli.commands.review_pr_judge import (
     run_judge,
 )
 from squadron.cli.commands.review_pr_post import post_review
+from squadron.cli.commands.review_pr_start import resolve_for_review, with_judge
+from squadron.cli.commands.review_progress import (
+    failing_as,
+    mark_started,
+    note_failed,
+    note_not_saved,
+    note_posted,
+    review_start,
+)
 from squadron.cli.commands.review_recipe import CliPersist
+from squadron.cli.commands.review_start_checks import (
+    check_rules_file,
+    code_host_kind,
+    code_host_message,
+    empty_scope_kind,
+)
 from squadron.codehost.errors import CodeHostError
 from squadron.codehost.models import PullRequestRecord, ResolvedPullRequest
 from squadron.codehost.protocol import CodeHost
 from squadron.codehost.worktree import ScratchWorktree, WorktreeError
 from squadron.config.manager import get_config
 from squadron.integrations.context_forge import cf_project_name
+from squadron.pipeline.background_review import ReviewType
+from squadron.pipeline.review_job import ReviewFailureKind
+from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.recipes.pr_judge import JudgeError, Judgement
 from squadron.review.git_utils import EmptyScopeError, assert_reviewable_scope
 from squadron.review.models import ReviewResult
@@ -228,6 +250,7 @@ class PrTarget:
 
 
 @review_app.command("pr")
+@background_review(ReviewType.PR)
 def review_pr(
     ctx: typer.Context,
     target: str | None = typer.Argument(
@@ -310,17 +333,18 @@ def review_pr(
             "(for example F002,F007)."
         ),
     ),
+    background: bool = typer.Option(False, "--background", help=BACKGROUND_OPTION_HELP),
 ) -> None:
     """Review a pull request's code over its fetched merge-base range."""
     if dry_run and not post:
         # Not a silent no-op: "print what would be posted" is meaningless when
         # nothing would be posted (D3).
         rprint("[red]--dry-run requires --post[/red]")
-        raise typer.Exit(code=1)
+        raise StartFailure(StartFailureKind.INVALID_PARAMETER, "--dry-run requires --post")
 
     if inline and not post:
         rprint("[red]--inline requires --post[/red]")
-        raise typer.Exit(code=1)
+        raise StartFailure(StartFailureKind.INVALID_PARAMETER, "--inline requires --post")
 
     check_from_options(ctx, post=post, from_file=from_file, drop=drop)
 
@@ -348,13 +372,47 @@ def review_pr(
         )
         return
 
+    load_all_templates()
+    code_template = get_template("code")
+    # A pull request always has a diff.
+    reviewer_name = code_review_model(model, recipe_can_run=not no_tools and profile is None)
+    caller_rules = caller_gave_rules(
+        no_rules=no_rules, rules=rules, rules_dir=rules_dir_flag, cwd=checkout_cwd
+    )
+
     try:
-        host, resolved, fetched = resolve_and_fetch_pull_request(target, checkout_cwd)
+        host, locator, resolved = resolve_for_review(target, checkout_cwd)
+        start = review_start(
+            ReviewType.PR, resolved.record.key, named=True, directory=checkout_cwd, post=post
+        )
+        if start is not None:
+            # The fetch can take minutes, so the review starts before it (484 D2). What may
+            # stop it is checked here and worked out again below, with the changed files.
+            if code_template is None:
+                raise printed_failure(StartFailureKind.START_FAILED, "there is no template 'code'.")
+            if not no_rules:
+                check_rules_file(named_rules_file(rules, checkout_cwd))
+                _resolve_pr_rules_content(checkout_cwd, rules_dir_flag, rules, [])
+            reviewer = resolve_reviewer(
+                "code",
+                code_template,
+                model_flag=reviewer_name,
+                profile_flag=profile,
+                recipe_dir=Path(checkout_cwd),
+                has_diff=True,
+                no_tools=no_tools,
+                caller_rules=caller_rules,
+            )
+            mark_started(start, with_judge(reviewer, judge_model))
+        with failing_as(StartFailureKind.GIT_FAILED):
+            fetched = fetch_pull_request(host, locator, resolved, checkout_cwd)
         # Inside the handler: assemble_pr_metadata fetches unresolved discussions over the
         # adapter, so transport/auth failures there are adapter failures like any other and
         # must render the same way rather than escaping as a traceback.
         pr_metadata = assemble_pr_metadata(resolved, host)
     except CodeHostError as exc:
+        # The first note counts: a failed fetch stays git_failed.
+        note_failed(code_host_kind(exc), code_host_message(exc))
         render_code_host_error(exc)
         raise typer.Exit(code=1) from exc
 
@@ -362,8 +420,6 @@ def review_pr(
     # three-dot merge-base form.
     diff = fetched.diff_range
 
-    load_all_templates()
-    code_template = get_template("code")
     exclude_patterns = code_template.diff_exclude_patterns if code_template else None
 
     # D2: always against the checkout, regardless of whether a worktree exists —
@@ -371,8 +427,7 @@ def review_pr(
     try:
         assert_reviewable_scope(diff, checkout_cwd, exclude_patterns)
     except EmptyScopeError as exc:
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from exc
+        raise printed_failure(empty_scope_kind(exc, fetched=True), str(exc)) from exc
 
     if use_json:
         output = "json"
@@ -427,6 +482,7 @@ def review_pr(
             # Never a fall-through to the next precedence rule: writing
             # somewhere the operator did not ask for, and reporting success,
             # is the failure this names the path to avoid (D5).
+            note_not_saved(exc)
             console.print(
                 f"[red]Review not saved to {escape(str(reviews_dir))} "
                 f"({escape(str(rule))}): {escape(str(exc))}[/red]"
@@ -466,8 +522,7 @@ def review_pr(
             output_path,
             verbosity,
             loaded_rules.content,
-            # A pull request always has a diff.
-            model_flag=code_review_model(model, recipe_can_run=not no_tools and profile is None),
+            model_flag=reviewer_name,
             profile_flag=profile,
             no_tools=no_tools,
             failure_target=None,
@@ -478,9 +533,7 @@ def review_pr(
             language_rules=tuple(loaded_rules.language_rules),
             persist=persist,
             changed_files=tuple(fetched.changed_paths),
-            caller_rules=caller_gave_rules(
-                no_rules=no_rules, rules=rules, rules_dir=rules_dir_flag, cwd=checkout_cwd
-            ),
+            caller_rules=caller_rules,
         )
 
     def _saved_path() -> Path | None:
@@ -495,18 +548,19 @@ def review_pr(
             return None
         # Saved before the judge is asked: a judge that fails leaves a review to retry from.
         persist.run(result)
-        try:
-            return run_judge(
-                PostableReview.from_result(result, fetched.head_sha),
-                model=judge_model,
-                runner=host.runner,
-                record=resolved.record,
-                fetched=fetched,
-                checkout_cwd=checkout_cwd,
-                worktree=worktree,
-            )
-        except JudgeError as exc:
-            raise _judge_failed(exc) from exc
+        with failing_as(ReviewFailureKind.JUDGE_FAILED):
+            try:
+                return run_judge(
+                    PostableReview.from_result(result, fetched.head_sha),
+                    model=judge_model,
+                    runner=host.runner,
+                    record=resolved.record,
+                    fetched=fetched,
+                    checkout_cwd=checkout_cwd,
+                    worktree=worktree,
+                )
+            except JudgeError as exc:
+                raise _judge_failed(exc) from exc
 
     if no_tools:
         # D5: tools disabled → no worktree. Single root, so convention_root is
@@ -522,7 +576,8 @@ def review_pr(
         # run: ExitStack lets the try wrap entry alone while the stack owns cleanup.
         with ExitStack() as stack:
             try:
-                worktree = stack.enter_context(scratch)
+                with failing_as(StartFailureKind.GIT_FAILED):
+                    worktree = stack.enter_context(scratch)
             except WorktreeError as exc:
                 render_code_host_error(exc)
                 raise typer.Exit(code=1) from exc
@@ -548,19 +603,24 @@ def review_pr(
         # of whether the artifact write succeeded.
         review = PostableReview.from_result(result, fetched.head_sha)
         if judgement is not None:
-            try:
-                review = apply_judgement(review, judgement, review_file=_saved_path(), dry_run=dry_run)
-            except JudgeError as exc:
-                raise _judge_failed(exc) from exc
+            with failing_as(ReviewFailureKind.JUDGE_FAILED):
+                try:
+                    review = apply_judgement(
+                        review, judgement, review_file=_saved_path(), dry_run=dry_run
+                    )
+                except JudgeError as exc:
+                    raise _judge_failed(exc) from exc
             verdict = review.verdict
-        post_review(
-            host,
-            resolved.record,
-            review,
-            dry_run=dry_run,
-            cwd=checkout_cwd,
-            inline=inline,
-            fetched=fetched,
-        )
+        with failing_as(ReviewFailureKind.POST_FAILED):
+            post_review(
+                host,
+                resolved.record,
+                review,
+                dry_run=dry_run,
+                cwd=checkout_cwd,
+                inline=inline,
+                fetched=fetched,
+            )
+        note_posted()
 
     _exit_on(verdict, outcome)

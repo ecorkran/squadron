@@ -11,6 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
+from squadron.pipeline.background_review import BackgroundReviewStore, PostState, ReviewType
 from squadron.pipeline.executor import ExecutionStatus, StepResult
 from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
 from squadron.pipeline.models import ActionResult, PipelineDefinition
@@ -31,6 +32,7 @@ from tests.pipeline.pause_support import (
     single,
     stalled_step,
 )
+from tests.pipeline.review_record_support import make_completed, make_failed, review_record, saved
 
 runner = CliRunner()
 
@@ -554,3 +556,96 @@ def test_the_checkpoint_says_whether_the_pause_starts_a_command(
     checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, state, runs_dir=sm.runs_dir)["checkpoint"]
 
     assert isinstance(checkpoint, dict) and checkpoint["has_pause_command"] is flag
+
+
+class TestReviewOutcome:
+    """The document of a background review (484 D7)."""
+
+    @pytest.fixture
+    def store(self, tmp_path: Path) -> BackgroundReviewStore:
+        return BackgroundReviewStore(tmp_path / "background-reviews")
+
+    def _document(
+        self, store: BackgroundReviewStore, run_id: str, outcome: WaitOutcome
+    ) -> dict[str, object]:
+        return run_outcome(run_id, outcome, store.load(run_id), runs_dir=store.records_dir)
+
+    def test_a_completed_review_has_the_values_of_the_design(
+        self, store: BackgroundReviewStore
+    ) -> None:
+        record = review_record(store, ReviewType.PR, "github.com/o/r#7", post=PostState.POSTED)
+        run_id = make_completed(
+            store, record, saved("/r/a.md", "FAIL", fail=1), saved("/r/b.md", "PASS", note=2)
+        )
+
+        doc = self._document(store, run_id, WaitOutcome.COMPLETED)
+
+        kept = store.load(run_id)
+        assert doc == {
+            "run_id": run_id,
+            "outcome": "completed",
+            "kind": "review",
+            "review": {
+                "type": "pr",
+                "target": "github.com/o/r#7",
+                "model": "opus",
+                "post": "posted",
+            },
+            "status": "completed",
+            "pipeline": None,
+            "started_at": kept.started_at.isoformat(),
+            "updated_at": kept.updated_at.isoformat(),
+            "liveness": None,
+            "log_path": kept.log_path,
+            "checkpoint": None,
+            "failure": None,
+            "resume_options": None,
+            "unfinished_pause": None,
+            "reviews": [
+                {
+                    "path": path,
+                    "paths": None,
+                    "template": "code",
+                    "verdict": verdict,
+                    "step": None,
+                    "round": None,
+                    "counts": {"fail": 0, "concern": 0, "note": 0, "pass": 0} | counts,
+                }
+                for path, verdict, counts in (
+                    ("/r/a.md", "FAIL", {"fail": 1}),
+                    ("/r/b.md", "PASS", {"note": 2}),
+                )
+            ],
+            "untrusted_text": ["failure.message"],
+        }
+
+    def test_a_failed_review_reports_its_kind_and_message(self, store: BackgroundReviewStore) -> None:
+        run_id = make_failed(store, kind="provider_error", message="overloaded")
+
+        doc = self._document(store, run_id, WaitOutcome.FAILED)
+
+        assert doc["failure"] == {
+            "kind": "provider_error",
+            "step": None,
+            "message": "overloaded",
+            "agent_text": None,
+        }
+        assert doc["review"] == {"type": "slice", "target": "484", "model": "opus", "post": None}
+
+    @pytest.mark.asyncio
+    async def test_it_has_exactly_the_keys_of_a_run(
+        self, store: BackgroundReviewStore, tmp_path: Path
+    ) -> None:
+        definition = loop_definition()
+        sm, run_id = await run_pipeline(tmp_path, definition, {"review": action([review("FAIL")] * 2)})
+        of_a_run = run_outcome(
+            run_id, WaitOutcome.PAUSED, sm.load(run_id), lambda _: definition, runs_dir=sm.runs_dir
+        )
+
+        of_a_review = self._document(store, make_completed(store), WaitOutcome.COMPLETED)
+
+        assert list(of_a_review) == list(of_a_run)
+        run_entries, review_entries = of_a_run["reviews"], of_a_review["reviews"]
+        assert isinstance(run_entries, list) and isinstance(review_entries, list)
+        assert set(review_entries[0]) == set(run_entries[0])
+        assert (of_a_run["kind"], of_a_run["review"]) == ("run", None)

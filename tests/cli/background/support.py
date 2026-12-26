@@ -1,20 +1,22 @@
-"""Real ``sq`` processes without a real model (slice 482).
+"""Real ``sq`` processes without a real model (slices 482 and 484).
 
 A background run is only itself in processes of its own, so its tests start them. What
 the processes meet is made here: a model server on localhost whose answers can be held
 back, a ``HOME`` that names it, a stand-in ``cf``, and a project with small pipelines.
+``review_project.py`` adds what the reviews need, and ``code_host.py`` a pull request.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import pty
 import signal
 import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -23,6 +25,8 @@ from pathlib import Path
 
 import pytest
 
+from squadron.pipeline.background_review import BackgroundReview, BackgroundReviewStore
+from squadron.pipeline.owned_record import RUNNING_STATUS
 from squadron.pipeline.run_liveness import process_alive
 from squadron.pipeline.state import RunState, StateManager
 from tests.conftest import run_test_git
@@ -78,6 +82,18 @@ PIPELINES = {
 }
 
 
+#: Takes the terminal on its input as its own, runs a command and stays, as a shell would.
+_CALLER = """
+import fcntl, pathlib, subprocess, sys, termios, time
+fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+done = subprocess.run(sys.argv[2:], stdout=subprocess.PIPE)
+target = pathlib.Path(sys.argv[1])
+target.with_suffix(".part").write_bytes(done.stdout)
+target.with_suffix(".part").rename(target)
+time.sleep(600)
+"""
+
+
 def wait_until[T](probe: Callable[[], T | None], what: str, timeout_s: float = PATIENCE_S) -> T:
     """The first result of *probe* that is true; an assertion error when none comes."""
     deadline = time.monotonic() + timeout_s
@@ -88,10 +104,34 @@ def wait_until[T](probe: Callable[[], T | None], what: str, timeout_s: float = P
     raise AssertionError(f"timed out waiting for {what}")
 
 
+@dataclass(frozen=True)
+class Asked:
+    """One request to the stub model."""
+
+    model: str  # the model id
+    prompt: str  # the last message
+    number: int  # 1 for the first request
+
+
+@dataclass(frozen=True)
+class HttpError:
+    """An answer that is no answer. The client asks again after 429 and 5xx, not after 400."""
+
+    status: int = 400
+    message: str = "the stub model refuses"
+
+
+type Reply = str | HttpError
+
+
 class StubModel:
-    """``chat/completions`` on localhost, as ``providers/openai/agent.py`` reads it."""
+    """``chat/completions`` on localhost, as ``providers/openai/agent.py`` reads it.
+
+    ``reply`` gives the answer to each request; a held request asks it when it is released.
+    """
 
     def __init__(self) -> None:
+        self.reply: Callable[[Asked], Reply] = lambda _: "hello"
         self.requests = 0
         self.asked: list[str] = []  # the model id of each request
         self.prompts: list[str] = []  # the last message of each request
@@ -131,14 +171,19 @@ class StubModel:
                     stub.asked.append(body["model"])
                     stub.prompts.append(body["messages"][-1]["content"])
                     stub.requests += 1
+                    asked = Asked(stub.asked[-1], stub.prompts[-1], stub.requests)
                 stub._answer.wait()
                 try:
-                    self.send_response(200)
-                    self.send_header("Content-Type", "text/event-stream")
-                    self.end_headers()
-                    self.wfile.write(_answer_stream())
+                    self._send(stub.reply(asked), asked.model)
                 except OSError:
                     pass  # a test killed the process that asked
+
+            def _send(self, reply: Reply, model: str) -> None:
+                refused = isinstance(reply, HttpError)
+                self.send_response(reply.status if refused else 200)
+                self.send_header("Content-Type", "application/json" if refused else "text/event-stream")
+                self.end_headers()
+                self.wfile.write(_error_body(reply) if refused else _answer_stream(reply, model))
 
             def log_message(self, format: str, *args: object) -> None:
                 """Say nothing on the test's stderr."""
@@ -146,9 +191,13 @@ class StubModel:
         return Handler
 
 
-def _answer_stream() -> bytes:
-    common = {"id": "1", "object": "chat.completion.chunk", "created": 1, "model": "stub-model"}
-    choice = {"index": 0, "delta": {"role": "assistant", "content": "hello"}, "finish_reason": None}
+def _error_body(error: HttpError) -> bytes:
+    return json.dumps({"error": {"message": error.message, "type": "stub"}}).encode()
+
+
+def _answer_stream(text: str, model: str) -> bytes:
+    common = {"id": "1", "object": "chat.completion.chunk", "created": 1, "model": model}
+    choice = {"index": 0, "delta": {"role": "assistant", "content": text}, "finish_reason": None}
     stop = {"index": 0, "delta": {}, "finish_reason": "stop"}
     usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
     chunks = [
@@ -173,7 +222,9 @@ case "$(cat "$here/mode")" in
   fail) echo "no project here" >&2; exit 1 ;;
 esac
 case "$*" in
-  "get --json") echo '{"name": "scratch", "developmentPhase": "6"}' ;;
+  "get --json") cat "$here/project.json" ;;
+  "list slices --json") cat "$here/slices.json" ;;
+  "list tasks --json") cat "$here/tasks.json" ;;
   "config get "*) echo '{"value": ""}' ;;
   *) echo "stand-in cf: unexpected arguments: $*" >&2; exit 64 ;;
 esac
@@ -181,7 +232,7 @@ esac
 
 
 class StandInCf:
-    """A ``cf`` for ``PATH`` that answers ``cf get --json``, fails, or hangs."""
+    """A ``cf`` for ``PATH`` that answers what ``ContextForgeClient`` asks, fails, or hangs."""
 
     def __init__(self, directory: Path) -> None:
         self.directory = directory
@@ -189,10 +240,22 @@ class StandInCf:
         script = directory / "cf"
         script.write_text(_CF_SCRIPT)
         script.chmod(0o755)
+        self.describe({"name": "scratch", "developmentPhase": "6"}, slices=[], tasks=[])
         self.set(CfMode.ANSWER)
 
     def set(self, mode: CfMode) -> None:
         (self.directory / "mode").write_text(mode.value)
+
+    def describe(
+        self,
+        project: Mapping[str, object],
+        slices: Sequence[Mapping[str, object]],
+        tasks: Sequence[Mapping[str, object]],
+    ) -> None:
+        """Set what ``get``, ``list slices`` and ``list tasks`` answer with ``--json``."""
+        answers = {"project": project, "slices": {"entries": slices}, "tasks": tasks}
+        for name, answer in answers.items():
+            (self.directory / f"{name}.json").write_text(json.dumps(answer))
 
     def wait_for_hanging(self) -> int:
         """The process id of the ``cf`` that hangs, once one does."""
@@ -239,6 +302,10 @@ class Scratch:
     def runs_dir(self) -> Path:
         return self.manager.runs_dir
 
+    @property
+    def reviews(self) -> BackgroundReviewStore:
+        return BackgroundReviewStore()
+
     def files(self) -> set[str]:
         """The records and logs in the runs directory."""
         return {path.name for path in self.runs_dir.iterdir() if path.suffix in (".json", ".log")}
@@ -263,15 +330,41 @@ class Scratch:
         """Run ``sq`` to its end."""
         return finish(self.start_sq(*arguments, cwd=cwd), timeout_s)
 
+    def run_sq_from_a_lost_terminal(self, *arguments: str) -> dict[str, object]:
+        """Start work in the background from a terminal. Then the caller's process group is
+        killed and the terminal closed. Returns the receipt."""
+        written = self.cf.directory / "receipt.json"
+        ours, theirs = pty.openpty()
+        caller = subprocess.Popen(
+            [sys.executable, "-c", _CALLER, str(written), str(SQ), *arguments],
+            cwd=self.project,
+            stdin=theirs,
+            stdout=theirs,
+            stderr=theirs,
+            start_new_session=True,
+        )
+        os.close(theirs)
+        try:
+            wait_until(written.exists, "the receipt")
+            receipt = json.loads(written.read_text())
+            assert receipt["started"] is True
+        finally:
+            os.killpg(caller.pid, signal.SIGKILL)
+            caller.wait()
+            os.close(ours)
+        return receipt
+
     def workers(self) -> list[int]:
-        """The background workers of this test, by the runs directory in their arguments."""
+        """The background workers of this test, by the ``HOME`` of the log in their arguments."""
+        # Runs and reviews keep their logs in two directories, both below this one.
+        home = str(Path.home() / ".config" / "squadron")
         listing = subprocess.run(
             ["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True, check=True
         )
         mine = [
             line.split(None, 1)[0]
             for line in listing.stdout.splitlines()
-            if WORKER_MODULE in line and str(self.runs_dir) in line
+            if WORKER_MODULE in line and home in line
         ]
         return [int(pid) for pid in mine]
 
@@ -283,6 +376,16 @@ class Scratch:
             return state if state.status == status else None
 
         return wait_until(reached, f"{run_id} to be {status}")
+
+    def wait_for_review(self, receipt: Mapping[str, object]) -> BackgroundReview:
+        """The record of the background review of *receipt*, once it has ended."""
+        review_id = str(receipt["run_id"])
+
+        def ended() -> BackgroundReview | None:
+            review = self.reviews.load(review_id)
+            return None if review.status == RUNNING_STATUS else review
+
+        return wait_until(ended, f"{review_id} to end")
 
     def clean_up(self) -> None:
         """End every process the test started, so a failing test leaves none."""

@@ -8,22 +8,21 @@ from __future__ import annotations
 
 import os
 import socket
-import sys
 from collections.abc import Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
 
-from squadron.cli.background.launcher import (
-    StartInterruptedError,
-    StartResult,
-    WorkerStart,
-    start_worker,
+from squadron.cli.background.start import (
+    Attempt,
+    BackgroundStart,
+    check_platform,
+    log_failed,
+    print_start,
 )
-from squadron.cli.background.start import check_platform, print_start, start_failure
 from squadron.cli.background.start_failure import StartFailure
 from squadron.cli.commands.run_background_checks import NEW_FLAG
+from squadron.pipeline.owned_record import RecordKind
 from squadron.pipeline.recorded_directory import (
     RecordedRunError,
     load_recorded_run,
@@ -33,7 +32,7 @@ from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.run_claim import live_run_text
 from squadron.pipeline.run_holder import run_holder
 from squadron.pipeline.run_liveness import RunLiveness, assess_liveness
-from squadron.pipeline.run_log import RunLogHeldError, locked_run_log, remove_run_log, run_log_path
+from squadron.pipeline.run_log import run_log_path
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.pipeline.state import (
     STATE_READ_ERRORS,
@@ -43,9 +42,6 @@ from squadron.pipeline.state import (
     check_run_id,
     new_run_id,
 )
-
-#: ``kind`` of the start document.
-_KIND = "run"
 
 #: The options of ``sq run`` that run nothing, drive a session, or run one item at a time
 #: (D8), by the name of their parameter.
@@ -84,22 +80,12 @@ def run_in_background(options: Mapping[str, Any], pipeline: str | None) -> NoRet
                 "--background needs the pipeline to run, or --resume.",
             )
     except StartFailure as failure:
-        attempt = _Attempt(failure=failure.document())
+        attempt = Attempt(failure=failure.document())
     if resumed_run is not None:
         keys = _resume_keys(resumed_run)
     else:
         keys = _keys(attempt.run_id, pipeline, os.getcwd(), attempt.log_path, resumed=False)
-    print_start(_KIND, keys, pid=attempt.pid, failure=attempt.failure)
-
-
-@dataclass(frozen=True)
-class _Attempt:
-    """How a start ended."""
-
-    run_id: str | None = None  # None when this start neither recorded nor claimed a run
-    log_path: Path | None = None
-    pid: int | None = None  # set for a receipt
-    failure: dict[str, object] | None = None  # set without one
+    print_start(RecordKind.RUN, keys, pid=attempt.pid, failure=attempt.failure)
 
 
 def _keys(
@@ -115,6 +101,7 @@ def _keys(
         "run_id": run_id,
         "pipeline": pipeline,
         "resumed": resumed,
+        "review": None,
         "working_directory": working_directory,
         "log_path": None if log_path is None else str(log_path),
     }
@@ -164,49 +151,29 @@ def _check_id(run_id: str) -> None:
         raise StartFailure(StartFailureKind.INVALID_RUN_ID, str(exc)) from None
 
 
-def _start_new_run(pipeline: str, given_id: str | None) -> _Attempt:
-    """Start a run that has no record yet, while holding the lock on its log (D9)."""
+def _start_new_run(pipeline: str, given_id: str | None) -> Attempt:
     if given_id is not None:
         _check_id(given_id)
-    try:
-        manager = StateManager()
-        run_id = given_id if given_id is not None else new_run_id(pipeline)
-        _refuse_recorded(manager, run_id)
-        with locked_run_log(manager.runs_dir, run_id) as lock:
-            # Another start may have recorded the run before this one got the lock.
-            _refuse_recorded(manager, run_id)
-            lock.truncate(0)
-            attempt = _attempt(manager, run_id)
-            if attempt.run_id is None:
-                remove_run_log(manager.runs_dir, run_id)
-            return attempt
-    except RunLogHeldError as exc:
-        raise StartFailure(StartFailureKind.RUN_EXISTS, str(exc)) from None
-    except OSError as exc:
-        raise _log_failed(exc) from None
+    run_id = given_id if given_id is not None else new_run_id(pipeline)
+    return _background_start(_manager()).new(run_id)
 
 
-def _refuse_recorded(manager: StateManager, run_id: str) -> None:
-    if manager.has_record(run_id):
-        raise StartFailure(StartFailureKind.RUN_EXISTS, f"run '{run_id}' already exists")
-
-
-def _log_failed(exc: OSError) -> StartFailure:
-    return StartFailure(StartFailureKind.LOG_FAILED, f"cannot write the run's log: {exc}")
-
-
-def _resume(run_id: str) -> _Attempt:
-    """Continue a recorded run. Its log is appended to, and stays whatever happens (D9)."""
+def _resume(run_id: str) -> Attempt:
     _check_id(run_id)
-    try:
-        manager = StateManager()
-    except OSError as exc:
-        raise _log_failed(exc) from None
+    manager = _manager()
     _check_record(manager, run_id)
+    return _background_start(manager).again(run_id)
+
+
+def _manager() -> StateManager:
     try:
-        return _attempt(manager, run_id)
-    except OSError as exc:
-        raise _log_failed(exc) from None
+        return StateManager()
+    except OSError as exc:  # it makes the runs directory
+        raise log_failed(RecordKind.RUN, exc) from None
+
+
+def _background_start(manager: StateManager) -> BackgroundStart:
+    return BackgroundStart(manager, manager.runs_dir, resume_command)
 
 
 def _check_record(manager: StateManager, run_id: str) -> None:
@@ -245,63 +212,3 @@ def _refuse_owned(state: RunState) -> None:
     raise StartFailure(
         StartFailureKind.RUN_LIVE, message, holder=None if holder is None else holder.document()
     )
-
-
-def _attempt(manager: StateManager, run_id: str) -> _Attempt:
-    """Start a worker for this process's own command line, writing to the log of *run_id*.
-
-    Raises:
-        OSError: the log cannot be opened.
-    """
-    log_path = run_log_path(manager.runs_dir, run_id)
-    # An open of its own: the worker must not get the one that holds the lock.
-    with log_path.open("ab") as log_file:
-        offset = log_file.tell()
-        try:
-            start = start_worker(sys.argv[1:], run_id, log_file)
-        except StartInterruptedError as interrupt:
-            start = interrupt.start
-            failure = _failed_start("Interrupted. Nothing was started.")
-        except OSError as exc:
-            return _Attempt(failure=_failed_start(f"The worker cannot be started: {exc}"))
-        else:
-            if start.receipt:
-                return _Attempt(run_id, log_path, pid=start.pid)
-            failure = start_failure(start, log_path, offset)
-    if start.go_sent and _is_recorded_by(start, manager, run_id):
-        return _Attempt(run_id, log_path, failure=_unconfirmed(start, run_id))
-    return _Attempt(failure=failure)
-
-
-def _is_recorded_by(start: WorkerStart, manager: StateManager, run_id: str) -> bool:
-    """Whether the worker of *start*, which has ended, made the run its own."""
-    try:
-        owner = manager.load(run_id).owner
-    except FileNotFoundError:
-        return False
-    except STATE_READ_ERRORS:
-        return True  # there is a record; saying that nothing was started could be wrong
-    return owner is not None and (owner.pid, owner.hostname) == (start.pid, socket.gethostname())
-
-
-def _failed_start(message: str) -> dict[str, object]:
-    return StartFailure(StartFailureKind.START_FAILED, message).document()
-
-
-def _unconfirmed(start: WorkerStart, run_id: str) -> dict[str, object]:
-    return StartFailure(
-        StartFailureKind.START_UNCONFIRMED,
-        f"Run {run_id} was recorded, but its start was not confirmed: {_why_unconfirmed(start)}. "
-        f"Its log may say more. To continue it: {resume_command(run_id)}",
-    ).document()
-
-
-def _why_unconfirmed(start: WorkerStart) -> str:
-    """Who ended the worker of *start*, and why: often this command, not the worker."""
-    if start.result is StartResult.INTERRUPTED:
-        return "this command was interrupted and stopped the worker"
-    if start.result is StartResult.TIMED_OUT:
-        return "the worker took too long to confirm it and was stopped"
-    if start.failure is not None:
-        return f"the worker reported {start.failure['kind']} ({start.failure['message']})"
-    return f"the worker ended with exit code {start.exit_code}"

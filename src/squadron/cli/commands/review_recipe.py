@@ -15,13 +15,17 @@ from pathlib import Path
 from typing import Any
 
 import typer
+from openai import RateLimitError
 from rich import print as rprint
 from rich.console import Console
 from rich.markup import escape
 
+from squadron.cli.commands.review_progress import note_failed, note_saved
 from squadron.config.keys import REVIEW_RECIPE_STAGE_SLOW_KEY
 from squadron.config.manager import get_positive_int_config
 from squadron.metrology.recall_run_models import StageOutcome
+from squadron.pipeline.review_job import ReviewFailureKind
+from squadron.providers.errors import ProviderError
 from squadron.recipes.model_ref import RecipeRef
 from squadron.recipes.recipe_record import metrology_recipe_sink
 from squadron.recipes.recipe_review import (
@@ -55,6 +59,7 @@ class CliPersist[OutcomeT]:
     def run(self, result: ReviewResult) -> OutcomeT:
         if self.outcome is None:
             self.outcome = self.save(result, self.paths)
+            note_saved(result, self.paths)
         return self.outcome
 
 
@@ -112,6 +117,8 @@ def run_recipe_cli(ref: RecipeRef, review: CliRecipeReview, *, json_stdout: bool
     except Exception as exc:
         # Process boundary: run_recipe_review logged it with its traceback and wrote the
         # aborted record; the command reports it and exits 1.
+        failed_call = isinstance(exc, (ProviderError, RateLimitError))
+        note_failed(ReviewFailureKind.PROVIDER_ERROR if failed_call else None, str(exc))
         rprint(f"[red]Error: recipe review failed — {escape(str(exc))}[/red]")
         raise typer.Exit(code=1) from exc
     report = Console(stderr=True) if json_stdout else Console()
@@ -119,10 +126,13 @@ def run_recipe_cli(ref: RecipeRef, review: CliRecipeReview, *, json_stdout: bool
         report.print(f"[yellow]{RECORD_NOT_WRITTEN}[/yellow]")
     result = output.result
     if result.verdict is Verdict.UNKNOWN:
-        failed = [s for s in output.outcome.stages if s.outcome is not StageOutcome.OK]
-        report.print(f"[red]Recipe {escape(ref.recipe.name)} is incomplete with nothing kept.[/red]")
-        for stage in failed:
-            report.print(
-                f"[red]  failed stage {escape(stage.label)}: {escape(str(stage.reason))}[/red]"
-            )
+        lines = [f"Recipe {ref.recipe.name} is incomplete with nothing kept."]
+        lines += [
+            f"  failed stage {stage.label}: {stage.reason}"
+            for stage in output.outcome.stages
+            if stage.outcome is not StageOutcome.OK
+        ]
+        note_failed(ReviewFailureKind.NO_VERDICT, "\n".join(lines))
+        for line in lines:
+            report.print(f"[red]{escape(line)}[/red]")
     return result

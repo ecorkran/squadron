@@ -9,9 +9,17 @@ from collections.abc import Iterator
 
 import pytest
 
-from squadron.cli.background.messages import Message, MessageName, MessageReader, NoMessage, send
+from squadron.cli.background.messages import (
+    Description,
+    Message,
+    MessageName,
+    MessageReader,
+    NoMessage,
+    send,
+)
 
 FAILURE: dict[str, object] = {"kind": "x", "message": "é\nsecond line", "holder": None}
+DESCRIPTION = Description({"type": "slice", "target": "é"}, "/a/project")
 
 
 @pytest.fixture
@@ -28,7 +36,9 @@ def _soon() -> float:
 def test_each_message_arrives_as_it_was_sent(pair: tuple[socket.socket, socket.socket]) -> None:
     here, there = pair
     sent = [Message(name) for name in MessageName if name is not MessageName.FAILED]
+    sent.append(Message(MessageName.READY, description=DESCRIPTION))
     sent.append(Message(MessageName.FAILED, FAILURE))
+    sent.append(Message(MessageName.FAILED, FAILURE, DESCRIPTION))
     for message in sent:
         assert send(here, message)
     reader = MessageReader(there)  # one read can bring several messages
@@ -72,6 +82,10 @@ def test_a_closed_socket(pair: tuple[socket.socket, socket.socket]) -> None:
         b'{"message": ["go"]}',
         b'{"message": "failed"}',
         b'{"message": "go", "failure": {}}',
+        b'{"message": "ready", "description": null}',
+        b'{"message": "ready", "description": {"review": {}}}',
+        b'{"message": "ready", "description": {"review": 1, "working_directory": "/x"}}',
+        b'{"message": "started", "description": {"review": {}, "working_directory": "/x"}}',
     ],
 )
 def test_a_line_that_is_no_message(pair: tuple[socket.socket, socket.socket], line: bytes) -> None:

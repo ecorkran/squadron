@@ -21,6 +21,7 @@ from squadron.cli.background.launcher import (
     WorkerStart,
     start_worker,
 )
+from squadron.cli.background.messages import Description
 from squadron.pipeline.run_liveness import process_alive
 from tests.cli.background.stand_in import COMMAND, StandIn
 from tests.cli.background.support import wait_for_end, wait_until
@@ -156,6 +157,50 @@ def test_a_failure_brings_its_payload(harness: Harness, before: str) -> None:
     assert (start.result, start.go_sent) == (StartResult.FAILED, bool(before))
     assert start.failure == failure
     assert process_alive(start.pid) is False
+
+
+DESCRIBE = """
+def described(target):
+    return {"review": {"type": "slice", "target": target}, "working_directory": "/x"}
+"""
+
+
+@pytest.mark.parametrize(
+    ("script", "target"),
+    [
+        pytest.param("say('ready', description=described('1')); incoming.readline()", "1", id="ready"),
+        pytest.param("say('failed', failure={}, description=described('2'))", "2", id="failed"),
+        pytest.param(
+            "say('ready', description=described('1')); incoming.readline()\n"
+            "say('failed', failure={}, description=described('2'))",
+            "2",
+            id="the last one",
+        ),
+        pytest.param(
+            "say('ready', description=described('1')); incoming.readline()\nsay('failed', failure={})",
+            "1",
+            id="only the first has one",
+        ),
+        pytest.param("say('failed', failure={})", None, id="none"),
+    ],
+)
+def test_what_the_worker_described(harness: Harness, script: str, target: str | None) -> None:
+    start = harness.start(DESCRIBE + script + "\n")
+    expected = None if target is None else Description({"type": "slice", "target": target}, "/x")
+    assert start.description == expected
+
+
+def test_a_receipt_has_the_description(harness: Harness) -> None:
+    start = harness.start(
+        DESCRIBE + "say('ready', description=described('1')); incoming.readline()\n"
+        "say('started')\n" + SLEEP
+    )
+    try:
+        assert (start.result, start.go_sent) == (StartResult.STARTED, True)
+        assert start.description == Description({"type": "slice", "target": "1"}, "/x")
+    finally:
+        os.killpg(start.pid, signal.SIGKILL)
+        os.waitpid(start.pid, 0)
 
 
 def test_a_worker_that_ignores_sigterm_is_killed(

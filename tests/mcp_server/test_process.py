@@ -16,7 +16,8 @@ from mcp import Client, StdioServerParameters
 
 from squadron.capabilities import load_capabilities
 from squadron.mcp_server.instructions import build_instructions
-from squadron.pipeline.state import RunOwner, StateManager
+from squadron.pipeline.owned_record import RunOwner
+from squadron.pipeline.state import StateManager
 from tests.mcp_server.support import DECOY, Mode
 
 _READ = {"read_only_hint": True, "open_world_hint": False}
@@ -31,6 +32,7 @@ _HINTS = {
     "list_pipelines": _READ,
     "start_pipeline": _START,
     "resume_run": _START,
+    "start_review": _START,
     "list_runs": _READ,
     "check_run": _READ,
     "read_review": _READ,

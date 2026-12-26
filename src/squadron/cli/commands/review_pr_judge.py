@@ -30,8 +30,9 @@ from squadron.config.manager import get_config
 from squadron.core.file_write import write_new_file
 from squadron.core.process_runner import ProcessRunner, ProcessTimedOutError
 from squadron.metrology.recall_run_models import CombVerdict
+from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.recipes.comb_call import StageModel
-from squadron.recipes.model_ref import unusable_alias_reason
+from squadron.recipes.model_ref import missing_key_reason, unusable_alias_reason
 from squadron.recipes.pr_judge import (
     JudgeError,
     Judgement,
@@ -65,18 +66,20 @@ def check_judge_options(*, judge: bool, post: bool, checkout_cwd: str) -> StageM
     if not judge:
         return None
     if not post:
-        raise refuse("--judge requires --post")
+        raise refuse("--judge requires --post", StartFailureKind.INVALID_PARAMETER)
     # Read from the operator's checkout, so nothing a PR changes can pick the judge (D4).
     configured = get_config(REVIEW_PR_JUDGE_MODEL_KEY, cwd=checkout_cwd)
     alias = configured.strip() if isinstance(configured, str) else ""
     if not alias:
         raise refuse(
             f"--judge needs a model: {REVIEW_PR_JUDGE_MODEL_KEY} is unset. Set it with "
-            f"`sq config set {REVIEW_PR_JUDGE_MODEL_KEY} ALIAS`."
+            f"`sq config set {REVIEW_PR_JUDGE_MODEL_KEY} ALIAS`.",
+            StartFailureKind.INVALID_PARAMETER,
         )
-    reason = unusable_alias_reason(_ROLE, alias)
-    if reason is not None:
-        raise refuse(reason)
+    if (reason := unusable_alias_reason(_ROLE, alias)) is not None:
+        raise refuse(reason, StartFailureKind.INVALID_PARAMETER)
+    if (reason := missing_key_reason(_ROLE, alias)) is not None:
+        raise refuse(reason, StartFailureKind.MISSING_CREDENTIAL)
     return stage_model(alias)
 
 

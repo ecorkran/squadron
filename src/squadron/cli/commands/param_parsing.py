@@ -1,4 +1,5 @@
-"""Shared ``--param key=value`` parsing for the commands that take ``-p``."""
+"""Shared ``--param key=value`` parsing for the commands that take ``-p``, and which
+options a caller gave."""
 
 from __future__ import annotations
 
@@ -6,6 +7,7 @@ from typing import Any
 
 import click
 import typer
+from click.core import ParameterSource
 from typer.core import TyperCommand
 
 PARAM_OPTION_NAME = "param"
@@ -44,6 +46,12 @@ def with_stray_pairs(param_list: list[str] | None, extra_args: list[str]) -> lis
         if not continues or "=" not in extra:
             raise typer.BadParameter(f"Unexpected extra argument '{extra}'")
     return [*(param_list or []), *extra_args]
+
+
+def was_passed(ctx: click.Context, name: str) -> bool:
+    """Whether the caller gave the parameter *name*. ``False`` for one the command lacks."""
+    source = ctx.get_parameter_source(name)
+    return source is not None and source is not ParameterSource.DEFAULT
 
 
 class StrayParamCommand(TyperCommand):

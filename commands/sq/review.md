@@ -40,6 +40,15 @@ Show the per-round lines and the final verdict. If the verdict is FAIL or CONCER
 
 ---
 
+## In the background: `--background`
+
+Every subcommand accepts `--background`. Pass it only when the user asks for it, and not with `--max`, `--revise-model` or `--no-save`: those are refused. The review goes on when this session ends, and `sq review` prints a JSON object instead of a review:
+
+- `started` is `false`: show `failure.message` and stop.
+- `started` is `true`: tell the user the `run_id`. Then run `sq runs wait {run_id} --json`, and show the verdict and the file from `reviews`, or `failure.message` when `outcome` is `failed`. An `orphaned` review is started again, not resumed.
+
+---
+
 ## Subcommand: code
 
 Run a code review using squadron.
@@ -278,6 +287,8 @@ Optional flags:
   running one (requires `--post`; no review runs and nothing is saved)
 - `--drop IDS`: with `--from`, finding ids to leave out of the post, comma-separated or
   repeated (requires `--from`)
+- `--background`: start the review in a process of its own, print a JSON object about the start, and
+  return. The pull request must be named. Not with `--no-save`, `--from`, `--drop` or `--dry-run`
 
 `--post` writes to the host. Rules for running it from a session:
 - **Pass `--post` only when the operator typed it.** Never suggest adding it after a review, and

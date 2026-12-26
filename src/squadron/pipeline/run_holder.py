@@ -6,8 +6,9 @@ import dataclasses
 import socket
 from dataclasses import dataclass
 
+from squadron.pipeline.owned_record import RUNNING_STATUS, RunOwner
 from squadron.pipeline.run_liveness import process_alive
-from squadron.pipeline.state import RUNNING_STATUS, RunOwner, StateManager
+from squadron.pipeline.state import StateManager
 
 
 @dataclass(frozen=True)

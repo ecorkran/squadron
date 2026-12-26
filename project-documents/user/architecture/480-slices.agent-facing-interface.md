@@ -3,8 +3,8 @@ docType: slice-plan
 parent: 480-arch.agent-facing-interface.md
 project: squadron
 dateCreated: 20261224
-dateUpdated: 20261225
-status: in_progress
+dateUpdated: 20261226
+status: complete
 ---
 
 # Slice Plan: Agent-Facing Interface
@@ -99,7 +99,7 @@ Architecture-level. The architecture expects four slices. This plan has five, be
    - **Risk Level:** Medium
    - **Relative Effort:** 3/5
 
-5. [ ] **(484) Background Reviews and Review Tools** - A review can be started, followed and found again like a run.
+5. [x] **(484) Background Reviews and Review Tools** - A review can be started, followed and found again like a run.
    - `sq review` gains a background form for the slice, tasks, architecture, code and pull request reviews. It uses 482's worker start and prints the same kind of receipt or failure. `--max` stays a foreground command.
    - A second background review of the same target is refused while the first is running, because both write the same file.
    - A review that has no name to be saved under, such as one of a plain diff, is saved in the per-user reviews directory when it runs in the background.

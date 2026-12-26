@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import logging
 import os
 import socket
@@ -12,9 +13,13 @@ from pathlib import Path
 
 import pytest
 
+from squadron.pipeline.background_review import BackgroundReview, BackgroundReviewStore
 from squadron.pipeline.control_params import RUN_UNTIL
 from squadron.pipeline.executor import ExecutionStatus
+from squadron.pipeline.models import PipelineDefinition
+from squadron.pipeline.owned_record import RecordKind
 from squadron.pipeline.run_liveness import assess_liveness
+from squadron.pipeline.run_log import run_log_path
 from squadron.pipeline.run_prune import (
     DEFAULT_CATEGORIES,
     PruneCandidate,
@@ -27,6 +32,17 @@ from squadron.pipeline.run_prune import (
 )
 from squadron.pipeline.state import RunState, StateManager
 from tests.pipeline.liveness_support import exited_pid
+from tests.pipeline.review_record_support import (
+    age_record,
+    damage,
+    make_completed,
+    make_failed,
+    make_live,
+    make_orphaned,
+    make_stale,
+    review_record,
+    saved,
+)
 from tests.pipeline.run_listing_support import (
     STEP_NAMES,
     begin,
@@ -122,7 +138,7 @@ def _plan(
 ) -> PrunePlan:
     return plan_prune(
         sm.scan_runs(),
-        runs_dir=sm.runs_dir,
+        directories={RecordKind.RUN: sm.runs_dir},
         statuses=None if statuses is None else frozenset(statuses),
         run_ids=run_ids,
         pipeline=pipeline,
@@ -328,14 +344,14 @@ class TestApplyPrune:
         gone = _write_run_with_reports(tmp_path, "run-a")
         kept = _write_run_with_reports(tmp_path, "run-ab")
 
-        result = apply_prune(_plan_for(tmp_path, "run-a"), tmp_path)
+        result = apply_prune(_plan_for(tmp_path, "run-a"), {RecordKind.RUN: tmp_path})
 
         assert result == PruneResult(removed=1, failed=0)
         assert not any(p.exists() for p in gone)
         assert all(p.exists() for p in kept)
 
     def test_missing_file_is_not_a_failure(self, tmp_path: Path) -> None:
-        result = apply_prune(_plan_for(tmp_path, "run-never-there"), tmp_path)
+        result = apply_prune(_plan_for(tmp_path, "run-never-there"), {RecordKind.RUN: tmp_path})
 
         assert result == PruneResult(removed=1, failed=0)
 
@@ -350,7 +366,9 @@ class TestApplyPrune:
         free = _write_run_with_reports(tmp_path, "run-free")
 
         with caplog.at_level(logging.ERROR, logger="squadron.pipeline.run_prune"):
-            result = apply_prune(_plan_for(tmp_path, "run-stuck", "run-free"), tmp_path)
+            result = apply_prune(
+                _plan_for(tmp_path, "run-stuck", "run-free"), {RecordKind.RUN: tmp_path}
+            )
 
         assert result == PruneResult(removed=1, failed=1)
         assert stuck[0].exists()
@@ -365,7 +383,7 @@ class TestApplyPrune:
         sm = StateManager(runs_dir=tmp_path / "runs")
         run_id = sm.init_run("p", {}, log_path=str(elsewhere))
 
-        result = apply_prune(_plan_for(sm.runs_dir, run_id), sm.runs_dir)
+        result = apply_prune(_plan_for(sm.runs_dir, run_id), {RecordKind.RUN: sm.runs_dir})
 
         assert result == PruneResult(removed=1, failed=0)
         assert elsewhere.exists()
@@ -380,7 +398,149 @@ class TestApplyPrune:
             [dataclasses.replace(_plan_for(runs_dir, "run-x").candidates[0], path=outside)], []
         )
 
-        result = apply_prune(plan, runs_dir)
+        result = apply_prune(plan, {RecordKind.RUN: runs_dir})
 
         assert result.failed == 1
         assert outside.exists()
+
+
+# ---------------------------------------------------------------------------
+# Background reviews (slice 484 D8)
+# ---------------------------------------------------------------------------
+
+
+class TestReviews:
+    @pytest.fixture
+    def store(self, tmp_path: Path) -> BackgroundReviewStore:
+        return BackgroundReviewStore(tmp_path / "background-reviews")
+
+    @pytest.fixture
+    def ids(self, store: BackgroundReviewStore) -> dict[str, str]:
+        """One review in each state, by the name of that state."""
+
+        def record(target: str) -> BackgroundReview:
+            return review_record(store, target=target)
+
+        ids = {
+            "completed": make_completed(store, record("1")),
+            "failed": make_failed(store, record("2")),
+            "stale": make_stale(store, record("3")),
+            "orphaned": make_orphaned(store, record("4")),
+            "live": make_live(store, record("5"))[0],
+            "damaged": make_completed(store, record("6")),
+            "newer": make_completed(store, record("7")),
+        }
+        damage(store, ids["damaged"])
+        newer = store.records_dir / f"{ids['newer']}.json"
+        newer.write_text(json.dumps(json.loads(newer.read_text()) | {"schema_version": 99}))
+        return ids
+
+    def _directories(self, sm: StateManager, store: BackgroundReviewStore) -> dict[RecordKind, Path]:
+        return {RecordKind.RUN: sm.runs_dir, RecordKind.REVIEW: store.records_dir}
+
+    def _plan(
+        self,
+        sm: StateManager,
+        store: BackgroundReviewStore,
+        *run_ids: str,
+        statuses: set[PruneCategory] | None = None,
+        pipeline: str | None = None,
+        older_than: timedelta | None = None,
+    ) -> PrunePlan:
+        def no_pipeline(_: RunState) -> PipelineDefinition:
+            raise AssertionError("a review has no pipeline to load")
+
+        return plan_prune(
+            sm.scan_runs(),
+            store.scan(),
+            directories=self._directories(sm, store),
+            statuses=None if statuses is None else frozenset(statuses),
+            run_ids=run_ids,
+            pipeline=pipeline,
+            older_than=older_than,
+            now=datetime.now(UTC),
+            load_definition=no_pipeline,
+            assess=_assess,
+        )
+
+    def _selected(self, plan: PrunePlan, ids: dict[str, str]) -> set[str]:
+        assert all(candidate.kind is RecordKind.REVIEW for candidate in plan.candidates)
+        return {name for name, run_id in ids.items() if run_id in _ids(plan)}
+
+    def test_the_default_selection(
+        self, sm: StateManager, store: BackgroundReviewStore, ids: dict[str, str]
+    ) -> None:
+        assert self._selected(self._plan(sm, store), ids) == {"failed", "orphaned", "damaged"}
+
+    @pytest.mark.parametrize(
+        ("category", "expected"),
+        [
+            (PruneCategory.COMPLETED, {"completed"}),
+            (PruneCategory.FAILED, {"failed"}),
+            (PruneCategory.STALE, {"stale"}),
+            (PruneCategory.ORPHANED, {"orphaned"}),
+            (PruneCategory.UNREADABLE, {"damaged"}),
+            (PruneCategory.UNSUPPORTED_SCHEMA, {"newer"}),
+            (PruneCategory.UNAVAILABLE, set[str]()),
+        ],
+    )
+    def test_each_category(
+        self,
+        sm: StateManager,
+        store: BackgroundReviewStore,
+        ids: dict[str, str],
+        category: PruneCategory,
+        expected: set[str],
+    ) -> None:
+        assert self._selected(self._plan(sm, store, statuses={category}), ids) == expected
+
+    def test_by_id_a_live_one_is_refused_and_any_other_is_selected(
+        self, sm: StateManager, store: BackgroundReviewStore, ids: dict[str, str]
+    ) -> None:
+        plan = self._plan(sm, store, *ids.values())
+
+        assert self._selected(plan, ids) == set(ids) - {"live"}
+        [refusal] = plan.refusals
+        assert (refusal.run_id, refusal.kind) == (ids["live"], RecordKind.REVIEW)
+        assert refusal.reason == "review is live; not pruned"
+
+    def test_the_filters_of_runs_apply(
+        self, sm: StateManager, store: BackgroundReviewStore, ids: dict[str, str]
+    ) -> None:
+        age_record(store, ids["failed"], timedelta(days=3))
+
+        older = self._plan(sm, store, older_than=timedelta(days=2))
+
+        assert self._selected(older, ids) == {"failed"}
+        assert self._plan(sm, store, pipeline="steps").candidates == []
+
+    def test_the_record_and_the_log_go_and_the_saved_file_stays(
+        self, sm: StateManager, store: BackgroundReviewStore, tmp_path: Path
+    ) -> None:
+        saved_file = tmp_path / "484-review.md"
+        saved_file.write_text("findings")
+        elsewhere = tmp_path / "elsewhere.log"
+        run_id = make_completed(store, None, saved(str(saved_file)))
+        path = store.records_dir / f"{run_id}.json"
+        path.write_text(json.dumps(json.loads(path.read_text()) | {"log_path": str(elsewhere)}))
+        elsewhere.write_text("not squadron's")
+
+        result = apply_prune(self._plan(sm, store, run_id), self._directories(sm, store))
+
+        assert result == PruneResult(removed=1, failed=0)
+        assert not path.exists() and not run_log_path(store.records_dir, run_id).exists()
+        assert saved_file.exists() and elsewhere.exists()
+
+    def test_nothing_outside_the_records_directory_is_deleted(
+        self, sm: StateManager, store: BackgroundReviewStore
+    ) -> None:
+        run_id = make_failed(store)
+        plan = self._plan(sm, store, run_id)
+        in_the_runs_directory = sm.runs_dir / f"{run_id}.json"
+        in_the_runs_directory.write_text("{}")
+        moved = dataclasses.replace(plan.candidates[0], path=in_the_runs_directory)
+
+        result = apply_prune(PrunePlan([moved], []), self._directories(sm, store))
+
+        assert result.failed == 1
+        assert in_the_runs_directory.exists()

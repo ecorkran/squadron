@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from squadron.cli.background.credentials import check_profile
 from squadron.cli.background.start_failure import printed_failure
 from squadron.pipeline.classification import PipelineClassification
 from squadron.pipeline.models import PipelineDefinition
@@ -17,9 +18,6 @@ from squadron.pipeline.run_resume import ResumeKind, ResumePoint
 from squadron.pipeline.run_wait import WaitOutcome
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.pipeline.state import RunState, StateManager
-from squadron.providers.auth import resolve_auth_strategy_for_profile
-from squadron.providers.errors import ProviderAuthError
-from squadron.providers.profiles import get_profile
 from squadron.review.git_utils import checkout_root
 
 #: Starts a run although one of the same work is paused (D5).
@@ -77,22 +75,7 @@ def check_credentials(
         if step.step_index < first:
             continue
         for profile in step.run_profiles:
-            if (problem := _credential_problem(profile)) is not None:
-                raise printed_failure(
-                    StartFailureKind.MISSING_CREDENTIAL,
-                    f"step '{step.step_name}' runs with profile '{profile}': {problem}",
-                )
-
-
-def _credential_problem(profile_name: str) -> str | None:
-    """Why *profile_name* cannot sign in, by the test ``sq auth status`` makes, or ``None``."""
-    try:
-        strategy = resolve_auth_strategy_for_profile(get_profile(profile_name))
-    except KeyError as exc:
-        return str(exc.args[0])  # no such profile; the text names the ones there are
-    except ProviderAuthError as exc:
-        return str(exc)  # an auth_type that does not exist
-    return None if strategy.is_valid() else f"no credential found. {strategy.setup_hint}."
+            check_profile(profile, f"step '{step.step_name}'")
 
 
 def check_terminal_not_needed(state: RunState, step_name: str) -> None:

@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from squadron.pipeline.actions.review_outputs import ReviewOutputKey
+from squadron.pipeline.background_review import BackgroundReview
 from squadron.pipeline.convergence import NotConvergingPause
 from squadron.pipeline.executor import ExecutionStatus, resolve_placeholders
 from squadron.pipeline.failure_kind import (
@@ -32,15 +33,30 @@ from squadron.pipeline.resume_options import resume_options
 from squadron.pipeline.run_resume import ResumePoint
 from squadron.pipeline.state import CheckpointState, RunState, StepState
 from squadron.pipeline.steps import StepTypeName
+from squadron.review.parts import worst_verdict
 
-#: The ``kind`` of both documents (D5).
-RUN_KIND = "run"
 #: The keys of a pause whose text can come from a model, a document or a provider (D4).
 UNTRUSTED_PAUSE_TEXT = tuple(
     f"{pause}.{key}"
     for pause in ("checkpoint", "unfinished_pause")
     for key in ("reason", "message", "question", "reply")
 )
+
+
+def review_document(review: BackgroundReview) -> dict[str, object]:
+    """The ``review`` object of a background review (484 D7); a run has ``None`` there."""
+    return {
+        "type": review.review_type.value,
+        "target": review.target,
+        "model": review.model,
+        "post": None if review.post is None else review.post.value,
+    }
+
+
+def listed_review_document(review: BackgroundReview) -> dict[str, object]:
+    """``review`` in a listing entry: with the worst verdict of its files (484 D8)."""
+    verdicts = [saved.verdict.value for saved in review.reviews]
+    return review_document(review) | {"verdict": worst_verdict(verdicts) if verdicts else None}
 
 
 def resume_options_document(

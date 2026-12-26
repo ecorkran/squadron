@@ -22,16 +22,15 @@ from squadron.pipeline.control_params import RUN_FIRST_HEAD
 from squadron.pipeline.convergence import ComparedReview, NotConvergingPause
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
+from squadron.pipeline.owned_record import RUNNING_STATUS, RunOwner
 from squadron.pipeline.parent_conflict import ParentConflictPause
 from squadron.pipeline.run_claim import RunLiveError
 from squadron.pipeline.run_log import STRAY_LOG_AGE_S, run_log_path
 from squadron.pipeline.state import (
-    RUNNING_STATUS,
     ActiveItem,
     CheckpointState,
     CompactSummary,
     ExecutionMode,
-    RunOwner,
     RunState,
     SchemaVersionError,
     StateManager,

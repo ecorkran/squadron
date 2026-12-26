@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult
+from squadron.pipeline.owned_record import RunOwner
 from squadron.pipeline.run_holder import Holder, lock_holder, run_holder
-from squadron.pipeline.state import RunOwner, StateManager
+from squadron.pipeline.state import StateManager
 from tests.pipeline.liveness_support import exited_pid
 
 
