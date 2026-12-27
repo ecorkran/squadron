@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.6] - 20261226
+
 ### Changed
 - Commands that read pipelines, recipes or review templates start faster: those files are read with a faster YAML parser.
 

@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261226
 
+### Release 0.26.6
+
+- **Contents:** pipelines, recipes and review templates are read with the faster YAML parser (#437). CI and tests: parallel tests (#436), test isolation (#438), tests split over two machines and the named Python versions tested (#439).
+
 ### CI runs the tests in parallel
 
 - **Delivered:** each CI job runs the suite on all four cores (`scripts/test-parallel`, #436), in 10 to 16 minutes instead of 34 to 38. The 20 tests marked `timing` assert short time limits and run alone afterwards.
