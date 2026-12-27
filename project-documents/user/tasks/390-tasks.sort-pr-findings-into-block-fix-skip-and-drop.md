@@ -551,13 +551,14 @@ After this task nothing reads the config key; Task 10 deletes it.
 
 ## Task 15 — Final check
 
-- [ ] The full suite passes with `scripts/test-parallel`; `ruff format --check`, `ruff check` and `pyright`
+- [x] The full suite passes with `scripts/test-parallel`; `ruff format --check`, `ruff check` and `pyright`
       are clean
-- [ ] `git diff main --stat` shows no change to `src/squadron/data/templates/comb.yaml` or
+- [x] `git diff main --stat` shows no change to `src/squadron/data/templates/comb.yaml` or
       `tests/benchmark/recall/test_decisions.py`, nor to the 384 and 387 post, inline and `--from` tests
       except the one refusal text of Task 8
-- [ ] The LLD's success criteria are checked off where a task above has verified them. D11's stays open if
+- [x] The LLD's success criteria are checked off where a task above has verified them. D11's stays open if
       7.3 missed the bar
-- [ ] `DEVLOG.md` has an entry with what was delivered and D11's numbers
+- [x] `DEVLOG.md` has an entry with what was delivered and D11's numbers
+- 15,072 tests pass (15,052 parallel, 20 `timing`). All of the LLD's success criteria are checked off.
 
 **Commit**: `docs: close out slice 390 implementation`

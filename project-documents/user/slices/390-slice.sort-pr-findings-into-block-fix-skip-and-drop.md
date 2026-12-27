@@ -472,40 +472,40 @@ Refused before any host or model call:
 
 ### Functional Requirements
 
-- [ ] A sorted post with one finding of each answer: Block and Fix are in the summary and get
+- [x] A sorted post with one finding of each answer: Block and Fix are in the summary and get
       threads, the Fix thread says `does not block`, Skip is one summary line with its reason and
       no thread, Drop is nowhere on the pull request.
-- [ ] The posted verdict, the reviewed marker, the record's `verdict` and a new review's exit code
+- [x] The posted verdict, the reviewed marker, the record's `verdict` and a new review's exit code
       agree and follow D5.
-- [ ] A finding with no answer is posted as Fix, says that the judge gave none, and is recorded as
+- [x] A finding with no answer is posted as Fix, says that the judge gave none, and is recorded as
       `UNDECIDED`.
-- [ ] The saved review is byte-identical after a sort; the record has every sent finding's answer
+- [x] The saved review is byte-identical after a sort; the record has every sent finding's answer
       and reason.
-- [ ] `sq review pr N --judge` and `sq review pr --from FILE --judge` without `--post` print and
+- [x] `sq review pr N --judge` and `sq review pr --from FILE --judge` without `--post` print and
       save the sort with zero host writes.
-- [ ] `--judge` with no other setting calls the `sonnet` alias; `--judge-model` replaces it for that
+- [x] `--judge` with no other setting calls the `sonnet` alias; `--judge-model` replaces it for that
       run; each row of the refusal table exits 1 with zero host and model calls.
-- [ ] The judge's prompt holds the diff of the reviewed range inside a fence the diff cannot close.
-- [ ] A Skip is not in the hidden unthreaded list; its Block and Fix entries have `blocks`.
-- [ ] Without `--judge`, 384's and 387's tests of posted bodies and host calls pass unchanged.
-- [ ] `review.pr_judge_model` is gone from `src/`, `docs/`, README and `commands/`. `sq config set`
+- [x] The judge's prompt holds the diff of the reviewed range inside a fence the diff cannot close.
+- [x] A Skip is not in the hidden unthreaded list; its Block and Fix entries have `blocks`.
+- [x] Without `--judge`, 384's and 387's tests of posted bodies and host calls pass unchanged.
+- [x] `review.pr_judge_model` is gone from `src/`, `docs/`, README and `commands/`. `sq config set`
       refuses it, `unset` removes it from a file that has it, and the CHANGELOG names the removal.
-- [ ] D11 passes and is recorded.
-- [ ] One recorded live `--post --inline --judge` on a scratch draft pull request.
+- [x] D11 passes and is recorded.
+- [x] One recorded live `--post --inline --judge` on a scratch draft pull request.
 
 ### Technical Requirements
 
-- [ ] `ruff format`, `ruff check` and `pyright` clean.
-- [ ] A test compares the shipped prompts with `triage4.yaml`; the comb's template hash and its
+- [x] `ruff format`, `ruff check` and `pyright` clean.
+- [x] A test compares the shipped prompts with `triage4.yaml`; the comb's template hash and its
       parser tests are unchanged.
-- [ ] A test reads every stored trial output (`raw_output`) and gets its stored `decisions` (D10).
-- [ ] The review's prompts are unchanged after the diff sizing moves (`review_client.py`'s tests).
-- [ ] No test calls a model, `gh` or the network.
-- [ ] The import boundary tests pass, with `review/finding_sort.py` covered by them.
+- [x] A test reads every stored trial output (`raw_output`) and gets its stored `decisions` (D10).
+- [x] The review's prompts are unchanged after the diff sizing moves (`review_client.py`'s tests).
+- [x] No test calls a model, `gh` or the network.
+- [x] The import boundary tests pass, with `review/finding_sort.py` covered by them.
 
 ### Integration Requirements
 
-- [ ] 388 can sort and post through these functions and catch `JudgeError` with no change here.
+- [x] 388 can sort and post through these functions and catch `JudgeError` with no change here.
 
 ### Verification Walkthrough
 
