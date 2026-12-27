@@ -335,6 +335,7 @@ async def run_review_with_profile(
         base_url=provider_profile.base_url,
         cwd=inputs.get("cwd"),
         convention_root=convention_root,
+        reads_only_cwd=True,
         allowed_tools=resolved_allowed_tools,
         tools_suppressed_reason=tools_suppressed_reason,
         max_output_tokens=max_output_tokens,

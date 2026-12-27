@@ -152,6 +152,44 @@ class TestClientLifecycle:
         fake_sdk.async_codex.assert_not_called()
 
 
+class TestReadsOnlyCwd:
+    """A review reads its own directory only; the read-only sandbox reads the whole disk."""
+
+    @pytest.mark.parametrize("credentials", [{}, {"sandbox": "read-only"}])
+    def test_the_profile_replaces_the_sandbox(
+        self, agent_config: AgentConfig, fake_sdk: FakeSdk, credentials: dict[str, str]
+    ) -> None:
+        config = agent_config.model_copy(update={"reads_only_cwd": True, "credentials": credentials})
+        _send(CodexAgent(name="test-codex", config=config), "hi")
+
+        kwargs = fake_sdk.client.thread_start.call_args.kwargs
+        # Codex lets a sandbox override the profile, so none may be sent with it.
+        assert kwargs["sandbox"] is None
+        profile = kwargs["config"]["permissions"][kwargs["config"]["default_permissions"]]
+        assert profile["network"] == {"enabled": False}
+        granted = {path for path, access in profile["filesystem"].items() if access != "none"}
+        assert granted == {":minimal", ":workspace_roots"}
+        assert "write" not in profile["filesystem"].values()
+
+    def test_without_it_no_profile_is_sent(self, agent: CodexAgent, fake_sdk: FakeSdk) -> None:
+        _send(agent, "hi")
+        assert fake_sdk.client.thread_start.call_args.kwargs["config"] is None
+
+    def test_a_pinned_wider_sandbox_is_kept_and_reported(
+        self, agent_config: AgentConfig, fake_sdk: FakeSdk, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        config = agent_config.model_copy(
+            update={"reads_only_cwd": True, "credentials": {"sandbox": "workspace-write"}}
+        )
+        with caplog.at_level("WARNING"):
+            _send(CodexAgent(name="test-codex", config=config), "hi")
+
+        kwargs = fake_sdk.client.thread_start.call_args.kwargs
+        assert kwargs["sandbox"] is Sandbox.workspace_write
+        assert kwargs["config"] is None
+        assert "can read files outside its directory" in caplog.text
+
+
 class TestSandbox:
     def test_defaults_to_read_only(self, agent: CodexAgent, fake_sdk: FakeSdk) -> None:
         _send(agent, "hi")

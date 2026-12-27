@@ -23,7 +23,15 @@ def test_thread_start_keywords() -> None:
     from openai_codex import AsyncCodex
 
     params = inspect.signature(AsyncCodex.thread_start).parameters
-    for name in ("model", "sandbox", "cwd", "approval_mode", "base_instructions", "ephemeral"):
+    for name in (
+        "model",
+        "sandbox",
+        "cwd",
+        "approval_mode",
+        "base_instructions",
+        "ephemeral",
+        "config",
+    ):
         assert params[name].kind is inspect.Parameter.KEYWORD_ONLY, name
 
 

@@ -118,6 +118,16 @@ async def test_setting_sources_override_empty_reaches_sdk_as_empty(tmp_path: Pat
 
 
 @pytest.mark.asyncio
+async def test_a_reviewer_reads_nothing_outside_its_directory(tmp_path: Path) -> None:
+    """The pull request can ask for a private file, and ``--post`` publishes the reply."""
+    options = await _built_options_for_run(cwd=str(tmp_path), setting_sources_override=[])
+
+    assert json.loads(options.settings) == {
+        "permissions": {"blockReadsOutsideWorkingDirectories": True}
+    }
+
+
+@pytest.mark.asyncio
 async def test_no_override_still_passes_template_setting_sources(tmp_path: Path) -> None:
     """sq review code's existing path: no override, template's [project] must survive."""
     options = await _built_options_for_run(cwd=str(tmp_path), setting_sources_override=None)

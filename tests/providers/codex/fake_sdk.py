@@ -68,6 +68,7 @@ class RetryLimitExceededError(ServerBusyError):
 @dataclass
 class CodexConfig:
     codex_bin: str | None = None
+    env: dict[str, str] | None = None
 
 
 @dataclass

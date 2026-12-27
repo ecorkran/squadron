@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from unittest.mock import MagicMock, patch
 
@@ -471,6 +472,24 @@ class TestClaudeSettings:
             await provider.create_agent(config)
 
         assert mock_cls.call_args.kwargs["options"].settings == expected
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "given", [None, '{"permissions":{"deny":["WebFetch"]},"sandbox":{"enabled":false}}']
+    )
+    async def test_reads_only_cwd_is_added_to_the_given_settings(
+        self, provider: ClaudeSDKProvider, given: str | None
+    ) -> None:
+        config = AgentConfig(
+            name="s", agent_type="sdk", provider="sdk", claude_settings=given, reads_only_cwd=True
+        )
+        with patch(_AGENT_PATCH, create=True) as mock_cls:
+            mock_cls.return_value = MagicMock()
+            await provider.create_agent(config)
+
+        sent = json.loads(mock_cls.call_args.kwargs["options"].settings)
+        assert sent["permissions"].pop("blockReadsOutsideWorkingDirectories") is True
+        assert sent == (json.loads(given) if given else {"permissions": {}})
 
 
 # ---------------------------------------------------------------------------

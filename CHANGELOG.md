@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- A reviewer reads only the checkout it reviews. A Claude or Codex reviewer could read any file you can, so a pull request could ask it for a private file and `sq review pr --post` would publish the answer. Reviewers on other providers were already limited. Do not post reviews of strangers' pull requests with 0.26.8 or older. See [docs/COMMANDS.md](docs/COMMANDS.md#review-pr).
+
 ## [0.26.8] - 20261227
 
 ### Added
