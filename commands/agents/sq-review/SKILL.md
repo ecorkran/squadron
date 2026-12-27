@@ -302,7 +302,7 @@ Optional flags:
   `--post`)
 - `--from FILE`: use the review saved by `sq review pr --json` instead of running one (requires
   `--post` or `--judge`; no review runs and the file is not changed)
-- `--drop IDS`: with `--from`, finding ids to leave out of the post, comma-separated or
+- `--drop IDS`: with `--from`, finding ids to leave out, comma-separated or
   repeated (requires `--from`)
 - `--background`: start the review in a process of its own, print a JSON object about the start, and
   return. The pull request must be named. Not with `--no-save`, `--from`, `--drop` or `--dry-run`

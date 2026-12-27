@@ -24,7 +24,7 @@ from squadron.review.postable_review import PostableReview
 from squadron.review.templates import ReviewTemplate
 from tests.cli.pr_judge_support import JUDGE_MODEL, judge_finding, postable
 from tests.cli.pr_post_support import fail, ok
-from tests.cli.pr_worktree_support import GITHUB, HybridRunner, rev_parse
+from tests.cli.pr_worktree_support import GITHUB, HybridRunner, rev_parse, run_git
 from tests.recipes.support import (
     Scripted,
     ScriptedReviewCall,
@@ -280,6 +280,30 @@ def test_no_diff_is_a_logged_judge_error_with_no_worktree_and_no_call(
     assert [record.getMessage() for record in caplog.records] == [str(error.value)]
     assert len(runner.calls) == 1
     assert call.seen == []
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        ("diff.external", "true"),
+        ("color.diff", "always"),
+        ("diff.noprefix", "true"),
+        ("diff.upper.textconv", "tr a-z A-Z <"),
+    ],
+)
+def test_the_operators_git_settings_do_not_change_the_diff_sent(
+    real_checkout: Path, monkeypatch: pytest.MonkeyPatch, setting: str, value: str
+) -> None:
+    (real_checkout / ".git" / "info" / "attributes").write_text("*.py diff=upper\n")
+    run_git(["config", setting, value], real_checkout)
+    call = _script(monkeypatch, _block())
+
+    _run(real_checkout, HybridRunner([]))
+
+    (seen,) = call.seen
+    lines = seen.inputs["change"].splitlines()
+    assert "diff --git a/app.py b/app.py" in lines
+    assert "+value = 2" in lines
 
 
 @pytest.mark.parametrize("key", ["review.max_file_size_bytes", "review.max_total_injection_bytes"])

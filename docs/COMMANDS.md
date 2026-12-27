@@ -165,7 +165,7 @@ sq review pr [OPTIONS] [TARGET]
 | `--dry-run` | flag | no | off | Print the comment that `--post` would write, without writing it. Requires `--post`. |
 | `--inline` | flag | no | off | With `--post`: also open each `concern` or `fail` finding that sits on a line the pull request added as its own review thread. Requires `--post`. |
 | `--from` | path | no | — | Use the review saved by `sq review pr --json` instead of running one. No review runs, and the file is not changed. Requires `--post` or `--judge`. |
-| `--drop` | string | no | — | With `--from`: finding ids to leave out of the post (`F002,F007`, or repeated). Requires `--from`. |
+| `--drop` | string | no | — | With `--from`: finding ids to leave out (`F002,F007`, or repeated). Requires `--from`. |
 | `--judge` | flag | no | off | Have a second model sort each `concern` and `fail` finding into block, fix, skip or drop, reading the code. With `--post`, the sorted review is what is posted; without it, nothing is written to the host. |
 | `--judge-model` | string | no | `sonnet` | With `--judge`: the model alias that sorts. A recipe is refused. Requires `--judge`. |
 

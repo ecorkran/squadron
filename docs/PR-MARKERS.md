@@ -85,7 +85,8 @@ tool that answers reviews can work through it in order:
   coverage finding are not in it.
 - Each entry has one more field, `blocks`: `true` when the finding holds the merge, `false` when
   it does not. A list without a sort has no `blocks`; do not read that as `false`.
-- `reason` has one more value, `already-posted`: the finding has a thread from an earlier post.
+- `reason` has one more value, `already-posted`: an earlier post left a thread for the finding, or one
+  on the same file within 3 lines of it, which can be about another finding and have another `id`.
   It is listed because that thread is not edited and may still say that it does not block.
 
 ## 4. The reviewed marker

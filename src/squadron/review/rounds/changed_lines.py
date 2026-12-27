@@ -21,7 +21,7 @@ CHANGED_LINES_MARGIN = 3
 
 #: Flags that pin the diff's format whatever the user's git configuration says, so the
 #: hunk parser always reads ``+++ b/<path>`` and plain text (no color, no external diff).
-_FORMAT_FLAGS = (
+DIFF_FORMAT_FLAGS = (
     "--no-ext-diff",
     "--no-color",
     "--src-prefix=a/",
@@ -110,7 +110,7 @@ def compute_changed_lines(
     the ranges (387 D3); ``paths`` still lists their files.
     """
     pathspec = ["--", ".", *(f":!{path}" for path in exclude)] if exclude else []
-    hunks = run_git([*_PLAIN_PATHS, "diff", "-U0", *_FORMAT_FLAGS, diff_range, *pathspec], cwd=cwd)
+    hunks = run_git([*_PLAIN_PATHS, "diff", "-U0", *DIFF_FORMAT_FLAGS, diff_range, *pathspec], cwd=cwd)
     names = run_git(
         [*_PLAIN_PATHS, "diff", "--name-only", "--no-ext-diff", "--no-color", diff_range, *pathspec],
         cwd=cwd,

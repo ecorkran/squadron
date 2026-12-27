@@ -56,6 +56,7 @@ from squadron.review.models import StructuredFinding
 from squadron.review.persistence import archive_existing_review
 from squadron.review.postable_review import PostableReview
 from squadron.review.review_client import run_review_with_profile
+from squadron.review.rounds.changed_lines import DIFF_FORMAT_FLAGS
 from squadron.review.saved_pr_review import apply_sort
 
 _logger = logging.getLogger(__name__)
@@ -157,7 +158,8 @@ def run_judge(
 
 def _change(runner: ProcessRunner, fetched: FetchedRange, checkout_cwd: str) -> str:
     """The diff of the reviewed range as the judge is sent it (390 D4), or ``JudgeError``."""
-    argv = ["git", "diff", fetched.diff_range]
+    # The operator's git settings must not change what the judge is sent.
+    argv = ["git", "diff", *DIFF_FORMAT_FLAGS, "--no-textconv", fetched.diff_range]
     try:
         result = runner.run(argv, cwd=checkout_cwd, timeout=GIT_QUERY_TIMEOUT_SECONDS)
     except ProcessTimedOutError as exc:

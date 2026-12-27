@@ -339,7 +339,7 @@ def review_pr(
         None,
         "--drop",
         help=(
-            "With --from: finding ids to leave out of the post, comma-separated or repeated "
+            "With --from: finding ids to leave out, comma-separated or repeated "
             "(for example F002,F007)."
         ),
     ),
