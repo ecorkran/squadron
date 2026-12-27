@@ -528,22 +528,24 @@ After this task nothing reads the config key; Task 10 deletes it.
 
 ## Task 14 — Live run and walkthrough
 
-- [ ] **14.1 A scratch pull request**
-  - [ ] First look for a leftover of a stopped run: `gh pr list --head scratch/390-live` and
+- [x] **14.1 A scratch pull request**
+  - [x] First look for a leftover of a stopped run: `gh pr list --head scratch/390-live` and
         `git worktree list`. Continue with the pull request if it is open
-  - [ ] In a worktree outside this checkout, branch `scratch/390-live` from `origin/main`, add the three
+  - [x] In a worktree outside this checkout, branch `scratch/390-live` from `origin/main`, add the three
         functions the LLD's walkthrough describes, commit, push, and open a **draft** pull request
-- [ ] **14.2 Walk the LLD's steps 1 to 6** with `uv run sq` from this checkout
-  - [ ] `--reviews-dir` names a folder under `/tmp`, so no review of a scratch pull request is saved in
+- [x] **14.2 Walk the LLD's steps 1 to 6** with `uv run sq` from this checkout
+  - [x] `--reviews-dir` names a folder under `/tmp`, so no review of a scratch pull request is saved in
         the project. The file names then have the owner and repository in them
-  - [ ] The key and the options of step 1 are refused as the LLD says
-  - [ ] Step 2 leaves the pull request without a comment or review
-  - [ ] Step 5's comment, threads and reviewed marker are read back and agree with the record
-  - [ ] The LLD's walkthrough is updated with the real commands and output
+  - [x] The key and the options of step 1 are refused as the LLD says
+  - [x] Step 2 leaves the pull request without a comment or review
+  - [x] Step 5's comment, threads and reviewed marker are read back and agree with the record
+  - [x] The LLD's walkthrough is updated with the real commands and output
   - A step that fails because of this slice's code is a bug of this slice: fix it with a test and walk
     that step again. Ids, counts and answers vary between runs and are no failure.
-- [ ] **14.3 Clean up**
-  - [ ] The pull request is closed, the branch deleted locally and on the host, the worktree removed
+- [x] **14.3 Clean up**
+  - [x] The pull request is closed, the branch deleted locally and on the host, the worktree removed
+- Live run: PR 443, closed. Every step came out as the LLD says; no code change was needed. The walkthrough
+  now uses `--reviews-dir` and names two outputs that are older than this slice (the refusal shown twice, the parser WARNING).
 
 **Commit**: `docs: record the live run of the finding sort`
 

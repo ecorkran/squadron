@@ -509,62 +509,115 @@ Refused before any host or model call:
 
 ### Verification Walkthrough
 
-Draft, to be updated with real output in Phase 6. `sq` is this slice's build (`uv run sq`). The
-implementing agent makes a scratch branch from `origin/main` that adds to
-`src/squadron/core/file_write.py` one function that loses data on an ordinary path, one with a
-failure only on an unusual input, and one badly named helper, pushes it, and opens a draft pull
-request `<n>`. Both are deleted at the end. Ids and counts vary between runs.
+Run on 20261226 with this slice's build (`uv run sq`, here `sq`) against draft pull request 443,
+which is closed, with its branch deleted. To repeat it, make a scratch branch from `origin/main` that
+adds to `src/squadron/core/file_write.py` one function that loses data on an ordinary path, one with a
+failure only on an unusual input, and one badly named helper, push it, and open a draft pull request
+`<n>`. Ids, counts, answers and reasons vary between runs. `--reviews-dir` keeps the reviews of a
+scratch pull request out of the project:
+
+```
+n=<n>; D=/tmp/390-reviews; mkdir -p $D
+R=$D/pr-$n-review.code.ecorkran-squadron.json
+J=$D/pr-$n-judge.code.ecorkran-squadron.json.json
+```
 
 1. Refusals, each exit 1 with nothing run:
    ```
-   sq review pr <n> --judge-model sonnet
-   sq review pr <n> --judge --judge-model sonnet-high-behavior
-   sq review pr <n> --from x.json
-   sq config set review.pr_judge_model sonnet
+   $ sq review pr $n --judge-model sonnet
+   --judge-model requires --judge
+   $ sq review pr $n --judge --judge-model sonnet-high-behavior
+   the judge needs a model alias, not 'sonnet-high-behavior', which is a recipe (…/src/squadron/data/recipes/sonnet-high-behavior.yaml)
+   $ sq review pr $n --from x.json
+   --from requires --post or --judge
+   $ sq config set review.pr_judge_model sonnet
+   Error: 'Unknown config key: review.pr_judge_model'
    ```
-   They name: `--judge`; that `sonnet-high-behavior` is a recipe and an alias is needed; `--post` or
-   `--judge`; the unknown config key.
+   The first three show their message twice on stderr, once as a log WARNING and once in red. Every
+   refusal made through `refuse()` does that, also before this slice.
 2. Review and sort, posting nothing:
    ```
-   sq review pr <n> --json --judge
-   gh pr view <n> --json comments,reviews
+   $ sq review pr $n --json --judge --reviews-dir $D >/tmp/390-out.json; echo $?
+   Saved review to /tmp/390-reviews/pr-443-review.code.ecorkran-squadron.json (--reviews-dir)
+   Judge (sonnet): 3 sorted: 1 block, 1 fix, 1 skip, 0 drop, 0 undecided; cost $0.06 (provider)
+     F001 BLOCK src/squadron/core/file_write.py:62 — `append_line` erases the file instead of appending
+       Confirmed at `file_write.py:62`: mode `"w"` truncates, so any call on a non-empty file …
+     F002 FIX src/squadron/core/file_write.py:68 — `first_line` raises a bare `IndexError` on an empty file
+       On an empty file, `first_line` raises an `IndexError` that names neither the file nor …
+     F003 SKIP src/squadron/core/file_write.py:71 — `do_it` does not say what it does
+       `do_it` and `p` are poor names, but this is naming only with no behaviour effect; …
+   Verdict: FAIL
+   Saved judge verdicts to /tmp/390-reviews/pr-443-judge.code.ecorkran-squadron.json.json
+   2
+   $ gh pr view $n --json comments,reviews
+   {"comments":[],"reviews":[]}
    ```
-   Stderr has the `Judge (sonnet): … sorted` line, one entry per finding with its reason,
-   `Verdict: FAIL` when there is a Block, and both saved paths. The exit code is 2 for `FAIL`. The
-   second command shows no comment and no review.
+   Stdout is the review as JSON. A judge call also logs `sort-findings review … produced no usable
+   '## Summary' verdict`; that line is expected and says nothing about the sort.
 3. The saved review is untouched and the record belongs to it:
    ```
-   shasum -a 256 <saved review>
-   jq -r '.review_sha256, .verdict, (.decisions[] | "\(.id) \(.answer)")' <record>
+   $ shasum -a 256 $R
+   e3cd86c13b38ac26ed39c6a6bd6eda69c54b76e726becf609f155d1ef278f44c  …
+   $ jq -r '.review_sha256, .verdict, (.decisions[] | "\(.id) \(.answer)")' $J
+   e3cd86c13b38ac26ed39c6a6bd6eda69c54b76e726becf609f155d1ef278f44c
+   FAIL
+   F001 BLOCK
+   F002 FIX
+   F003 SKIP
    ```
-   The hashes are equal and every finding of step 2 is listed.
-4. Preview from the saved review:
+   The hash was still the same after step 5.
+4. Preview from the saved review. Exit 0, and the record's checksum does not change:
    ```
-   sq review pr <n> --from <saved review> --judge --post --inline --dry-run
+   $ sq review pr $n --from $R --judge --post --inline --dry-run
+   …
+   Verdict: FAIL
+   would create
+   Threads: 2 would be posted, 0 already on the pull request, 2 in the summary only
+     (1 skipped, 1 note)
    ```
-   Exit 0. Stdout is the summary of D6 and the thread bodies; each thread's first visible line
-   starts `**[blocks merge]**` or `**[does not block]**`. No record is written.
-5. Post it, then read it back:
+   Stdout is the summary of D6 with all four sections (`F004`, a note, is under `### Not sorted`), then
+   the two threads. Their first visible lines:
    ```
-   sq review pr <n> --from <saved review> --judge --post --inline
-   gh api repos/<owner>/<repo>/issues/<n>/comments --jq '.[].body'
-   gh api repos/<owner>/<repo>/pulls/<n>/comments --jq '.[].body'
+   **[blocks merge]** correctness — `append_line` erases the file instead of appending
+   **[does not block]** error-handling-observability — `first_line` raises a bare `IndexError` on an empty file
    ```
-   Skipped findings are in the summary under `### Skipped` and in no thread. The summary's last line
-   has `verdict=` with the heading's verdict.
-6. Another model for one run:
+5. Post it, then read it back. Exit 0:
    ```
-   sq review pr <n> --from <saved review> --judge --judge-model haiku
+   $ sq review pr $n --from $R --judge --post --inline
+   …
+   https://github.com/ecorkran/squadron/pull/443#issuecomment-8112128983
+   https://github.com/ecorkran/squadron/pull/443#pullrequestreview-6519254211
+   Threads: 2 posted, 0 already on the pull request, 2 in the summary only
+     (1 skipped, 1 note)
+   $ gh api repos/ecorkran/squadron/issues/$n/comments --jq '.[].body'
+   $ gh api repos/ecorkran/squadron/pulls/$n/comments --jq '.[].body'
    ```
-   The first line reads `Judge (haiku)`. The earlier record is in `archive/`.
+   One comment, `## Squadron review — FAIL`, with `**Judge:** `claude-sonnet-5-6``; `F003` is under
+   `### Skipped` and in no thread; two threads, `F001` and `F002`. The last line of the comment is
+   `<!-- squadron-reviewed: github.com/ecorkran/squadron#443 sha=5821b8d2… verdict=FAIL -->`. The new
+   record has the same verdict and answers.
+6. Another model for one run. Exit 0, and nothing more on the pull request:
+   ```
+   $ sq review pr $n --from $R --judge --judge-model haiku
+   Judge (haiku): 3 sorted: 0 block, 2 fix, 1 skip, 0 drop, 0 undecided; cost $0.0027 (provider)
+   …
+   Verdict: PASS
+   ```
+   The earlier records are in `$D/archive/`. `haiku` answered Fix for the function that loses data,
+   because nothing calls it yet, so the verdict became `PASS`: the choice of judge matters, and only
+   `sonnet` was measured.
 7. The measurement:
    ```
-   cd project-documents/user/reference/review-recall-results/20261122-martian
-   uv run python e18.py sort-390
+   $ cd project-documents/user/reference/review-recall-results/20261122-martian
+   $ uv run python e18.py sort-390
+   sonnet56-123: 123 of 123 reviews, 462 findings, 289 bugs, 63 PRs with a BLOCK, $15.16
+     BLOCK      106 findings, 0.9 a PR,  97 match (92%), 110 bugs,  46 critical or high
+     FIX        187 findings, 1.5 a PR, 114 match (61%), 121 bugs,   2 critical or high
+     SKIP       169 findings, 1.4 a PR,  16 match (9%),  17 bugs,   0 critical or high
    ```
-   The first line must read `sonnet56-123: 123 of 123 reviews`; `0 of 123` means the folder is wrong.
-   The table has at least 230 bugs in Block and Fix together, and 0 critical or high in Skip and
-   Drop.
+   `0 of 123` would mean the folder is wrong. The two `sonnet56-50-*` sets after it read `0 of 50`,
+   since they were not run. 231 bugs are in Block and Fix together (the bar is 230), and no critical
+   or high one is in Skip or Drop. No finding was dropped, so there is no `DROP` row.
 
 ### Test Cases
 
