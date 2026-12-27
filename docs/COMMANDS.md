@@ -164,9 +164,10 @@ sq review pr [OPTIONS] [TARGET]
 | `--post` | flag | no | off | Post the review to the pull request as one comment |
 | `--dry-run` | flag | no | off | Print the comment that `--post` would write, without writing it. Requires `--post`. |
 | `--inline` | flag | no | off | With `--post`: also open each `concern` or `fail` finding that sits on a line the pull request added as its own review thread. Requires `--post`. |
-| `--from` | path | no | — | With `--post`: post the review saved by `sq review pr --json` instead of running one. Nothing is reviewed or saved. Requires `--post`. |
+| `--from` | path | no | — | Use the review saved by `sq review pr --json` instead of running one. No review runs, and the file is not changed. Requires `--post` or `--judge`. |
 | `--drop` | string | no | — | With `--from`: finding ids to leave out of the post (`F002,F007`, or repeated). Requires `--from`. |
-| `--judge` | flag | no | off | With `--post`: have the model in `review.pr_judge_model` check each `concern` and `fail` finding against the code, and post without the ones it drops. Requires `--post`. |
+| `--judge` | flag | no | off | Have a second model sort each `concern` and `fail` finding into block, fix, skip or drop, reading the code. With `--post`, the sorted review is what is posted; without it, nothing is written to the host. |
+| `--judge-model` | string | no | `sonnet` | With `--judge`: the model alias that sorts. A recipe is refused. Requires `--judge`. |
 
 ```bash
 # Review the current branch's pull request
@@ -185,8 +186,11 @@ sq review pr 116 --post --inline
 sq review pr 116 --json
 sq review pr 116 --post --inline --from pr-116-review.code.json --drop F002,F007
 
-# Have a second model check the findings, and preview what would be posted
-sq review pr 116 --post --judge --dry-run
+# Review, and have a second model sort the findings; nothing is posted
+sq review pr 116 --json --judge
+
+# Sort a saved review with another model, and preview what would be posted
+sq review pr 116 --from pr-116-review.code.json --judge --judge-model opus --post --dry-run
 ```
 
 The CLI prints the chosen reviews-directory location and its source (`--reviews-dir`, `review.external_reviews_dir`, or the project default).
@@ -204,21 +208,42 @@ Threads: 2 posted, 1 already on the pull request, 3 in the summary only
 
 With `--dry-run` the same plan is printed (`would be posted`) and nothing is written. If the review post fails after the summary was written, the summary stays and the command exits 1; a pending review of yours on the pull request must be submitted or discarded on the host first. The hidden markers are specified in [PR-MARKERS.md](PR-MARKERS.md).
 
-`--from FILE` takes the JSON that `sq review pr --json` saved, which names the pull request and the reviewed sha. It runs no review, calls no model and saves nothing, and exits 0 when the post goes through. It refuses (exit 1, nothing written) `--model`, `--profile`, `--rules`, `--rules-dir`, `--no-rules`, `--no-tools`, `--output`, `--output-path`, `--reviews-dir`, `--json` and `--no-save`; a file that is not a saved PR review; a file for another pull request than TARGET; and, with `--inline`, a pull request that has moved past the file's `reviewed_sha`. `--drop` takes ids as the file gives them; the summary then says how many findings it posts and its verdict follows what is left. An incomplete review never becomes PASS: it is FAIL while a `concern` or `fail` finding is left, otherwise UNKNOWN.
+`--from FILE` takes the JSON that `sq review pr --json` saved, which names the pull request and the reviewed sha. It runs no review and does not change the file. Without `--judge` it calls no model and saves nothing. It exits 0 when the post goes through. It refuses (exit 1, nothing written) `--model`, `--profile`, `--rules`, `--rules-dir`, `--no-rules`, `--no-tools`, `--output`, `--output-path`, `--reviews-dir`, `--json` and `--no-save`; a file that is not a saved PR review; a file for another pull request than TARGET; and, with `--inline`, a pull request that has moved past the file's `reviewed_sha`. `--drop` takes ids as the file gives them; the summary then says how many findings it posts and its verdict follows what is left. An incomplete review never becomes PASS: it is FAIL while a `concern` or `fail` finding is left, otherwise UNKNOWN.
 
-`--judge` adds one model call between the review and the post. The model named by `review.pr_judge_model` is sent every `concern` and `fail` finding at once, except squadron's own coverage finding, reads the code at the reviewed commit, and keeps or drops each one. A dropped finding is left out of the comment and the threads; the saved review keeps it. A finding the judge gives no decision on is posted. With `--judge`, the key being unset or naming an alias that cannot be used is refused before anything runs. It prints, on stderr:
+`--judge` sorts the findings with a second model. One call sends it the diff of the reviewed range and every `concern` and `fail` finding, except squadron's own coverage finding. It reads the code at the reviewed commit and gives each finding one of four answers:
+
+| Answer | Meaning | On the pull request |
+|---|---|---|
+| Block | True, fix it before the merge | In the summary, and a thread with `--inline`. The only answer that makes the verdict `FAIL` |
+| Fix | True and worth fixing, does not hold the merge | In the summary, and a thread with `--inline`, both saying that it does not block |
+| Skip | True, not worth anyone's time | One line in the summary with the reason, no thread |
+| Drop | Wrong | Not posted |
+
+A finding the judge gives no answer for is `UNDECIDED`. It is treated as Fix, and the pull request says that the judge gave no answer.
+
+The judge is the alias `sonnet`; `--judge-model ALIAS` replaces it for one run. An option or model that cannot be used is refused before anything runs. On 123 public pull requests with 248 known bugs found by the reviewer, the default judge put 231 of the bugs in Block or Fix and 17 in Skip, none of those of high or critical severity. That is one run; other pull requests will differ.
+
+The verdict of a sorted review is `FAIL` when any finding is Block, whatever severity the reviewer gave it. Without a Block it is `CONCERNS` when the review has the coverage finding, which says that the reviewer did not see all of the change, and otherwise `PASS`. An incomplete review is never `PASS`: it is `UNKNOWN` instead, and `FAIL` when a Block or the coverage finding is there.
+
+The sort is printed on stderr, one entry for each finding sent:
 
 ```
-Judge (ALIAS): N judged, M dropped, K undecided; cost …
-  one line for each dropped or undecided finding: its id, DROP or UNDECIDED, and the reason
+Judge (ALIAS): N sorted: N block, N fix, N skip, N drop, N undecided; cost …
+  ID ANSWER FILE:LINE — the finding's summary
+    the judge's reason
+Verdict: VERDICT
 Saved judge verdicts to PATH
 ```
 
-A review with nothing to send prints `Judge (ALIAS): nothing to judge`, and no call is made. The record is `pr-{number}-judge.….json`, beside the review it judged and named after it (`pr-116-review.code.md` gives `pr-116-judge.code.md.json`); an earlier record is archived first. It holds every decision, the judge model and the cost. `--dry-run` still calls the judge and writes no record. With `--no-save` there is no review to put a record beside, and it says so.
+A review with nothing to send prints `Judge (ALIAS): nothing to judge`. No call is made, and the review keeps its verdict.
 
-If the judge call fails, decides none of the findings, or its record cannot be written, nothing is posted, the command exits 1 and it says how to retry. A review saved with `--json` is retried with `--post --from FILE --judge`, with no second review. A markdown review cannot be read back, so a retry is a new review.
+**Without `--post`**, the sort is printed and saved and nothing is written to the pull request. `sq review pr 116 --judge` reviews and sorts; `--from FILE --judge` sorts a saved review. Both read the pull request from the host, because the judge needs its code. An agent can work from the printed entries: Blocks first, then Fixes.
 
-The exit code of a new review follows the judged verdict: with findings dropped, the verdict is the most severe of what is left, and an incomplete review never becomes PASS (it is UNKNOWN or FAIL). `--from` exits 0 when the post goes through. `--from --judge` also requires the pull request to be at the file's `reviewed_sha`, and a file that says whether its review is complete; a file saved by an older squadron does not, and needs a new review.
+The saved review is not changed and keeps the reviewer's verdict. The answers are in a record beside it, `pr-{number}-judge.….json`, named after the review (`pr-116-review.code.md` gives `pr-116-judge.code.md.json`); an earlier record is archived first. It holds the sorted verdict, each finding's `answer` and `reason`, the judge model and the cost. `--dry-run` still calls the judge and writes no record. With `--no-save` there is no review to put a record beside, and it says so.
+
+If the judge call fails, answers none of the findings, or its record cannot be written, nothing is posted, the command exits 1 and it says how to retry. For a review saved with `--json` it prints the command, which uses `--from` and needs no second review. A markdown review cannot be read back, so a retry is a new review.
+
+The exit code of a new review follows the sorted verdict, with or without `--post`: 2 for `FAIL`, 1 for `UNKNOWN`, else 0. `--from` exits 0 when it did what was asked, also for a `FAIL`. `--from --judge` also requires the pull request to be at the file's `reviewed_sha`, and a file that says whether its review is complete; a file saved by an older squadron does not, and needs a new review.
 
 **With `--model claude-code-review`** the reviewer is Claude Code's own `/code-review`, and two things differ from squadron's reviewer:
 
@@ -513,7 +538,6 @@ $ sq config path
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `review.external_reviews_dir` | string | *(unset)* | Where a review artifact is saved when the checkout being reviewed has no `project-documents/user/reviews/` of its own — the common case for `sq review pr` against a repository squadron never planned. |
-| `review.pr_judge_model` | string | *(unset)* | Model alias that `sq review pr --judge` calls. The measured one is `sol-r` (`openai/gpt-6.2-sol`): over two `haiku-line-pass` runs on 50 public PRs it raised precision from 33.3% to 37.9% and from 33.7% to 37.6%, and lowered recall from 61.9% to 53.2% and from 63.3% to 56.8%, at $0.09 a review. It drops real findings as well as false ones: 26 of the 121 it dropped matched a known bug or comment. |
 
 **How the reviews directory is chosen**, in order:
 

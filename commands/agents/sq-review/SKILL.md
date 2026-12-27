@@ -316,6 +316,13 @@ Optional flags:
   typed them.** `--inline` writes review threads to the pull request. A post that failed after the
   summary was written leaves the summary there: show the output, and do not retry it.
 - **`--from` posts or sorts a review already saved by `--json`.** It runs no review.
+- **`--judge` gives each finding one of four answers,** printed on stderr with a reason. `BLOCK`:
+  fix before the merge. `FIX`: worth fixing, does not hold the merge. `SKIP`: true, not worth
+  anyone's time. `DROP`: wrong. `UNDECIDED` means the judge gave none: treat it as `FIX`.
+- **A sort without `--post` is for you and the operator.** Show the findings by answer, `BLOCK`
+  first, and the `Verdict:` line, which counts in place of the review's own verdict. Do not post it.
+  When the operator asks for fixes, fix the `BLOCK` and `FIX` findings, and leave `SKIP` and `DROP`
+  alone unless they name one.
 - **A failed judge posts nothing.** A review saved with `--json` is retried with the command the
   output names, with no second review; a markdown review can only be retried by a new review.
   Run either only when the operator asks for it.

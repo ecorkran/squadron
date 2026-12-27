@@ -509,19 +509,19 @@ After this task nothing reads the config key; Task 10 deletes it.
 
 ## Task 13 — Documentation
 
-- [ ] `docs/COMMANDS.md`: the rows of `--judge`, `--judge-model` and `--from`; the paragraphs on the judge
+- [x] `docs/COMMANDS.md`: the rows of `--judge`, `--judge-model` and `--from`; the paragraphs on the judge
       (four answers, printed text, record, retry, exit code, use without `--post`); an example without
       `--post`; the config row of `review.pr_judge_model` goes
-- [ ] `docs/PR-MARKERS.md`: `blocks` and the reason `already-posted` in the unthreaded list of a sorted
+- [x] `docs/PR-MARKERS.md`: `blocks` and the reason `already-posted` in the unthreaded list of a sorted
       review, described in words so the one example stays valid; how that list is chosen; and the rule
       that where a thread and the summary disagree, the summary and its reviewed marker are current
-- [ ] `README.md`: the two judge lines, with no config key
-- [ ] `commands/sq/review.md` and `commands/agents/sq-review/SKILL.md`: the four answers and what a session
+- [x] `README.md`: the two judge lines, with no config key
+- [x] `commands/sq/review.md` and `commands/agents/sq-review/SKILL.md`: the four answers and what a session
       does with a sort nobody posted
-- [ ] `CHANGELOG.md`, Unreleased: the changed meaning of `--judge`, use without `--post`, `--judge-model`
+- [x] `CHANGELOG.md`, Unreleased: the changed meaning of `--judge`, use without `--post`, `--judge-model`
       and its default, the removed key and how to unset it, `sq config unset` on an unknown key
-- [ ] `grep -rn pr_judge_model src docs README.md commands` finds nothing
-- [ ] The tests in `tests/docs/`, `tests/review/test_pr_markers_doc.py`,
+- [x] `grep -rn pr_judge_model src docs README.md commands` finds nothing
+- [x] The tests in `tests/docs/`, `tests/review/test_pr_markers_doc.py`,
       `tests/cli/test_command_surface.py` and `tests/cli/test_install_commands.py` pass
 
 **Commit**: `docs: describe the finding sort of sq review pr --judge`

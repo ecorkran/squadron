@@ -49,6 +49,9 @@ The first line of the first comment of each review thread `--inline` opens.
 - A thread by another login, a resolved thread and an outdated thread (the host reports no
   `line`) are all still squadron's by this rule. What a run does with them is `--inline`'s
   business (it leaves another login's threads alone, and never edits or resolves any).
+- **When a thread and the summary disagree, the summary and its reviewed marker are current.**
+  After a sort a thread's text says `[blocks merge]` or `[does not block]` as of the post that
+  opened it. A later sort can answer differently, and the thread is not edited.
 
 ## 3. The unthreaded list
 
@@ -73,6 +76,17 @@ thread, so a tool that reads threads still learns of them.
   nothing was left out.
 - **Match rule:** found inside the summary comment by its first-line prefix.
 - The block is there only when at least one finding is listed.
+
+**After a sort** (`--judge`) the list is chosen by the judge's answer, not by severity, and a
+tool that answers reviews can work through it in order:
+
+- It holds the findings to fix before the merge that got no thread, then those that already had
+  one, then the findings worth fixing that got no thread. Skipped findings and squadron's own
+  coverage finding are not in it.
+- Each entry has one more field, `blocks`: `true` when the finding holds the merge, `false` when
+  it does not. A list without a sort has no `blocks`; do not read that as `false`.
+- `reason` has one more value, `already-posted`: the finding has a thread from an earlier post.
+  It is listed because that thread is not edited and may still say that it does not block.
 
 ## 4. The reviewed marker
 
