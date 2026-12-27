@@ -15,20 +15,18 @@ from squadron.review.models import ReviewFinding, Verdict
 from tests.cli.pr_judge_support import (
     CONCERN,
     FAIL,
+    JUDGE_ALIAS,
+    JUDGE_OPTIONS,
     NOTE,
     FakeReview,
     JudgeHarness,
-    configure_judge,
     judged_diff,
     save_judged_review,
 )
 from tests.cli.pr_post_support import resolve_script, runner_of
 from tests.recipes.support import provider_error
 
-
-@pytest.fixture(autouse=True)
-def _configured(pr_review_repo: Path, judge_harness: JudgeHarness) -> None:
-    configure_judge(pr_review_repo)
+pytestmark = pytest.mark.usefixtures("pr_review_repo", "judge_harness")
 
 
 @pytest.fixture(autouse=True)
@@ -44,7 +42,7 @@ def out(tmp_path: Path) -> Path:
 
 
 def _new(out: Path, *extra: str) -> list[str]:
-    return ["review", "pr", "83", "--no-tools", "--reviews-dir", str(out), "--judge", *extra]
+    return ["review", "pr", "83", "--no-tools", "--reviews-dir", str(out), *JUDGE_OPTIONS, *extra]
 
 
 def _script(patched_host: dict[str, object], *, saved: bool = False) -> None:
@@ -80,7 +78,7 @@ def test_a_saved_review_is_sorted_and_a_block_exits_zero(
     judge_harness.answers("BLOCK", "FIX")
     _script(patched_host, saved=True)
 
-    result = cli_runner.invoke(app, ["review", "pr", "83", "--from", str(saved), "--judge"])
+    result = cli_runner.invoke(app, ["review", "pr", "83", "--from", str(saved), *JUDGE_OPTIONS])
 
     assert result.exit_code == 0, result.output
     assert "Verdict: FAIL" in result.stderr
@@ -88,6 +86,30 @@ def test_a_saved_review_is_sorted_and_a_block_exits_zero(
     assert record.verdict is Verdict.FAIL
     assert saved.read_bytes() == before
     assert runner_of(patched_host).write_calls() == []
+
+
+@pytest.mark.parametrize(
+    ("options", "alias"),
+    [(["--judge"], "sonnet"), (JUDGE_OPTIONS, JUDGE_ALIAS)],
+    ids=["default", "named"],
+)
+def test_the_judge_is_the_default_or_the_one_named(
+    cli_runner: CliRunner,
+    patched_host: dict[str, object],
+    judge_harness: JudgeHarness,
+    tmp_path: Path,
+    options: list[str],
+    alias: str,
+) -> None:
+    saved = save_judged_review(tmp_path / "saved", FAIL)
+    judge_harness.answers("FIX")
+    _script(patched_host, saved=True)
+
+    result = cli_runner.invoke(app, ["review", "pr", "83", "--from", str(saved), *options])
+
+    assert result.exit_code == 0, result.output
+    assert judge_harness.call.aliases() == [alias]
+    assert f"Judge ({alias}): 1 sorted" in result.stderr
 
 
 @pytest.mark.parametrize(
@@ -178,7 +200,7 @@ def test_a_failed_judge_names_a_retry_that_does_not_post(
     assert result.exit_code == 1, result.output
     (message,) = [r.getMessage() for r in caplog.records if "Judge failed" in r.getMessage()]
     (saved,) = out.glob("pr-83-review.*")
-    assert f"--from {saved} --judge" in message
+    assert f"--from {saved} --judge --judge-model {JUDGE_ALIAS}" in message
     assert "--post" not in message
 
 

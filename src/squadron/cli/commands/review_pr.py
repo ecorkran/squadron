@@ -75,6 +75,7 @@ from squadron.pipeline.background_review import ReviewType
 from squadron.pipeline.review_job import ReviewFailureKind
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.recipes.pr_judge import JudgeError, Judgement
+from squadron.review.default_reviewer import PR_JUDGE_MODEL
 from squadron.review.git_utils import EmptyScopeError, assert_reviewable_scope
 from squadron.review.models import ReviewResult
 from squadron.review.persistence import save_review_result
@@ -308,9 +309,17 @@ def review_pr(
         False,
         "--judge",
         help=(
-            "Have the model in review.pr_judge_model sort each concern or fail finding into "
-            "block, fix, skip or drop, reading the code. With --post, the sorted review is what "
-            "is posted."
+            "Have a second model sort each concern or fail finding into block, fix, skip or "
+            "drop, reading the code. With --post, the sorted review is what is posted. "
+            "--judge-model picks the model."
+        ),
+    ),
+    judge_alias: str | None = typer.Option(
+        None,
+        "--judge-model",
+        help=(
+            f"With --judge: the model alias that sorts the findings (default: {PR_JUDGE_MODEL}). "
+            "A recipe is refused."
         ),
     ),
     dry_run: bool = typer.Option(
@@ -351,7 +360,7 @@ def review_pr(
 
     checkout_cwd = resolve_repo_cwd(cwd)
     # Before any host or model call, so a review is never paid for and left unsorted.
-    judge_model = check_judge_options(judge=judge, checkout_cwd=checkout_cwd)
+    judge_model = check_judge_options(judge=judge, judge_model=judge_alias, checkout_cwd=checkout_cwd)
 
     verbosity = _resolve_verbosity(verbose)
     # Print each code host failure once (#186). Entered through the click context so
@@ -542,7 +551,12 @@ def review_pr(
 
     def _judge_failed(error: JudgeError) -> typer.Exit:
         retry = new_review_retry(
-            _saved_path(), url=resolved.record.url, post=post, inline=inline, dry_run=dry_run
+            _saved_path(),
+            url=resolved.record.url,
+            judge_model=judge_alias,
+            post=post,
+            inline=inline,
+            dry_run=dry_run,
         )
         return judge_failure(error, retry=retry)
 

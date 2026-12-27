@@ -27,13 +27,18 @@ from squadron.cli.commands.refusal import refuse
 from squadron.codehost.git_refs import GIT_QUERY_TIMEOUT_SECONDS
 from squadron.codehost.models import FetchedRange, PullRequestRecord
 from squadron.codehost.worktree import ScratchWorktree, WorktreeError
-from squadron.config.keys import REVIEW_PR_JUDGE_MODEL_KEY
-from squadron.config.manager import get_config, get_typed_config
+from squadron.config.manager import get_typed_config
 from squadron.core.file_write import write_new_file
 from squadron.core.process_runner import ProcessRunner, ProcessTimedOutError
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.recipes.comb_call import StageModel
-from squadron.recipes.model_ref import missing_key_reason, unusable_alias_reason
+from squadron.recipes.model_ref import (
+    RecipeRef,
+    ReviewModelError,
+    classify_review_model,
+    missing_key_reason,
+    unusable_alias_reason,
+)
 from squadron.recipes.pr_judge import (
     JudgeError,
     Judgement,
@@ -42,8 +47,10 @@ from squadron.recipes.pr_judge import (
     judge_review,
     judged_findings,
 )
+from squadron.recipes.recipe_search import production_recipe_dirs
 from squadron.recipes.sort_call import change_input
 from squadron.recipes.stage_config import stage_model
+from squadron.review.default_reviewer import PR_JUDGE_MODEL
 from squadron.review.finding_sort import SortAnswer
 from squadron.review.models import StructuredFinding
 from squadron.review.persistence import archive_existing_review
@@ -65,28 +72,38 @@ _PRINT_ORDER = (
 _JSON_SUFFIX = ".json"
 
 
-def check_judge_options(*, judge: bool, checkout_cwd: str) -> StageModel | None:
-    """The judge's model, or ``None`` without ``--judge``.
+def check_judge_options(
+    *, judge: bool, judge_model: str | None, checkout_cwd: str
+) -> StageModel | None:
+    """The judge's model, or ``None`` without ``--judge``: *judge_model*, or the default (390 D3).
 
     Every refusal here comes before any host or model call, so a review is never paid for
     and then left unsorted (389 D6).
     """
     if not judge:
+        if judge_model is not None:
+            raise refuse("--judge-model requires --judge", StartFailureKind.INVALID_PARAMETER)
         return None
-    # Read from the operator's checkout, so nothing a PR changes can pick the judge (D4).
-    configured = get_config(REVIEW_PR_JUDGE_MODEL_KEY, cwd=checkout_cwd)
-    alias = configured.strip() if isinstance(configured, str) else ""
-    if not alias:
-        raise refuse(
-            f"--judge needs a model: {REVIEW_PR_JUDGE_MODEL_KEY} is unset. Set it with "
-            f"`sq config set {REVIEW_PR_JUDGE_MODEL_KEY} ALIAS`.",
-            StartFailureKind.INVALID_PARAMETER,
-        )
+    alias = PR_JUDGE_MODEL if judge_model is None else judge_model
+    if (reason := _not_an_alias_reason(alias, checkout_cwd)) is not None:
+        raise refuse(reason, StartFailureKind.INVALID_PARAMETER)
     if (reason := unusable_alias_reason(_ROLE, alias)) is not None:
         raise refuse(reason, StartFailureKind.INVALID_PARAMETER)
     if (reason := missing_key_reason(_ROLE, alias)) is not None:
         raise refuse(reason, StartFailureKind.MISSING_CREDENTIAL)
     return stage_model(alias)
+
+
+def _not_an_alias_reason(name: str, checkout_cwd: str) -> str | None:
+    """Why *name* is not a model alias, or ``None``. A recipe is many calls; the judge is one."""
+    search_dirs = production_recipe_dirs(Path(checkout_cwd))
+    try:
+        ref = classify_review_model(name, profile_source=False, search_dirs=search_dirs)
+    except ReviewModelError as exc:
+        return f"the judge needs a model alias, not '{name}': {exc}"
+    if isinstance(ref, RecipeRef):
+        return f"the judge needs a model alias, not '{name}', which is a recipe ({ref.path})"
+    return None
 
 
 def run_judge(
@@ -235,7 +252,15 @@ def judge_failure(error: JudgeError, *, retry: str) -> typer.Exit:
     return refuse(f"Judge failed: {error}. Nothing was posted. {retry}")
 
 
-def new_review_retry(saved: Path | None, *, url: str, post: bool, inline: bool, dry_run: bool) -> str:
+def new_review_retry(
+    saved: Path | None,
+    *,
+    url: str,
+    judge_model: str | None,
+    post: bool,
+    inline: bool,
+    dry_run: bool,
+) -> str:
     """How to retry after a judge failed on a new review saved at *saved*, if it was.
 
     The command repeats the options as they were given, so a retry never posts what was not to
@@ -249,6 +274,8 @@ def new_review_retry(saved: Path | None, *, url: str, post: bool, inline: bool, 
             "so a retry is a new review."
         )
     flags = ["--from", shlex.quote(str(saved)), "--judge"]
+    if judge_model is not None:
+        flags += ["--judge-model", shlex.quote(judge_model)]
     if post:
         flags.insert(0, "--post")
     if inline:

@@ -100,7 +100,7 @@ def test_an_option_after_the_dashes_is_a_target(review_scratch: Scratch, code_ho
         ([], "missing_parameter"),
         (["  "], "missing_parameter"),
         ([PR, "--inline"], "invalid_parameter"),
-        ([PR, "--post", "--judge"], "invalid_parameter"),  # no judge is configured
+        ([PR, "--judge-model", ALIAS], "invalid_parameter"),
         ([PR, "--post", "--from", "saved.json"], "invalid_parameter"),
         ([PR, "--drop", "F001"], "invalid_parameter"),
         ([PR, "--post", "--dry-run"], "invalid_parameter"),

@@ -315,7 +315,9 @@ def test_judge_failure_says_nothing_was_posted_and_exits_one(
 def test_a_json_review_is_retried_from_the_file(tmp_path: Path, inline: bool) -> None:
     saved = tmp_path / "my reviews" / "pr-83-review.code.json"
 
-    retry = new_review_retry(saved, url=PR_URL, post=True, inline=inline, dry_run=False)
+    retry = new_review_retry(
+        saved, url=PR_URL, judge_model=None, post=True, inline=inline, dry_run=False
+    )
 
     command = f"sq review pr {PR_URL} --post --from '{saved}' --judge"
     assert retry.endswith(f"{command} --inline" if inline else command)
@@ -324,7 +326,7 @@ def test_a_json_review_is_retried_from_the_file(tmp_path: Path, inline: bool) ->
 def test_a_dry_run_is_retried_as_a_dry_run(tmp_path: Path) -> None:
     saved = tmp_path / "pr-83-review.code.json"
 
-    retry = new_review_retry(saved, url=PR_URL, post=True, inline=False, dry_run=True)
+    retry = new_review_retry(saved, url=PR_URL, judge_model=None, post=True, inline=False, dry_run=True)
 
     assert retry.endswith("--judge --dry-run")
 
@@ -332,16 +334,32 @@ def test_a_dry_run_is_retried_as_a_dry_run(tmp_path: Path) -> None:
 def test_a_review_that_was_not_to_be_posted_is_retried_without_post(tmp_path: Path) -> None:
     saved = tmp_path / "pr-83-review.code.json"
 
-    retry = new_review_retry(saved, url=PR_URL, post=False, inline=False, dry_run=False)
+    retry = new_review_retry(
+        saved, url=PR_URL, judge_model=None, post=False, inline=False, dry_run=False
+    )
 
     assert retry.endswith(f"sq review pr {PR_URL} --from {saved} --judge")
+
+
+def test_the_retry_names_the_judge_that_was_given(tmp_path: Path) -> None:
+    saved = tmp_path / "pr-83-review.code.json"
+
+    retry = new_review_retry(
+        saved, url=PR_URL, judge_model="judge-ok", post=True, inline=True, dry_run=False
+    )
+
+    assert retry.endswith(f"--post --from {saved} --judge --judge-model judge-ok --inline")
 
 
 def test_the_other_retry_texts(tmp_path: Path) -> None:
     markdown = tmp_path / "pr-83-review.code.md"
 
-    from_markdown = new_review_retry(markdown, url=PR_URL, post=True, inline=False, dry_run=False)
-    unsaved = new_review_retry(None, url=PR_URL, post=True, inline=False, dry_run=False)
+    from_markdown = new_review_retry(
+        markdown, url=PR_URL, judge_model=None, post=True, inline=False, dry_run=False
+    )
+    unsaved = new_review_retry(
+        None, url=PR_URL, judge_model=None, post=True, inline=False, dry_run=False
+    )
 
     assert str(markdown) in from_markdown and "a retry is a new review" in from_markdown
     assert "--from FILE" not in unsaved and "was not saved" in unsaved

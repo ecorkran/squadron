@@ -14,13 +14,12 @@ import pytest
 
 from squadron.cli.commands.review_pr import PrTarget
 from squadron.codehost.models import PullRequestRecord
-from squadron.config.keys import REVIEW_PR_JUDGE_MODEL_KEY
-from squadron.config.manager import set_config
 from squadron.core.models import Effort
 from squadron.core.process_runner import ProcessResult
 from squadron.models import aliases
 from squadron.models.aliases import ModelAlias
 from squadron.recipes.comb_call import StageModel
+from squadron.review.default_reviewer import PR_JUDGE_MODEL
 from squadron.review.models import (
     ReviewFinding,
     ReviewResult,
@@ -39,6 +38,8 @@ from tests.recipes.support import Scripted, ScriptedReviewCall, decisions_text, 
 
 KEY_VARIABLE = "OPENROUTER_API_KEY"
 JUDGE_ALIAS = "judge-ok"
+#: ``--judge`` with the scripted judge.
+JUDGE_OPTIONS = ("--judge", "--judge-model", JUDGE_ALIAS)
 JUDGE_ALIASES: dict[str, ModelAlias] = {
     JUDGE_ALIAS: {
         "profile": "openrouter",
@@ -49,6 +50,35 @@ JUDGE_ALIASES: dict[str, ModelAlias] = {
     "judge-blind": {"profile": "openrouter", "model": "vendor/blind", "tool_use": False},
     "judge-lost": {"profile": "no-such-profile", "model": "vendor/lost"},
 }
+
+#: Each refusal of the judge's options (390 D3): the options, the key variable's value, and
+#: what the message names.
+REFUSED_JUDGES = [
+    pytest.param(["--judge-model", JUDGE_ALIAS], "dummy", "requires --judge", id="without-judge"),
+    pytest.param(
+        ["--judge", "--judge-model", "sonnet-high-behavior"],
+        "dummy",
+        "needs a model alias, not 'sonnet-high-behavior', which is a recipe",
+        id="recipe",
+    ),
+    pytest.param(
+        ["--judge", "--judge-model", "no-such-alias"],
+        "dummy",
+        "needs a model alias, not 'no-such-alias'",
+        id="unknown",
+    ),
+    pytest.param(["--judge", "--judge-model", ""], "dummy", "needs a model alias, not ''", id="empty"),
+    pytest.param(
+        ["--judge", "--judge-model", "judge-lost"],
+        "dummy",
+        "'no-such-profile' not found",
+        id="no-profile",
+    ),
+    pytest.param(
+        ["--judge", "--judge-model", "judge-blind"], "dummy", "has tool_use = false", id="no-tools"
+    ),
+    pytest.param(JUDGE_OPTIONS, "", f"needs {KEY_VARIABLE}", id="empty-key"),
+]
 
 JUDGE_MODEL = StageModel(
     alias="judge-1",
@@ -138,15 +168,14 @@ class FakeReview:
         )
 
 
-def configure_judge(checkout: Path, alias: str = JUDGE_ALIAS) -> None:
-    set_config(REVIEW_PR_JUDGE_MODEL_KEY, alias, project=True, cwd=str(checkout))
-
-
 class JudgeCall(ScriptedReviewCall):
-    """The scripted judge call; ``on_call`` runs while the call is being made."""
+    """The scripted judge call; ``on_call`` runs while the call is being made.
+
+    It answers for ``JUDGE_ALIAS`` and for the default judge.
+    """
 
     def __init__(self) -> None:
-        super().__init__({JUDGE_ALIAS: []})
+        super().__init__({JUDGE_ALIAS: [], PR_JUDGE_MODEL: []})
         self.kwargs: list[dict[str, Any]] = []
         self.on_call: Callable[[], None] = lambda: None
 
@@ -175,7 +204,8 @@ class JudgeHarness:
         self.returns(review_result([], raw=decisions_text(*pairs), cost=0.04))
 
     def returns(self, outcome: Scripted) -> None:
-        self.call.script[JUDGE_ALIAS] = [outcome]
+        for alias in self.call.script:
+            self.call.script[alias] = [outcome]
 
     def sent(self) -> str:
         """The findings text of the one judge call made."""

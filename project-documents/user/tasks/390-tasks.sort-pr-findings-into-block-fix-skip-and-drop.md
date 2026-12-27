@@ -377,36 +377,41 @@ Before the posting code, since a miss would change the prompt path.
 
 After this task nothing reads the config key; Task 10 deletes it.
 
-- [ ] **9.1 Implement**
-  - [ ] `sq review pr` gains `--judge-model ALIAS`, given to `check_judge_options` with its final
+- [x] **9.1 Implement**
+  - [x] `sq review pr` gains `--judge-model ALIAS`, given to `check_judge_options` with its final
         signature: `judge`, `judge_model: str | None`, `checkout_cwd`
-  - [ ] `--judge-model` without `--judge` is refused. Without `--judge-model` the alias is
+  - [x] `--judge-model` without `--judge` is refused. Without `--judge-model` the alias is
         `PR_JUDGE_MODEL`
-  - [ ] The name goes through `classify_review_model` with `profile_source=False` and
+  - [x] The name goes through `classify_review_model` with `profile_source=False` and
         `production_recipe_dirs` of the checkout. A `RecipeRef` and a `ReviewModelError` are refused
         naming the name and that an alias is needed. 389's two alias checks follow, for the default too
-  - [ ] Every refusal is an `INVALID_PARAMETER` start failure, except the unset key variable, which
+  - [x] Every refusal is an `INVALID_PARAMETER` start failure, except the unset key variable, which
         stays `MISSING_CREDENTIAL`
-  - [ ] `new_review_retry` repeats `--judge-model` when it was given
-  - [ ] The help of `--judge` names `--judge-model` in place of `review.pr_judge_model`
-  - [ ] `commands/sq/review.md` and `commands/agents/sq-review/SKILL.md`: the option is listed, the key
+  - [x] `new_review_retry` repeats `--judge-model` when it was given
+  - [x] The help of `--judge` names `--judge-model` in place of `review.pr_judge_model`
+  - [x] `commands/sq/review.md` and `commands/agents/sq-review/SKILL.md`: the option is listed, the key
         is gone, and `--judge-model` is among the options passed only when the operator typed them
-  - [ ] Effort: 2
-- [ ] **9.2 Tests**
-  - [ ] `pr_judge_support.configure_judge` goes; the tests pass `--judge-model`, those in
+  - [x] Effort: 2
+- [x] **9.2 Tests**
+  - [x] `pr_judge_support.configure_judge` goes; the tests pass `--judge-model`, those in
         `test_review_progress.py`, `test_review_background_pr_end.py` and
         `test_review_start_failures.py` included
-  - [ ] The 389 cases that expect a refusal when no judge is configured go: D3 reverses them. Known:
+  - [x] The 389 cases that expect a refusal when no judge is configured go: D3 reverses them. Known:
         `[PR, "--post", "--judge"]` in `test_review_background_pr.py`, `no judge set` in
         `test_review_start_failures.py`, and the unset cases of `test_review_pr_judge_{options,new,from}.py`
-  - [ ] Each row of the LLD's refusal table exits 1 with zero host and model calls, for a new review and
+  - [x] Each row of the LLD's refusal table exits 1 with zero host and model calls, for a new review and
         for `--from`
-  - [ ] `--judge` alone calls the alias `sonnet`; `--judge-model` replaces it for that run
-  - [ ] A failed judge with `--judge-model X`: the retry has `--judge-model X`
-  - [ ] `--background --judge --judge-model other` without `--post`: the job completes and its log has
+  - [x] `--judge` alone calls the alias `sonnet`; `--judge-model` replaces it for that run
+  - [x] A failed judge with `--judge-model X`: the retry has `--judge-model X`
+  - [x] `--background --judge --judge-model other` without `--post`: the job completes and its log has
         the sort
-  - [ ] The test that the checkout's config picks the judge goes with the key, and is replaced by one
+  - [x] The test that the checkout's config picks the judge goes with the key, and is replaced by one
         that a recipe in the checkout's own recipes folder is recognized as a recipe
+- Decided: the option's parameter in `review_pr` is `judge_alias`, since `judge_model` there is the resolved
+  stage model. A blank `--judge-model` is refused as an unknown name, not taken as the default.
+- Removed, reversed by D3: `[PR, "--post", "--judge"]` in `test_options_that_cannot_work`, `no judge set` in
+  `test_review_start_failures.py`, `test_an_unset_model_names_the_key_and_how_to_set_it`, the unset cases of
+  `_new` and `_from`, and `test_the_checkouts_config_decides_not_the_process_directorys`.
 
 **Commit**: `feat: add --judge-model with a built-in default judge`
 

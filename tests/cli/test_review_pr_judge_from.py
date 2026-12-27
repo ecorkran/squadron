@@ -14,8 +14,6 @@ from typer.testing import CliRunner
 from squadron.cli.app import app
 from squadron.cli.commands import review_pr_judge
 from squadron.codehost.worktree import WorktreeCreationError
-from squadron.config.keys import REVIEW_PR_JUDGE_MODEL_KEY
-from squadron.config.manager import unset_config
 from squadron.core.process_runner import ProcessResult, ProcessTimedOutError
 from squadron.recipes.pr_judge import JudgeRecord, judge_record_path
 from squadron.review.coverage import COVERAGE_CATEGORY
@@ -39,10 +37,11 @@ from tests.cli.pr_judge_support import (
     CHANGE,
     CONCERN,
     FAIL,
+    JUDGE_OPTIONS,
     KEY_VARIABLE,
     NOTE,
+    REFUSED_JUDGES,
     JudgeHarness,
-    configure_judge,
     judged_diff,
     save_judged_review,
 )
@@ -60,9 +59,7 @@ COVERAGE = ReviewFinding(
 )
 
 
-@pytest.fixture(autouse=True)
-def _configured(pr_review_repo: Path, judge_harness: JudgeHarness) -> None:
-    configure_judge(pr_review_repo)
+pytestmark = pytest.mark.usefixtures("pr_review_repo", "judge_harness")
 
 
 def _save(tmp_path: Path, *findings: ReviewFinding, **kwargs: object) -> Path:
@@ -100,7 +97,7 @@ def test_a_dropped_finding_is_left_out_everywhere(
     judge_harness.answers("BLOCK", "DROP", "BLOCK")
     arm_from(patched_host, *judged_diff(), *summary_write(), *review_write(), *summary_update())
 
-    result = cli_runner.invoke(app, _args(saved, "--inline", "--judge"))
+    result = cli_runner.invoke(app, _args(saved, "--inline", *JUDGE_OPTIONS))
 
     assert result.exit_code == 0, result.output
     assert len(judge_harness.call.calls) == 1
@@ -127,7 +124,7 @@ def test_with_drop_too_the_judge_sees_what_is_left(
     judge_harness.answers("BLOCK", "DROP")
     arm_from(patched_host, *judged_diff(), *summary_write())
 
-    result = cli_runner.invoke(app, _args(saved, "--judge", "--drop", _ids(saved)["a fail"]))
+    result = cli_runner.invoke(app, _args(saved, *JUDGE_OPTIONS, "--drop", _ids(saved)["a fail"]))
 
     assert result.exit_code == 0, result.output
     assert "a fail" not in judge_harness.sent()
@@ -146,7 +143,7 @@ def test_everything_sent_dropped_leaves_a_pass_with_its_notes(
     judge_harness.answers("DROP", "DROP")
     arm_from(patched_host, *judged_diff(), *summary_write())
 
-    result = cli_runner.invoke(app, _args(saved, "--inline", "--judge"))
+    result = cli_runner.invoke(app, _args(saved, "--inline", *JUDGE_OPTIONS))
 
     assert result.exit_code == 0, result.output
     assert review_calls(patched_host) == []
@@ -164,7 +161,7 @@ def test_only_the_coverage_finding_gating_is_posted_without_a_call(
     saved = _save(tmp_path, COVERAGE)
     arm_from(patched_host, *summary_write())
 
-    result = cli_runner.invoke(app, _args(saved, "--judge"))
+    result = cli_runner.invoke(app, _args(saved, *JUDGE_OPTIONS))
 
     assert result.exit_code == 0, result.output
     assert judge_harness.call.calls == [] and judge_harness.created == []
@@ -184,7 +181,7 @@ def test_nothing_to_judge_writes_what_it_would_without_judge(
     plain = _writes(patched_host)
 
     arm_from(patched_host, *summary_write())
-    judged = cli_runner.invoke(app, _args(saved, "--judge"))
+    judged = cli_runner.invoke(app, _args(saved, *JUDGE_OPTIONS))
 
     assert judged.exit_code == 0, judged.output
     assert _writes(patched_host) == plain
@@ -202,7 +199,7 @@ def test_a_dry_run_prints_what_dropping_the_same_ids_would(
     judge_harness.answers("BLOCK", "DROP", "BLOCK")
     arm_from(patched_host, *judged_diff())
 
-    judged = cli_runner.invoke(app, _args(saved, "--judge", "--dry-run"))
+    judged = cli_runner.invoke(app, _args(saved, *JUDGE_OPTIONS, "--dry-run"))
     judged_writes = _writes(patched_host)
     arm_from(patched_host)
     dropped = cli_runner.invoke(
@@ -221,7 +218,7 @@ def test_a_file_that_does_not_say_it_is_complete_is_refused_with_judge_only(
 ) -> None:
     saved = _save(tmp_path, CONCERN, complete=None)
 
-    refused = cli_runner.invoke(app, _args(saved, "--judge"))
+    refused = cli_runner.invoke(app, _args(saved, *JUDGE_OPTIONS))
 
     assert refused.exit_code == 1, refused.output
     assert "sq review pr --json" in _flat(refused)
@@ -242,7 +239,7 @@ def test_a_moved_head_is_refused_naming_both_shas(
     saved = _save(tmp_path, CONCERN, record=replace(RECORD, head_sha=OTHER_SHA))
     arm_from(patched_host)
 
-    result = cli_runner.invoke(app, _args(saved, "--judge", *extra))
+    result = cli_runner.invoke(app, _args(saved, *JUDGE_OPTIONS, *extra))
 
     assert result.exit_code == 1, result.output
     assert OTHER_SHA in _flat(result) and HEAD_SHA in _flat(result)
@@ -262,7 +259,7 @@ def test_drop_and_judge_together_leave_the_dropped_id_out_of_the_record(
     arm_from(patched_host, *judged_diff(), *summary_write())
     before = saved.read_bytes()
 
-    result = cli_runner.invoke(app, _args(saved, "--drop", "F003", "--judge"))
+    result = cli_runner.invoke(app, _args(saved, "--drop", "F003", *JUDGE_OPTIONS))
 
     assert result.exit_code == 0, result.output
     kept = {finding_id: summary for summary, finding_id in _ids(saved).items()}
@@ -309,7 +306,7 @@ def test_a_judge_that_cannot_answer_posts_nothing(
     arm_from(patched_host, *judged_diff(diff), *summary_write())
 
     with caplog.at_level(logging.WARNING):
-        result = cli_runner.invoke(app, _args(saved, "--judge"))
+        result = cli_runner.invoke(app, _args(saved, *JUDGE_OPTIONS))
 
     assert result.exit_code == 1, result.output
     assert _writes(patched_host) == []
@@ -335,7 +332,7 @@ def test_a_record_that_cannot_be_written_posts_nothing(
     arm_from(patched_host, *judged_diff(), *summary_write())
 
     with caplog.at_level(logging.WARNING):
-        result = cli_runner.invoke(app, _args(saved, "--judge"))
+        result = cli_runner.invoke(app, _args(saved, *JUDGE_OPTIONS))
 
     assert result.exit_code == 1, result.output
     (message,) = [r.getMessage() for r in caplog.records if "Judge failed" in r.getMessage()]
@@ -354,7 +351,7 @@ def test_a_failed_summary_write_leaves_the_record(
     judge_harness.answers("BLOCK", "DROP")
     arm_from(patched_host, *judged_diff(), (["gh", "api", "-X", "POST"], fail(1, stderr="HTTP 500")))
 
-    result = cli_runner.invoke(app, _args(saved, "--judge"))
+    result = cli_runner.invoke(app, _args(saved, *JUDGE_OPTIONS))
 
     assert result.exit_code == 1, result.output
     assert [d.answer.value for d in _record(saved).decisions] == ["BLOCK", "DROP"]
@@ -377,7 +374,7 @@ def test_a_dropped_finding_with_an_open_thread_leaves_the_thread_alone(
         *summary_update(),
     ]
 
-    result = cli_runner.invoke(app, _args(saved, "--inline", "--judge"))
+    result = cli_runner.invoke(app, _args(saved, "--inline", *JUDGE_OPTIONS))
 
     assert result.exit_code == 0, result.output
     calls = runner_of(patched_host).write_calls()
@@ -386,36 +383,23 @@ def test_a_dropped_finding_with_an_open_thread_leaves_the_thread_alone(
     assert "a false concern" not in posted_summary(patched_host)
 
 
-@pytest.mark.parametrize(
-    ("alias", "key_value"),
-    [
-        (None, "dummy"),
-        ("no-such-alias", "dummy"),
-        ("judge-lost", "dummy"),
-        ("judge-blind", "dummy"),
-        ("judge-ok", ""),
-    ],
-    ids=["unset", "unknown", "no-profile", "no-tools", "empty-key"],
-)
+@pytest.mark.parametrize(("options", "key_value", "named"), REFUSED_JUDGES)
 def test_every_unusable_judge_is_refused_before_the_host_is_built(
     cli_runner: CliRunner,
     patched_host: dict[str, object],
     judge_harness: JudgeHarness,
-    pr_review_repo: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    alias: str | None,
+    options: list[str],
     key_value: str,
+    named: str,
 ) -> None:
-    if alias is None:
-        unset_config(REVIEW_PR_JUDGE_MODEL_KEY, project=True, cwd=str(pr_review_repo))
-    else:
-        configure_judge(pr_review_repo, alias)
     monkeypatch.setenv(KEY_VARIABLE, key_value)
     saved = _save(tmp_path, CONCERN)
 
-    result = cli_runner.invoke(app, _args(saved, "--judge"))
+    result = cli_runner.invoke(app, _args(saved, *options))
 
     assert result.exit_code == 1, result.output
+    assert named in " ".join(result.stderr.split())
     assert patched_host["runner"] is None
     assert judge_harness.call.calls == []

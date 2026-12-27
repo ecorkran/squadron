@@ -15,8 +15,6 @@ from click.testing import Result
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
-from squadron.config.keys import REVIEW_PR_JUDGE_MODEL_KEY
-from squadron.config.manager import unset_config
 from squadron.review.models import ReviewFinding
 from tests.cli.pr_inline_support import (
     arm_from,
@@ -29,11 +27,12 @@ from tests.cli.pr_inline_support import (
 from tests.cli.pr_judge_support import (
     CONCERN,
     FAIL,
+    JUDGE_OPTIONS,
     KEY_VARIABLE,
     NOTE,
+    REFUSED_JUDGES,
     FakeReview,
     JudgeHarness,
-    configure_judge,
     judged_diff,
 )
 from tests.cli.pr_post_support import arm, comments_page, fixture, ok, runner_of
@@ -60,12 +59,21 @@ def out(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def scripted_repo(pr_review_repo: Path, judge_harness: JudgeHarness) -> Path:
-    configure_judge(pr_review_repo)
     return pr_review_repo
 
 
 def _args(out: Path, *extra: str) -> list[str]:
-    return ["review", "pr", "83", "--no-tools", "--reviews-dir", str(out), "--post", "--judge", *extra]
+    return [
+        "review",
+        "pr",
+        "83",
+        "--no-tools",
+        "--reviews-dir",
+        str(out),
+        "--post",
+        *JUDGE_OPTIONS,
+        *extra,
+    ]
 
 
 def _saved(out: Path, suffix: str = "json") -> Path:
@@ -271,38 +279,27 @@ def test_a_posted_inline_review_leaves_the_dropped_finding_unthreaded(
     assert "a false concern" not in json.dumps(_writes(patched_host))
 
 
-@pytest.mark.parametrize(
-    ("alias", "key_value"),
-    [
-        (None, "dummy"),
-        ("no-such-alias", "dummy"),
-        ("judge-lost", "dummy"),
-        ("judge-blind", "dummy"),
-        ("judge-ok", ""),
-    ],
-    ids=["unset", "unknown", "no-profile", "no-tools", "empty-key"],
-)
+@pytest.mark.parametrize(("options", "key_value", "named"), REFUSED_JUDGES)
 def test_an_unusable_judge_is_refused_before_the_review_is_paid_for(
     cli_runner: CliRunner,
     patched_host: dict[str, object],
+    judge_harness: JudgeHarness,
     scripted_repo: Path,
     review: FakeReview,
-    out: Path,
     monkeypatch: pytest.MonkeyPatch,
-    alias: str | None,
+    options: list[str],
     key_value: str,
+    named: str,
 ) -> None:
-    if alias is None:
-        unset_config(REVIEW_PR_JUDGE_MODEL_KEY, project=True, cwd=str(scripted_repo))
-    else:
-        configure_judge(scripted_repo, alias)
     monkeypatch.setenv(KEY_VARIABLE, key_value)
 
-    result = cli_runner.invoke(app, _args(out))
+    result = cli_runner.invoke(app, ["review", "pr", "83", "--no-tools", "--post", *options])
 
     assert result.exit_code == 1, result.output
+    assert named in " ".join(result.stderr.split())
     assert patched_host["runner"] is None
     assert review.cwds == []
+    assert judge_harness.call.calls == []
 
 
 # --- the tools path: a real checkout and real worktrees --------------------------------
@@ -317,7 +314,6 @@ def tools_host(
     monkeypatch: pytest.MonkeyPatch,
 ) -> HybridRunner:
     """PR #83 of the real checkout, scripted as far as a summary post."""
-    configure_judge(real_checkout)
     monkeypatch.setattr("squadron.codehost.worktree._worktree_root", lambda: tmp_path / "worktrees")
     live_head = pr_resolve_payload(
         83, rev_parse(real_checkout, "main"), rev_parse(real_checkout, "feature/x")
@@ -346,7 +342,7 @@ def _tools_args(checkout: Path, out: Path) -> list[str]:
         str(out),
         "--json",
         "--post",
-        "--judge",
+        *JUDGE_OPTIONS,
     ]
 
 
