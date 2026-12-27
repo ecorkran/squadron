@@ -3,7 +3,7 @@ docType: slice-plan
 parent: 380-arch.pull-request-workflow.md
 project: squadron
 dateCreated: 20260912
-dateUpdated: 20261224
+dateUpdated: 20261226
 status: in_progress
 ---
 
@@ -345,9 +345,11 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
    has its reason, and Block and Fix name the trigger and the effect. It also runs without
    `--post`, so an agent can be given the sorted findings of a review nobody posted. The prompt
    starts from the measured `triage4.yaml` and is its own template, since recipes share `comb`.
-   The design decides which model sorts, in one place and with no competing settings (389's config
-   key `review.pr_judge_model` is the existing one), and what `--judge` is called. Fixing the
-   findings is not in scope.
+   Decided by the Project Manager on 20261226: `--judge` keeps its name and does this sort in place
+   of keep or drop, with no second mode. The sorter's model has one built-in default, defined
+   where the default code reviewer is: Sonnet 5.6 at the effort the trial ran with (alias
+   `sonnet`). `--judge-model` overrides it for one run and takes a model alias, not a recipe. The
+   config key `review.pr_judge_model` is removed. Fixing the findings is not in scope.
    - **Value:** User value — the author, or an agent, works on what matters and is not sent after
      trivia, and nothing true is hidden.
    - **Success Criteria:**
