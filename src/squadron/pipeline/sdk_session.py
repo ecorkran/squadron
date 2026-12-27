@@ -57,6 +57,7 @@ from squadron.providers.errors import (
     ProviderAuthError,
     ProviderError,
 )
+from squadron.providers.sdk.confinement import confined_cli_options
 from squadron.providers.sdk.provider import sdk_effort_options
 from squadron.providers.sdk.rate_limit import (
     MAX_RATE_LIMIT_RETRIES,
@@ -800,6 +801,11 @@ async def open_pipeline_session(
         **sdk_effort_options(effort),  # pyright: ignore[reportArgumentType]
         **({} if max_budget_usd is None else {"max_budget_usd": max_budget_usd}),
         **({"settings": claude_settings} if claude_settings else {}),
+        **confined_cli_options(
+            cwd=cwd,
+            setting_sources=settings["setting_sources"],
+            claude_settings=claude_settings,
+        ),
     )
     client = ClaudeSDKClient(options=_seeded_options(base, seed))
     session = SDKExecutionSession(

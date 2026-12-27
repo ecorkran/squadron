@@ -602,6 +602,17 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
             "Exceeding it is treated as a Fail, attributed to the action."
         ),
     ),
+    "agent.confine_signals": ConfigKey(
+        name="agent.confine_signals",
+        type_=bool,
+        default=True,
+        description=(
+            "Let a Claude agent that squadron starts stop only processes it started itself. "
+            "Enforced by the kernel on macOS and on Linux 6.12 or later. Turn it off for a "
+            "project whose build needs sudo or, on macOS, starts a sandbox of its own "
+            "(`swift build`, for one)."
+        ),
+    ),
     "agent.max_tool_iterations": ConfigKey(
         name="agent.max_tool_iterations",
         type_=int,

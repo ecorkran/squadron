@@ -10,6 +10,7 @@ from squadron.core.models import AgentConfig, Effort
 from squadron.logging import get_logger
 from squadron.providers.base import ProviderCapabilities, ProviderType
 from squadron.providers.errors import ProviderError
+from squadron.providers.sdk.confinement import confined_cli_options
 from squadron.providers.sdk.settings import SDK_MAX_BUFFER_BYTES, sdk_settings_options
 from squadron.providers.sdk.tool_names import translate_tool_names
 
@@ -137,6 +138,13 @@ class ClaudeSDKProvider:
             kwargs["setting_sources"] = settings["setting_sources"]
         if config.claude_settings:
             kwargs["settings"] = config.claude_settings
+        kwargs.update(
+            confined_cli_options(
+                cwd=config.cwd or ".",
+                setting_sources=config.setting_sources,
+                claude_settings=config.claude_settings,
+            )
+        )
         if config.command_output_schema is not None:
             kwargs["output_format"] = {"type": "json_schema", "schema": config.command_output_schema}
 
