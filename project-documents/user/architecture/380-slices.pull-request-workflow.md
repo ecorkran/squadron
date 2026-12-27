@@ -285,6 +285,15 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
    and retried only when its head moves; never merges, pushes or approves. With it, a documented
    example workflow file that runs one review on the host's pull-request event, for repositories
    that prefer an event trigger to polling, naming the credential it needs.
+   **Pull requests from strangers.** Decided by the Project Manager on 20261227: a stranger's pull
+   request must never lead to automated changes in a repository unless someone very intentionally
+   set that up. The watcher's only effect is a posted review; it starts nothing that changes code,
+   and 391 is never started by it. Since 0.26.9 a reviewer reads only the checkout and loads no
+   configuration from it. Two risks are left for the design: text in a pull request can persuade
+   the reviewer or the judge to return PASS, so the posted review of someone else's pull request
+   must not read as approval to merge; and anyone who can open pull requests can spend the
+   operator's money, so an unattended run needs a bound. The example workflow must not give a
+   pull request from a fork a way to read its credential or run its own code with it.
    - **Value:** User value — every PR in a repository gets a review without anyone asking for one,
      including PRs from outside contributors and small fixes that today get none.
    - **Success Criteria:**
