@@ -8,8 +8,9 @@ controlled separately through ``AUTO_MEMORY_DISABLE_ENV``.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
-from typing import Final, TypedDict
+from typing import Any, Final, TypedDict
 
 __all__ = [
     "AUTO_MEMORY_DISABLE_ENV",
@@ -18,6 +19,7 @@ __all__ = [
     "REVIEW_SETTING_SOURCES",
     "SDK_MAX_BUFFER_BYTES",
     "USER_SETTING_SOURCE",
+    "cli_settings",
     "pipeline_setting_sources",
     "SdkSettings",
     "sdk_settings_options",
@@ -52,6 +54,19 @@ def pipeline_setting_sources(*, include_user: bool) -> tuple[str, ...]:
     if include_user:
         return (USER_SETTING_SOURCE, *PIPELINE_SETTING_SOURCES)
     return PIPELINE_SETTING_SOURCES
+
+
+def cli_settings(claude_settings: str | None, *, reads_only_cwd: bool) -> str | None:
+    """The ``--settings`` JSON: *claude_settings*, with reads outside ``cwd`` blocked if asked.
+
+    ``bypassPermissions`` does not lift the block, and it follows symlinks.
+    """
+    if not reads_only_cwd:
+        return claude_settings or None
+    settings: dict[str, Any] = json.loads(claude_settings) if claude_settings else {}
+    permissions: dict[str, Any] = settings.get("permissions", {})
+    blocked = permissions | {"blockReadsOutsideWorkingDirectories": True}
+    return json.dumps(settings | {"permissions": blocked})
 
 
 class SdkSettings(TypedDict):

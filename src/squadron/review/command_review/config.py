@@ -6,8 +6,6 @@ tested is what runs.
 
 from __future__ import annotations
 
-import json
-
 from squadron.core.models import AgentConfig, Effort
 from squadron.providers.profiles import ProviderProfile, profile_credentials
 from squadron.providers.sdk.settings import REVIEW_SETTING_SOURCES
@@ -20,7 +18,6 @@ APPROVED_TOOLS = ("read_file", "grep", "list_files")
 UNAPPROVED_TOOLS = ("bash",)
 #: Claude Code runs the Bash commands it classes as read-only and refuses the rest.
 PERMISSION_MODE = "dontAsk"
-CLAUDE_SETTINGS = {"permissions": {"blockReadsOutsideWorkingDirectories": True}}
 
 
 def command_agent_config(
@@ -60,7 +57,7 @@ def command_agent_config(
         effort=effort,
         permission_mode=PERMISSION_MODE,
         setting_sources=list(REVIEW_SETTING_SOURCES),
-        claude_settings=json.dumps(CLAUDE_SETTINGS),
+        reads_only_cwd=True,
         auto_memory=False,
         # Client mode: a throttle goes on reading the same command's stream, so an answer
         # is never left over from another run of the command.

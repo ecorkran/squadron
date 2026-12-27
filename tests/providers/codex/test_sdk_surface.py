@@ -23,8 +23,27 @@ def test_thread_start_keywords() -> None:
     from openai_codex import AsyncCodex
 
     params = inspect.signature(AsyncCodex.thread_start).parameters
-    for name in ("model", "sandbox", "cwd", "approval_mode", "base_instructions", "ephemeral"):
+    for name in (
+        "model",
+        "sandbox",
+        "cwd",
+        "approval_mode",
+        "base_instructions",
+        "ephemeral",
+        "config",
+    ):
         assert params[name].kind is inspect.Parameter.KEYWORD_ONLY, name
+
+
+def test_the_config_the_runtime_resolved_can_be_read() -> None:
+    """``reviewer_limits`` asks for the MCP servers through the private client."""
+    from openai_codex.async_client import AsyncCodexClient
+    from openai_codex.generated.v2_all import Config, ConfigReadResponse
+
+    assert "response_model" in inspect.signature(AsyncCodexClient.request).parameters
+    config = Config.model_validate({"mcp_servers": {"files": {"command": "x"}}})
+    assert config.model_dump()["mcp_servers"] == {"files": {"command": "x"}}
+    assert "config" in ConfigReadResponse.model_fields
 
 
 def test_turn_api() -> None:

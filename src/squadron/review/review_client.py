@@ -62,6 +62,7 @@ from squadron.review.turn_capture import (
     fold_empty_turn,
 )
 from squadron.tools import resolve_effective_tools
+from squadron.tools.builtin import BASH_NAME
 
 _logger = logging.getLogger(__name__)
 
@@ -266,6 +267,13 @@ async def run_review_with_profile(
             tools_suppressed_reason,
         )
 
+    if BASH_NAME in (resolved_allowed_tools or ()):
+        _logger.warning(
+            "%s review is given `bash`, which can read any file on this machine: do not use it "
+            "on code from people you do not trust",
+            template.name,
+        )
+
     # Inject file contents only when nothing in this run can fetch them: neither the provider
     # natively nor a read_file tool the run was actually given (slice 265, design D1).
     # Always called: the diff must reach the model even on the tools path, because no
@@ -335,6 +343,7 @@ async def run_review_with_profile(
         base_url=provider_profile.base_url,
         cwd=inputs.get("cwd"),
         convention_root=convention_root,
+        reads_only_cwd=True,
         allowed_tools=resolved_allowed_tools,
         tools_suppressed_reason=tools_suppressed_reason,
         max_output_tokens=max_output_tokens,

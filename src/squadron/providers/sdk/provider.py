@@ -11,7 +11,7 @@ from squadron.logging import get_logger
 from squadron.providers.base import ProviderCapabilities, ProviderType
 from squadron.providers.errors import ProviderError
 from squadron.providers.sdk.confinement import confined_cli_options
-from squadron.providers.sdk.settings import SDK_MAX_BUFFER_BYTES, sdk_settings_options
+from squadron.providers.sdk.settings import SDK_MAX_BUFFER_BYTES, cli_settings, sdk_settings_options
 from squadron.providers.sdk.tool_names import translate_tool_names
 
 if TYPE_CHECKING:
@@ -136,13 +136,14 @@ class ClaudeSDKProvider:
         kwargs["env"] = settings["env"]
         if config.setting_sources is not None:
             kwargs["setting_sources"] = settings["setting_sources"]
-        if config.claude_settings:
-            kwargs["settings"] = config.claude_settings
+        claude_settings = cli_settings(config.claude_settings, reads_only_cwd=config.reads_only_cwd)
+        if claude_settings is not None:
+            kwargs["settings"] = claude_settings
         kwargs.update(
             confined_cli_options(
                 cwd=config.cwd or ".",
                 setting_sources=config.setting_sources,
-                claude_settings=config.claude_settings,
+                claude_settings=claude_settings,
             )
         )
         if config.command_output_schema is not None:

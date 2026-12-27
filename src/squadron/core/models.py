@@ -89,6 +89,11 @@ class AgentConfig(BaseModel):
     setting_sources: list[str] | None = None  # SDK agents: e.g. ["project"]
     # SDK agents: inline settings JSON passed as `--settings` (pipeline.claude_settings).
     claude_settings: str | None = None
+    # Reviews: the agent reads nothing outside `cwd`. The text it reviews can come from a
+    # stranger and ask for a private file, and the reply may be published. Squadron's own
+    # read tools (API agents) never leave it; SDK and Codex agents need to be told. It does
+    # not limit an approved `bash`; the review client warns about one.
+    reads_only_cwd: bool = False
     # SDK agents: True only on pipeline paths (pipeline.auto_memory)
     auto_memory: bool = False
     # SDK and API agents: tool whitelist. Note the vocabularies differ — SDK names
