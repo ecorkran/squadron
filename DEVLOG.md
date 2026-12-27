@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261226
+dateUpdated: 20261227
 ---
 
 # Development Log
@@ -10,6 +10,12 @@ dateUpdated: 20261226
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261227
+
+### Release 0.26.7
+
+- **Contents:** slice 390 (`sq review pr --judge` sorts findings into Block, Fix, Skip and Drop), incomplete reviews never post PASS after `--drop` (#424), opt-in recipe `sonnet-ember` (PR 441)
 
 ## 20261226
 
