@@ -1,4 +1,4 @@
-"""``sq review pr --post --judge``: the CLI side of the PR judge (slice 389).
+"""``sq review pr --judge``: the CLI side of the PR judge (slices 389 and 390).
 
 ``recipes/pr_judge.py`` asks the question. This module checks the options, gives the judge
 a worktree and a review call, and says and saves what it decided. ``run_judge`` and
@@ -65,16 +65,14 @@ _PRINT_ORDER = (
 _JSON_SUFFIX = ".json"
 
 
-def check_judge_options(*, judge: bool, post: bool, checkout_cwd: str) -> StageModel | None:
+def check_judge_options(*, judge: bool, checkout_cwd: str) -> StageModel | None:
     """The judge's model, or ``None`` without ``--judge``.
 
     Every refusal here comes before any host or model call, so a review is never paid for
-    and then left unposted (D6).
+    and then left unsorted (389 D6).
     """
     if not judge:
         return None
-    if not post:
-        raise refuse("--judge requires --post", StartFailureKind.INVALID_PARAMETER)
     # Read from the operator's checkout, so nothing a PR changes can pick the judge (D4).
     configured = get_config(REVIEW_PR_JUDGE_MODEL_KEY, cwd=checkout_cwd)
     alias = configured.strip() if isinstance(configured, str) else ""
@@ -237,8 +235,12 @@ def judge_failure(error: JudgeError, *, retry: str) -> typer.Exit:
     return refuse(f"Judge failed: {error}. Nothing was posted. {retry}")
 
 
-def new_review_retry(saved: Path | None, *, url: str, inline: bool, dry_run: bool) -> str:
-    """How to retry after a judge failed on a new review saved at *saved*, if it was."""
+def new_review_retry(saved: Path | None, *, url: str, post: bool, inline: bool, dry_run: bool) -> str:
+    """How to retry after a judge failed on a new review saved at *saved*, if it was.
+
+    The command repeats the options as they were given, so a retry never posts what was not to
+    be posted.
+    """
     if saved is None:
         return "The review was not saved, so a retry is a new review."
     if saved.suffix != _JSON_SUFFIX:
@@ -246,10 +248,11 @@ def new_review_retry(saved: Path | None, *, url: str, inline: bool, dry_run: boo
             f"The review is saved at {saved}. --from reads only a --json review, "
             "so a retry is a new review."
         )
-    flags = ["--post", "--from", shlex.quote(str(saved)), "--judge"]
+    flags = ["--from", shlex.quote(str(saved)), "--judge"]
+    if post:
+        flags.insert(0, "--post")
     if inline:
         flags.append("--inline")
-    # A preview must not be retried as a real post.
     if dry_run:
         flags.append("--dry-run")
     command = " ".join(["sq review pr", shlex.quote(url), *flags])

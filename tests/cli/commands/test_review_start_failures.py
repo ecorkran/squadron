@@ -239,13 +239,6 @@ CASES = {
     "inline without a post": Case(
         Kind.INVALID_PARAMETER, ["pr", "7", "--inline"], "--inline requires --post", prefix=""
     ),
-    "a judge without a post": Case(
-        Kind.INVALID_PARAMETER,
-        ["pr", "7", "--judge"],
-        "--judge requires --post",
-        prefix="",
-        on_stderr=True,
-    ),
     "no judge set": Case(
         Kind.INVALID_PARAMETER,
         ["pr", "7", "--post", "--judge"],

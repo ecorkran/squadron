@@ -1,7 +1,8 @@
-"""``sq review pr --post --from FILE``: post a saved review instead of running one (387 D14).
+"""``sq review pr --from FILE``: post or sort a saved review instead of running one (387 D14).
 
-No review runs, no model is called and nothing is saved. The file's PR must be the target's,
-and its ``reviewed_sha`` is the reviewed sha everywhere the post step uses one.
+No review runs. Without ``--judge`` no model is called and nothing is saved. The file's PR
+must be the target's, and its ``reviewed_sha`` is the reviewed sha everywhere the post step
+uses one.
 """
 
 from __future__ import annotations
@@ -50,15 +51,20 @@ REVIEW_RUN_OPTIONS: tuple[tuple[str, str], ...] = (
 
 
 def check_from_options(
-    ctx: typer.Context, *, post: bool, from_file: Path | None, drop: Sequence[str] | None
+    ctx: typer.Context,
+    *,
+    post: bool,
+    judge: bool,
+    from_file: Path | None,
+    drop: Sequence[str] | None,
 ) -> None:
     """The refusals that need no host call and no file read (D14's first two rows)."""
     if drop and from_file is None:
         raise refuse("--drop requires --from")
     if from_file is None:
         return
-    if not post:
-        raise refuse("--from requires --post")
+    if not post and not judge:
+        raise refuse("--from requires --post or --judge")
     for name, flag in REVIEW_RUN_OPTIONS:
         if was_passed(ctx, name):
             raise refuse(f"{flag} cannot be used with --from: no review runs, so it would do nothing")
@@ -75,13 +81,14 @@ def post_saved_review(
     *,
     from_file: Path,
     drop: Sequence[str] | None,
+    post: bool,
     dry_run: bool,
     inline: bool,
     judge_model: StageModel | None,
 ) -> None:
-    """Load, drop, fetch the PR, check it is the file's, then the post step unchanged.
+    """Load, drop, fetch the PR, check it is the file's, then the post step when *post* is set.
 
-    With *judge_model*, the judge checks what is left before the post step (389).
+    With *judge_model*, the judge first sorts what is left (390).
     """
     try:
         saved = load(from_file)
@@ -126,12 +133,13 @@ def post_saved_review(
             review = apply_judgement(review, judgement, review_file=from_file, dry_run=dry_run)
         except JudgeError as exc:
             raise judge_failure(exc, retry=saved_review_retry(from_file)) from exc
-    post_review(
-        host,
-        record,
-        review,
-        dry_run=dry_run,
-        cwd=checkout_cwd,
-        inline=inline,
-        fetched=fetched,
-    )
+    if post:
+        post_review(
+            host,
+            record,
+            review,
+            dry_run=dry_run,
+            cwd=checkout_cwd,
+            inline=inline,
+            fetched=fetched,
+        )

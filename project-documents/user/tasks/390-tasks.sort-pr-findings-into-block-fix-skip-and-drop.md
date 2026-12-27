@@ -340,33 +340,36 @@ Before the posting code, since a miss would change the prompt path.
 
 ## Task 8 — `--judge` without `--post` (D1, D5)
 
-- [ ] **8.1 A new review** (`cli/commands/review_pr.py`, and `review_pr_judge.py` for the options)
-  - [ ] `check_judge_options` loses its `post` parameter and the refusal `--judge requires --post`
-  - [ ] `apply_judgement` and the sorted verdict move out of `if post:`; only `post_review` and
+- [x] **8.1 A new review** (`cli/commands/review_pr.py`, and `review_pr_judge.py` for the options)
+  - [x] `check_judge_options` loses its `post` parameter and the refusal `--judge requires --post`
+  - [x] `apply_judgement` and the sorted verdict move out of `if post:`; only `post_review` and
         `note_posted` stay in it. The exit code follows the sorted verdict either way
-  - [ ] Without `--judge` nothing moves: the order of saving, posting and exiting is today's
-  - [ ] Effort: 2
-- [ ] **8.2 A saved review** (`cli/commands/review_pr_from.py`)
-  - [ ] `check_from_options` takes `judge`; `--from` with neither option is refused with
+  - [x] Without `--judge` nothing moves: the order of saving, posting and exiting is today's
+  - [x] Effort: 2
+- [x] **8.2 A saved review** (`cli/commands/review_pr_from.py`)
+  - [x] `check_from_options` takes `judge`; `--from` with neither option is refused with
         `--from requires --post or --judge`
-  - [ ] `post_saved_review` takes `post` and calls `post_review` only when it is set. The checks of the
+  - [x] `post_saved_review` takes `post` and calls `post_review` only when it is set. The checks of the
         pull request and its head still run
-  - [ ] Effort: 1
-- [ ] **8.3 The retry text**
-  - [ ] `new_review_retry` takes `post` and names `--post` only when it was given
-- [ ] **8.4 Texts of the options**
-  - [ ] The help of `--judge` and `--from`, and the same lines in `commands/sq/review.md` and
+  - [x] Effort: 1
+- [x] **8.3 The retry text**
+  - [x] `new_review_retry` takes `post` and names `--post` only when it was given
+- [x] **8.4 Texts of the options**
+  - [x] The help of `--judge` and `--from`, and the same lines in `commands/sq/review.md` and
         `commands/agents/sq-review/SKILL.md`, no longer say that `--post` is required
-- [ ] **8.5 Tests**
-  - [ ] Both ways without `--post`: the sort is printed, the record is saved, zero host writes
-  - [ ] Exit code of a new review without `--post`: Block → 2, only Fix → 0, incomplete with nothing
+- [x] **8.5 Tests**
+  - [x] Both ways without `--post`: the sort is printed, the record is saved, zero host writes
+  - [x] Exit code of a new review without `--post`: Block → 2, only Fix → 0, incomplete with nothing
         left → 1. `--from --judge` with a Block → 0
-  - [ ] Stdout of `--json --judge` parses as JSON and is the review
-  - [ ] `--no-save --judge`: the sort is printed and a WARNING says that it was not saved
-  - [ ] A failed judge without `--post`: the retry has `--from` and `--judge`, and no `--post`
-  - [ ] `--inline` and `--dry-run` with `--judge` alone are still refused
-  - [ ] The three `no-post` refusals of 389 (`test_review_pr_judge_{options,new,from}.py`) and
+  - [x] Stdout of `--json --judge` parses as JSON and is the review
+  - [x] `--no-save --judge`: the sort is printed and a WARNING says that it was not saved
+  - [x] A failed judge without `--post`: the retry has `--from` and `--judge`, and no `--post`
+  - [x] `--inline` and `--dry-run` with `--judge` alone are still refused
+  - [x] The three `no-post` refusals of 389 (`test_review_pr_judge_{options,new,from}.py`) and
         `a judge without a post` in `test_review_start_failures.py` go: D1 reverses them. Noted here
+  - Removed, reversed by D1: `test_judge_without_post_is_refused` (options), the `no-post` cases of the
+    refusal tests in `_new` and `_from`, and `a judge without a post` in `test_review_start_failures.py`.
+    The new cases are in `tests/cli/test_review_pr_judge_unposted.py`.
 
 **Commit**: `feat: sort a PR review's findings without posting it`
 

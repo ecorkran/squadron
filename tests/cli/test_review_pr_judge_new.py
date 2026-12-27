@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
@@ -18,19 +17,26 @@ from typer.testing import CliRunner
 from squadron.cli.app import app
 from squadron.config.keys import REVIEW_PR_JUDGE_MODEL_KEY
 from squadron.config.manager import unset_config
-from squadron.review.models import ReviewFinding, ReviewResult, Severity
-from squadron.review.parsers import verdict_from_findings
+from squadron.review.models import ReviewFinding
 from tests.cli.pr_inline_support import (
     arm_from,
-    finding,
     posted_summary,
     read_script,
     review_write,
     summary_update,
     summary_write,
 )
-from tests.cli.pr_judge_support import KEY_VARIABLE, JudgeHarness, configure_judge, judged_diff
-from tests.cli.pr_post_support import arm, comments_page, fixture, ok, runner_of, stub_review_result
+from tests.cli.pr_judge_support import (
+    CONCERN,
+    FAIL,
+    KEY_VARIABLE,
+    NOTE,
+    FakeReview,
+    JudgeHarness,
+    configure_judge,
+    judged_diff,
+)
+from tests.cli.pr_post_support import arm, comments_page, fixture, ok, runner_of
 from tests.cli.pr_worktree_support import (
     HybridRunner,
     patch_host_with_hybrid_runner,
@@ -38,26 +44,6 @@ from tests.cli.pr_worktree_support import (
     rev_parse,
 )
 from tests.recipes.support import Scripted, decisions_text, provider_error, review_result
-
-FAIL = finding("a fail", "src/a.py:1", Severity.FAIL)
-CONCERN = finding("a false concern", "src/a.py:1")
-NOTE = finding("a note", "src/a.py:1", Severity.NOTE)
-
-
-@dataclass
-class FakeReview:
-    """Stands in for the review run, noting the directory each one was given."""
-
-    findings: tuple[ReviewFinding, ...] = (FAIL, CONCERN, NOTE)
-    cwds: list[str] = field(default_factory=list[str])
-
-    def __call__(
-        self, _type: str, inputs: dict[str, str], *_args: object, **_kwargs: object
-    ) -> ReviewResult:
-        self.cwds.append(inputs["cwd"])
-        return stub_review_result(
-            verdict=verdict_from_findings(list(self.findings)), findings=list(self.findings)
-        )
 
 
 @pytest.fixture
@@ -286,16 +272,15 @@ def test_a_posted_inline_review_leaves_the_dropped_finding_unthreaded(
 
 
 @pytest.mark.parametrize(
-    ("alias", "key_value", "post"),
+    ("alias", "key_value"),
     [
-        (None, "dummy", True),
-        ("no-such-alias", "dummy", True),
-        ("judge-lost", "dummy", True),
-        ("judge-blind", "dummy", True),
-        ("judge-ok", "", True),
-        ("judge-ok", "dummy", False),
+        (None, "dummy"),
+        ("no-such-alias", "dummy"),
+        ("judge-lost", "dummy"),
+        ("judge-blind", "dummy"),
+        ("judge-ok", ""),
     ],
-    ids=["unset", "unknown", "no-profile", "no-tools", "empty-key", "no-post"],
+    ids=["unset", "unknown", "no-profile", "no-tools", "empty-key"],
 )
 def test_an_unusable_judge_is_refused_before_the_review_is_paid_for(
     cli_runner: CliRunner,
@@ -306,16 +291,14 @@ def test_an_unusable_judge_is_refused_before_the_review_is_paid_for(
     monkeypatch: pytest.MonkeyPatch,
     alias: str | None,
     key_value: str,
-    post: bool,
 ) -> None:
     if alias is None:
         unset_config(REVIEW_PR_JUDGE_MODEL_KEY, project=True, cwd=str(scripted_repo))
     else:
         configure_judge(scripted_repo, alias)
     monkeypatch.setenv(KEY_VARIABLE, key_value)
-    args = _args(out) if post else [arg for arg in _args(out) if arg != "--post"]
 
-    result = cli_runner.invoke(app, args)
+    result = cli_runner.invoke(app, _args(out))
 
     assert result.exit_code == 1, result.output
     assert patched_host["runner"] is None

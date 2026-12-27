@@ -21,12 +21,19 @@ from squadron.core.process_runner import ProcessResult
 from squadron.models import aliases
 from squadron.models.aliases import ModelAlias
 from squadron.recipes.comb_call import StageModel
-from squadron.review.models import ReviewFinding, ReviewResult, StructuredFinding, Verdict
-from squadron.review.parsers import verdict_from_severities
+from squadron.review.models import (
+    ReviewFinding,
+    ReviewResult,
+    Severity,
+    StructuredFinding,
+    Verdict,
+)
+from squadron.review.parsers import verdict_from_findings, verdict_from_severities
 from squadron.review.persistence import save_review_result
 from squadron.review.postable_review import PostableReview
 from squadron.review.rules import RulesSource
 from squadron.review.templates import ReviewTemplate
+from tests.cli.pr_inline_support import finding
 from tests.cli.pr_post_support import RECORD, Script, ok, stub_review_result
 from tests.recipes.support import Scripted, ScriptedReviewCall, decisions_text, review_result
 
@@ -108,6 +115,27 @@ def use_judge_aliases(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv(KEY_VARIABLE, "dummy")
     user_file = tmp_path / "user-config.toml"
     monkeypatch.setattr("squadron.config.manager.user_config_path", lambda: user_file)
+
+
+FAIL = finding("a fail", "src/a.py:1", Severity.FAIL)
+CONCERN = finding("a false concern", "src/a.py:1")
+NOTE = finding("a note", "src/a.py:1", Severity.NOTE)
+
+
+@dataclass
+class FakeReview:
+    """Stands in for the review run, noting the directory each one was given."""
+
+    findings: tuple[ReviewFinding, ...] = (FAIL, CONCERN, NOTE)
+    cwds: list[str] = field(default_factory=list[str])
+
+    def __call__(
+        self, _type: str, inputs: dict[str, str], *_args: object, **_kwargs: object
+    ) -> ReviewResult:
+        self.cwds.append(inputs["cwd"])
+        return stub_review_result(
+            verdict=verdict_from_findings(list(self.findings)), findings=list(self.findings)
+        )
 
 
 def configure_judge(checkout: Path, alias: str = JUDGE_ALIAS) -> None:

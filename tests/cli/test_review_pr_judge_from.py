@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -38,7 +37,10 @@ from tests.cli.pr_inline_support import (
 )
 from tests.cli.pr_judge_support import (
     CHANGE,
+    CONCERN,
+    FAIL,
     KEY_VARIABLE,
+    NOTE,
     JudgeHarness,
     configure_judge,
     judged_diff,
@@ -49,10 +51,7 @@ from tests.recipes.support import Scripted, decisions_text, provider_error, revi
 
 OTHER_SHA = "c" * 40
 
-FAIL = finding("a fail", "src/a.py:1", Severity.FAIL)
-CONCERN = finding("a false concern", "src/a.py:1")
 ELSEWHERE = finding("a concern elsewhere", "src/other.py:5")
-NOTE = finding("a note", "src/a.py:1", Severity.NOTE)
 COVERAGE = ReviewFinding(
     severity=Severity.CONCERN,
     title="too little was read",
@@ -388,16 +387,15 @@ def test_a_dropped_finding_with_an_open_thread_leaves_the_thread_alone(
 
 
 @pytest.mark.parametrize(
-    ("alias", "key_value", "extra"),
+    ("alias", "key_value"),
     [
-        (None, "dummy", ["--post"]),
-        ("no-such-alias", "dummy", ["--post"]),
-        ("judge-lost", "dummy", ["--post"]),
-        ("judge-blind", "dummy", ["--post"]),
-        ("judge-ok", "", ["--post"]),
-        ("judge-ok", "dummy", []),
+        (None, "dummy"),
+        ("no-such-alias", "dummy"),
+        ("judge-lost", "dummy"),
+        ("judge-blind", "dummy"),
+        ("judge-ok", ""),
     ],
-    ids=["unset", "unknown", "no-profile", "no-tools", "empty-key", "no-post"],
+    ids=["unset", "unknown", "no-profile", "no-tools", "empty-key"],
 )
 def test_every_unusable_judge_is_refused_before_the_host_is_built(
     cli_runner: CliRunner,
@@ -408,7 +406,6 @@ def test_every_unusable_judge_is_refused_before_the_host_is_built(
     monkeypatch: pytest.MonkeyPatch,
     alias: str | None,
     key_value: str,
-    extra: Sequence[str],
 ) -> None:
     if alias is None:
         unset_config(REVIEW_PR_JUDGE_MODEL_KEY, project=True, cwd=str(pr_review_repo))
@@ -417,7 +414,7 @@ def test_every_unusable_judge_is_refused_before_the_host_is_built(
     monkeypatch.setenv(KEY_VARIABLE, key_value)
     saved = _save(tmp_path, CONCERN)
 
-    result = cli_runner.invoke(app, ["review", "pr", "83", "--from", str(saved), "--judge", *extra])
+    result = cli_runner.invoke(app, _args(saved, "--judge"))
 
     assert result.exit_code == 1, result.output
     assert patched_host["runner"] is None

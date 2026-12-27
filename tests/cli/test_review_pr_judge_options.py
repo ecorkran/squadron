@@ -27,23 +27,15 @@ def checkout(tmp_path: Path) -> Path:
 
 
 def _refused(
-    caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str], checkout: Path, *, post: bool
+    caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str], checkout: Path
 ) -> str:
     with caplog.at_level(logging.WARNING), pytest.raises(typer.Exit) as exit_info:
-        check_judge_options(judge=True, post=post, checkout_cwd=str(checkout))
+        check_judge_options(judge=True, checkout_cwd=str(checkout))
 
     assert exit_info.value.exit_code == 1
     (record,) = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert record.getMessage() in " ".join(capsys.readouterr().err.split("\n"))
     return record.getMessage()
-
-
-def test_judge_without_post_is_refused(
-    caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str], checkout: Path
-) -> None:
-    configure_judge(checkout, "judge-ok")
-
-    assert "--judge requires --post" in _refused(caplog, capsys, checkout, post=False)
 
 
 @pytest.mark.parametrize("alias", [None, "   "], ids=["unset", "blank"])
@@ -56,7 +48,7 @@ def test_an_unset_model_names_the_key_and_how_to_set_it(
     if alias is not None:
         configure_judge(checkout, alias)
 
-    message = _refused(caplog, capsys, checkout, post=True)
+    message = _refused(caplog, capsys, checkout)
 
     assert REVIEW_PR_JUDGE_MODEL_KEY in message
     assert "sq config set" in message
@@ -79,7 +71,7 @@ def test_an_alias_that_cannot_judge_is_named(
 ) -> None:
     configure_judge(checkout, alias)
 
-    assert named in _refused(caplog, capsys, checkout, post=True)
+    assert named in _refused(caplog, capsys, checkout)
 
 
 def test_an_empty_key_variable_is_named(
@@ -91,17 +83,17 @@ def test_an_empty_key_variable_is_named(
     configure_judge(checkout, "judge-ok")
     monkeypatch.setenv(KEY_VARIABLE, "")
 
-    assert KEY_VARIABLE in _refused(caplog, capsys, checkout, post=True)
+    assert KEY_VARIABLE in _refused(caplog, capsys, checkout)
 
 
 def test_without_judge_nothing_is_checked(checkout: Path) -> None:
-    assert check_judge_options(judge=False, post=False, checkout_cwd=str(checkout)) is None
+    assert check_judge_options(judge=False, checkout_cwd=str(checkout)) is None
 
 
 def test_a_usable_alias_gives_its_stage_model(checkout: Path) -> None:
     configure_judge(checkout, "judge-ok")
 
-    model = check_judge_options(judge=True, post=True, checkout_cwd=str(checkout))
+    model = check_judge_options(judge=True, checkout_cwd=str(checkout))
 
     assert model is not None
     assert (model.alias, model.model, model.profile) == ("judge-ok", "vendor/judge", "openrouter")
@@ -117,6 +109,6 @@ def test_the_checkouts_config_decides_not_the_process_directorys(
     configure_judge(checkout, "judge-ok")
     monkeypatch.chdir(elsewhere)
 
-    model = check_judge_options(judge=True, post=True, checkout_cwd=str(checkout))
+    model = check_judge_options(judge=True, checkout_cwd=str(checkout))
 
     assert model is not None and model.alias == "judge-ok"

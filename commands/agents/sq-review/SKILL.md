@@ -293,12 +293,13 @@ Optional flags:
 - `--post`: post the review to the pull request as one comment
 - `--inline`: with `--post`, also open each placeable `concern`/`fail` finding as a review thread
   on its line (requires `--post`)
-- `--judge`: with `--post`, have the model in `review.pr_judge_model` check each `concern`/`fail`
-  finding against the code first, and post only what it does not drop (requires `--post`)
+- `--judge`: have the model in `review.pr_judge_model` sort each `concern`/`fail` finding into
+  block, fix, skip or drop, reading the code. It prints the sort and saves it beside the review;
+  with `--post`, the sorted review is what is posted
 - `--dry-run`: print the comment that `--post` would write, without writing it (requires
   `--post`)
-- `--from FILE`: with `--post`, post the review saved by `sq review pr --json` instead of
-  running one (requires `--post`; no review runs and nothing is saved)
+- `--from FILE`: use the review saved by `sq review pr --json` instead of running one (requires
+  `--post` or `--judge`; no review runs and the file is not changed)
 - `--drop IDS`: with `--from`, finding ids to leave out of the post, comma-separated or
   repeated (requires `--from`)
 - `--background`: start the review in a process of its own, print a JSON object about the start, and
@@ -312,9 +313,9 @@ Optional flags:
 - **Pass `--inline`, `--judge`, `--from` and `--drop` only when the operator typed them.**
   `--inline` writes review threads to the pull request. A post that failed after the summary was
   written leaves the summary there: show the output, and do not retry it.
-- **`--from` posts a review already saved by `--json`.** It runs no review and saves nothing.
-- **A failed judge posts nothing.** A review saved with `--json` is retried with `--post --from
-  FILE --judge`, with no second review; a markdown review can only be retried by a new review.
+- **`--from` posts or sorts a review already saved by `--json`.** It runs no review.
+- **A failed judge posts nothing.** A review saved with `--json` is retried with the command the
+  output names, with no second review; a markdown review can only be retried by a new review.
   Run either only when the operator asks for it.
 
 Example: `sq review pr 116 --model glm53 --post`

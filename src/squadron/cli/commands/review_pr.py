@@ -308,8 +308,9 @@ def review_pr(
         False,
         "--judge",
         help=(
-            "With --post: have the model in review.pr_judge_model check each concern or fail "
-            "finding against the code first, and post only what it does not drop."
+            "Have the model in review.pr_judge_model sort each concern or fail finding into "
+            "block, fix, skip or drop, reading the code. With --post, the sorted review is what "
+            "is posted."
         ),
     ),
     dry_run: bool = typer.Option(
@@ -321,8 +322,8 @@ def review_pr(
         None,
         "--from",
         help=(
-            "With --post: post the review saved by `sq review pr --json` instead of running "
-            "one. No review runs and nothing is saved."
+            "With --post or --judge: use the review saved by `sq review pr --json` instead of "
+            "running one. No review runs, and the file is not changed."
         ),
     ),
     drop: list[str] | None = typer.Option(
@@ -346,11 +347,11 @@ def review_pr(
         rprint("[red]--inline requires --post[/red]")
         raise StartFailure(StartFailureKind.INVALID_PARAMETER, "--inline requires --post")
 
-    check_from_options(ctx, post=post, from_file=from_file, drop=drop)
+    check_from_options(ctx, post=post, judge=judge, from_file=from_file, drop=drop)
 
     checkout_cwd = resolve_repo_cwd(cwd)
-    # Before any host or model call, so a review is never paid for and left unposted.
-    judge_model = check_judge_options(judge=judge, post=post, checkout_cwd=checkout_cwd)
+    # Before any host or model call, so a review is never paid for and left unsorted.
+    judge_model = check_judge_options(judge=judge, checkout_cwd=checkout_cwd)
 
     verbosity = _resolve_verbosity(verbose)
     # Print each code host failure once (#186). Entered through the click context so
@@ -358,14 +359,14 @@ def review_pr(
     ctx.with_resource(code_host_logging(verbosity))
 
     if from_file is not None:
-        # D14: no review runs and nothing is saved, so the scope, rules and review steps
-        # below never run, and the verdict exit codes do not apply: a post that went
-        # through exits 0.
+        # D14: no review runs, so the scope, rules and review steps below never run, and the
+        # verdict exit codes do not apply: a post or a sort that went through exits 0.
         post_saved_review(
             target,
             checkout_cwd,
             from_file=from_file,
             drop=drop,
+            post=post,
             dry_run=dry_run,
             inline=inline,
             judge_model=judge_model,
@@ -540,7 +541,9 @@ def review_pr(
         return persist.paths[0] if persist.paths else None
 
     def _judge_failed(error: JudgeError) -> typer.Exit:
-        retry = new_review_retry(_saved_path(), url=resolved.record.url, inline=inline, dry_run=dry_run)
+        retry = new_review_retry(
+            _saved_path(), url=resolved.record.url, post=post, inline=inline, dry_run=dry_run
+        )
         return judge_failure(error, retry=retry)
 
     def _judge(result: ReviewResult, worktree: Path | None) -> Judgement | None:
@@ -597,20 +600,18 @@ def review_pr(
     outcome = persist.run(result)
     verdict = result.verdict
 
+    # Independent of the save outcome, and after it (D6): the review exists in memory, and the
+    # operator asked for it sorted or on the PR whether or not the artifact write succeeded.
+    review = PostableReview.from_result(result, fetched.head_sha)
+    if judgement is not None:
+        with failing_as(ReviewFailureKind.JUDGE_FAILED):
+            try:
+                review = apply_judgement(review, judgement, review_file=_saved_path(), dry_run=dry_run)
+            except JudgeError as exc:
+                raise _judge_failed(exc) from exc
+        verdict = review.verdict
+
     if post:
-        # Independent of the save outcome, and after it (D6): the review
-        # exists in memory and the operator asked for it on the PR regardless
-        # of whether the artifact write succeeded.
-        review = PostableReview.from_result(result, fetched.head_sha)
-        if judgement is not None:
-            with failing_as(ReviewFailureKind.JUDGE_FAILED):
-                try:
-                    review = apply_judgement(
-                        review, judgement, review_file=_saved_path(), dry_run=dry_run
-                    )
-                except JudgeError as exc:
-                    raise _judge_failed(exc) from exc
-            verdict = review.verdict
         with failing_as(ReviewFailureKind.POST_FAILED):
             post_review(
                 host,
