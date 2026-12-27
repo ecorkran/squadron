@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- New recipe `sonnet-ember` for reviewing large or risky code changes: `sq review code --model sonnet-ember` adds `muse-ember` as a second reviewer to the default one. It needs `OPENROUTER_API_KEY`. No default changed. See [docs/PIPELINES.md](docs/PIPELINES.md#recipe-reviews).
+
 ### Fixed
 - `sq review pr --post --from FILE --drop` no longer posts PASS for a review that did not finish. It posts FAIL while a concern or fail finding is left, otherwise UNKNOWN (#424).
 

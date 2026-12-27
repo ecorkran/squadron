@@ -42,6 +42,7 @@ SHIPPED = {
     "haiku-line-pass-verified",
     "haiku-xhigh-x2",
     "ember-deepseek",
+    "sonnet-ember",
     "claude-code-review",
 }
 MARTIAN_RULES = (
@@ -222,6 +223,18 @@ def test_ember_deepseek_merges_and_filters_as_the_default_code_recipe_does() -> 
     pair = load_recipe(SHIPPED_DIR / "ember-deepseek.yaml")
     assert pair.reviewers == ("muse-ember", "deepseek4-flash")
     assert pair.dedupe == default.dedupe and pair.keep_categories == default.keep_categories
+
+
+def test_sonnet_ember_adds_a_second_reviewer_to_the_default_code_recipe() -> None:
+    default = load_recipe(SHIPPED_DIR / "sonnet-high-behavior.yaml")
+    pair = load_recipe(SHIPPED_DIR / "sonnet-ember.yaml")
+    assert pair == default.model_copy(
+        update={
+            "name": "sonnet-ember",
+            "reviewers": (*default.reviewers, "muse-ember"),
+            "dedupe": "haiku",
+        }
+    )
 
 
 def test_the_benchmark_scores_haiku_line_pass_without_its_dedupe() -> None:
