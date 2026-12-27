@@ -1412,7 +1412,7 @@ Each dispatch step's metadata gets a `context` block:
 
 `requests` counts main-agent requests, summary captures included. `ceiling_rotations` is how many of `rotations` the ceiling forced rather than a commit; each of those logs a WARNING. The two defaults are not measured optima.
 
-## Unattended runs: cost cap, BLOCKED tasks, background shells
+## Unattended runs: cost cap, BLOCKED tasks, background shells, stopping processes
 
 Three things decide how an unattended `sq run` ends: how much it may spend, whether an agent has handed work back to you, and what a dispatch does about work still running in the background.
 
@@ -1464,6 +1464,30 @@ It starts after the run's state is saved and the run lock is released, so it can
 A shell the agent leaves running past its turn (a Bash command that outlives its `timeout`, or the Monitor tool) ends later in a continuation turn that nothing reads once the dispatch has returned. So an SDK-session dispatch waits for it: it returns after the continuation turn, not when the first turn ends. Agents it started are waited for the same way.
 
 The wait is bounded by `pipeline.background_idle_timeout_s` (default 1800), seconds of **silence**. A running shell sends no progress, so a shell that runs longer than the bound is stopped. When that happens the dispatch logs a WARNING (`dispatch ended with N background shell(s) running: …`) and records the count as `background_shells_running` in the action's metadata. Raise the bound if your commands legitimately run longer.
+
+### Which processes an agent can stop
+
+A Claude agent that squadron starts, for a pipeline step or a review, can stop only processes it started itself, its background processes included. A `kill` or `pkill` of anything else fails with `Operation not permitted`, whatever program sends it. The kernel enforces this, so a pattern that matches too much cannot close your editor or stop another run.
+
+| Where | Claude agents | Codex agents |
+|---|---|---|
+| macOS | Enforced (Seatbelt) | Codex's own sandbox does the same |
+| Linux 6.12 or later | Enforced (Landlock) | Not checked |
+| Older Linux | Not enforced; one WARNING | Not checked |
+| Windows | Not enforced; one WARNING. In WSL2 the Linux rows apply | Not enforced by squadron |
+
+Where it is not enforced, tell your agents to stop processes by the PID they started, never by name (`pkill`, `killall`, `taskkill /IM`).
+
+Know the limits:
+
+- **It prevents accidents and is not a security boundary.** An agent can still ask another program to stop something for it.
+- **Each agent session is separate.** A session cannot stop what an earlier session of the same run left running.
+- **`sudo` does not work** in these agents. On macOS, neither does any other setuid program except `ps`.
+- **On macOS a sandbox cannot start inside another.** A command that starts its own fails with `sandbox_apply: Operation not permitted`: `swift build` (use `--disable-sandbox`), or `codex` run by a Claude agent.
+- When Claude Code's own sandbox is on in the settings the agent loads, squadron adds nothing.
+- Models that use squadron's own `bash` tool are not limited.
+
+Turn it off for a project that cannot work with it: `sq config set agent.confine_signals false --project`.
 
 ## Writing a Custom Pipeline
 

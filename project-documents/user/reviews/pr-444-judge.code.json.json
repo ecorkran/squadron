@@ -1,0 +1,46 @@
+{
+  "review_file": "pr-444-review.code.json",
+  "review_sha256": "e2b250612380c92c5d82ab68c76eaf7728b751799624e53c64e8fe21c1833a7c",
+  "reviewed_sha": "89739572cdffa250fcba656be2f60cb8f8546f55",
+  "judged_at": "2026-12-27T14:54:20Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 8,
+    "prompt_tokens": 111213,
+    "cached_tokens": 81059,
+    "cache_write_tokens": 30146,
+    "completion_tokens": 2299,
+    "reasoning_tokens": null,
+    "duration_seconds": 28.75378808300593,
+    "cost_usd": 0.1531577,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "True: `_in_seatbelt()` matches any sandbox, so `sq` run on macOS under another tool's profile that allows signals starts `claude` without the signal limit and logs nothing, against the documented warning. Nesting would fail anyway, so the fix is the warning; the trigger is uncommon."
+    },
+    {
+      "id": "F002",
+      "answer": "FIX",
+      "reason": "True: the SDK also searches fixed locations such as `~/.local/bin` and `~/.claude/local`, while `find_claude` stops after the bundled binary and `PATH`. With confinement on by default, a macOS or Linux install with no bundled CLI and `claude` off `PATH` now fails with \"Claude Code was not found\"."
+    },
+    {
+      "id": "F003",
+      "answer": "FIX",
+      "reason": "True that managed settings are never read, though Claude Code ranks them above the sources consulted and loads them regardless of `setting_sources`. On a managed macOS machine whose policy enables the sandbox, the agent is wrapped anyway and the nested sandbox cannot start; only enterprise-managed users reach this."
+    },
+    {
+      "id": "F004",
+      "answer": "FIX",
+      "reason": "True: on Windows the path beside Python lacks `.exe`, so when `Scripts` is not on `PATH` the warning says `squadron-agent is missing; reinstall squadron` instead of saying the platform is unsupported. The agent still runs; only the message is misleading."
+    }
+  ]
+}

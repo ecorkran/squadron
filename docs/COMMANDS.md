@@ -533,6 +533,12 @@ $ sq config path
   Project: ./.squadron.toml                not found
 ```
 
+### Agent keys
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `agent.confine_signals` | bool | `true` | A Claude agent that squadron starts can stop only processes it started itself. Enforced on macOS and on Linux 6.12 or later. Set it to `false`, with `--project` for one project, when a build needs `sudo` or starts a macOS sandbox of its own (`swift build`). See [Which processes an agent can stop](PIPELINES.md#which-processes-an-agent-can-stop). |
+
 ### Review keys
 
 | Key | Type | Default | Description |
