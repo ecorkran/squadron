@@ -159,7 +159,7 @@ def run_judge(
 def _change(runner: ProcessRunner, fetched: FetchedRange, checkout_cwd: str) -> str:
     """The diff of the reviewed range as the judge is sent it (390 D4), or ``JudgeError``."""
     # The operator's git settings must not change what the judge is sent.
-    argv = ["git", "diff", *DIFF_FORMAT_FLAGS, "--no-textconv", fetched.diff_range]
+    argv = ["git", "diff", *DIFF_FORMAT_FLAGS, fetched.diff_range]
     try:
         result = runner.run(argv, cwd=checkout_cwd, timeout=GIT_QUERY_TIMEOUT_SECONDS)
     except ProcessTimedOutError as exc:

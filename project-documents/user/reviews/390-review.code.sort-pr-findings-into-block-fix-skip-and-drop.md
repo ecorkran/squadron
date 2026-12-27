@@ -5,7 +5,7 @@ reviewType: code
 slice: sort-pr-findings-into-block-fix-skip-and-drop
 projectRules: [general.md, python.md, sql.md, testing.md]
 project: squadron
-verdict: CONCERNS
+verdict: PASS
 verdictSource: derived
 sourceDocument: project-documents/user/slices/390-slice.sort-pr-findings-into-block-fix-skip-and-drop.md
 aiModel: sonnet-high-behavior
@@ -14,46 +14,44 @@ recipeComplete: true
 status: complete
 dateCreated: 20261226
 dateUpdated: 20261226
-reviewedSha: b9030632e8656ed4afd63706447d67e18aa4f0ee
+reviewedSha: 3c877bcf6a711d32b74eb6304903bd0350ff5a82
 reviewedBlob: a284d851a867a27e99071216f5c8e97adc69e163
 reviewedBlobCurrent: true
-revision_number: 1
+revision_number: 2
 injected: []
 filesRead:
-  - "src/squadron/cli/commands/review_pr_judge.py"
   - "src/squadron/review/rounds/changed_lines.py"
-  - "tests/cli/test_review_pr_judge_run.py"
+  - "tests/review/rounds/test_changed_lines.py"
+  - "tests/review/rounds/git_repo.py"
+  - "src/squadron/cli/commands/review_pr_judge.py"
 searches:
-  - "grep _FORMAT_FLAGS|DIFF_FORMAT_FLAGS|\"diff\"|textconv|--no-ext-diff in /Users/manta/source/repos/manta/squadron"
-  - "grep --drop|leave out in /Users/manta/source/repos/manta/squadron"
-  - "grep line-length|extend-select|^select in /Users/manta/source/repos/manta/squadron"
-  - "grep compute_changed_lines\\( in /Users/manta/source/repos/manta/squadron/src"
-  - "grep def run_git|def real_checkout in /Users/manta/source/repos/manta/squadron/tests"
-turns: 9
-promptTokens: 103706
-cachedTokens: 77248
-cacheWriteTokens: 26452
-completionTokens: 5345
-durationSeconds: 35.9
-costUsd: 0.167371
+  - "grep DIFF_FORMAT_FLAGS|textconv|changed_lines|\"diff\" in /Users/manta/source/repos/manta/squadron"
+  - "grep DIFF_FORMAT_FLAGS|no-textconv|no-ext-diff|textconv in /Users/manta/source/repos/manta/squadron"
+turns: 7
+promptTokens: 86350
+cachedTokens: 69247
+cacheWriteTokens: 17097
+completionTokens: 2291
+durationSeconds: 16.9
+costUsd: 0.09852
 runId: run-20261227-p6-1ead639e
 squadronVersion: 0.26.6
 findings:
   - id: F001
-    severity: concern
+    severity: pass
     category: correctness
-    summary: "`--no-textconv` is missing from the shared diff flags, so changed-line numbers can still be wrong"
-    location: "src/squadron/review/rounds/changed_lines.py:24"
+    summary: "`--no-textconv` moved into the shared diff flags without changing the judge's command"
+    location: "src/squadron/review/rounds/changed_lines.py:25-31"
   - id: F002
     severity: pass
     category: test-debt
-    summary: "The new judge test checks real git behavior for each setting"
-    location: "tests/cli/test_review_pr_judge_run.py:294"
+    summary: "The new regression test exercises a real textconv filter"
+    location: "tests/review/rounds/test_changed_lines.py:88-92"
 ---
 
 # Review: code — slice 390
 
-**Verdict:** CONCERNS
+**Verdict:** PASS
 **Model:** sonnet-high-behavior
 **Earlier findings:** carried 0, new 2, closed 1
 
@@ -63,39 +61,33 @@ Recipe `sonnet-high-behavior`; complete: yes.
 
 | Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
 |---|---|---|---|---|---|---|
-| review sonnet-high | review | sonnet-high | claude-sonnet-5-6 | ok | 2 findings | $0.1674 |
+| review sonnet-high | review | sonnet-high | claude-sonnet-5-6 | ok | 2 findings | $0.0985 |
 
 ## Earlier findings
 
-Round diff: f833cd3ce962ed5ac7a4e311561f5e420538543f..becb15be2564ddc7eac29af9b3bd7c6a5179625d.
+Round diff: becb15be2564ddc7eac29af9b3bd7c6a5179625d..d0f85aa36bf1ca21a0cc46b8cb818b1e23192af4.
 
 | Id | Severity | Location | Title | Result | Decided by | Note |
 |---|---|---|---|---|---|---|
-| F001 | CONCERN | src/squadron/cli/commands/review_pr_judge.py:160 | The judge's `git diff` depends on the operator's git configuration | closed | judge | — |
+| F001 | CONCERN | src/squadron/review/rounds/changed_lines.py:24 | `--no-textconv` is missing from the shared diff flags, so changed-line numbers can still be wrong | closed | judge | — |
 
 ## Findings
 
-### [CONCERN] `--no-textconv` is missing from the shared diff flags, so changed-line numbers can still be wrong
+### [PASS] `--no-textconv` moved into the shared diff flags without changing the judge's command
 
-`DIFF_FORMAT_FLAGS` is documented as pinning the diff format "whatever the user's git configuration says". The revision adds `--no-textconv` only at the judge's call (`src/squadron/cli/commands/review_pr_judge.py:162`), not to the shared tuple.
-
-`compute_changed_lines` (`src/squadron/review/rounds/changed_lines.py:113`) therefore still runs `git diff -U0` with textconv enabled. With a `diff.<driver>.textconv` setting and a matching attribute, the hunk headers count lines in the converted text rather than in the real file. A converter that adds or removes lines then gives wrong ranges to these callers:
-- inline comment anchoring (`src/squadron/cli/commands/review_pr_inline.py:102`)
-- gating scope (`src/squadron/review/rounds/gating_scope.py:166` and `:172`)
-
-To fix it, move `"--no-textconv"` into `DIFF_FORMAT_FLAGS` and drop the separate argument in `_change`. Add a `compute_changed_lines` test with a textconv driver that changes the line count. The new judge test's `tr` driver keeps the line count, so copying it would not catch this.
+`DIFF_FORMAT_FLAGS` has two users: the hunk read at `changed_lines.py:115` and the judge's diff at `src/squadron/cli/commands/review_pr_judge.py:162`. The judge passed `--no-textconv` itself before, so removing the local copy keeps the same set of options. Only their order differs, and I found no test that asserts the order. The flag is now defined in one place for both users, and the comment above the tuple says why it is there.
 
 Reviewer: sonnet-high
 
-### [PASS] The new judge test checks real git behavior for each setting
+### [PASS] The new regression test exercises a real textconv filter
 
-The test uses a real checkout and real git, and asserts on the diff the review call receives. Its four cases cover an external diff, forced color, missing prefixes and textconv. Going by git's behavior, each would fail without the matching flag.
+The test sets up a `sed p` textconv driver through `.git/info/attributes` in the throwaway fixture repository. That filter doubles every line, so without the flag the hunk ranges would move and the assertion would fail. The judge's side of the same behaviour already has a textconv case at `tests/cli/test_review_pr_judge_run.py:291`.
 
 Reviewer: sonnet-high
 
 ### Run Digest
 
-- Response length: 1817 chars
+- Response length: 1267 chars
 - Response is newline-free: no
 - Tool calls made: not offered
 - Tool calls failed: not computed
@@ -105,10 +97,10 @@ Reviewer: sonnet-high
 - Settings sources: not computed
 - Reasoning characters: not computed
 - Effort: backend default
-- Turns: 9
-- Tokens — prompt / cached / cache write / completion / reasoning: 103706 / 77248 / 26452 / 5345 / not computed
-- Duration: 35.9 s
-- Cost: $0.17
+- Turns: 7
+- Tokens — prompt / cached / cache write / completion / reasoning: 86350 / 69247 / 17097 / 2291 / not computed
+- Duration: 16.9 s
+- Cost: $0.10
 - `## Summary` located: not computed
 - `## Findings` located: not computed
 - Finding-shaped matches — whole response: not computed

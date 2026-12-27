@@ -20,9 +20,11 @@ _logger = logging.getLogger(__name__)
 CHANGED_LINES_MARGIN = 3
 
 #: Flags that pin the diff's format whatever the user's git configuration says, so the
-#: hunk parser always reads ``+++ b/<path>`` and plain text (no color, no external diff).
+#: hunk parser always reads ``+++ b/<path>`` and plain text (no color, no external
+#: diff, no text conversion, which would move the line numbers).
 DIFF_FORMAT_FLAGS = (
     "--no-ext-diff",
+    "--no-textconv",
     "--no-color",
     "--src-prefix=a/",
     "--dst-prefix=b/",
