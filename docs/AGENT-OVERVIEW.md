@@ -128,9 +128,7 @@ The first two return JSON with `run_id`; if `started` is false, `failure` says w
 - Slice numbers need a project set up with Context Forge.
 - Implementing pipelines (`P6`, `P456`) merge the slice branch locally after its review, unless `-p merge=false`.
 - `sq review pr` posts nothing without `--post`.
-- A Claude agent that squadron starts can stop only processes it started itself, on macOS and Linux 6.12 or later. Any other `kill` or `pkill` fails with `Operation not permitted`: leave that process alone.
-- That limit also stops `sudo`, and on macOS builds that start a sandbox (`sandbox_apply: Operation not permitted`, as from `swift build`). If a project needs those, ask the user before turning it off: `sq config set agent.confine_signals false --project`.
-- On Windows and older Linux nothing enforces that. Stop processes by the PID you started, never by name (`pkill`, `killall`, `taskkill /IM`).
+- On macOS and Linux 6.12 or later, a Claude agent that squadron starts can stop only processes it started. `sudo` fails too, and on macOS so does a command that starts a sandbox (`swift build`). If a build needs those, ask the user, then `sq config set agent.confine_signals false --project`. Windows does not enforce this: stop only PIDs you started.
 - `bash`, for models that use squadron's own tools, is not sandboxed.
 - Inside a run, do not review your own work: the pipeline does.
 
