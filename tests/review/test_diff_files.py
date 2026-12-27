@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from squadron.config.keys import CONFIG_KEYS
 from squadron.review.coverage import CoverageLimits, impose_diff_coverage
-from squadron.review.diff_files import split_diff_by_file
+from squadron.review.diff_files import size_diff, split_diff_by_file
 from squadron.review.models import (
     DiffFileInjection,
     DiffInjection,
@@ -84,6 +87,33 @@ def test_total_limit_drop_omits_every_file_and_names_them(tmp_path: Path) -> Non
     assert len(injected.diff.cut_files) == count
     assert all(f.omitted for f in injected.diff.cut_files)
     assert "- src/f0.py: omitted" in injected.prompt
+
+
+def test_size_diff_cuts_one_file_and_says_so(caplog: pytest.LogCaptureFixture) -> None:
+    small, huge = _file_diff("src/small.py", 200), _file_diff("src/huge.py", 900)
+
+    with caplog.at_level(logging.WARNING):
+        sized = size_diff(small + huge, max_file_chars=500, max_total_chars=10_000)
+
+    assert sized.text is not None
+    assert sized.text.startswith(small + huge[:500])
+    assert "[diff for this file truncated: 500 of 900 characters shown" in sized.text
+    assert [(f.path, f.injected_chars) for f in sized.files] == [
+        ("src/small.py", 200),
+        ("src/huge.py", 500),
+    ]
+    assert caplog.messages == ["Truncated diff for src/huge.py"]
+
+
+def test_size_diff_leaves_out_a_diff_over_what_is_left(caplog: pytest.LogCaptureFixture) -> None:
+    diff = _file_diff("src/a.py", 1000) + _file_diff("src/b.py", 1000)
+
+    with caplog.at_level(logging.WARNING):
+        sized = size_diff(diff, max_file_chars=5000, max_total_chars=3000, used_chars=1001)
+
+    assert sized.text is None
+    assert [(f.path, f.omitted) for f in sized.files] == [("src/a.py", True), ("src/b.py", True)]
+    assert caplog.messages == ["Total injection limit reached (3KB), skipping Git Diff"]
 
 
 def _result_with_cut_file() -> ReviewResult:

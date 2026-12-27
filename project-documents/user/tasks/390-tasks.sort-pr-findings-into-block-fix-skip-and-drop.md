@@ -172,25 +172,25 @@ usageByModel:
 
 No behavior change in this task.
 
-- [ ] **4.1 Diff sizing**
-  - [ ] `review/diff_files.py` gets one function that takes a diff, the per-file limit, the total limit
+- [x] **4.1 Diff sizing**
+  - [x] `review/diff_files.py` gets one function that takes a diff, the per-file limit, the total limit
         and the characters already used. It returns the sized text (`None` when left out) and the
         per-file records, and logs the two WARNINGs with today's texts
-  - [ ] `_inject_file_contents` in `review_client.py` calls it for its diff block and keeps its own
+  - [x] `_inject_file_contents` in `review_client.py` calls it for its diff block and keeps its own
         total up to date
-  - [ ] `tests/review/test_review_client.py` and the existing tests in `tests/review/test_diff_files.py`
+  - [x] `tests/review/test_review_client.py` and the existing tests in `tests/review/test_diff_files.py`
         pass unchanged
-  - [ ] New tests in `test_diff_files.py` call it directly: one file over its limit is cut with the
+  - [x] New tests in `test_diff_files.py` call it directly: one file over its limit is cut with the
         marker; a diff over the total limit gives `None` and records every file as omitted; each logs
         a WARNING
-  - [ ] Effort: 2
-- [ ] **4.2 The fence**
-  - [ ] `_fence_for` in `review/builders/code.py` becomes the public `fence_for`
-  - [ ] `tests/review/test_code_builder_pr_block.py` passes
-- [ ] **4.3 The model settings of a stage call**
-  - [ ] `recipes/comb_call.py`: the part of `call_comb` that awaits `review_call` with the read-only
+  - [x] Effort: 2
+- [x] **4.2 The fence**
+  - [x] `_fence_for` in `review/builders/code.py` becomes the public `fence_for`
+  - [x] `tests/review/test_code_builder_pr_block.py` passes
+- [x] **4.3 The model settings of a stage call**
+  - [x] `recipes/comb_call.py`: the part of `call_comb` that awaits `review_call` with the read-only
         tools and the `StageModel`'s settings becomes a public function; `call_comb` uses it
-  - [ ] The recipe runner, comb and verifier tests pass unchanged
+  - [x] The recipe runner, comb and verifier tests pass unchanged
 
 **Commit**: `refactor: share the diff sizing, the fence and the stage call settings`
 
