@@ -335,7 +335,8 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
      not visible on the PR.
    - **Relative Effort:** 3/5
 
-9. [ ] **(390) Sort PR Findings Into Block, Fix, Skip and Drop** — Built before 388. Replaces the
+9. [ ] **(390) Sort PR Findings Into Block, Fix, Skip and Drop** — Designed:
+   `390-slice.sort-pr-findings-into-block-fix-skip-and-drop.md`. Built before 388. Replaces the
    keep-or-drop answer of 389's judge. That judge is told never to weigh likelihood or effect, so
    every true finding is posted alike and a wrong drop is lost. The new pass is shown the diff and
    answers two questions for each `concern` and `fail` finding: is it worth fixing, and should it
@@ -350,16 +351,19 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
    where the default code reviewer is: Sonnet 5.6 at the effort the trial ran with (alias
    `sonnet`). `--judge-model` overrides it for one run and takes a model alias, not a recipe. The
    config key `review.pr_judge_model` is removed. Fixing the findings is not in scope.
+   The design decided: any Block makes the posted verdict FAIL, and without one it is PASS, except
+   that an incomplete review is never PASS and squadron's own coverage finding still gives CONCERNS
+   (390 D5).
    - **Value:** User value — the author, or an agent, works on what matters and is not sent after
      trivia, and nothing true is hidden.
    - **Success Criteria:**
-     - The posted verdict follows the Block findings alone; the saved review is unchanged, and
+     - Of the sorted findings only Block sets the posted verdict; the saved review is unchanged, and
        every answer with its reason is saved beside it.
      - A Fix thread says it does not block. Skipped findings can be read in the summary.
      - A finding the pass does not mention is treated as Fix, never as Skip or Drop.
      - Without the option, posting behaves as 387 left it.
-     - The shipped pass is scored on the 123 pull requests and comes close to the trial: 236 of the
-       248 bugs in Block or Fix, no high-severity bug in Skip or Drop
+     - The shipped pass is scored on the 123 pull requests and comes close to the trial's 236 of
+       248 bugs in Block or Fix: at least 230 (390 D11), and no critical or high bug in Skip or Drop
        (`user/reference/review-recall-results/20261122-martian/RESULTS.md`, 20261224).
    - **Dependencies:** 389, 387. After 957 (maintenance plan), which changes the same review code.
    - **Interfaces:** Provides the sorting 388 runs before it posts.
