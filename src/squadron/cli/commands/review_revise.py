@@ -14,10 +14,10 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 
-import click
 import typer
-from click.core import ParameterSource
+from typer.core import TyperOption
 
+from squadron.cli.commands.param_parsing import was_passed
 from squadron.integrations.context_forge import ContextForgeClient
 from squadron.pipeline.actions.review_outputs import ReviewOutputKey
 from squadron.pipeline.branch_ops import dirty_paths, slice_facts
@@ -302,10 +302,9 @@ def validate_max_options(
         raise _refuse("--max requires a slice index")
     for param in ctx.command.params:
         # The positional index is an Argument and is exempt.
-        if not isinstance(param, click.Option) or param.name is None:
+        if not isinstance(param, TyperOption):
             continue
-        given = ctx.get_parameter_source(param.name) == ParameterSource.COMMANDLINE
-        if given and param.name not in MAX_SUPPORTED_OPTIONS:
+        if was_passed(ctx, param.name) and param.name not in MAX_SUPPORTED_OPTIONS:
             raise _refuse(f"{param.opts[0]} is not supported with --max")
     _require_branch_preconditions(kind, int(slice_input), cwd)
 

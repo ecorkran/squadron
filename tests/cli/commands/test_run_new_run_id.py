@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from typer.core import TyperGroup, TyperOption
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
@@ -154,27 +155,25 @@ def test_run_id_with_resume_is_a_usage_error() -> None:
 
 def test_run_id_is_a_public_option() -> None:
     """Checked on the command, not the help text: CI's forced colour splits styled flags."""
-    import click
     import typer.main
 
     group = typer.main.get_command(app)
-    assert isinstance(group, click.Group)
-    run_command = group.get_command(click.Context(group), "run")
+    assert isinstance(group, TyperGroup)
+    run_command = group.get_command(typer.Context(group), "run")
     assert run_command is not None
     option = next(p for p in run_command.params if "--run-id" in p.opts)
-    assert isinstance(option, click.Option) and not option.hidden
+    assert isinstance(option, TyperOption) and not option.hidden
 
 
 def test_replay_is_a_hidden_option() -> None:
-    import click
     import typer.main
 
     group = typer.main.get_command(app)
-    assert isinstance(group, click.Group)
-    run_command = group.get_command(click.Context(group), "run")
+    assert isinstance(group, TyperGroup)
+    run_command = group.get_command(typer.Context(group), "run")
     assert run_command is not None
     option = next(p for p in run_command.params if "--replay" in p.opts)
-    assert isinstance(option, click.Option) and option.hidden
+    assert isinstance(option, TyperOption) and option.hidden
 
 
 def test_an_invalid_run_id_exits_1_before_running() -> None:

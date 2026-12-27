@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import click
 import pytest
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
 from squadron.pipeline.loader import validate_pipeline
 from squadron.pipeline.models import PipelineDefinition, StepConfig
+from tests.plain_output import unstyle
 
 runner = CliRunner()
 
@@ -31,7 +31,7 @@ def test_a_reserved_p_key_is_rejected_before_anything_runs(key: str, message: st
     assert result.exit_code == 2
     # Typer forces colour when GITHUB_ACTIONS is set, so strip styling before matching;
     # a long message also wraps inside the error panel, so drop its side borders.
-    assert message in " ".join(click.unstyle(result.output).replace("│", " ").split())
+    assert message in " ".join(unstyle(result.output).replace("│", " ").split())
 
 
 @pytest.mark.parametrize(

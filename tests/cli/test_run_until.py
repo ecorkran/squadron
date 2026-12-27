@@ -8,10 +8,8 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import click
 import pytest
-from click.testing import Result
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from squadron.cli.app import app
 from squadron.cli.commands.run import _load_run_definition
@@ -21,6 +19,7 @@ from squadron.pipeline.models import ActionResult
 from squadron.pipeline.state import StateManager
 from tests.conftest import run_test_git
 from tests.pipeline.conftest import phase_artifact_cf_client
+from tests.plain_output import unstyle
 
 runner = CliRunner()
 
@@ -31,7 +30,7 @@ LATER_STEPS = ("devlog-4", "branch-5", "summary-6")
 
 def _text(result: Result) -> str:
     # Typer forces colour in CI, so strip styling and normalise wrapping before matching.
-    return " ".join(click.unstyle(result.output).split())
+    return " ".join(unstyle(result.output).split())
 
 
 def _ok(action_type: str, **outputs: object) -> ActionResult:
@@ -188,7 +187,7 @@ def test_a_dry_run_lists_the_four_steps_and_nothing_after(slice_repo: Path) -> N
 def test_resume_when_the_stored_step_is_no_longer_top_level_reports_a_changed_pipeline(
     tmp_path: Path,
 ) -> None:
-    from click.exceptions import Exit
+    from typer import Exit
 
     manager = StateManager(runs_dir=tmp_path)
     run_id = manager.init_run("p6", {"slice": "7", RUN_UNTIL: "a-step-that-is-gone"})

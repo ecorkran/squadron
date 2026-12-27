@@ -7,9 +7,9 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from unittest.mock import patch
 
-import click
 import pytest
 import typer
+from typer.core import TyperGroup, TyperOption
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
@@ -142,14 +142,14 @@ def test_store_write_failure_exits_one_with_the_message(
 def test_command_exposes_the_documented_options() -> None:
     # Inspect the registered command, not --help text: forced colour in CI splits the text.
     root = typer.main.get_command(app)
-    assert isinstance(root, click.Group)
+    assert isinstance(root, TyperGroup)
     metrology = root.commands["metrology"]
-    assert isinstance(metrology, click.Group)
+    assert isinstance(metrology, TyperGroup)
     command = metrology.commands["slice-ranges"]
 
     options = {opt for param in command.params for opt in param.opts}
     assert {"--cwd", "--json"} <= options
-    assert not any(param.hidden for param in command.params if isinstance(param, click.Option))
+    assert not any(param.hidden for param in command.params if isinstance(param, TyperOption))
 
 
 class TestReportCommands:
@@ -274,11 +274,11 @@ class TestReportCommands:
 
     def test_commands_expose_cwd_and_json(self) -> None:
         root = typer.main.get_command(app)
-        assert isinstance(root, click.Group)
+        assert isinstance(root, TyperGroup)
         metrology = root.commands["metrology"]
-        assert isinstance(metrology, click.Group)
+        assert isinstance(metrology, TyperGroup)
         report = metrology.commands["report"]
-        assert isinstance(report, click.Group)
+        assert isinstance(report, TyperGroup)
         for name in ("slice", "project", "history"):
             options = {opt for param in report.commands[name].params for opt in param.opts}
             assert {"--cwd", "--json"} <= options

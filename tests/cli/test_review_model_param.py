@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import patch
 
-import click
 import pytest
 import typer
+from typer.core import TyperGroup, TyperOption
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
@@ -42,10 +42,10 @@ def test_every_review_command_accepts_the_param(command: str) -> None:
     # Read the option off the command, not --help text: CI forces colour, which splits
     # the option name with escape codes.
     root = typer.main.get_command(app)
-    assert isinstance(root, click.Group)
+    assert isinstance(root, TyperGroup)
     review = root.commands["review"]
-    assert isinstance(review, click.Group)
-    options = [p for p in review.commands[command].params if isinstance(p, click.Option)]
+    assert isinstance(review, TyperGroup)
+    options = [p for p in review.commands[command].params if isinstance(p, TyperOption)]
     assert any("--param" in option.opts and "-p" in option.opts for option in options)
 
 

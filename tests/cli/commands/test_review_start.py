@@ -10,11 +10,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import click
 import pytest
 import typer
-from click.testing import Result
-from typer.testing import CliRunner
+from typer.core import TyperCommand
+from typer.testing import CliRunner, Result
 
 from squadron.cli.background.messages import Description, MessageName
 from squadron.cli.background.start_failure import StartFailure
@@ -29,6 +28,7 @@ from squadron.cli.commands.review_progress import (
     note_failed,
     review_start,
 )
+from squadron.cli.current_context import ContextCommand, running
 from squadron.pipeline.background_review import (
     CREATE_LOCK_NAME,
     BackgroundReview,
@@ -60,7 +60,7 @@ class Command:
     def run(self, *arguments: str, worker: bool = True) -> Result:
         app = typer.Typer()
 
-        @app.command()
+        @app.command(cls=ContextCommand)
         @background_review(ReviewType.SLICE)
         def review(
             target: str = typer.Argument(help="What to review"),
@@ -361,7 +361,7 @@ class TestMarkStarted:
 
 
 def test_without_a_hook_there_is_no_start() -> None:
-    with click.Context(click.Command("sq")):
+    with running(typer.Context(TyperCommand("sq"))):
         assert review_start(ReviewType.CODE, "484", named=True, directory=".") is None
         mark_started(None, REVIEWER)
         assert current_review_job() is None

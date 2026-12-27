@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- squadron runs on current `typer`: 0.29.2 or later, with no upper limit. It needed one below 0.26, so it could not be installed beside a program that uses a newer one.
+
 ## [0.26.7] - 20261227
 
 ### Added

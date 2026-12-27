@@ -5,15 +5,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import click
 import pytest
-from click.testing import Result
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from squadron.cli.app import app
 from squadron.cli.commands.run_producer_only import stop_line
 from squadron.pipeline.control_params import RUN_PRODUCER_ONLY
 from squadron.pipeline.state import ProducerOnlyRecord, RunState, StateManager
+from tests.plain_output import unstyle
 
 runner = CliRunner()
 
@@ -21,7 +20,7 @@ runner = CliRunner()
 def _text(result: Result) -> str:
     # Typer forces colour in CI, so strip styling and normalise wrapping before matching.
     output = result.output
-    return " ".join(click.unstyle(output).split())
+    return " ".join(unstyle(output).split())
 
 
 @pytest.mark.parametrize(
@@ -99,7 +98,7 @@ def test_reserved_param_constant_is_what_apply_sets() -> None:
 
 
 def test_apply_on_a_multi_producer_pipeline_exits_1_naming_candidates() -> None:
-    from click.exceptions import Exit
+    from typer import Exit
 
     from squadron.cli.commands.run_producer_only import apply_producer_only
     from squadron.pipeline.loader import load_pipeline

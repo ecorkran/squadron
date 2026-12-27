@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-import click.exceptions
 import pytest
+import typer
 
 from squadron.cli.commands.review import _resolve_slice_number
 from squadron.integrations.context_forge import (
@@ -90,7 +90,7 @@ def test_resolve_slice_no_design_file() -> None:
 def test_resolve_slice_not_found() -> None:
     """Exits with error when slice number doesn't exist."""
     with _patch_client():
-        with pytest.raises((SystemExit, click.exceptions.Exit)):
+        with pytest.raises((SystemExit, typer.Exit)):
             _resolve_slice_number("999")
 
 
@@ -100,7 +100,7 @@ def test_resolve_slice_cf_not_installed() -> None:
         "squadron.cli.commands.review.ContextForgeClient",
     ) as mock_cls:
         mock_cls.return_value.list_slices.side_effect = ContextForgeNotAvailable("cf not found")
-        with pytest.raises((SystemExit, click.exceptions.Exit)):
+        with pytest.raises((SystemExit, typer.Exit)):
             _resolve_slice_number("118")
 
 

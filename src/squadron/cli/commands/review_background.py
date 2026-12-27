@@ -14,7 +14,6 @@ from functools import wraps
 from pathlib import Path
 from typing import NoReturn
 
-import click
 import typer
 
 from squadron.cli.background.start import (
@@ -34,6 +33,7 @@ from squadron.cli.background.start_hook import (
 from squadron.cli.commands.param_parsing import was_passed
 from squadron.cli.commands.review_output import OutputMode
 from squadron.cli.commands.review_progress import current_review_job, described_review
+from squadron.cli.current_context import command_context
 from squadron.pipeline.background_review import BackgroundReviewStore, ReviewType, new_review_id
 from squadron.pipeline.owned_record import RecordKind
 from squadron.pipeline.run_log import run_log_path
@@ -72,7 +72,7 @@ def background_review[**P, R](
             # The worker has the option on its command line too; its hook tells it apart.
             if current_start_hook() is not None:
                 return as_worker(*args, **kwargs)
-            context = click.get_current_context()
+            context = command_context()
             if context.params["background"]:
                 start_review(review_type, context)
             return command(*args, **kwargs)
@@ -118,7 +118,7 @@ def _end_message(hook: StartHook, ending: BaseException | None) -> str:
     return log_tail(Path(hook.log_path)) or "the review ended early and wrote nothing"
 
 
-def start_review(review_type: ReviewType, ctx: click.Context) -> NoReturn:
+def start_review(review_type: ReviewType, ctx: typer.Context) -> NoReturn:
     """Start the command line of this process in a worker, print the start document, exit.
 
     *ctx* is the context of the review command.
@@ -149,7 +149,7 @@ def _keys(review_type: ReviewType, attempt: Attempt) -> dict[str, object]:
     }
 
 
-def _check_options(ctx: click.Context) -> None:
+def _check_options(ctx: typer.Context) -> None:
     for name, flag in REFUSED_OPTIONS.items():
         if was_passed(ctx, name):
             raise _invalid(f"{flag} cannot be combined with --background.")

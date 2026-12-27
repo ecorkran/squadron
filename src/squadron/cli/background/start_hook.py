@@ -13,10 +13,11 @@ from collections.abc import Callable, Mapping
 from functools import wraps
 from typing import Protocol
 
-import click
+import typer
 
 from squadron.cli.background.messages import Description, Message, MessageName
 from squadron.cli.background.start_failure import StartFailure
+from squadron.cli.current_context import current_context
 from squadron.pipeline.start_failure_kind import StartFailureKind
 
 
@@ -80,7 +81,7 @@ class StartHook:
 
 def current_start_hook() -> StartHook | None:
     """The hook of the command that is running; ``None`` for a plain command."""
-    context = click.get_current_context(silent=True)
+    context = current_context()
     return None if context is None else context.find_object(StartHook)
 
 
@@ -120,4 +121,4 @@ def reports_start_failure[**P, R](
 
 
 def _text(exc: Exception) -> str:
-    return exc.format_message() if isinstance(exc, click.ClickException) else str(exc)
+    return exc.format_message() if isinstance(exc, typer.TyperException) else str(exc)

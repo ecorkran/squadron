@@ -7,10 +7,8 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import click
 import pytest
-from click.testing import Result
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from squadron.cli.app import app
 from squadron.cli.commands.run import _load_run_definition
@@ -23,6 +21,7 @@ from squadron.pipeline.state import ProducerOnlyRecord, StateManager
 from squadron.pipeline.steps import bootstrap_step_types, get_step_type
 from tests.conftest import run_test_git
 from tests.pipeline.conftest import phase_artifact_cf_client
+from tests.plain_output import unstyle
 
 runner = CliRunner()
 
@@ -32,7 +31,7 @@ _REVIEW_ACTIONS = {"review", "checkpoint"}
 
 def _text(result: Result) -> str:
     # Typer forces colour in CI, so strip styling and normalise wrapping before matching.
-    return " ".join(click.unstyle(result.output).split())
+    return " ".join(unstyle(result.output).split())
 
 
 def _expanded_action_names(pipeline: str) -> list[str]:
@@ -215,7 +214,7 @@ def test_load_run_definition_of_a_plain_state_keeps_every_step(tmp_path: Path) -
 
 
 def test_a_pipeline_that_changed_shape_exits_1_on_reload(tmp_path: Path) -> None:
-    from click.exceptions import Exit
+    from typer import Exit
 
     manager = StateManager(runs_dir=tmp_path)
     run_id = manager.init_run("p456", {"slice": "7", RUN_PRODUCER_ONLY: True})

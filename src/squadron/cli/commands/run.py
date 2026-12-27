@@ -15,13 +15,14 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn, TextIO
 
-import click
 import typer
 import yaml
 from pydantic import ValidationError
 from rich import print as rprint
 from rich.markup import escape
 from rich.table import Table
+
+from squadron.cli.current_context import command_context
 
 if TYPE_CHECKING:
     from squadron.pipeline.intelligence.pools.backend import PoolBackend
@@ -1457,7 +1458,7 @@ def run(
         recorded_name = (
             None if pipeline is None else _run_record_identity(_normalize_pipeline_arg(pipeline))[0]
         )
-        run_in_background(click.get_current_context().params, recorded_name)
+        run_in_background(command_context().params, recorded_name)
 
     # Both are enforced by the SDK executor; a prompt-only run cannot honor them.
     if max_cost is not None and prompt_only:

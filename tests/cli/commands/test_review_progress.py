@@ -9,13 +9,12 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-import click
 import httpx
 import pytest
 import typer
-from click.testing import Result
 from openai import RateLimitError
-from typer.testing import CliRunner
+from typer.core import TyperCommand
+from typer.testing import CliRunner, Result
 
 from squadron.cli.app import app
 from squadron.cli.commands import review_recipe as cli_review_recipe
@@ -28,6 +27,7 @@ from squadron.cli.commands.review_progress import (
     note_posted,
     note_saved,
 )
+from squadron.cli.current_context import running
 from squadron.codehost.errors import CodeHostError
 from squadron.models import aliases
 from squadron.pipeline.review_job import ReviewFailureKind as Failed
@@ -90,8 +90,8 @@ class FakeJob:
         return [note[0] for note in self.notes]
 
 
-def _context(job: FakeJob) -> click.Context:
-    context = click.Context(click.Command("sq"))
+def _context(job: FakeJob) -> typer.Context:
+    context = typer.Context(TyperCommand("sq"))
     context.meta[REVIEW_JOB_META] = job
     return context
 
@@ -120,7 +120,7 @@ class TestNotes:
 
     def test_without_a_job_an_exception_passes_through(self) -> None:
         with (
-            click.Context(click.Command("sq")),
+            running(typer.Context(TyperCommand("sq"))),
             pytest.raises(ValueError),
             failing_as(Failed.POST_FAILED),
         ):
@@ -128,7 +128,7 @@ class TestNotes:
 
     def test_an_empty_text_counts_as_none(self) -> None:
         job = FakeJob()
-        with _context(job):
+        with running(_context(job)):
             note_failed(None, "")
         assert job.notes == [("failed", None, None)]
 
@@ -146,13 +146,13 @@ class TestNotes:
         self, raised: Exception, cause: Exception | None, message: str | None
     ) -> None:
         job = FakeJob()
-        with _context(job), pytest.raises(type(raised)), failing_as(Failed.POST_FAILED):
+        with running(_context(job)), pytest.raises(type(raised)), failing_as(Failed.POST_FAILED):
             raise raised from cause
         assert job.notes == [("failed", Failed.POST_FAILED, message)]
 
     def test_a_block_that_ends_well_is_not_noted(self) -> None:
         job = FakeJob()
-        with _context(job), failing_as(Failed.POST_FAILED):
+        with running(_context(job)), failing_as(Failed.POST_FAILED):
             pass
         assert job.notes == []
 

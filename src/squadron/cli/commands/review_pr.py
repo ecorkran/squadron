@@ -65,6 +65,7 @@ from squadron.cli.commands.review_start_checks import (
     code_host_message,
     empty_scope_kind,
 )
+from squadron.cli.current_context import ContextCommand
 from squadron.codehost.errors import CodeHostError
 from squadron.codehost.models import PullRequestRecord, ResolvedPullRequest
 from squadron.codehost.protocol import CodeHost
@@ -250,7 +251,7 @@ class PrTarget:
         return f"PR #{self._record.number}"
 
 
-@review_app.command("pr")
+@review_app.command("pr", cls=ContextCommand)
 @background_review(ReviewType.PR)
 def review_pr(
     ctx: typer.Context,

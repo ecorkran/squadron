@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import click
 import pytest
 import typer.main
+from typer.core import TyperGroup
 
 from squadron.cli.commands.benchmark import benchmark_app
 
@@ -17,10 +17,10 @@ COMMAND_FILE = Path(__file__).resolve().parents[2] / "commands" / "sq" / "benchm
 def _flags(name: str) -> set[str]:
     """The ``--flags`` of a benchmark subcommand; ``slice-cases build`` is a nested one."""
     group = typer.main.get_command(benchmark_app)
-    assert isinstance(group, click.Group)
+    assert isinstance(group, TyperGroup)
     command = group
     for part in name.split():
-        assert isinstance(command, click.Group)
+        assert isinstance(command, TyperGroup)
         command = command.commands[part]
     return {
         opt for param in command.params for opt in getattr(param, "opts", []) if opt.startswith("--")

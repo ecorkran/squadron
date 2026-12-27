@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
@@ -299,7 +300,6 @@ class TestImposedConcernsExitCode:
         cli_runner: CliRunner,
         docs: tuple[str, str],
     ) -> None:
-        import click
 
         from squadron.cli.commands.review import SaveOutcome, _exit_on
         from squadron.review.coverage import COVERAGE_CATEGORY, COVERAGE_TITLE
@@ -324,7 +324,7 @@ class TestImposedConcernsExitCode:
         try:
             _exit_on(Verdict.CONCERNS, SaveOutcome.SAVED)
             expected_exit_code = 0
-        except click.exceptions.Exit as exc:
+        except typer.Exit as exc:
             expected_exit_code = exc.exit_code
 
         with patch(
@@ -391,11 +391,10 @@ class TestUnknownVerdictExitCode:
 
     @pytest.mark.parametrize("outcome_name", ["SAVED", "UNSAVED", "NOT_PERSISTABLE"])
     def test_unknown_verdict_exits_1(self, outcome_name: str) -> None:
-        import click
 
         from squadron.cli.commands.review import SaveOutcome, _exit_on
 
-        with pytest.raises(click.exceptions.Exit) as exc_info:
+        with pytest.raises(typer.Exit) as exc_info:
             _exit_on(Verdict.UNKNOWN, SaveOutcome[outcome_name])
 
         assert exc_info.value.exit_code == 1

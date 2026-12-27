@@ -15,13 +15,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-import click
 import typer
 
 from squadron.cli.background.credentials import check_profile
 from squadron.cli.background.start_failure import printed_failure
 from squadron.cli.background.start_hook import StartHook, current_start_hook
 from squadron.cli.commands.review_start_checks import code_host_message
+from squadron.cli.current_context import command_context, current_context
 from squadron.codehost.errors import CodeHostError
 from squadron.core.process_runner import ProcessTimedOutError
 from squadron.pipeline.background_review import (
@@ -133,7 +133,7 @@ def mark_started(start: ReviewStart | None, reviewer: ResolvedReviewer | None) -
     )
     job = ReviewJob(writer, interval)
     job.start()
-    click.get_current_context().meta[REVIEW_JOB_META] = job
+    command_context().meta[REVIEW_JOB_META] = job
     start.hook.started()
 
 
@@ -174,7 +174,7 @@ def _running_text(error: ReviewRunningError) -> str:
 
 def current_review_job() -> ReviewJob | None:
     """The job of the command that is running; ``None`` for a foreground review."""
-    context = click.get_current_context(silent=True)
+    context = current_context()
     if context is None:
         return None
     return cast("ReviewJob | None", context.meta.get(REVIEW_JOB_META))

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-import click.testing
 import pytest
 import typer
 import typer.main
-from typer.testing import CliRunner
+from typer.core import TyperGroup
+from typer.testing import CliRunner, Result
 
 from squadron.cli.app import app
 from squadron.cli.commands.param_parsing import (
@@ -28,7 +28,7 @@ _DEFINITION = PipelineDefinition(
 )
 
 
-def _dry_run(*extra: str) -> click.testing.Result:
+def _dry_run(*extra: str) -> Result:
     with (
         patch("squadron.cli.commands.run.load_pipeline", return_value=_DEFINITION),
         patch("squadron.cli.commands.run.validate_pipeline", return_value=[]),
@@ -89,7 +89,7 @@ def test_run_rejects_bare_pair_without_trailing_comma() -> None:
 @pytest.mark.parametrize("name", ["slice", "arch", "tasks", "code"])
 def test_review_commands_use_stray_param_handling(name: str) -> None:
     root = typer.main.get_command(app)
-    assert isinstance(root, click.Group)
+    assert isinstance(root, TyperGroup)
     review = root.commands["review"]
-    assert isinstance(review, click.Group)
+    assert isinstance(review, TyperGroup)
     assert isinstance(review.commands[name], StrayParamCommand)
