@@ -1205,6 +1205,8 @@ def test_monitor_leaves_a_question_to_the_pause_command(relative: str) -> None:
     assert handled.startswith(" and `has_pause_command` is true"), relative
     assert "Do not answer it and do not resume" in handled and "--after" in handled, relative
     assert "Step 7" not in handled, f"{relative}: the monitor stops watching"
+    # A wait also times out while the answered run works on.
+    assert "`status` is `running`: the question was answered" in handled, relative
     assert '`sq run --resume <run-id> --instructions "<answer>"`' in own, relative
 
 
