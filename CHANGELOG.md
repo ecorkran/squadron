@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `/sq:monitor` and `$sq-monitor` no longer answer an agent's question that the command in `pipeline.on_pause_command` handles; both could answer it. They wait for that command, tell you when the question is left to you, and keep watching. Without such a command nothing changes.
+
 ## [0.26.7] - 20261227
 
 ### Added

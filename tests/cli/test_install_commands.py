@@ -1196,6 +1196,19 @@ def test_monitor_accepts_a_not_converging_pause_unless_a_split_is_advised(relati
 
 
 @pytest.mark.parametrize("relative", ["sq/monitor.md", "agents/sq-monitor/SKILL.md"])
+def test_monitor_leaves_a_question_to_the_pause_command(relative: str) -> None:
+    """Both would answer it. The run is still watched, and the monitor answers without one."""
+    content = (get_commands_source() / relative).read_text()
+    step3 = content.split("## Step 3", 1)[1].split("## Step 4", 1)[0]
+    question = f"  - `kind` is `{CheckpointKind.AGENT_QUESTION}`"
+    _, handled, own = step3.split(question)
+    assert handled.startswith(" and `has_pause_command` is true"), relative
+    assert "Do not answer it and do not resume" in handled and "--after" in handled, relative
+    assert "Step 7" not in handled, f"{relative}: the monitor stops watching"
+    assert '`sq run --resume <run-id> --instructions "<answer>"`' in own, relative
+
+
+@pytest.mark.parametrize("relative", ["sq/monitor.md", "agents/sq-monitor/SKILL.md"])
 def test_monitor_records_finding_outcomes(relative: str) -> None:
     """Slice 955 D5: the findings no reviser answered get their outcome from the monitor."""
     content = (get_commands_source() / relative).read_text()
