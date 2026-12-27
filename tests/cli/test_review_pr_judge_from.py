@@ -189,7 +189,7 @@ def test_nothing_to_judge_writes_what_it_would_without_judge(
     assert not judge_record_path(saved).exists()
 
 
-def test_a_dry_run_prints_what_dropping_the_same_ids_would(
+def test_a_dry_run_prints_the_sorted_summary_and_writes_nothing(
     cli_runner: CliRunner,
     patched_host: dict[str, object],
     judge_harness: JudgeHarness,
@@ -200,16 +200,11 @@ def test_a_dry_run_prints_what_dropping_the_same_ids_would(
     arm_from(patched_host, *judged_diff())
 
     judged = cli_runner.invoke(app, _args(saved, *JUDGE_OPTIONS, "--dry-run"))
-    judged_writes = _writes(patched_host)
-    arm_from(patched_host)
-    dropped = cli_runner.invoke(
-        app, _args(saved, "--drop", _ids(saved)["a false concern"], "--dry-run")
-    )
 
-    assert judged.exit_code == 0 and dropped.exit_code == 0, judged.output + dropped.output
-    assert "## Squadron review" in judged.stdout
-    assert judged.stdout == dropped.stdout
-    assert judged_writes == []
+    assert judged.exit_code == 0, judged.output
+    assert "### Blocks merge" in judged.stdout and "### Not sorted" in judged.stdout
+    assert "a false concern" not in judged.stdout
+    assert _writes(patched_host) == []
     assert not judge_record_path(saved).exists()
 
 

@@ -17,7 +17,6 @@ from typer.testing import CliRunner
 from squadron.cli.app import app
 from squadron.review.models import ReviewFinding
 from tests.cli.pr_inline_support import (
-    arm_from,
     posted_summary,
     read_script,
     review_write,
@@ -124,7 +123,7 @@ def test_the_review_is_saved_before_the_judge_is_asked_in_a_worktree_of_its_own(
     assert len(_records(out)) == 1
 
 
-def test_a_dry_run_shows_what_dropping_the_same_ids_would_post(
+def test_a_dry_run_shows_the_sorted_summary_and_writes_nothing(
     cli_runner: CliRunner,
     patched_host: dict[str, object],
     judge_harness: JudgeHarness,
@@ -136,20 +135,12 @@ def test_a_dry_run_shows_what_dropping_the_same_ids_would_post(
     arm(patched_host, *judged_diff(), *read_script())
 
     judged = cli_runner.invoke(app, _args(out, "--json", "--inline", "--dry-run"))
-    judged_writes = _writes(patched_host)
-    saved = _saved(out)
-    ids = {f["summary"]: f["id"] for f in json.loads(saved.read_text())["structured_findings"]}
-    arm_from(patched_host)
-    dropped = cli_runner.invoke(
-        app,
-        ["review", "pr", "83", "--post", "--from", str(saved), "--inline", "--dry-run"]
-        + ["--drop", ids["a false concern"]],
-    )
 
-    assert dropped.exit_code == 0, dropped.output
-    assert "## Squadron review" in judged.stdout
-    assert judged.stdout == dropped.stdout
-    assert judged_writes == []
+    assert judged.exit_code == 2, judged.output
+    assert "## Squadron review — FAIL" in judged.stdout
+    assert "### Blocks merge" in judged.stdout and "### Not sorted" in judged.stdout
+    assert "a false concern" not in judged.stdout
+    assert _writes(patched_host) == []
     assert "2 sorted: 1 block, 0 fix, 0 skip, 1 drop" in judged.stderr
     assert _records(out) == []
 

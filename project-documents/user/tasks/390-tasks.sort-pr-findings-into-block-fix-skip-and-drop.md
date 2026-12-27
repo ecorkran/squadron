@@ -436,25 +436,29 @@ After this task nothing reads the config key; Task 10 deletes it.
 
 ## Task 11 — The summary of a sorted review (D6)
 
-- [ ] **11.1 Implement** in `review/pr_comment.py`
-  - [ ] `compose_summary` uses the second layout when `review.sort` is set: the Judge entry in the model
+- [x] **11.1 Implement** in `review/pr_comment.py`
+  - [x] `compose_summary` uses the second layout when `review.sort` is set: the Judge entry in the model
         line, then the sections `Blocks merge`, `Worth fixing, does not block`, `Not sorted` and
         `Skipped`, empty ones left out. With no finding at all the body is today's `_No findings._`
-  - [ ] An `UNDECIDED` finding is under "Worth fixing" with `The judge gave no answer; treated as worth
+  - [x] An `UNDECIDED` finding is under "Worth fixing" with `The judge gave no answer; treated as worth
         fixing.` as its reason. The text is one constant in `finding_sort.py`, which Task 12 also uses
-  - [ ] "Not sorted" uses today's finding line and severity order
-  - [ ] The limit of 200 counts over the sections in their order, so Blocks are the last to be cut
-  - [ ] Reasons, summaries and locations go through `neutralize_marker`
-  - [ ] Effort: 2
-- [ ] **11.2 Tests** (new `tests/review/test_pr_sorted_summary.py`)
-  - [ ] One finding of each answer, a note and a coverage finding: the body is D6's, Drop is nowhere, and
+  - [x] "Not sorted" uses today's finding line and severity order
+  - [x] The limit of 200 counts over the sections in their order, so Blocks are the last to be cut
+  - [x] Reasons, summaries and locations go through `neutralize_marker`
+  - [x] Effort: 2
+- [x] **11.2 Tests** (new `tests/review/test_pr_sorted_summary.py`)
+  - [x] One finding of each answer, a note and a coverage finding: the body is D6's, Drop is nowhere, and
         `_Posted …_` counts the dropped one
-  - [ ] An undecided finding says that the judge gave no answer
-  - [ ] A reason that contains `<!-- squadron-`: the body has exactly squadron's own markers
-  - [ ] 201 findings: the omission line, and every Block is shown
-  - [ ] `tests/review/test_pr_comment.py` passes unchanged
-  - [ ] 389's two tests that a judged dry run prints what `--drop` would are replaced: D6 reverses them.
+  - [x] An undecided finding says that the judge gave no answer
+  - [x] A reason that contains `<!-- squadron-`: the body has exactly squadron's own markers
+  - [x] 201 findings: the omission line, and every Block is shown
+  - [x] `tests/review/test_pr_comment.py` passes unchanged
+  - [x] 389's two tests that a judged dry run prints what `--drop` would are replaced: D6 reverses them.
         Noted here
+- Replaced, reversed by D6: `test_a_dry_run_shows_what_dropping_the_same_ids_would_post` (`_new`) and
+  `test_a_dry_run_prints_what_dropping_the_same_ids_would` (`_from`) now check the sorted summary.
+- Decided: the no-answer text is reached through `SortDecision.posted_reason`, which the summary and the
+  threads both read. With no finding left the heading stays `### Findings`, as today.
 
 **Commit**: `feat: lay out a sorted review's summary by answer`
 
