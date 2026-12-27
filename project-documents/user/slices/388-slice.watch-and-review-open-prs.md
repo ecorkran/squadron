@@ -352,7 +352,7 @@ itself. Its parts, and what each one is for:
 | `if:` the head repository is this one, not a draft, not Dependabot | those runs could not post, so they are skipped and not failed |
 | `actions/checkout` with `ref` set to the base sha | the project's rules and config come from the base and not from the pull request |
 | no step runs anything from the pull request | the review makes its own worktree, and the reviewer can only read it |
-| `astral-sh/setup-uv`, then `uv tool install squadron-ai` | installs the released squadron and a Python for it; 0.26.7 and later have every option the command uses |
+| `astral-sh/setup-uv`, then `uv tool install 'squadron-ai>=0.26.9'` | installs the released squadron and a Python for it; before 0.26.9 a reviewer could read files outside the checkout |
 | `permissions: contents: read` | the job's own token can only fetch |
 | `GH_TOKEN` from the secret `SQUADRON_GH_TOKEN`, `ANTHROPIC_API_KEY` from a secret of that name, both on the review step only | the two credentials to add, named in the file's header |
 | `concurrency` by pull request number, cancelling the older run | a new push replaces the review of the old head |
