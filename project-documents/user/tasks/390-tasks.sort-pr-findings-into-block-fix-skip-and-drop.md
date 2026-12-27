@@ -12,7 +12,7 @@ projectState: '0.26.6 released on main; #424 fixed (PR 440), unreleased. 389 shi
   and `--drop`. Design 390 is committed, all decisions decided.'
 dateCreated: 20261226
 dateUpdated: 20261226
-status: in_progress
+status: complete
 turns: 2
 promptTokens: 66419
 cachedTokens: 45413
