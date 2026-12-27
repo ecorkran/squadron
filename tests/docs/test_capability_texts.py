@@ -81,7 +81,9 @@ def unusable_cli_commands(catalog: CapabilityCatalog) -> list[str]:
             if entry.startswith("/"):
                 continue
             program, *path = entry.split()
-            command: TyperCommand | None = get_command(app) if program == "sq" and path else None
+            command: TyperCommand | TyperGroup | None = (
+                get_command(app) if program == "sq" and path else None
+            )
             for word in path:
                 command = command.commands.get(word) if isinstance(command, TyperGroup) else None
             if command is None:

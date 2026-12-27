@@ -46,7 +46,7 @@ def extract_examples(text: str, prefixes: tuple[str, ...]) -> list[str]:
     return examples
 
 
-def _resolve_command(example: str) -> tuple[TyperCommand, list[str]]:
+def _resolve_command(example: str) -> tuple[TyperCommand | TyperGroup, list[str]]:
     """The Click command an example names, at any depth, and its remaining arguments.
 
     Click accepts two mistakes when it only parses, so they are refused here: a word that is
@@ -55,7 +55,7 @@ def _resolve_command(example: str) -> tuple[TyperCommand, list[str]]:
     program, *args = shlex.split(example)
     if program != "sq":
         raise AssertionError(f"example does not start with sq: {example!r}")
-    command: TyperCommand = get_command(app)
+    command: TyperCommand | TyperGroup = get_command(app)
     while isinstance(command, TyperGroup) and args and args[0] in command.commands:
         command = command.commands[args.pop(0)]
     if isinstance(command, TyperGroup):

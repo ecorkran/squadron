@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from typer.core import TyperCommand, TyperOption
+from typer.core import TyperCommand, TyperGroup, TyperOption
 from typer.main import get_command
 
 from squadron.cli.app import app
@@ -50,7 +50,7 @@ def _flags_in_section(section: str) -> set[str]:
 def _cli_long_options(command_path: tuple[str, ...]) -> set[str]:
     """Registered long-form (--foo) options for a Click command reached by path."""
     root = get_command(app)
-    node: TyperCommand = root
+    node: TyperCommand | TyperGroup = root
     for name in command_path:
         node = node.commands[name]  # type: ignore[attr-defined]
 
