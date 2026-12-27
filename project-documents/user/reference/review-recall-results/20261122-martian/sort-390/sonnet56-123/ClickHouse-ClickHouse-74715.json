@@ -1,0 +1,26 @@
+{
+ "case": "ClickHouse-ClickHouse-74715",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Verified: `new_batch` is compacted (`ObjectStorageQueueSource.cpp:240-252`) but `file_metadatas` isn't, so a skipped file before a kept one, followed by a successful multi, pairs files with the wrong metadata. Files can then be marked processed without being read, or read again; it needs Unordered mode with `enable_hash_ring_filtering=1` (off by default) and a skip, such as from another table on the same server sharing the Keeper path."
+  ],
+  "1": [
+   "SKIP",
+   "This is only a missing deterministic test, with no behaviour effect of its own."
+  ],
+  "2": [
+   "SKIP",
+   "The duplicated and partly inaccurate message is real, but it is only `LOG_TEST` output and comment wording, with no behaviour effect."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.07641490000000001,
+ "raw_output": "F1: BLOCK \u2014 Verified: `new_batch` is compacted (`ObjectStorageQueueSource.cpp:240-252`) but `file_metadatas` isn't, so a skipped file before a kept one, followed by a successful multi, pairs files with the wrong metadata. Files can then be marked processed without being read, or read again; it needs Unordered mode with `enable_hash_ring_filtering=1` (off by default) and a skip, such as from another table on the same server sharing the Keeper path.\nF2: SKIP \u2014 This is only a missing deterministic test, with no behaviour effect of its own.\nF3: SKIP \u2014 The duplicated and partly inaccurate message is real, but it is only `LOG_TEST` output and comment wording, with no behaviour effect."
+}

@@ -313,12 +313,14 @@ Before the posting code, since a miss would change the prompt path.
 
 **Commit**: `test: add the script that measures the shipped finding sort`
 
-- [ ] **7.3 Run it once**
-  - [ ] Over the 123 reviews of `work/sonnet-high-1/` into `sort-390/sonnet56-123/`, on the Claude
+- [x] **7.3 Run it once**
+  - [x] Over the 123 reviews of `work/sonnet-high-1/` into `sort-390/sonnet56-123/`, on the Claude
         subscription. Repeat the command only to fill in failed cases
-  - [ ] `uv run python e18.py sort-390` says `sonnet56-123: 123 of 123 reviews`
-  - [ ] Result compared with D11's bar: at least 230 of 248 bugs in Block or Fix, no critical or high
+  - [x] `uv run python e18.py sort-390` says `sonnet56-123: 123 of 123 reviews`
+  - [x] Result compared with D11's bar: at least 230 of 248 bugs in Block or Fix, no critical or high
         bug in Skip or Drop. The result is noted here
+        Result: passed. 231 of 248 bugs in Block or Fix (110 and 121), 17 in Skip, 0 critical or high in
+        Skip or Drop, 0 findings with no answer, no failed case.
   - On a miss, compare the prompt sent for a lost bug with the trial's. Neither is stored, so build both
     for that case from its sandbox and stored review: the trial's inputs as `triage_one` in
     `triage_pr.py` makes them (the raw diff as `change`), the shipped ones as the `review_call` of
@@ -326,13 +328,13 @@ Before the posting code, since a miss would change the prompt path.
     here: fix it with a test, rename the folder to `sort-390-attempt-1/` and measure again. With no
     such difference, record the numbers and leave the design's D11 criterion unchecked. Do not repeat
     the run until it passes.
-- [ ] **7.4 Record it**
-  - [ ] `RESULTS.md` in the harness folder: a dated section with the table per answer, the undecided
+- [x] **7.4 Record it**
+  - [x] `RESULTS.md` in the harness folder: a dated section with the table per answer, the undecided
         count, the cost, the size limits used, whether D11 passed, and each critical or high
         bug in Skip or Drop, or that there is none
-  - [ ] `ANSWERS.yaml` in the folder above it, `review-recall-results/`: a new entry;
+  - [x] `ANSWERS.yaml` in the folder above it, `review-recall-results/`: a new entry;
         `pr_judge_before_posting` is marked as describing 389's judge. The file still parses as YAML
-  - [ ] The outputs in `sort-390/` are committed with it
+  - [x] The outputs in `sort-390/` are committed with it
 
 **Commit**: `docs: record the finding sort on the 123 pull requests`
 

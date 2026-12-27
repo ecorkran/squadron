@@ -1,0 +1,21 @@
+{
+ "case": "timescale-timescaledb-7935",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "The helper at `hypercore_handler.c:109` passes `AccessShareLock` whatever `mode` is, so this change weakens the compressed-chunk lock on hypercore delete, update, `SELECT FOR UPDATE` and index-deletion paths; it affects only tables using the hypercore access method, and the fix is to pass `mode`. The lost-write claim for the VACUUM FULL swap is overstated, since `make_new_heap(..., AccessExclusiveLock)` still takes the exclusive lock on the old compressed relation right afterwards."
+  ],
+  "1": [
+   "SKIP",
+   "This is only a request for missing tests, with no behavior effect of its own."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.102113,
+ "raw_output": "F1: BLOCK \u2014 The helper at `hypercore_handler.c:109` passes `AccessShareLock` whatever `mode` is, so this change weakens the compressed-chunk lock on hypercore delete, update, `SELECT FOR UPDATE` and index-deletion paths; it affects only tables using the hypercore access method, and the fix is to pass `mode`. The lost-write claim for the VACUUM FULL swap is overstated, since `make_new_heap(..., AccessExclusiveLock)` still takes the exclusive lock on the old compressed relation right afterwards.\nF2: SKIP \u2014 This is only a request for missing tests, with no behavior effect of its own."
+}

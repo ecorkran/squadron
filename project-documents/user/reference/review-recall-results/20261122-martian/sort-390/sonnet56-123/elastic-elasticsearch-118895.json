@@ -1,0 +1,36 @@
+{
+ "case": "elastic-elasticsearch-118895",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`testInvalidMaxAnalyzedOffset` still draws from `randomIntBetween(-100, 0)`, but `-1` and `0` no longer throw. CI will fail in about 2 of 101 runs; this affects only the test, not production."
+  ],
+  "1": [
+   "FIX",
+   "Any search request with `max_analyzed_offset: 0` used to get a 400 and is now accepted, limiting highlighting to matches starting at offset 0, so results silently lose highlights. The new error message (\">= -1\") suggests this may be deliberate, but `-1` is the only new value with a defined meaning, and the index setting's minimum is 1."
+  ],
+  "2": [
+   "FIX",
+   "In a mixed-version cluster (rolling upgrade or cross-cluster search), `-1` is written ungated and an older node rejects it on deserialization. The YAML test, gated only on `gte_v7.12.0`, also expects the new error message and can fail when an older node handles the request."
+  ],
+  "3": [
+   "SKIP",
+   "This is only a missing test. `PlainHighlighter` handles `-1` correctly, since `QueryMaxAnalyzedOffset.create` resolves it to the index limit before both the length check and the analyzer wrapping."
+  ],
+  "4": [
+   "SKIP",
+   "The missing documentation and changelog entry are accurate observations but have no effect on behavior."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1031619,
+ "raw_output": "F1: FIX \u2014 `testInvalidMaxAnalyzedOffset` still draws from `randomIntBetween(-100, 0)`, but `-1` and `0` no longer throw. CI will fail in about 2 of 101 runs; this affects only the test, not production.\nF2: FIX \u2014 Any search request with `max_analyzed_offset: 0` used to get a 400 and is now accepted, limiting highlighting to matches starting at offset 0, so results silently lose highlights. The new error message (\">= -1\") suggests this may be deliberate, but `-1` is the only new value with a defined meaning, and the index setting's minimum is 1.\nF3: FIX \u2014 In a mixed-version cluster (rolling upgrade or cross-cluster search), `-1` is written ungated and an older node rejects it on deserialization. The YAML test, gated only on `gte_v7.12.0`, also expects the new error message and can fail when an older node handles the request.\nF4: SKIP \u2014 This is only a missing test. `PlainHighlighter` handles `-1` correctly, since `QueryMaxAnalyzedOffset.create` resolves it to the index limit before both the length check and the analyzer wrapping.\nF5: SKIP \u2014 The missing documentation and changelog entry are accurate observations but have no effect on behavior."
+}

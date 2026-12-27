@@ -1,0 +1,51 @@
+{
+ "case": "cline-cline-2347",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "A file detected as `ascii` passes the `!== \"utf8\"` check (`DiffViewProvider.ts:237`), so after VS Code saves it, it is rewritten with the `ascii` encoder. Any non-ASCII text added by the model or user is corrupted on the ordinary edit path, while `finalContent` still reports it as correct."
+  ],
+  "1": [
+   "BLOCK",
+   "`UTF-8` and every other non-`\"utf8\"` detection, including `ascii`, rewrites the file with `normalizedPostSaveContent`. This silently converts CRLF to LF when the model's output uses LF, trims trailing blank lines and whitespace, and drops the BOM on ordinary edits."
+  ],
+  "2": [
+   "BLOCK",
+   "`isBinaryFile` now runs only when detection returns no encoding, so a binary file given any guess is decoded instead of rejected. A `read_file` call on such a file can put up to 300 KB of garbage into model context; the mention paths keep their own check."
+  ],
+  "3": [
+   "BLOCK",
+   "`package-lock.json` has no `jschardet` entry, while `package.json` now requires it. `npm ci` will fail for anyone installing or building from the lockfile."
+  ],
+  "4": [
+   "FIX",
+   "A detected name that `iconv-lite` does not support makes read or edit throw, and a wrong statistical guess, with confidence ignored, can garble text and write it back. Both need unusual or ambiguous file content."
+  ],
+  "5": [
+   "SKIP",
+   "Duplication and `as any` casts are structural, with no behavior effect of their own; the behavioral defects are covered by other findings."
+  ],
+  "6": [
+   "FIX",
+   "A `read_file` or mention of a very large file in the default branch now loads it all into memory before rejecting it. This causes a memory spike, or a different error for extremely large files, on an uncommon input."
+  ],
+  "7": [
+   "SKIP",
+   "Missing tests only, with no behavior effect."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.0967165,
+ "raw_output": "F1: BLOCK \u2014 A file detected as `ascii` passes the `!== \"utf8\"` check (`DiffViewProvider.ts:237`), so after VS Code saves it, it is rewritten with the `ascii` encoder. Any non-ASCII text added by the model or user is corrupted on the ordinary edit path, while `finalContent` still reports it as correct.\nF2: BLOCK \u2014 `UTF-8` and every other non-`\"utf8\"` detection, including `ascii`, rewrites the file with `normalizedPostSaveContent`. This silently converts CRLF to LF when the model's output uses LF, trims trailing blank lines and whitespace, and drops the BOM on ordinary edits.\nF3: BLOCK \u2014 `isBinaryFile` now runs only when detection returns no encoding, so a binary file given any guess is decoded instead of rejected. A `read_file` call on such a file can put up to 300 KB of garbage into model context; the mention paths keep their own check.\nF4: BLOCK \u2014 `package-lock.json` has no `jschardet` entry, while `package.json` now requires it. `npm ci` will fail for anyone installing or building from the lockfile.\nF5: FIX \u2014 A detected name that `iconv-lite` does not support makes read or edit throw, and a wrong statistical guess, with confidence ignored, can garble text and write it back. Both need unusual or ambiguous file content.\nF6: SKIP \u2014 Duplication and `as any` casts are structural, with no behavior effect of their own; the behavioral defects are covered by other findings.\nF7: FIX \u2014 A `read_file` or mention of a very large file in the default branch now loads it all into memory before rejecting it. This causes a memory spike, or a different error for extremely large files, on an uncommon input.\nF8: SKIP \u2014 Missing tests only, with no behavior effect."
+}

@@ -1,0 +1,26 @@
+{
+ "case": "lvgl-lvgl-7602",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Verified: `lv_label_get_letter_on` makes `length` `strlen+1` on the last line, and the decoder no longer advances at `'\\0'`, so center- or right-aligned labels loop forever in `lv_text_get_width_with_flags`, with BiDi on or off. A recolor label such as `\"#ff0000 red#\"` also hangs in the `lv_label.c:486` loop when clicked past the end; these are ordinary, default-reachable paths."
+  ],
+  "1": [
+   "SKIP",
+   "The ASCII decoder's NULL and terminator behaviour predates this change and is not made worse by it. The new tests would fail only in an ASCII-encoding build, and no test config I searched selects one (they use the UTF-8 default)."
+  ],
+  "2": [
+   "SKIP",
+   "This only asks for missing tests. The hang it would cover is already captured by F1."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.13086609999999999,
+ "raw_output": "F1: BLOCK \u2014 Verified: `lv_label_get_letter_on` makes `length` `strlen+1` on the last line, and the decoder no longer advances at `'\\0'`, so center- or right-aligned labels loop forever in `lv_text_get_width_with_flags`, with BiDi on or off. A recolor label such as `\"#ff0000 red#\"` also hangs in the `lv_label.c:486` loop when clicked past the end; these are ordinary, default-reachable paths.\nF2: SKIP \u2014 The ASCII decoder's NULL and terminator behaviour predates this change and is not made worse by it. The new tests would fail only in an ASCII-encoding build, and no test config I searched selects one (they use the UTF-8 default).\nF3: SKIP \u2014 This only asks for missing tests. The hang it would cover is already captured by F1."
+}

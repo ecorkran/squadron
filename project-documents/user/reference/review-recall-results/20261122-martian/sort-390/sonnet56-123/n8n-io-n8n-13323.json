@@ -1,0 +1,36 @@
+{
+ "case": "n8n-io-n8n-13323",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "The six-week delay exceeds `setTimeout`'s 2,147,483,647 ms limit, so for any release under about 17 days old the callback fires almost immediately and `beforeSend` drops every event. It is latent only while the date is unparsed (F2), and fixing F2 exposes it in every official stable image with Sentry configured."
+  ],
+  "1": [
+   "BLOCK",
+   "This change added line 106, and `with:` inputs get no shell expansion, so every released image carries the literal `$(date \u2026)` string. Expiry never activates, each startup warns about an invalid timestamp, and the `image.created` label is garbage."
+  ],
+  "2": [
+   "FIX",
+   "Once the date parses, installs without a DSN on images older than six weeks will log that error tracking was \"disabled\" although it was never on. This is a misleading warning, fixed by moving the `!dsn` return above the expiry block."
+  ],
+  "3": [
+   "FIX",
+   "Task runners call `init` without `releaseDate`, and `N8N_RELEASE_DATE` is not passed through to them, so they keep sending to Sentry after expiry. This affects only installs with task runners enabled (off by default) and a DSN set."
+  ],
+  "4": [
+   "SKIP",
+   "The missing expiry tests are a coverage gap with no behaviour effect of their own; the real defects they would catch are covered by F1 and F3."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.06419169999999999,
+ "raw_output": "F1: BLOCK \u2014 The six-week delay exceeds `setTimeout`'s 2,147,483,647 ms limit, so for any release under about 17 days old the callback fires almost immediately and `beforeSend` drops every event. It is latent only while the date is unparsed (F2), and fixing F2 exposes it in every official stable image with Sentry configured.\nF2: BLOCK \u2014 This change added line 106, and `with:` inputs get no shell expansion, so every released image carries the literal `$(date \u2026)` string. Expiry never activates, each startup warns about an invalid timestamp, and the `image.created` label is garbage.\nF3: FIX \u2014 Once the date parses, installs without a DSN on images older than six weeks will log that error tracking was \"disabled\" although it was never on. This is a misleading warning, fixed by moving the `!dsn` return above the expiry block.\nF4: FIX \u2014 Task runners call `init` without `releaseDate`, and `N8N_RELEASE_DATE` is not passed through to them, so they keep sending to Sentry after expiry. This affects only installs with task runners enabled (off by default) and a DSN set.\nF5: SKIP \u2014 The missing expiry tests are a coverage gap with no behaviour effect of their own; the real defects they would catch are covered by F1 and F3."
+}

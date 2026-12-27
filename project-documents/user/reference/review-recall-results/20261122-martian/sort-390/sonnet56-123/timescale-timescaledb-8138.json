@@ -1,0 +1,31 @@
+{
+ "case": "timescale-timescaledb-8138",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: when `compress_chunk` merges a newer chunk into an older compressed chunk, `fd.relid` is the older chunk but `attr->attnum` comes from the newer one (`compression.c:796-834`). If their column numbering differs (e.g. after `DROP COLUMN`), merge compression errors on orderby columns or silently writes missing or wrong sparse-index metadata, which can make filtered queries skip matching rows; only merge-on-compress setups reach this."
+  ],
+  "1": [
+   "SKIP",
+   "This only asks for test coverage and has no behaviour effect of its own; the defect it would cover is F1."
+  ],
+  "2": [
+   "SKIP",
+   "The undropped slots and undeleted `per_row_ctx` predate this change and are reclaimed with their parent memory context. The slots do now point at a freed `out_desc`, but no caller uses them after close and the copied descriptor is not reference-counted."
+  ],
+  "3": [
+   "SKIP",
+   "The earlier `static` declaration keeps internal linkage, which is valid C, and nothing outside the file uses the function, so this is only an inconsistency in style."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.23854540000000002,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: when `compress_chunk` merges a newer chunk into an older compressed chunk, `fd.relid` is the older chunk but `attr->attnum` comes from the newer one (`compression.c:796-834`). If their column numbering differs (e.g. after `DROP COLUMN`), merge compression errors on orderby columns or silently writes missing or wrong sparse-index metadata, which can make filtered queries skip matching rows; only merge-on-compress setups reach this.\nF2: SKIP \u2014 This only asks for test coverage and has no behaviour effect of its own; the defect it would cover is F1.\nF3: SKIP \u2014 The undropped slots and undeleted `per_row_ctx` predate this change and are reclaimed with their parent memory context. The slots do now point at a freed `out_desc`, but no caller uses them after close and the copied descriptor is not reference-counted.\nF4: SKIP \u2014 The earlier `static` declaration keeps internal linkage, which is valid C, and nothing outside the file uses the function, so this is only an inconsistency in style."
+}

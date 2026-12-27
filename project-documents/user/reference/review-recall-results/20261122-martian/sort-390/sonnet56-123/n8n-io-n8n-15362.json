@@ -1,0 +1,16 @@
+{
+ "case": "n8n-io-n8n-15362",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "The claim is true: the root `testRegex` requires a `.test` or `.spec` suffix, so this file doesn't run. It didn't run under the CLI config either, and this is only a test-coverage gap with no effect on behaviour."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.42101439999999996,
+ "raw_output": "F1: SKIP \u2014 The claim is true: the root `testRegex` requires a `.test` or `.spec` suffix, so this file doesn't run. It didn't run under the CLI config either, and this is only a test-coverage gap with no effect on behaviour."
+}

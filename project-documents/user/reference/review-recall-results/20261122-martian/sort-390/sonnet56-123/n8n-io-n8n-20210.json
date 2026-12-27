@@ -1,0 +1,51 @@
+{
+ "case": "n8n-io-n8n-20210",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`UserApiHelper.create()` defaults `lastName` to `` `User${nanoid()}` `` (`user-api-helper.ts:31`), but `user-service.spec.ts:10` expects exactly `'User'`. The new test therefore fails on every run."
+  ],
+  "1": [
+   "FIX",
+   "`auth.defaultPasswordRequirements` is the field's permanent `infoText` (`ChangePasswordModal.vue:99`), so the weak-password test can find it without validation ever rejecting anything. A regression in password validation would go unnoticed; this affects test coverage only."
+  ],
+  "2": [
+   "FIX",
+   "The results of `isVisible()` are discarded, the URL is read once without waiting, and the delete tests check only the toast, not that the row is gone. These e2e tests could pass despite a late redirect or a user who was not removed."
+  ],
+  "3": [
+   "SKIP",
+   "The gaps are missing test coverage in a test migration, with no effect on product behaviour."
+  ],
+  "4": [
+   "SKIP",
+   "The session switch is real, but current tests rely on it deliberately and none calls `create()` twice in one context. A future second call would fail loudly in test code."
+  ],
+  "5": [
+   "SKIP",
+   "`delete()` has no callers, and a missing invite URL still fails the test loudly, only with a less helpful message."
+  ],
+  "6": [
+   "SKIP",
+   "The extra context is left open only in two e2e tests and lasts no longer than the worker's browser. Neither test is shown to depend on the missing interceptors."
+  ],
+  "7": [
+   "SKIP",
+   "`clickTransferUser` and `emailBox` are unused test page-object methods, so they have no behaviour effect."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1439622,
+ "raw_output": "F1: BLOCK \u2014 `UserApiHelper.create()` defaults `lastName` to `` `User${nanoid()}` `` (`user-api-helper.ts:31`), but `user-service.spec.ts:10` expects exactly `'User'`. The new test therefore fails on every run.\nF2: FIX \u2014 `auth.defaultPasswordRequirements` is the field's permanent `infoText` (`ChangePasswordModal.vue:99`), so the weak-password test can find it without validation ever rejecting anything. A regression in password validation would go unnoticed; this affects test coverage only.\nF3: FIX \u2014 The results of `isVisible()` are discarded, the URL is read once without waiting, and the delete tests check only the toast, not that the row is gone. These e2e tests could pass despite a late redirect or a user who was not removed.\nF4: SKIP \u2014 The gaps are missing test coverage in a test migration, with no effect on product behaviour.\nF5: SKIP \u2014 The session switch is real, but current tests rely on it deliberately and none calls `create()` twice in one context. A future second call would fail loudly in test code.\nF6: SKIP \u2014 `delete()` has no callers, and a missing invite URL still fails the test loudly, only with a less helpful message.\nF7: SKIP \u2014 The extra context is left open only in two e2e tests and lasts no longer than the worker's browser. Neither test is shown to depend on the missing interceptors.\nF8: SKIP \u2014 `clickTransferUser` and `emailBox` are unused test page-object methods, so they have no behaviour effect."
+}

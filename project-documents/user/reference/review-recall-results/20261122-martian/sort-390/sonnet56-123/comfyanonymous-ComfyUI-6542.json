@@ -1,0 +1,21 @@
+{
+ "case": "comfyanonymous-ComfyUI-6542",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed at `comfy/clip_model.py:108`: `torch.empty(...).triu_(1)` leaves the strictly upper triangle uninitialized, and that is the part that should block future tokens. Every CLIP text encode under DirectML (only when run with `--directml`) can lose causal masking or produce garbage or NaN embeddings; other backends take the `-inf` branch."
+  ],
+  "1": [
+   "SKIP",
+   "This is only a missing test with no behaviour effect of its own; the defect it would catch is covered by F1."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.0364644,
+ "raw_output": "F1: BLOCK \u2014 Confirmed at `comfy/clip_model.py:108`: `torch.empty(...).triu_(1)` leaves the strictly upper triangle uninitialized, and that is the part that should block future tokens. Every CLIP text encode under DirectML (only when run with `--directml`) can lose causal masking or produce garbage or NaN embeddings; other backends take the `-inf` branch.\nF2: SKIP \u2014 This is only a missing test with no behaviour effect of its own; the defect it would catch is covered by F1."
+}

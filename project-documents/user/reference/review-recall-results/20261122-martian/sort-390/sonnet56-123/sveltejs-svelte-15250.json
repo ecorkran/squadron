@@ -1,0 +1,26 @@
+{
+ "case": "sveltejs-svelte-15250",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `remove_nodes` (`hydration.js:96`) and `assign_locations` (`elements.js:50`) don't count `[1`, `[2` as openings but still count their `]`. A hydration mismatch around a server-rendered `else if` branch (e.g. `{#if browser}`) stops removal early, leaving stale DOM and a wrong anchor; in dev builds, hydrating such a chain also loses or misassigns `__svelte_meta` on later siblings."
+  ],
+  "1": [
+   "SKIP",
+   "This only asks for missing tests, with no behavior effect of its own; the concrete defect it points to is covered by F1."
+  ],
+  "2": [
+   "SKIP",
+   "This is documentation only (JSDoc for the tuple and its sentinel values), with no effect on behavior."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.0665201,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `remove_nodes` (`hydration.js:96`) and `assign_locations` (`elements.js:50`) don't count `[1`, `[2` as openings but still count their `]`. A hydration mismatch around a server-rendered `else if` branch (e.g. `{#if browser}`) stops removal early, leaving stale DOM and a wrong anchor; in dev builds, hydrating such a chain also loses or misassigns `__svelte_meta` on later siblings.\nF2: SKIP \u2014 This only asks for missing tests, with no behavior effect of its own; the concrete defect it points to is covered by F1.\nF3: SKIP \u2014 This is documentation only (JSDoc for the tuple and its sentinel values), with no effect on behavior."
+}

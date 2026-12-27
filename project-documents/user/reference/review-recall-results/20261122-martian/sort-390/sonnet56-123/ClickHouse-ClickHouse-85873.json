@@ -1,0 +1,36 @@
+{
+ "case": "ClickHouse-ClickHouse-85873",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed: `documentation_empty_string` and `documentation_not_empty_string` are never used (`empty.cpp:239-240` registers only the array docs). Anyone reading `system.functions` or the generated reference gets none of the new String docs, which this documentation change meant to add; fold them into the registered entries or delete the block."
+  ],
+  "1": [
+   "FIX",
+   "`copyText` is called with `needs_whitespace` true after `World`, so the `!` following `</b>` gets a space and the real output is `Page Title Hello World !`. Anyone reading or running the published example sees a wrong expected result."
+  ],
+  "2": [
+   "FIX",
+   "Both swaps are in the diff: `base64Encode` says \"to decode\" and `base64URLDecode` says \"to encode\". The wrong text is shown to anyone reading these functions' argument docs in `system.functions` or the reference."
+  ],
+  "3": [
+   "SKIP",
+   "These are mostly omissions and imprecise type annotations in documentation (array/map/tuple dispatch, the single-argument error, narrower type lists, `Nullable(String)`), with no behaviour effect and little practical harm."
+  ],
+  "4": [
+   "SKIP",
+   "The Array and `FixedString` forms are only left out of the docs; what the text says about strings is correct, behaviour is unchanged, and the function had no docs before."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1284476,
+ "raw_output": "F1: FIX \u2014 Confirmed: `documentation_empty_string` and `documentation_not_empty_string` are never used (`empty.cpp:239-240` registers only the array docs). Anyone reading `system.functions` or the generated reference gets none of the new String docs, which this documentation change meant to add; fold them into the registered entries or delete the block.\nF2: FIX \u2014 `copyText` is called with `needs_whitespace` true after `World`, so the `!` following `</b>` gets a space and the real output is `Page Title Hello World !`. Anyone reading or running the published example sees a wrong expected result.\nF3: FIX \u2014 Both swaps are in the diff: `base64Encode` says \"to decode\" and `base64URLDecode` says \"to encode\". The wrong text is shown to anyone reading these functions' argument docs in `system.functions` or the reference.\nF4: SKIP \u2014 These are mostly omissions and imprecise type annotations in documentation (array/map/tuple dispatch, the single-argument error, narrower type lists, `Nullable(String)`), with no behaviour effect and little practical harm.\nF5: SKIP \u2014 The Array and `FixedString` forms are only left out of the docs; what the text says about strings is correct, behaviour is unchanged, and the function had no docs before."
+}

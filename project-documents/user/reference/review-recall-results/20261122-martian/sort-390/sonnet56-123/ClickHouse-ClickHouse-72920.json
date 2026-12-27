@@ -1,0 +1,21 @@
+{
+ "case": "ClickHouse-ClickHouse-72920",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "The loosened assertions are as described, but this is test coverage and wording only, with no runtime effect. The lower bounds were relaxed because the change intentionally spawns fewer threads, and the looser `SlotsDelayed >= 50`, though unnecessary, does no harm."
+  ],
+  "1": [
+   "FIX",
+   "On any multi-threaded query, `idle_threads` rises only after a worker has parked, so the initial `spawnThreads()` loop (and later calls after `finish()`, since there's no `isFinished()` check) can take every granted slot before the throttle engages. This is never worse than the old unconditional loop, but it weakens the change's thread reduction, especially for short queries with high `max_threads`."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.12578830000000002,
+ "raw_output": "F1: SKIP \u2014 The loosened assertions are as described, but this is test coverage and wording only, with no runtime effect. The lower bounds were relaxed because the change intentionally spawns fewer threads, and the looser `SlotsDelayed >= 50`, though unnecessary, does no harm.\nF2: FIX \u2014 On any multi-threaded query, `idle_threads` rises only after a worker has parked, so the initial `spawnThreads()` loop (and later calls after `finish()`, since there's no `isFinished()` check) can take every granted slot before the throttle engages. This is never worse than the old unconditional loop, but it weakens the change's thread reduction, especially for short queries with high `max_threads`."
+}

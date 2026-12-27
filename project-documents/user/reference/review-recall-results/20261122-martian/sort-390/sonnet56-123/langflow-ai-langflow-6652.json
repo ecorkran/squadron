@@ -1,0 +1,41 @@
+{
+ "case": "langflow-ai-langflow-6652",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed at `parser.py:130`: template mode passes only `text`, so a `Data` with `{\"name\": \"John\"}` and template `{name}` raises `KeyError`. This is an ordinary use of the new component, and its help text promises it works."
+  ],
+  "1": [
+   "BLOCK",
+   "Confirmed: `get_text()` defaults to `\"\"`, so in Stringify mode any `Data` without a `text` key produces empty output with no error. All its content is silently lost on an ordinary input."
+  ],
+  "2": [
+   "FIX",
+   "A dict input raises `TypeError` in Stringify mode because the raw value is re-read, and a split-shaped dict is misread by `from_dict` in template mode. The handle only accepts `DataFrame`/`Data`, so only programmatic or unusual input reaches this."
+  ],
+  "3": [
+   "SKIP",
+   "The `str`, `list` and `None` handling is indeed unreachable behind `_clean_args`, but it is dead code with no behavior effect for the declared input types."
+  ],
+  "4": [
+   "FIX",
+   "With Stringify and Clean Data on (the UI default), rows of blank or whitespace-only strings survive because `dropna` runs before blanks are normalized. `Data` text is also never cleaned despite the help text; the output is cosmetically wrong, with no data lost."
+  ],
+  "5": [
+   "SKIP",
+   "This only concerns test coverage and assertion strength, with no runtime effect."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.0857666,
+ "raw_output": "F1: BLOCK \u2014 Confirmed at `parser.py:130`: template mode passes only `text`, so a `Data` with `{\"name\": \"John\"}` and template `{name}` raises `KeyError`. This is an ordinary use of the new component, and its help text promises it works.\nF2: BLOCK \u2014 Confirmed: `get_text()` defaults to `\"\"`, so in Stringify mode any `Data` without a `text` key produces empty output with no error. All its content is silently lost on an ordinary input.\nF3: FIX \u2014 A dict input raises `TypeError` in Stringify mode because the raw value is re-read, and a split-shaped dict is misread by `from_dict` in template mode. The handle only accepts `DataFrame`/`Data`, so only programmatic or unusual input reaches this.\nF4: SKIP \u2014 The `str`, `list` and `None` handling is indeed unreachable behind `_clean_args`, but it is dead code with no behavior effect for the declared input types.\nF5: FIX \u2014 With Stringify and Clean Data on (the UI default), rows of blank or whitespace-only strings survive because `dropna` runs before blanks are normalized. `Data` text is also never cleaned despite the help text; the output is cosmetically wrong, with no data lost.\nF6: SKIP \u2014 This only concerns test coverage and assertion strength, with no runtime effect."
+}

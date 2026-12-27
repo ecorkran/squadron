@@ -1,0 +1,21 @@
+{
+ "case": "elastic-elasticsearch-118998",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A message without `content` now parses, but `Message.writeTo` calls `writeNamedWriteable(null)` and throws an NPE, and `Message(StreamInput)` can't read an absent value. The REST action is behind the `inference_unified` feature flag and `BaseTransportInferenceAction` runs on the receiving node without forwarding, so only a path that actually serializes the request would hit it. The mock service's `content().toString()` also throws on null, but it is test-only."
+  ],
+  "1": [
+   "SKIP",
+   "This is only missing test coverage with no behaviour effect. The removed tests expected an exception for null content, which the change intentionally allows, and the round-trip case belongs with the F1 fix."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1141884,
+ "raw_output": "F1: FIX \u2014 A message without `content` now parses, but `Message.writeTo` calls `writeNamedWriteable(null)` and throws an NPE, and `Message(StreamInput)` can't read an absent value. The REST action is behind the `inference_unified` feature flag and `BaseTransportInferenceAction` runs on the receiving node without forwarding, so only a path that actually serializes the request would hit it. The mock service's `content().toString()` also throws on null, but it is test-only.\nF2: SKIP \u2014 This is only missing test coverage with no behaviour effect. The removed tests expected an exception for null content, which the change intentionally allows, and the round-trip case belongs with the F1 fix."
+}

@@ -1,0 +1,51 @@
+{
+ "case": "google-gemini-gemini-cli-5819",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `ReadFileTool`, `GrepTool` and `GlobTool` extend `BaseDeclarativeTool`, so the `instanceof BaseTool` check never registers them, and every instance, not its `.schema`, is sent as a declaration. Anyone who enables `usePlanningTool` (off by default) gets a planner that can't explore the codebase with valid tools."
+  ],
+  "1": [
+   "FIX",
+   "`execute` never passes `signal` on, and the subagent's `AbortController` is never aborted. Cancelling a planning call (opt-in `usePlanningTool`) leaves model and tool calls running for up to 10 minutes or 100 turns."
+  ],
+  "2": [
+   "BLOCK",
+   "`createChatObject` calls `setModel('gemini-2.5-pro')` on the shared `Config` and never restores it, and this change is what runs it inside the user's session. With the opt-in tool enabled, one planning call silently moves a Flash, custom-model or quota-fallback user to Pro for the rest of the session."
+  ],
+  "3": [
+   "FIX",
+   "Raw `FunctionDeclaration` entries are still advertised but now resolve against the subagent-only registry, so a call that used to hit a same-named global tool returns \"not found\". No current production caller passes raw declarations."
+  ],
+  "4": [
+   "FIX",
+   "`planning_tool` is registered without the `coreTools`/`excludeTools` filtering, and the planner builds its own read tools. Users who opt in with read tools excluded or allowlisted out can still have files read through the planner once F1 is fixed."
+  ],
+  "5": [
+   "FIX",
+   "The single hand-built `functionResponse` passes through `convertToFunctionResponse` without a call `id`, failures never set `ToolResult.error`, and unparseable plan text never reaches the model. This affects opt-in planning calls, with failures recorded as successes."
+  ],
+  "6": [
+   "SKIP",
+   "This is only about missing test coverage and has no behaviour effect of its own. The underlying defects are covered by the findings above."
+  ],
+  "7": [
+   "SKIP",
+   "This is only a documentation gap for an opt-in setting, with no behaviour effect."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.19627660000000002,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `ReadFileTool`, `GrepTool` and `GlobTool` extend `BaseDeclarativeTool`, so the `instanceof BaseTool` check never registers them, and every instance, not its `.schema`, is sent as a declaration. Anyone who enables `usePlanningTool` (off by default) gets a planner that can't explore the codebase with valid tools.\nF2: FIX \u2014 `execute` never passes `signal` on, and the subagent's `AbortController` is never aborted. Cancelling a planning call (opt-in `usePlanningTool`) leaves model and tool calls running for up to 10 minutes or 100 turns.\nF3: BLOCK \u2014 `createChatObject` calls `setModel('gemini-2.5-pro')` on the shared `Config` and never restores it, and this change is what runs it inside the user's session. With the opt-in tool enabled, one planning call silently moves a Flash, custom-model or quota-fallback user to Pro for the rest of the session.\nF4: FIX \u2014 Raw `FunctionDeclaration` entries are still advertised but now resolve against the subagent-only registry, so a call that used to hit a same-named global tool returns \"not found\". No current production caller passes raw declarations.\nF5: FIX \u2014 `planning_tool` is registered without the `coreTools`/`excludeTools` filtering, and the planner builds its own read tools. Users who opt in with read tools excluded or allowlisted out can still have files read through the planner once F1 is fixed.\nF6: FIX \u2014 The single hand-built `functionResponse` passes through `convertToFunctionResponse` without a call `id`, failures never set `ToolResult.error`, and unparseable plan text never reaches the model. This affects opt-in planning calls, with failures recorded as successes.\nF7: SKIP \u2014 This is only about missing test coverage and has no behaviour effect of its own. The underlying defects are covered by the findings above.\nF8: SKIP \u2014 This is only a documentation gap for an opt-in setting, with no behaviour effect."
+}

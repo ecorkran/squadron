@@ -1,0 +1,21 @@
+{
+ "case": "electron-electron-47361",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "It is true that the `ses.clearData()` tests all await completion and none quits with a task pending. This is a missing test only, with no behavior effect."
+  ],
+  "1": [
+   "SKIP",
+   "The claim holds on reading the code (not reproduced): `OnTaskFinished` creates V8 handles from a native callback with no enclosing `HandleScope` before `Reject` sets one up. The same calls ran on the same callback path before this change, which does not make it worse, though it would merit a separate fix because a failed removal could crash the main process."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.0910773,
+ "raw_output": "F1: SKIP \u2014 It is true that the `ses.clearData()` tests all await completion and none quits with a task pending. This is a missing test only, with no behavior effect.\nF2: SKIP \u2014 The claim holds on reading the code (not reproduced): `OnTaskFinished` creates V8 handles from a native callback with no enclosing `HandleScope` before `Reject` sets one up. The same calls ran on the same callback path before this change, which does not make it worse, though it would merit a separate fix because a failed removal could crash the main process."
+}

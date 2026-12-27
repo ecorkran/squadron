@@ -1,0 +1,51 @@
+{
+ "case": "opencv-opencv-27284",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "The cached `JNIEnv*` is used by `read`, `seek` and the destructor. Garbage collection of a stream-backed `VideoCapture` (the finalizer thread), or reading or releasing it on another thread, makes JNI calls with the wrong thread's env, which can crash the JVM."
+  ],
+  "1": [
+   "BLOCK",
+   "`static jclass jInteger` keeps a local reference that is invalid once the call returns. A second call to any of the public `Videoio.get*Backends()` queries that use this converter passes a stale reference to `NewObject` and can crash the JVM."
+  ],
+  "2": [
+   "FIX",
+   "The generated code calls `GetByteArrayElements` with no release, so a native call leaks or pins the array and may lose written data. The only current user is the base `IStreamReader.read` wrapper, since user overrides are called directly from C++, so it is barely reachable today, but any future `byte[]` argument inherits it."
+  ],
+  "3": [
+   "FIX",
+   "If a user's Java `read` or `seek` throws, or `NewByteArray` fails, the exception stays pending while further JNI calls and FFmpeg callbacks run. That is undefined behaviour and aborts under CheckJNI, but it needs a failing callback."
+  ],
+  "4": [
+   "FIX",
+   "`res` is passed to FFmpeg unchecked: the usual Java end-of-stream `-1` becomes an error code, and a value above `size` makes FFmpeg read past the data it was given. This affects only users of the new Java stream reader who return such values."
+  ],
+  "5": [
+   "FIX",
+   "A Java `IStreamReader` that does not override `read` or `seek` (or calls `super`) dereferences `nativeObj == 0`, and a `null` stream reaches `GetObjectClass(NULL)`. Both crash the JVM instead of throwing, on user misuse of the new API."
+  ],
+  "6": [
+   "SKIP",
+   "This is test-only, and requiring `OPENCV_TEST_DATA_PATH` in `setUp` follows the convention of other OpenCV Java tests such as the DNN ones."
+  ],
+  "7": [
+   "SKIP",
+   "These are test-quality and coverage gaps with no effect on shipped behaviour; the underlying runtime defects are covered by the findings above."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.18727169999999999,
+ "raw_output": "F1: BLOCK \u2014 The cached `JNIEnv*` is used by `read`, `seek` and the destructor. Garbage collection of a stream-backed `VideoCapture` (the finalizer thread), or reading or releasing it on another thread, makes JNI calls with the wrong thread's env, which can crash the JVM.\nF2: BLOCK \u2014 `static jclass jInteger` keeps a local reference that is invalid once the call returns. A second call to any of the public `Videoio.get*Backends()` queries that use this converter passes a stale reference to `NewObject` and can crash the JVM.\nF3: FIX \u2014 The generated code calls `GetByteArrayElements` with no release, so a native call leaks or pins the array and may lose written data. The only current user is the base `IStreamReader.read` wrapper, since user overrides are called directly from C++, so it is barely reachable today, but any future `byte[]` argument inherits it.\nF4: FIX \u2014 If a user's Java `read` or `seek` throws, or `NewByteArray` fails, the exception stays pending while further JNI calls and FFmpeg callbacks run. That is undefined behaviour and aborts under CheckJNI, but it needs a failing callback.\nF5: FIX \u2014 `res` is passed to FFmpeg unchecked: the usual Java end-of-stream `-1` becomes an error code, and a value above `size` makes FFmpeg read past the data it was given. This affects only users of the new Java stream reader who return such values.\nF6: FIX \u2014 A Java `IStreamReader` that does not override `read` or `seek` (or calls `super`) dereferences `nativeObj == 0`, and a `null` stream reaches `GetObjectClass(NULL)`. Both crash the JVM instead of throwing, on user misuse of the new API.\nF7: SKIP \u2014 This is test-only, and requiring `OPENCV_TEST_DATA_PATH` in `setUp` follows the convention of other OpenCV Java tests such as the DNN ones.\nF8: SKIP \u2014 These are test-quality and coverage gaps with no effect on shipped behaviour; the underlying runtime defects are covered by the findings above."
+}

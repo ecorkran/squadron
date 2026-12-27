@@ -1,0 +1,26 @@
+{
+ "case": "ollama-ollama-12185",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: in fit mode `newTensor` gives a no-alloc tensor whose `data` is the alignment value, so `Ints()` returns a slice at a bogus address. `reserveWorstCaseGraph` reads it for llama4 (`temperature_tuning`, on by default) and for mllama's multimodal reservation (`EncoderCache.StartForward`). The panic becomes a load error, and since `LoadOperationFit` runs first on this runner's load path, these models fail to load."
+  ],
+  "1": [
+   "SKIP",
+   "The views are real, but `curPositions` is only read during the same graph build, and current callers only read CPU input tensors or synced outputs. The lifetime and device-pointer failures would need a new caller."
+  ],
+  "2": [
+   "SKIP",
+   "This is a missing-test observation with no behaviour effect of its own; the concrete fit-mode defect is covered by F1."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.258518,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: in fit mode `newTensor` gives a no-alloc tensor whose `data` is the alignment value, so `Ints()` returns a slice at a bogus address. `reserveWorstCaseGraph` reads it for llama4 (`temperature_tuning`, on by default) and for mllama's multimodal reservation (`EncoderCache.StartForward`). The panic becomes a load error, and since `LoadOperationFit` runs first on this runner's load path, these models fail to load.\nF2: SKIP \u2014 The views are real, but `curPositions` is only read during the same graph build, and current callers only read CPU input tensors or synced outputs. The lifetime and device-pointer failures would need a new caller.\nF3: SKIP \u2014 This is a missing-test observation with no behaviour effect of its own; the concrete fit-mode defect is covered by F1."
+}

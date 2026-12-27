@@ -2,7 +2,7 @@
 docType: reference
 project: squadron
 dateCreated: 20261122
-dateUpdated: 20261223
+dateUpdated: 20261226
 status: draft
 ---
 
@@ -703,3 +703,21 @@ The triage trials above sorted `haiku-line-pass` findings. Since then the defaul
 - **DROP is empty** over all 1,093 findings, where 33 of 264 `haiku-line-pass` findings were dropped. It is not the model favoring its own work: claude-opus-5-6 (high), given run 1 of the 50, dropped 1 of 312 and chose the same pile for 274 (88%). Both are Claude models.
 - The nine critical or high bugs in SKIP in run 1 of the 50 were read by their reasons, not against the code. Six look right to skip (code nothing reaches, a test fake, code moved unchanged, a swapped file name) and claude-opus-5-6 skipped those six too. It put the other three in FIX: a missing null check, a null that breaks a documented contract, and a feature flag that is always off.
 - Limits: one triage run per review set; the prompt was written while looking at these 50, so the 123 are the better evidence; the known bugs of the 123 were partly raised by AI reviewers.
+
+## Added 2026-12-26: the shipped finding sort on the 123 pull requests (slice 390)
+
+`sq review pr --judge` now sorts with the prompt of `triage4.yaml`, unchanged, as `sort-findings.yaml`. Two things differ from the trial of 2026-12-24: the diff is fenced and announced as data, and it is cut at the review's size limits. `sort_set.py` ran the shipped `judge_review` once over the same 123 stored claude-sonnet-5-6 (high) reviews, with the shipped default judge, claude-sonnet-5-6 with no effort level set. Outputs in `sort-390/sonnet56-123/`; score with `e18.py sort-390`. No failed call. $15.16 list price, on the subscription.
+
+| Answer | Findings | A PR | Match a known bug | Bugs | Critical or high |
+|---|---|---|---|---|---|
+| BLOCK | 106 | 0.9 | 92% | 110 | 46 |
+| FIX | 187 | 1.5 | 61% | 121 | 2 |
+| SKIP | 169 | 1.4 | 9% | 17 | 0 |
+| DROP | 0 | | | | |
+| no answer | 0 | | | | |
+
+- **Passed** the bar set before the run (slice design, D11: at least 230 of the 248 bugs in Block or Fix, no critical or high bug in Skip or Drop). It is 231, one over the bar and 5 under the trial's 236. There is no critical or high bug in Skip or Drop.
+- 429 of the 462 findings got the trial's answer. Five bugs the trial had in Fix are in Skip here, all low severity: a mixed-version trace header, a leaked temp directory in a test, a double space in two status messages, and two on one WSL finding with no effect. No bug moved the other way. Of the 17 bugs in Skip, 15 are low and 2 medium.
+- One run each, so the difference between 236 and 231 cannot be told apart from run-to-run variation or assigned to the fence.
+- Size limits: 100,000 characters a file (`review.max_file_size_bytes`) and the default of `review.max_total_injection_bytes` for the whole diff. One diff had a file cut (`integration/model_arch_test.go`), none was left out.
+- 63 of the 123 pull requests have a Block (66 in the trial).

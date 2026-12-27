@@ -1,0 +1,46 @@
+{
+ "case": "elastic-elasticsearch-126376",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`randomSubsetOf` returns an empty list 1 time in 10. The blank input then keeps the default `keyCertSign,cRLSign` while the test asserts no bits, so the new test fails in about 5% of CI runs; `randomNonEmptySubsetOf` fixes it."
+  ],
+  "1": [
+   "FIX",
+   "In `cert` mode the documented `--ca-keyusage` can never take effect: it is rejected with `--ca`/`--ca-cert` and silently ignored with `--self-signed`. Nothing else is harmed; drop the registration in `acceptsCertificateAuthority` and the `cert` docs entry."
+  ],
+  "2": [
+   "FIX",
+   "A user who overrides the usages (`ca --ca-keyusage` or the `http` prompts) and omits `keyCertSign` gets, with no warning, a CA whose issued certificates fail PKIX validation. The defaults are correct, so only explicit customisation reaches this; a warning or a required `keyCertSign` would cover it."
+  ],
+  "3": [
+   "SKIP",
+   "True, but it takes comma-only input, and the result is a certificate without the key usage extension, as before this change."
+  ],
+  "4": [
+   "FIX",
+   "A typo in `ca --ca-keyusage`, such as `keycertsign`, throws an uncaught `IllegalArgumentException`, so the user gets a stack trace instead of a usage error. Nothing is written."
+  ],
+  "5": [
+   "SKIP",
+   "These are only missing test coverage, with no behaviour effect; the one actual test defect is F1."
+  ],
+  "6": [
+   "SKIP",
+   "Duplication and placement of constants and prompt text; the two CA defaults are currently identical, so behaviour is unaffected."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.2146764,
+ "raw_output": "F1: BLOCK \u2014 `randomSubsetOf` returns an empty list 1 time in 10. The blank input then keeps the default `keyCertSign,cRLSign` while the test asserts no bits, so the new test fails in about 5% of CI runs; `randomNonEmptySubsetOf` fixes it.\nF2: FIX \u2014 In `cert` mode the documented `--ca-keyusage` can never take effect: it is rejected with `--ca`/`--ca-cert` and silently ignored with `--self-signed`. Nothing else is harmed; drop the registration in `acceptsCertificateAuthority` and the `cert` docs entry.\nF3: FIX \u2014 A user who overrides the usages (`ca --ca-keyusage` or the `http` prompts) and omits `keyCertSign` gets, with no warning, a CA whose issued certificates fail PKIX validation. The defaults are correct, so only explicit customisation reaches this; a warning or a required `keyCertSign` would cover it.\nF4: SKIP \u2014 True, but it takes comma-only input, and the result is a certificate without the key usage extension, as before this change.\nF5: FIX \u2014 A typo in `ca --ca-keyusage`, such as `keycertsign`, throws an uncaught `IllegalArgumentException`, so the user gets a stack trace instead of a usage error. Nothing is written.\nF6: SKIP \u2014 These are only missing test coverage, with no behaviour effect; the one actual test defect is F1.\nF7: SKIP \u2014 Duplication and placement of constants and prompt text; the two CA defaults are currently identical, so behaviour is unaffected."
+}

@@ -1,0 +1,21 @@
+{
+ "case": "elastic-elasticsearch-120546",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "With entitlements on (`es.entitlements.enabled=true` or Java 24+) and the APM agent attached, agent classes outside the system loader's unnamed module now get `NONE`, so their class loader creation throws `NotEntitledException`. I know the Elastic agent loads its core through an isolated `ShadedClassLoader`, but I couldn't check this against the 1.52.0 jar (none is in the tree); both gates limit who is affected."
+  ],
+  "1": [
+   "SKIP",
+   "The gap is real, since every test passes an empty agent entitlement list, but it is only missing test coverage and has no behaviour effect."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.080253,
+ "raw_output": "F1: FIX \u2014 With entitlements on (`es.entitlements.enabled=true` or Java 24+) and the APM agent attached, agent classes outside the system loader's unnamed module now get `NONE`, so their class loader creation throws `NotEntitledException`. I know the Elastic agent loads its core through an isolated `ShadedClassLoader`, but I couldn't check this against the 1.52.0 jar (none is in the tree); both gates limit who is affected.\nF2: SKIP \u2014 The gap is real, since every test passes an empty agent entitlement list, but it is only missing test coverage and has no behaviour effect."
+}

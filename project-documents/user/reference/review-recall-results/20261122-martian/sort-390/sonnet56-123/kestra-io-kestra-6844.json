@@ -1,0 +1,36 @@
+{
+ "case": "kestra-io-kestra-6844",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed in the diff: the public `OutputValues` plugin example now reads `{{ outputs.output_values.\u00b2}}`, so anyone who copies it gets an invalid expression. Only the documentation is affected, not runtime behaviour; restore the original line."
+  ],
+  "1": [
+   "FIX",
+   "`Assert.java:53` escapes the backslash and quote, so the published example's task id becomes `fail\\n\" +` and the copied flow is not usable. It only affects the new task's documentation."
+  ],
+  "2": [
+   "BLOCK",
+   "A false condition written as a YAML block scalar (`- |` or `- >`) keeps its trailing newline (`newLineTrimming(false)`, no later trim), renders as `false\\n` and counts as a success. A null item also passes, so the new, ungated assertion task silently lets a flow continue when it should fail."
+  ],
+  "3": [
+   "FIX",
+   "Giving `conditions` as a single expression such as `\"{{ inputs.checks }}\"` passes the raw string to `readValue` (`Assert.java:89`), and the task fails with a Jackson parse error instead of evaluating the checks. It fails loudly, and only for users of that form."
+  ],
+  "4": [
+   "SKIP",
+   "The observations about the test name and missing coverage are accurate, but they concern only tests and change no behaviour."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1188554,
+ "raw_output": "F1: FIX \u2014 Confirmed in the diff: the public `OutputValues` plugin example now reads `{{ outputs.output_values.\u00b2}}`, so anyone who copies it gets an invalid expression. Only the documentation is affected, not runtime behaviour; restore the original line.\nF2: FIX \u2014 `Assert.java:53` escapes the backslash and quote, so the published example's task id becomes `fail\\n\" +` and the copied flow is not usable. It only affects the new task's documentation.\nF3: BLOCK \u2014 A false condition written as a YAML block scalar (`- |` or `- >`) keeps its trailing newline (`newLineTrimming(false)`, no later trim), renders as `false\\n` and counts as a success. A null item also passes, so the new, ungated assertion task silently lets a flow continue when it should fail.\nF4: FIX \u2014 Giving `conditions` as a single expression such as `\"{{ inputs.checks }}\"` passes the raw string to `readValue` (`Assert.java:89`), and the task fails with a Jackson parse error instead of evaluating the checks. It fails loudly, and only for users of that form.\nF5: SKIP \u2014 The observations about the test name and missing coverage are accurate, but they concern only tests and change no behaviour."
+}

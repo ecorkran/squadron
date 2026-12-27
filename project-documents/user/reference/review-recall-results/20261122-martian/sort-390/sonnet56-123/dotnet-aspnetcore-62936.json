@@ -1,0 +1,16 @@
+{
+ "case": "dotnet-aspnetcore-62936",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`Docker.cs:138` still runs the bare `redis` image, so every `Start` with Docker available (test code only, skipped on macOS) depends on Docker Hub's `redis:latest`, which the server container no longer pre-pulls. A rate-limited or blocked pull silently loses the `MONITOR` diagnostic output without failing the tests; using `{_redisImageName}` there is a one-line fix."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.029569399999999996,
+ "raw_output": "F1: FIX \u2014 `Docker.cs:138` still runs the bare `redis` image, so every `Start` with Docker available (test code only, skipped on macOS) depends on Docker Hub's `redis:latest`, which the server container no longer pre-pulls. A rate-limited or blocked pull silently loses the `MONITOR` diagnostic output without failing the tests; using `{_redisImageName}` there is a one-line fix."
+}

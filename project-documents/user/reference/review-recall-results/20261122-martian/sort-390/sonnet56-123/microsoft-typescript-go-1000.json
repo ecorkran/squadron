@@ -1,0 +1,26 @@
+{
+ "case": "microsoft-typescript-go-1000",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `toLSPDiagnostics` passes nil to `toLSPDiagnostic`, which calls `converters.ToLSPRange`, and that reads a field of the nil pointer. Any file with at least one diagnostic panics in the unrecovered `textDocument/diagnostic` goroutine and kills the server; this is an advertised, ungated, ordinary path."
+  ],
+  "1": [
+   "BLOCK",
+   "The change makes LSP reach `emitHost.GetEmitResolver`, which releases the pooled checker before the declaration transform uses it, so a concurrent request (hover, completion, another diagnostic pull) can use the same checker at once and race, risking wrong results or a server crash. It is limited to projects that emit declarations (`declaration`/`composite`) under concurrent requests, but those are common setups."
+  ],
+  "2": [
+   "SKIP",
+   "It is true that no test covers this method, but missing tests have no behavior effect of their own; the defect they would have caught is F1."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1203764,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `toLSPDiagnostics` passes nil to `toLSPDiagnostic`, which calls `converters.ToLSPRange`, and that reads a field of the nil pointer. Any file with at least one diagnostic panics in the unrecovered `textDocument/diagnostic` goroutine and kills the server; this is an advertised, ungated, ordinary path.\nF2: BLOCK \u2014 The change makes LSP reach `emitHost.GetEmitResolver`, which releases the pooled checker before the declaration transform uses it, so a concurrent request (hover, completion, another diagnostic pull) can use the same checker at once and race, risking wrong results or a server crash. It is limited to projects that emit declarations (`declaration`/`composite`) under concurrent requests, but those are common setups.\nF3: SKIP \u2014 It is true that no test covers this method, but missing tests have no behavior effect of their own; the defect they would have caught is F1."
+}

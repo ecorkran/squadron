@@ -1,0 +1,41 @@
+{
+ "case": "ollama-ollama-10135",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed at `progress/progress.go:118`: states are only appended, so once there are more than `termHeight-1` (a many-file `ollama create`, or a pull in a short pane), newer uploads and statuses such as \"success\" are never drawn and the command looks hung. Only the display is affected, and on a 24-row terminal it takes more than 23 lines."
+  ],
+  "1": [
+   "FIX",
+   "When the list is truncated, a trailing newline is printed and `p.pos` is set to `len(p.states)` rather than the number of lines drawn. Redraws and `StopAndClear` then move the cursor too far up, which can leave a blank line or overwrite earlier output (for example after a resize); fix together with F1."
+  ],
+  "2": [
+   "FIX",
+   "A pseudo-terminal that reports 0 (or 1) rows without an error makes the loop range zero or negative, so no progress is drawn where it was before this change. The trigger is uncommon."
+  ],
+  "3": [
+   "FIX",
+   "When one upload in `ollama create` fails, running uploads continue and queued ones still start, because nothing is cancelled. The error appears only after they all finish, possibly after gigabytes of wasted transfer, whereas the old sequential loop returned at once."
+  ],
+  "4": [
+   "SKIP",
+   "This only asks for more test coverage and has no behavior effect."
+  ],
+  "5": [
+   "SKIP",
+   "True, but it only affects the text of a test failure message (`req.Name` instead of `req.Model`), with no effect on behavior or on whether the test passes."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.06263389999999999,
+ "raw_output": "F1: FIX \u2014 Confirmed at `progress/progress.go:118`: states are only appended, so once there are more than `termHeight-1` (a many-file `ollama create`, or a pull in a short pane), newer uploads and statuses such as \"success\" are never drawn and the command looks hung. Only the display is affected, and on a 24-row terminal it takes more than 23 lines.\nF2: FIX \u2014 When the list is truncated, a trailing newline is printed and `p.pos` is set to `len(p.states)` rather than the number of lines drawn. Redraws and `StopAndClear` then move the cursor too far up, which can leave a blank line or overwrite earlier output (for example after a resize); fix together with F1.\nF3: FIX \u2014 A pseudo-terminal that reports 0 (or 1) rows without an error makes the loop range zero or negative, so no progress is drawn where it was before this change. The trigger is uncommon.\nF4: FIX \u2014 When one upload in `ollama create` fails, running uploads continue and queued ones still start, because nothing is cancelled. The error appears only after they all finish, possibly after gigabytes of wasted transfer, whereas the old sequential loop returned at once.\nF5: SKIP \u2014 This only asks for more test coverage and has no behavior effect.\nF6: SKIP \u2014 True, but it only affects the text of a test failure message (`req.Name` instead of `req.Model`), with no effect on behavior or on whether the test passes."
+}

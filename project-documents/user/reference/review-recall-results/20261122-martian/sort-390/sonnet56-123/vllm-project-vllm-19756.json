@@ -1,0 +1,26 @@
+{
+ "case": "vllm-project-vllm-19756",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "True: the method resolution order gives Omni the Qwen2-VL override, so `audio` is missing. With `image=0, video=0` the V1 encoder cache is silently left uninitialized although audio is enabled, and with all modalities enabled V0 memory profiling leaves audio tokens out."
+  ],
+  "1": [
+   "BLOCK",
+   "True: the constants ignore `max_pixels`, `max_model_len` and modality limits, so a common memory-saving setting inflates the V1 encoder budget to at least 98,304 while profiling builds only one much smaller item (risking OOM later), and V0 may cut `max_num_seqs` needlessly. It can also reject startup when chunked MM input is disabled; the existing `get_max_image_tokens` and `get_max_video_tokens` helpers give correct values without dummy media."
+  ],
+  "2": [
+   "SKIP",
+   "Missing tests have no behavior effect of their own; the concrete defects they would catch are covered by F1 and F2."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1124631,
+ "raw_output": "F1: BLOCK \u2014 True: the method resolution order gives Omni the Qwen2-VL override, so `audio` is missing. With `image=0, video=0` the V1 encoder cache is silently left uninitialized although audio is enabled, and with all modalities enabled V0 memory profiling leaves audio tokens out.\nF2: BLOCK \u2014 True: the constants ignore `max_pixels`, `max_model_len` and modality limits, so a common memory-saving setting inflates the V1 encoder budget to at least 98,304 while profiling builds only one much smaller item (risking OOM later), and V0 may cut `max_num_seqs` needlessly. It can also reject startup when chunked MM input is disabled; the existing `get_max_image_tokens` and `get_max_video_tokens` helpers give correct values without dummy media.\nF3: SKIP \u2014 Missing tests have no behavior effect of their own; the concrete defects they would catch are covered by F1 and F2."
+}

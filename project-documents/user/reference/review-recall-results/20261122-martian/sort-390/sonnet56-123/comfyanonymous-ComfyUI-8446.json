@@ -1,0 +1,91 @@
+{
+ "case": "comfyanonymous-ComfyUI-8446",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`indices` and `encoded` are computed once before the loop, so with the default `batch_size=1` and several images every step trains on one random image. This is the normal dataset path of the `TrainLoraNode` node (marked experimental, but registered by default)."
+  ],
+  "1": [
+   "FIX",
+   "Any `RuntimeError` from `loss_fn` is swallowed, and `loss.backward()` then raises `UnboundLocalError`, hiding the real cause. It only happens when the loss computation itself fails."
+  ],
+  "2": [
+   "BLOCK",
+   "Choosing any existing LoRA without `_steps_` in its name makes `int()` raise `ValueError`. That includes ordinary external files and this node's own saves made without `steps` connected."
+  ],
+  "3": [
+   "BLOCK",
+   "Resuming even this node's own save never reads back `.diff` or `.diff_b`, so trained bias and 1-D deltas restart at zero and are silently missing from the new output. External LoRAs also get alpha 1.0 because of the wrong `.weight.alpha` key."
+  ],
+  "4": [
+   "FIX",
+   "`LoraDiff` builds invalid layers for `mid` or 4-D conv weights, so resuming from such a LoRA raises. This needs `diffusion_model.*` keys, since `lora_unet_*` files are ignored by `load` rather than crashing."
+  ],
+  "5": [
+   "BLOCK",
+   "A `prefix` or `filename_prefix` containing `../` (or an absolute `filename_prefix`) from a workflow or API prompt writes `.safetensors` or `.png` files outside the intended folder. Both nodes are registered by default."
+  ],
+  "6": [
+   "BLOCK",
+   "`models/loras/` is resolved against the working directory, so launching from elsewhere (for example `python ComfyUI/main.py`) or using another base directory makes the save fail or land where the LoRA list won't see it. A finished training run can be lost."
+  ],
+  "7": [
+   "FIX",
+   "`steps=1` or a constant loss makes `LossGraphNode` raise `ZeroDivisionError`. Both are uncommon."
+  ],
+  "8": [
+   "SKIP",
+   "The checkpoint branch is reached at inference because `training` stays True, but non-reentrant checkpointing without grad just runs the block, and the argument order matches. Double checkpointing during training has no correctness effect."
+  ],
+  "9": [
+   "FIX",
+   "`generator` is never used, so batch choice, LoRA initialisation and sigma sampling differ between runs with the same seed, contrary to the tooltip. Seeds near the maximum can also overflow `step * 1000 + seed`."
+  ],
+  "10": [
+   "BLOCK",
+   "The `lora_dtype` default `\"bf32\"` is not an option, so a freshly added training node left at its default fails validation."
+  ],
+  "11": [
+   "FIX",
+   "If `load_models_gpu` fails (for example, out of memory), the `forward` wrappers installed before the `try` stay on the model shared with the original patcher, and a retry can nest them."
+  ],
+  "12": [
+   "FIX",
+   "Resuming from a LoHa, LoKr or other non-LoRA file with matching keys raises a bare `NotImplementedError` from `to_train`. This is an uncommon input."
+  ],
+  "13": [
+   "FIX",
+   "Choosing `Pad` with mixed image sizes stretches the images, the same as `Stretch`, so training silently uses distorted data."
+  ],
+  "14": [
+   "SKIP",
+   "This is unused code with no runtime effect; `LoadImageSetNode` is not registered."
+  ],
+  "15": [
+   "SKIP",
+   "This is about missing tests and test-state hygiene, with no product behaviour effect."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.2567919,
+ "raw_output": "F1: BLOCK \u2014 `indices` and `encoded` are computed once before the loop, so with the default `batch_size=1` and several images every step trains on one random image. This is the normal dataset path of the `TrainLoraNode` node (marked experimental, but registered by default).\nF2: FIX \u2014 Any `RuntimeError` from `loss_fn` is swallowed, and `loss.backward()` then raises `UnboundLocalError`, hiding the real cause. It only happens when the loss computation itself fails.\nF3: BLOCK \u2014 Choosing any existing LoRA without `_steps_` in its name makes `int()` raise `ValueError`. That includes ordinary external files and this node's own saves made without `steps` connected.\nF4: BLOCK \u2014 Resuming even this node's own save never reads back `.diff` or `.diff_b`, so trained bias and 1-D deltas restart at zero and are silently missing from the new output. External LoRAs also get alpha 1.0 because of the wrong `.weight.alpha` key.\nF5: FIX \u2014 `LoraDiff` builds invalid layers for `mid` or 4-D conv weights, so resuming from such a LoRA raises. This needs `diffusion_model.*` keys, since `lora_unet_*` files are ignored by `load` rather than crashing.\nF6: BLOCK \u2014 A `prefix` or `filename_prefix` containing `../` (or an absolute `filename_prefix`) from a workflow or API prompt writes `.safetensors` or `.png` files outside the intended folder. Both nodes are registered by default.\nF7: BLOCK \u2014 `models/loras/` is resolved against the working directory, so launching from elsewhere (for example `python ComfyUI/main.py`) or using another base directory makes the save fail or land where the LoRA list won't see it. A finished training run can be lost.\nF8: FIX \u2014 `steps=1` or a constant loss makes `LossGraphNode` raise `ZeroDivisionError`. Both are uncommon.\nF9: SKIP \u2014 The checkpoint branch is reached at inference because `training` stays True, but non-reentrant checkpointing without grad just runs the block, and the argument order matches. Double checkpointing during training has no correctness effect.\nF10: FIX \u2014 `generator` is never used, so batch choice, LoRA initialisation and sigma sampling differ between runs with the same seed, contrary to the tooltip. Seeds near the maximum can also overflow `step * 1000 + seed`.\nF11: BLOCK \u2014 The `lora_dtype` default `\"bf32\"` is not an option, so a freshly added training node left at its default fails validation.\nF12: FIX \u2014 If `load_models_gpu` fails (for example, out of memory), the `forward` wrappers installed before the `try` stay on the model shared with the original patcher, and a retry can nest them.\nF13: FIX \u2014 Resuming from a LoHa, LoKr or other non-LoRA file with matching keys raises a bare `NotImplementedError` from `to_train`. This is an uncommon input.\nF14: FIX \u2014 Choosing `Pad` with mixed image sizes stretches the images, the same as `Stretch`, so training silently uses distorted data.\nF15: SKIP \u2014 This is unused code with no runtime effect; `LoadImageSetNode` is not registered.\nF16: SKIP \u2014 This is about missing tests and test-state hygiene, with no product behaviour effect."
+}

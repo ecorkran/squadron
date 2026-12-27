@@ -1,0 +1,31 @@
+{
+ "case": "bitcoin-bitcoin-31405",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A header that extends a not-yet-disconnected block while `cs_main` is released is missing from the cached map, so it can stay unmarked and become `m_best_header`. With `-checkblockindex` on (the regtest default) the new assertion can abort; otherwise `InvalidChainFound` repairs it at the end, and only the admin `invalidateblock` path with a concurrent header reaches this."
+  ],
+  "1": [
+   "FIX",
+   "`invalidateblock B` rewrites an already-failed side block from `FAILED_VALID` to `FAILED_CHILD`, and `reconsiderblock` on main-chain child `C` then leaves it failed with no `FAILED_VALID` ancestor. That trips the assertion at `validation.cpp:5394` when block-index checks are on (regtest default), and loses the block's own failure record; it takes these admin RPCs on a chain with an invalid side block."
+  ],
+  "2": [
+   "SKIP",
+   "The dirty-set omissions are real, but `LoadBlockIndexDB` re-derives `FAILED_CHILD` from failed parents at startup. An unsaved `FAILED_VALID`\u2192`FAILED_CHILD` rewrite just leaves the original flag on disk, so I found no meaningful behavior effect."
+  ],
+  "3": [
+   "SKIP",
+   "This only asks for more tests and identifies no behavior defect beyond what F1 and F2 cover."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1936602,
+ "raw_output": "F1: FIX \u2014 A header that extends a not-yet-disconnected block while `cs_main` is released is missing from the cached map, so it can stay unmarked and become `m_best_header`. With `-checkblockindex` on (the regtest default) the new assertion can abort; otherwise `InvalidChainFound` repairs it at the end, and only the admin `invalidateblock` path with a concurrent header reaches this.\nF2: FIX \u2014 `invalidateblock B` rewrites an already-failed side block from `FAILED_VALID` to `FAILED_CHILD`, and `reconsiderblock` on main-chain child `C` then leaves it failed with no `FAILED_VALID` ancestor. That trips the assertion at `validation.cpp:5394` when block-index checks are on (regtest default), and loses the block's own failure record; it takes these admin RPCs on a chain with an invalid side block.\nF3: SKIP \u2014 The dirty-set omissions are real, but `LoadBlockIndexDB` re-derives `FAILED_CHILD` from failed parents at startup. An unsaved `FAILED_VALID`\u2192`FAILED_CHILD` rewrite just leaves the original flag on disk, so I found no meaningful behavior effect.\nF4: SKIP \u2014 This only asks for more tests and identifies no behavior defect beyond what F1 and F2 cover."
+}

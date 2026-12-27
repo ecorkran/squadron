@@ -1,0 +1,36 @@
+{
+ "case": "cline-cline-4676",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "`Promise.all` does reject before the other writes settle, but it takes a rare VS Code storage or keychain failure to matter. The old sequential code also left partial state and skipped the handler rebuild and state post, so this is not meaningfully worse."
+  ],
+  "1": [
+   "SKIP",
+   "The loose types and casts are real, but this is type hygiene with no current behavior effect. The finding identifies no misspelled or wrong key in either object."
+  ],
+  "2": [
+   "FIX",
+   "Every configuration save and every `getAllExtensionState` call, with no flag or gate, now prints several temporary `[PERF]` lines, and field edits such as API keys or URLs are logged as a \"provider switch\". The effect is noisy, misleading production logs."
+  ],
+  "3": [
+   "FIX",
+   "Every save through `updateApiConfiguration` logs a hardcoded \"was ~535ms, now should be <50ms\" beside the measured time (`state.ts:626`), which can contradict it in diagnostic logs. Correct this along with the stale counts when cleaning up F3."
+  ],
+  "4": [
+   "SKIP",
+   "This only reports missing tests, with no behavior defect of its own."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.0728917,
+ "raw_output": "F1: SKIP \u2014 `Promise.all` does reject before the other writes settle, but it takes a rare VS Code storage or keychain failure to matter. The old sequential code also left partial state and skipped the handler rebuild and state post, so this is not meaningfully worse.\nF2: SKIP \u2014 The loose types and casts are real, but this is type hygiene with no current behavior effect. The finding identifies no misspelled or wrong key in either object.\nF3: FIX \u2014 Every configuration save and every `getAllExtensionState` call, with no flag or gate, now prints several temporary `[PERF]` lines, and field edits such as API keys or URLs are logged as a \"provider switch\". The effect is noisy, misleading production logs.\nF4: FIX \u2014 Every save through `updateApiConfiguration` logs a hardcoded \"was ~535ms, now should be <50ms\" beside the measured time (`state.ts:626`), which can contradict it in diagnostic logs. Correct this along with the stale counts when cleaning up F3.\nF5: SKIP \u2014 This only reports missing tests, with no behavior defect of its own."
+}
