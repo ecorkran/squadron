@@ -464,44 +464,46 @@ After this task nothing reads the config key; Task 10 deletes it.
 
 ## Task 12 — Threads and the hidden list of a sorted review (D7)
 
-- [ ] **12.1 Placement and threads**
-  - [ ] `thread_body` gains `decision: SortDecision | None = None`, which `plan_threads` gives it: the
+- [x] **12.1 Placement and threads**
+  - [x] `thread_body` gains `decision: SortDecision | None = None`, which `plan_threads` gives it: the
         first visible line starts with `**[blocks merge]**` or
         `**[does not block]**`, and the reason (Task 11's constant for no answer) follows the
         description as its own paragraph. The marker and the finding id are unchanged
-  - [ ] `AlreadyPosted` gains `finding_id`
-  - [ ] Effort: 2
-- [ ] **12.2 The hidden list** (`review/pr_unthreaded.py`)
-  - [ ] `unthreaded_block` gains `sort: FindingSort | None = None`, passed by `_summary_body`
-  - [ ] With a sort it lists Block and Fix findings without a thread and Blocks that already have one,
+  - [x] `AlreadyPosted` gains `finding_id`
+  - [x] Effort: 2
+- [x] **12.2 The hidden list** (`review/pr_unthreaded.py`)
+  - [x] `unthreaded_block` gains `sort: FindingSort | None = None`, passed by `_summary_body`
+  - [x] With a sort it lists Block and Fix findings without a thread and Blocks that already have one,
         Blocks first, each with `"blocks"`. The latter have the reason `already-posted`, a constant of
         this module and not a `SummaryOnlyReason`. Skips and findings that were not sent are not listed
-  - [ ] `_entry_json` takes the finding, its id, the reason as a `str` and `blocks: bool | None`, in place
+  - [x] `_entry_json` takes the finding, its id, the reason as a `str` and `blocks: bool | None`, in place
         of a `SummaryOnly`. The Blocks with a thread come from `plan.already_posted`. `"blocks"` is written
         only when it is not `None`
-  - [ ] Without a sort the entries, their order and their keys are today's
-  - [ ] Effort: 2
-- [ ] **12.3 Tests** (`test_pr_threads.py`, `test_pr_unthreaded.py`)
-  - [ ] Existing tests of both files pass unchanged
-  - [ ] First visible line and reason for Block, Fix and undecided; a reason with a marker opener leaves
+  - [x] Without a sort the entries, their order and their keys are today's
+  - [x] Effort: 2
+- [x] **12.3 Tests** (`test_pr_threads.py`, `test_pr_unthreaded.py`)
+  - [x] Existing tests of both files pass unchanged
+  - [x] First visible line and reason for Block, Fix and undecided; a reason with a marker opener leaves
         one marker
-  - [ ] A Block outside the diff is first in the list with `"blocks":true`
-  - [ ] A Block whose earlier thread says `does not block`: no new thread, listed with `already-posted`
-  - [ ] A `fail` answered Fix and a `concern` answered Block, neither placeable: the Block is first; a
+  - [x] A Block outside the diff is first in the list with `"blocks":true`
+  - [x] A Block whose earlier thread says `does not block`: no new thread, listed with `already-posted`
+  - [x] A `fail` answered Fix and a `concern` answered Block, neither placeable: the Block is first; a
         coverage finding beside them is not listed
-  - [ ] A Skip outside the diff and one on an added line: neither is in the list
-- [ ] **12.4 Through the command** (new `tests/cli/test_review_pr_sorted_post.py`)
-  - [ ] `--from … --post --inline --judge` with one finding of each answer: Block and Fix are in the
+  - [x] A Skip outside the diff and one on an added line: neither is in the list
+- [x] **12.4 Through the command** (new `tests/cli/test_review_pr_sorted_post.py`)
+  - [x] `--from … --post --inline --judge` with one finding of each answer: Block and Fix are in the
         summary and get threads, the Fix thread says `does not block`, Skip is one summary line with its
         reason, Drop is in no write
-  - [ ] The `Threads:` line counts `1 skipped`
-  - [ ] Open threads from an earlier post match a finding that is now a Skip and one that is now a Block:
+  - [x] The `Threads:` line counts `1 skipped`
+  - [x] Open threads from an earlier post match a finding that is now a Skip and one that is now a Block:
         no write names either thread, the summary has the Skip under `### Skipped`, and the hidden list
         has the Block with `"blocks":true` and `already-posted`
-  - [ ] The heading, the reviewed marker and the record's `verdict` agree; a new review's exit code too
-  - [ ] Every sent finding is Skip or Drop → `PASS`, no review post, exit 0
-  - [ ] No `concern` or `fail` finding → no call and no record, and the writes are those without
+  - [x] The heading, the reviewed marker and the record's `verdict` agree; a new review's exit code too
+  - [x] Every sent finding is Skip or Drop → `PASS`, no review post, exit 0
+  - [x] No `concern` or `fail` finding → no call and no record, and the writes are those without
         `--judge`
+- Decided: in the hidden list a Block with no thread comes before one that already has a thread, so the
+  size limit cuts the latter first.
 
 **Commit**: `feat: say on each thread whether it blocks the merge`
 

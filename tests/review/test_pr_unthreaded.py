@@ -6,16 +6,19 @@ import json
 
 import pytest
 
+from squadron.review.finding_sort import FindingSort, SortAnswer, SortDecision
 from squadron.review.models import StructuredFinding
 from squadron.review.pr_markers import THREAD_MARKER_PREFIX
 from squadron.review.pr_thread_placement import SummaryOnlyReason
-from squadron.review.pr_threads import SummaryOnly, ThreadPlan
+from squadron.review.pr_threads import AlreadyPosted, SummaryOnly, ThreadPlan, plan_threads
 from squadron.review.pr_unthreaded import (
+    ALREADY_POSTED_REASON,
     UNTHREADED_DESCRIPTION_MAX_CHARS,
     UNTHREADED_MARKER_PREFIX,
     UnthreadedBudgetError,
     unthreaded_block,
 )
+from squadron.review.rounds.changed_lines import ChangedLines
 
 KEY = "github.com/o/r#7"
 SHA = "c" * 40
@@ -119,3 +122,84 @@ def test_budget_keeps_every_fail_before_any_concern() -> None:
 def test_a_budget_too_small_for_the_empty_block_raises() -> None:
     with pytest.raises(UnthreadedBudgetError, match="10"):
         unthreaded_block(KEY, SHA, _plan(_entry("c")), 10)
+
+
+# --- a sorted review (390 D7) ------------------------------------------------------------
+
+
+def _finding(
+    finding_id: str, severity: str = "concern", location: str = "x/y.py:3"
+) -> StructuredFinding:
+    return StructuredFinding(
+        id=finding_id,
+        severity=severity,
+        category="logic",
+        summary=f"summary of {finding_id}",
+        location=location,
+        description="d",
+    )
+
+
+def _outside(finding: StructuredFinding) -> SummaryOnly:
+    return SummaryOnly(finding, SummaryOnlyReason.OUTSIDE_DIFF, f"id-{finding.id}")
+
+
+def _listed(plan: ThreadPlan, **answers: SortAnswer) -> list[tuple[object, object, object]]:
+    sort = FindingSort("judge", {fid: SortDecision(answer) for fid, answer in answers.items()})
+    block = unthreaded_block(KEY, SHA, plan, BIG_BUDGET, sort)
+    if block is None:
+        return []
+    return [(item["id"], item["reason"], item["blocks"]) for item in _parse(block)]
+
+
+def test_a_block_comes_before_a_fail_that_is_only_worth_fixing() -> None:
+    coverage = _finding("F003")
+    plan = ThreadPlan(
+        (), (), (_outside(_finding("F001", "fail")), _outside(_finding("F002")), _outside(coverage))
+    )
+
+    # F003 was not sent to the judge.
+    assert _listed(plan, F001=SortAnswer.FIX, F002=SortAnswer.BLOCK) == [
+        ("id-F002", "outside-diff", True),
+        ("id-F001", "outside-diff", False),
+    ]
+
+
+def test_an_undecided_finding_is_listed_as_one_that_does_not_block() -> None:
+    plan = ThreadPlan((), (), (_outside(_finding("F001")),))
+
+    assert _listed(plan, F001=SortAnswer.UNDECIDED) == [("id-F001", "outside-diff", False)]
+
+
+def test_a_block_that_has_a_thread_is_listed_and_a_fix_that_has_one_is_not() -> None:
+    posted = tuple(AlreadyPosted(_finding(fid), ("u",), f"id-{fid}") for fid in ("F001", "F002"))
+    plan = ThreadPlan((), posted, (_outside(_finding("F003")), _outside(_finding("F004"))))
+
+    listed = _listed(
+        plan,
+        F001=SortAnswer.BLOCK,
+        F002=SortAnswer.FIX,
+        F003=SortAnswer.FIX,
+        F004=SortAnswer.BLOCK,
+    )
+
+    assert listed == [
+        ("id-F004", "outside-diff", True),
+        ("id-F001", ALREADY_POSTED_REASON, True),
+        ("id-F003", "outside-diff", False),
+    ]
+
+
+@pytest.mark.parametrize("location", ["x/y.py:3", "src/a.py:5"], ids=["outside", "on-an-added-line"])
+def test_a_skip_is_not_listed(location: str) -> None:
+    added = ChangedLines(paths=frozenset({"src/a.py"}), ranges={"src/a.py": [(1, 10)]})
+    sort = FindingSort("judge", {"F001": SortDecision(SortAnswer.SKIP)})
+    plan = plan_threads([_finding("F001", location=location)], added, [], KEY, SHA, "m", sort)
+
+    assert _listed(plan, F001=SortAnswer.SKIP) == []
+
+
+def test_without_a_sort_no_entry_says_whether_it_blocks() -> None:
+    block = unthreaded_block(KEY, SHA, _plan(_entry("c")), BIG_BUDGET)
+    assert block is not None
+    assert "blocks" not in _parse(block)[0]

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from squadron.review.finding_sort import FindingSort, SortAnswer, SortDecision
+from squadron.review.finding_sort import NO_ANSWER_REASON, FindingSort, SortAnswer, SortDecision
 from squadron.review.models import StructuredFinding
 from squadron.review.pr_markers import (
     THREAD_MARKER_PREFIX,
@@ -196,3 +196,47 @@ def test_the_other_answers_are_placed_as_without_a_sort(answer: SortAnswer) -> N
     plan = plan_threads([_finding()], _added(), [], KEY, SHA, "model-x", _sorted(answer))
 
     assert [thread.line for thread in plan.planned] == [5]
+
+
+@pytest.mark.parametrize(
+    ("decision", "label", "reason"),
+    [
+        (SortDecision(SortAnswer.BLOCK, "Every write loses data."), "blocks merge", None),
+        (SortDecision(SortAnswer.FIX, "The error is lost."), "does not block", None),
+        (SortDecision(SortAnswer.UNDECIDED), "does not block", NO_ANSWER_REASON),
+    ],
+    ids=["block", "fix", "undecided"],
+)
+def test_a_sorted_thread_says_whether_it_blocks_and_why(
+    decision: SortDecision, label: str, reason: str | None
+) -> None:
+    body = thread_body(
+        _finding(severity="fail"),
+        pr_key=KEY,
+        sha=SHA,
+        fid="abc",
+        line=5,
+        model="m",
+        decision=decision,
+    )
+
+    lines = body.split("\n")
+    assert lines[0] == thread_marker(KEY, SHA, "abc")
+    assert lines[1] == f"**[{label}]** logic — bug"
+    assert f"\n\nDetails.\n\n{reason or decision.reason}\n\n_Generated" in body
+
+
+def test_a_reason_holding_a_marker_leaves_exactly_one_marker() -> None:
+    decision = SortDecision(SortAnswer.BLOCK, f"see {THREAD_MARKER_PREFIX} x y z -->")
+    body = thread_body(_finding(), pr_key=KEY, sha=SHA, fid="abc", line=5, model="m", decision=decision)
+
+    assert body.count("<!--") == 1
+
+
+def test_the_plan_gives_each_thread_its_decision() -> None:
+    sort = FindingSort("judge", {"F001": SortDecision(SortAnswer.BLOCK, "Loses data.")})
+
+    plan = plan_threads([_finding()], _added(), [], KEY, SHA, "model-x", sort)
+
+    (thread,) = plan.planned
+    assert "**[blocks merge]**" in thread.body and "Loses data." in thread.body
