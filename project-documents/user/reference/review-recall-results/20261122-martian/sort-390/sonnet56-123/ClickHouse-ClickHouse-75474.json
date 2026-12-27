@@ -1,0 +1,31 @@
+{
+ "case": "ClickHouse-ClickHouse-75474",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A lazy load of a polygon dictionary triggered by a query now runs `makeCell` on workers that join the query's thread group without the loader's thread-local `MemoryTrackerBlockerInThread` (`PolygonDictionaryUtils.h:261-276`). Grid memory is therefore charged to the query and user, so a large dictionary can hit `MEMORY_LIMIT_EXCEEDED`; only polygon dictionary users are affected."
+  ],
+  "1": [
+   "FIX",
+   "`ThreadGroupSwitcher` returns before `setThreadName` when there is no group (`ThreadStatusExt.cpp:177`), and most replaced sites named the thread regardless. Threads running outside a query or background group therefore show stale or default names in logs, stack traces and traces."
+  ],
+  "2": [
+   "FIX",
+   "If attach throws after linking the group (e.g. in `applyQuerySettings`) or `setThreadName` fails, the `catch` disarms the destructor and the pool thread stays attached, misaccounting later jobs. The trigger is a rare OS-level failure, but several old sites registered their detach first and so cleaned up."
+  ],
+  "3": [
+   "SKIP",
+   "This only reports missing tests and has no behaviour effect of its own."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.20405389999999998,
+ "raw_output": "F1: FIX \u2014 A lazy load of a polygon dictionary triggered by a query now runs `makeCell` on workers that join the query's thread group without the loader's thread-local `MemoryTrackerBlockerInThread` (`PolygonDictionaryUtils.h:261-276`). Grid memory is therefore charged to the query and user, so a large dictionary can hit `MEMORY_LIMIT_EXCEEDED`; only polygon dictionary users are affected.\nF2: FIX \u2014 `ThreadGroupSwitcher` returns before `setThreadName` when there is no group (`ThreadStatusExt.cpp:177`), and most replaced sites named the thread regardless. Threads running outside a query or background group therefore show stale or default names in logs, stack traces and traces.\nF3: FIX \u2014 If attach throws after linking the group (e.g. in `applyQuerySettings`) or `setThreadName` fails, the `catch` disarms the destructor and the pool thread stays attached, misaccounting later jobs. The trigger is a rare OS-level failure, but several old sites registered their detach first and so cleaned up.\nF4: SKIP \u2014 This only reports missing tests and has no behaviour effect of its own."
+}

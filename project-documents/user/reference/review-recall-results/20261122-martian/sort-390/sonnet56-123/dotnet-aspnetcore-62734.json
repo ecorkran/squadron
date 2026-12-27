@@ -1,0 +1,16 @@
+{
+ "case": "dotnet-aspnetcore-62734",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "The claim is accurate, since no case in `PasswordHasherTest.cs` exercises the new `saltLength > MaxSaltSize` condition, but it is a test-coverage gap with no behavior effect. The condition at `PasswordHasher.cs:265` rejects salts over 8192 bytes, and V3 hashing here uses a 128-bit salt."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.0259396,
+ "raw_output": "F1: SKIP \u2014 The claim is accurate, since no case in `PasswordHasherTest.cs` exercises the new `saltLength > MaxSaltSize` condition, but it is a test-coverage gap with no behavior effect. The condition at `PasswordHasher.cs:265` rejects salts over 8192 bytes, and V3 hashing here uses a 128-bit salt."
+}

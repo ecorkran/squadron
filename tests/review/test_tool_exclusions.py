@@ -41,6 +41,8 @@ NON_EXCLUDING_TEMPLATES = {
     "comb.yaml": "reads the case tree to verify findings, like code.yaml",
     # Slice 435 D5: the dedupe call has no tools and reads nothing; findings are its input.
     "dedupe.yaml": "has no tools and reads nothing",
+    # Slice 390 D2: the PR judge reads the pull request's worktree, as the comb does.
+    "sort-findings.yaml": "reads the pull request's code to check findings, like comb.yaml",
 }
 
 #: A path deny-list cannot constrain a subprocess, so this tool defeats any exclusion.

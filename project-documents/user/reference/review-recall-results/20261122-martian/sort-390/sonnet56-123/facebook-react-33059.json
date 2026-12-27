@@ -1,0 +1,26 @@
+{
+ "case": "facebook-react-33059",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "True: `it.only` at `ReactDOMForm-test.js:1673` makes every other test in the file be skipped, and the `__tests__` override does not disable `jest/no-focused-tests` (only the setup-helper override does). Merging would silently drop the form, `useFormStatus` and reset coverage for everyone running the suite, and lint should fail; change it to `it(`."
+  ],
+  "1": [
+   "FIX",
+   "True: when a second submit reaches a work-in-progress fiber truncated by a suspended render, the new guard builds empty hooks and overwrites the complete list on the alternate too. If that submit is `preventDefault`ed in a transition (the `action === null` path), the first action's pending form reset is lost. The normal action path requests the reset again, so the trigger is narrow; returning the alternate's complete list avoids the loss."
+  ],
+  "2": [
+   "SKIP",
+   "This asks only for stronger test assertions and less timer reliance, with no behavior effect. The one real defect it points to is covered by F2."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1387664,
+ "raw_output": "F1: BLOCK \u2014 True: `it.only` at `ReactDOMForm-test.js:1673` makes every other test in the file be skipped, and the `__tests__` override does not disable `jest/no-focused-tests` (only the setup-helper override does). Merging would silently drop the form, `useFormStatus` and reset coverage for everyone running the suite, and lint should fail; change it to `it(`.\nF2: FIX \u2014 True: when a second submit reaches a work-in-progress fiber truncated by a suspended render, the new guard builds empty hooks and overwrites the complete list on the alternate too. If that submit is `preventDefault`ed in a transition (the `action === null` path), the first action's pending form reset is lost. The normal action path requests the reset again, so the trigger is narrow; returning the alternate's complete list avoids the loss.\nF3: SKIP \u2014 This asks only for stronger test assertions and less timer reliance, with no behavior effect. The one real defect it points to is covered by F2."
+}

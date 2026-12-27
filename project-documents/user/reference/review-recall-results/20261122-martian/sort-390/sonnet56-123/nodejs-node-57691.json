@@ -1,0 +1,21 @@
+{
+ "case": "nodejs-node-57691",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "On a `--without-inspector` build or with `TERM=dumb`, previews are never produced, so the `preview: true` assertion fails and the default-off test passes vacuously. This only affects test runs in those non-default setups, not REPL users."
+  ],
+  "1": [
+   "FIX",
+   "With `FORCE_COLOR=1` in the test environment, `getReplOutput` leaves `useColors` to `shouldColorize`, so ANSI codes break the result and preview regexes. This is a test-only failure in an uncommon environment, fixed by passing `useColors: false`."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.0573741,
+ "raw_output": "F1: FIX \u2014 On a `--without-inspector` build or with `TERM=dumb`, previews are never produced, so the `preview: true` assertion fails and the default-off test passes vacuously. This only affects test runs in those non-default setups, not REPL users.\nF2: FIX \u2014 With `FORCE_COLOR=1` in the test environment, `getReplOutput` leaves `useColors` to `shouldColorize`, so ANSI codes break the result and preview regexes. This is a test-only failure in an uncommon environment, fixed by passing `useColors: false`."
+}

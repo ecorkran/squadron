@@ -1,0 +1,16 @@
+{
+ "case": "PowerShell-PowerShell-25780",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "It is true that the diff adds no tests, but missing tests and the suggested helper refactor have no effect on behavior. The finding identifies no defect in the lookup code."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.019982599999999996,
+ "raw_output": "F1: SKIP \u2014 It is true that the diff adds no tests, but missing tests and the suggested helper refactor have no effect on behavior. The finding identifies no defect in the lookup code."
+}

@@ -1,0 +1,31 @@
+{
+ "case": "google-gemini-gemini-cli-8797",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`--scope=system` or `systemdefaults` passes the new check, is rewritten to User in both commands, and reports success for the requested scope, so the extension is enabled or disabled user-wide. The old `choices` rejected these values; only someone explicitly passing an unsupported scope reaches this."
+  ],
+  "1": [
+   "BLOCK",
+   "On Windows, rules saved by the old code (e.g. `!C:\\Users\\x*`) keep their backslashes in `fromFileRule` and no longer match the normalized `/C:/Users/x/.../` path, so previously disabled extensions silently load again after upgrade. Old POSIX glob rules still match, and the non-glob case has no production writer."
+  ],
+  "2": [
+   "SKIP",
+   "Missing tests have no behavior effect of their own; the defects they would cover are handled under F1 and F2."
+  ],
+  "3": [
+   "SKIP",
+   "The duplication is real but purely structural, and the behavior defect it carries is covered by F1."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.0994919,
+ "raw_output": "F1: FIX \u2014 `--scope=system` or `systemdefaults` passes the new check, is rewritten to User in both commands, and reports success for the requested scope, so the extension is enabled or disabled user-wide. The old `choices` rejected these values; only someone explicitly passing an unsupported scope reaches this.\nF2: BLOCK \u2014 On Windows, rules saved by the old code (e.g. `!C:\\Users\\x*`) keep their backslashes in `fromFileRule` and no longer match the normalized `/C:/Users/x/.../` path, so previously disabled extensions silently load again after upgrade. Old POSIX glob rules still match, and the non-glob case has no production writer.\nF3: SKIP \u2014 Missing tests have no behavior effect of their own; the defects they would cover are handled under F1 and F2.\nF4: SKIP \u2014 The duplication is real but purely structural, and the behavior defect it carries is covered by F1."
+}

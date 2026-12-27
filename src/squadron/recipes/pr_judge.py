@@ -1,28 +1,26 @@
-"""The PR judge: one model call that checks a review's findings before they are posted (389).
+"""The PR judge: one model call that sorts a review's findings (389, 390).
 
-The shipped comb template is sent unchanged (D2) with every ``concern`` and ``fail`` finding
-in one call (D3). ``KEEP`` and ``DROP`` come back under the review's own ids. No
-``codehost`` and no CLI import: the caller makes the worktree and supplies the review call.
+Every ``concern`` and ``fail`` finding is sent in one call with the diff, and an answer
+comes back for each under the review's own id. No ``codehost`` and no CLI import: the
+caller makes the worktree and supplies the diff's text and the review call.
 """
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import AwareDatetime, BaseModel, field_validator
 
-from squadron.metrology.recall_run_models import CombDecision, CombVerdict
 from squadron.providers.errors import ProviderError
-from squadron.recipes.comb_call import ReviewCall, StageModel, call_comb
+from squadron.recipes.comb_call import ReviewCall, StageModel
 from squadron.recipes.kept_findings import decisions_by_finding
 from squadron.recipes.recipe_outcome import recall_findings_from_structured
-from squadron.recipes.stage_config import COMB_TEMPLATE_NAME, builtin_template
+from squadron.recipes.sort_call import call_sort
 from squadron.review.coverage import COVERAGE_CATEGORY
-from squadron.review.models import SCORED_SEVERITIES, StructuredFinding
+from squadron.review.finding_sort import FindingSort, SortAnswer
+from squadron.review.models import SCORED_SEVERITIES, StructuredFinding, Verdict
 from squadron.review.postable_review import PostableReview
 from squadron.review.run_cost import RunCost
 
@@ -38,12 +36,11 @@ class JudgeError(Exception):
 
 @dataclass(frozen=True)
 class Judgement:
-    """What the judge decided. ``decisions`` holds one entry per finding sent, keyed by the
-    review's own id, in the review's order; it is empty when there was nothing to judge."""
+    """What the judge decided. ``sort`` holds one decision per finding sent, and none when
+    there was nothing to judge."""
 
     alias: str
-    model: str
-    decisions: dict[str, CombDecision]
+    sort: FindingSort
     cost: RunCost
     duplicate_decisions: int
     unknown_ids: int
@@ -51,15 +48,7 @@ class Judgement:
     @classmethod
     def nothing_to_judge(cls, model: StageModel) -> Judgement:
         """The judgement of a review with no finding to send: no decision, no spend."""
-        return cls(model.alias, model.model, {}, RunCost(), 0, 0)
-
-    @property
-    def dropped_ids(self) -> list[str]:
-        return [
-            finding_id
-            for finding_id, decision in self.decisions.items()
-            if decision.verdict is CombVerdict.DROP
-        ]
+        return cls(model.alias, FindingSort(model.model, {}), RunCost(), 0, 0)
 
 
 def judged_findings(review: PostableReview) -> list[StructuredFinding]:
@@ -79,25 +68,23 @@ async def judge_review(
     review: PostableReview,
     *,
     worktree: Path,
-    changed_paths: Sequence[str],
+    change: str,
     model: StageModel,
     review_call: ReviewCall,
 ) -> Judgement:
     """Ask the judge about *review*'s findings, reading the code in *worktree*.
 
-    Raises ``JudgeError`` for a provider failure or an answer that decides no finding.
+    *change* is the diff's text as ``change_input`` builds it. Raises ``JudgeError`` for a
+    provider failure or an answer that decides no finding.
     """
     sent = judged_findings(review)
     if not sent:
         return Judgement.nothing_to_judge(model)
     findings = recall_findings_from_structured(sent)
-    # The template is read from a file.
-    template = await asyncio.to_thread(builtin_template, COMB_TEMPLATE_NAME)
     try:
-        call = await call_comb(
-            template=template,
+        call = await call_sort(
             findings=list(findings),
-            changed="\n".join(changed_paths),
+            change=change,
             cwd=worktree,
             model=model,
             review_call=review_call,
@@ -105,21 +92,19 @@ async def judge_review(
     except ProviderError as exc:
         cost = RunCost.from_error(exc).cost_text()
         raise JudgeError(f"the judge call failed: {exc}; cost {cost}") from exc
-    decisions = decisions_by_finding(findings, call.parsed.decisions)
-    # Not ``parsed.is_empty``: lines that name only unknown ids leave every id sent
-    # UNDECIDED, which is just as much no answer (D6).
-    if all(d.verdict is CombVerdict.UNDECIDED for d in decisions.values()):
+    decisions = decisions_by_finding(findings, call.decisions)
+    # Lines that name only unknown ids also leave every id sent UNDECIDED: no answer (389 D6).
+    if all(d.answer is SortAnswer.UNDECIDED for d in decisions.values()):
         raise JudgeError(
             f"the judge ({model.alias}) decided none of the {len(sent)} findings sent; "
             f"cost {call.result.run_cost.cost_text()}"
         )
     return Judgement(
         alias=model.alias,
-        model=model.model,
-        decisions=decisions,
+        sort=FindingSort(model.model, decisions),
         cost=call.result.run_cost,
-        duplicate_decisions=call.parsed.duplicate_decisions,
-        unknown_ids=call.parsed.unknown_ids,
+        duplicate_decisions=call.duplicate_decisions,
+        unknown_ids=call.unknown_ids,
     )
 
 
@@ -130,7 +115,7 @@ class JudgeModelRef(BaseModel):
 
 class JudgeDecision(BaseModel):
     id: str
-    verdict: CombVerdict
+    answer: SortAnswer
     reason: str | None
 
 
@@ -151,6 +136,8 @@ class JudgeRecord(BaseModel):
     cost: dict[str, object]
     duplicate_decisions: int
     unknown_ids: int
+    #: The sorted review's, which the saved review's own can differ from (390 D5, D8).
+    verdict: Verdict
     decisions: list[JudgeDecision]
 
     @field_validator("judged_at")
@@ -160,7 +147,13 @@ class JudgeRecord(BaseModel):
 
     @classmethod
     def of(
-        cls, judgement: Judgement, *, review_file: str, review_sha256: str, reviewed_sha: str
+        cls,
+        judgement: Judgement,
+        *,
+        review_file: str,
+        review_sha256: str,
+        reviewed_sha: str,
+        verdict: Verdict,
     ) -> JudgeRecord:
         """The record of *judgement* about that review file, judged now."""
         return cls(
@@ -168,13 +161,14 @@ class JudgeRecord(BaseModel):
             review_sha256=review_sha256,
             reviewed_sha=reviewed_sha,
             judged_at=datetime.now(UTC),
-            judge=JudgeModelRef(alias=judgement.alias, model=judgement.model),
+            judge=JudgeModelRef(alias=judgement.alias, model=judgement.sort.model),
             cost=judgement.cost.json_fields(),
             duplicate_decisions=judgement.duplicate_decisions,
             unknown_ids=judgement.unknown_ids,
+            verdict=verdict,
             decisions=[
-                JudgeDecision(id=finding_id, verdict=decision.verdict, reason=decision.reason)
-                for finding_id, decision in judgement.decisions.items()
+                JudgeDecision(id=finding_id, answer=decision.answer, reason=decision.reason)
+                for finding_id, decision in judgement.sort.decisions.items()
             ],
         )
 

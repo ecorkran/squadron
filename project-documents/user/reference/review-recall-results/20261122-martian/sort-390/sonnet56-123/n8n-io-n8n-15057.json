@@ -1,0 +1,16 @@
+{
+ "case": "n8n-io-n8n-15057",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "These are test-only gaps with no behaviour effect: the test still asserts that both workflows are archived, inactive and at the root. The project roles that grant `folder:delete` appear to grant `workflow:delete` too (`project-scopes.ee.ts`), so the untested silent return in `archive` is not shown to be a live defect."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.044933299999999995,
+ "raw_output": "F1: SKIP \u2014 These are test-only gaps with no behaviour effect: the test still asserts that both workflows are archived, inactive and at the root. The project roles that grant `folder:delete` appear to grant `workflow:delete` too (`project-scopes.ee.ts`), so the untested silent return in `archive` is not shown to be a live defect."
+}

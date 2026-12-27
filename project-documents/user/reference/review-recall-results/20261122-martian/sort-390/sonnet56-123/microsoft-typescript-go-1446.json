@@ -1,0 +1,41 @@
+{
+ "case": "microsoft-typescript-go-1446",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`manualTests.txt` is absent and gitignored, so every `convertfourslash` or `updatefailing` run throws `ENOENT` after `tests/gen` has been removed (and, for `updatefailing`, after `failingTests.txt` has been emptied). This breaks the CI `generate` job at `ci.yml:254`."
+  ],
+  "1": [
+   "FIX",
+   "`.gitignore:176` (`*.txt`) has an exception only for `failingTests.txt`, so the list `makemanual` writes isn't committed by normal means. Once anyone moves a test, other checkouts and CI won't know about it and will regenerate it into `gen`."
+  ],
+  "2": [
+   "BLOCK",
+   "`makemanual` only succeeds when given `x_test.go` and stores that string, but the converter looks up `X`. Every use of the new command therefore records an entry that never matches, and the next conversion regenerates the moved test into `gen`."
+  ],
+  "3": [
+   "FIX",
+   "Anyone who moves a test that uses `ptrTo`, `ignored`, `defaultCommitCharacters` or other helpers gets a compile failure for the whole `tests/manual` package, because no `util_test.go` is copied there. The failure is loud and limited to users of this developer tool."
+  ],
+  "4": [
+   "FIX",
+   "If a moved test reappears in `gen` (which the F2 and F3 defects cause), rerunning `makemanual` silently replaces the hand-edited copy through `renameSync`. Any uncommitted edits are lost."
+  ],
+  "5": [
+   "SKIP",
+   "This is a local developer script whose argument comes from the person running it, so the `../` case crosses no trust boundary. The missing usage message and redundant alias are cosmetic."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.10303440000000001,
+ "raw_output": "F1: BLOCK \u2014 `manualTests.txt` is absent and gitignored, so every `convertfourslash` or `updatefailing` run throws `ENOENT` after `tests/gen` has been removed (and, for `updatefailing`, after `failingTests.txt` has been emptied). This breaks the CI `generate` job at `ci.yml:254`.\nF2: FIX \u2014 `.gitignore:176` (`*.txt`) has an exception only for `failingTests.txt`, so the list `makemanual` writes isn't committed by normal means. Once anyone moves a test, other checkouts and CI won't know about it and will regenerate it into `gen`.\nF3: BLOCK \u2014 `makemanual` only succeeds when given `x_test.go` and stores that string, but the converter looks up `X`. Every use of the new command therefore records an entry that never matches, and the next conversion regenerates the moved test into `gen`.\nF4: FIX \u2014 Anyone who moves a test that uses `ptrTo`, `ignored`, `defaultCommitCharacters` or other helpers gets a compile failure for the whole `tests/manual` package, because no `util_test.go` is copied there. The failure is loud and limited to users of this developer tool.\nF5: FIX \u2014 If a moved test reappears in `gen` (which the F2 and F3 defects cause), rerunning `makemanual` silently replaces the hand-edited copy through `renameSync`. Any uncommitted edits are lost.\nF6: SKIP \u2014 This is a local developer script whose argument comes from the person running it, so the `../` case crosses no trust boundary. The missing usage message and redundant alias are cosmetic."
+}

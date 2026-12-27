@@ -85,6 +85,13 @@ def test_user_diff_settings_do_not_change_what_is_parsed(fixture: GitFixture) ->
     assert _changed(fixture) == expected
 
 
+def test_a_textconv_filter_does_not_move_the_ranges(fixture: GitFixture) -> None:
+    expected = _changed(fixture).ranges
+    (fixture.repo / ".git" / "info" / "attributes").write_text("* diff=doubled\n")
+    git(fixture.repo, "config", "diff.doubled.textconv", "sed p")
+    assert _changed(fixture).ranges == expected
+
+
 def test_an_excluded_path_is_absent(fixture: GitFixture) -> None:
     changed = _changed(fixture, exclude=(YAML_PATH,))
     assert YAML_PATH not in changed.paths

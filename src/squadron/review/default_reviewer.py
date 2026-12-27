@@ -15,6 +15,11 @@ CODE_REVIEW_RECIPE = "sonnet-high-behavior"
 #: The recipe's only reviewer (a test holds the two together).
 CODE_REVIEW_MODEL = "sonnet-high"
 
+#: What ``sq review pr --judge`` sorts the findings with. The trial and the measurement of the
+#: sort (390) ran this alias, which sets no effort level: the higher effort of the reviewer is
+#: not what was measured.
+PR_JUDGE_MODEL = "sonnet"
+
 
 def default_code_reviewer(*, recipe_can_run: bool) -> str:
     """The default code reviewer. A recipe is refused with no diff, no tools or a profile."""

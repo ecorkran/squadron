@@ -12,8 +12,6 @@ from typer.testing import CliRunner
 
 from squadron.cli.app import app
 from squadron.cli.background import launcher
-from squadron.config.keys import REVIEW_PR_JUDGE_MODEL_KEY
-from squadron.config.manager import set_config
 from squadron.pipeline.background_review import BackgroundReview, PostState
 from tests.cli.background.code_host import NUMBER, Behavior, Call, CodeHost, SshMode
 from tests.cli.background.review_project import (
@@ -24,6 +22,7 @@ from tests.cli.background.review_project import (
 )
 from tests.cli.background.support import ALIAS, OTHER_ALIAS, HttpError, Scratch
 from tests.conftest import run_test_git
+from tests.recipes.support import decisions_text
 
 PR = str(NUMBER)
 PR_REVIEW = f"pr-{PR}-review.code.md"
@@ -118,17 +117,26 @@ def test_the_host_refuses_the_post(review_scratch: Scratch, code_host: CodeHost)
 
 
 def test_the_provider_of_the_judge_fails(review_scratch: Scratch, code_host: CodeHost) -> None:
-    set_config(REVIEW_PR_JUDGE_MODEL_KEY, OTHER_ALIAS)
     review_scratch.model.reply = lambda asked: (
         HttpError(message="no judge today") if asked.model == "other-model" else FAILING
     )
-    record = _reviewed(review_scratch, "--post", "--judge")
+    record = _reviewed(review_scratch, "--post", "--judge", "--judge-model", OTHER_ALIAS)
     kind, message = _failure(record)
     assert kind == "judge_failed"
     assert "no judge today" in message
     assert record.post is PostState.NOT_POSTED
     assert code_host.writes() == []
     assert [(Path(saved.path).name, saved.verdict) for saved in record.reviews] == [(PR_REVIEW, "FAIL")]
+
+
+def test_a_sort_that_is_not_posted(review_scratch: Scratch, code_host: CodeHost) -> None:
+    review_scratch.model.reply = lambda asked: (
+        decisions_text(("F1", "FIX")) if asked.model == "other-model" else FAILING
+    )
+    record = _reviewed(review_scratch, "--judge", "--judge-model", OTHER_ALIAS)
+    assert (record.status, record.post) == ("completed", None)
+    assert f"Judge ({OTHER_ALIAS}): 1 sorted: 0 block, 1 fix" in Path(record.log_path).read_text()
+    assert code_host.writes() == []
 
 
 @pytest.mark.usefixtures("code_host")

@@ -335,7 +335,7 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
      not visible on the PR.
    - **Relative Effort:** 3/5
 
-9. [ ] **(390) Sort PR Findings Into Block, Fix, Skip and Drop** — Designed:
+9. [x] **(390) Sort PR Findings Into Block, Fix, Skip and Drop** — Designed:
    `390-slice.sort-pr-findings-into-block-fix-skip-and-drop.md`. Built before 388. Replaces the
    keep-or-drop answer of 389's judge. That judge is told never to weigh likelihood or effect, so
    every true finding is posted alike and a wrong drop is lost. The new pass is shown the diff and

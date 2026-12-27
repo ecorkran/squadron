@@ -1,0 +1,36 @@
+{
+ "case": "google-gemini-gemini-cli-9177",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The claim holds: `runCommand` passes no `env`, so install writes to the real `~/.gemini/extensions`. The final uninstall isn't in a `finally`, so a failed run on a developer machine or CI leaves `test-extension` installed, where later CLI runs can load it; this is limited to people running integration tests."
+  ],
+  "1": [
+   "FIX",
+   "`cleanup()` keeps the test directory when `KEEP_OUTPUT` is set (`test-helper.ts:373`), but the unconditional `rmSync` on line 52 deletes it anyway. Anyone debugging this test loses the files they asked to keep, and the fix is deleting the line and its import."
+  ],
+  "2": [
+   "SKIP",
+   "True that stdin stays open without input, but none of the current no-input calls (`list`, `update`, `uninstall`) reads stdin. It only affects a hypothetical future test, which would hit a timeout."
+  ],
+  "3": [
+   "SKIP",
+   "This is duplication in test-helper structure with no behavior effect."
+  ],
+  "4": [
+   "SKIP",
+   "The name overstates the test and the assertions could be tighter, but a failed or no-op update prints nothing that would normally contain `0.0.2`. This is test-strength and naming polish."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1068508,
+ "raw_output": "F1: FIX \u2014 The claim holds: `runCommand` passes no `env`, so install writes to the real `~/.gemini/extensions`. The final uninstall isn't in a `finally`, so a failed run on a developer machine or CI leaves `test-extension` installed, where later CLI runs can load it; this is limited to people running integration tests.\nF2: FIX \u2014 `cleanup()` keeps the test directory when `KEEP_OUTPUT` is set (`test-helper.ts:373`), but the unconditional `rmSync` on line 52 deletes it anyway. Anyone debugging this test loses the files they asked to keep, and the fix is deleting the line and its import.\nF3: SKIP \u2014 True that stdin stays open without input, but none of the current no-input calls (`list`, `update`, `uninstall`) reads stdin. It only affects a hypothetical future test, which would hit a timeout.\nF4: SKIP \u2014 This is duplication in test-helper structure with no behavior effect.\nF5: SKIP \u2014 The name overstates the test and the assertions could be tighter, but a failed or no-op update prints nothing that would normally contain `0.0.2`. This is test-strength and naming polish."
+}

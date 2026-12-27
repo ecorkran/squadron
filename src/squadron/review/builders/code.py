@@ -29,7 +29,7 @@ _ROUND_INSTRUCTIONS = (
 _EARLIER_FINDINGS_LABEL = "Earlier findings"
 
 
-def _fence_for(content: str) -> str:
+def fence_for(content: str) -> str:
     """A backtick fence guaranteed longer than any run of backticks in *content*.
 
     A fixed-length fence is not containment: content carrying a run of backticks at least
@@ -72,13 +72,13 @@ def _pr_block(pr_metadata: str, max_bytes: int) -> str:
 
     truncated = _truncate(pr_metadata, "pr", max_bytes)
     neutralized = _neutralize_label(truncated, _PR_BLOCK_LABEL)
-    fence = _fence_for(neutralized)
+    fence = fence_for(neutralized)
     return f"{_PR_BLOCK_LABEL}\n\n{fence}\n{neutralized}\n{fence}"
 
 
 def _round_instructions(earlier_findings: str) -> list[str]:
     """The two round-instruction paragraphs and the earlier findings in a labelled fence."""
-    fence = _fence_for(earlier_findings)
+    fence = fence_for(earlier_findings)
     return [
         *_ROUND_INSTRUCTIONS,
         f"{_EARLIER_FINDINGS_LABEL}:\n{fence}\n{earlier_findings}\n{fence}",

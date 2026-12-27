@@ -1,0 +1,21 @@
+{
+ "case": "dotnet-aspnetcore-59322",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  1,
+  2
+ ],
+ "decisions": {
+  "1": [
+   "SKIP",
+   "The coverage gap is real, since the exact-AAD tests use only short ASCII purposes, but it is only missing tests. `Measure7BitEncodedUIntLength` and `Write7BitEncodedInt` match `BinaryWriter`'s encoding, including for multi-byte lengths, and both the sizing and the writing use UTF-8 byte counts, so there is no behavior defect."
+  ],
+  "2": [
+   "SKIP",
+   "It is true that the `DataProtection` tests target only net10.0, but this is only missing test coverage. The `#else` constructor is the previous implementation moved unchanged, and the new one produces the same format, so the two builds do not diverge."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.0833599,
+ "raw_output": "F1: SKIP \u2014 The coverage gap is real, since the exact-AAD tests use only short ASCII purposes, but it is only missing tests. `Measure7BitEncodedUIntLength` and `Write7BitEncodedInt` match `BinaryWriter`'s encoding, including for multi-byte lengths, and both the sizing and the writing use UTF-8 byte counts, so there is no behavior defect.\nF2: SKIP \u2014 It is true that the `DataProtection` tests target only net10.0, but this is only missing test coverage. The `#else` constructor is the previous implementation moved unchanged, and the new one produces the same format, so the two builds do not diverge."
+}

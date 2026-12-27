@@ -1,0 +1,56 @@
+{
+ "case": "bluewave-labs-Checkmate-2883",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "The change adds the value comparison, and any HTTP monitor with `expectedValue` now skips `jsonPath` and compares the whole parsed body. On a JSON object, `equal` and `regex` report healthy services as down (except a regex that matches `[object Object]`), and `include` throws `TypeError`, so no result is recorded; mismatches also store code 500 with the success message."
+  ],
+  "1": [
+   "FIX",
+   "A Docker monitor whose input matches both a container name and an ID prefix (an uncommon hex-like name, even on the same container) is reported down without being inspected. `status` is assigned 404 and then `false`, so `code` is never set, and the message claims a match was used."
+  ],
+  "2": [
+   "FIX",
+   "Names are now allowed, so if a hex-like name such as `cafe` is removed, the prefix fallback can inspect an unrelated container and report it up, and multiple prefix matches are picked silently. It needs a hex-like input; the slashes-only case is rejected by the client regex, though the fallback is still worth restricting."
+  ],
+  "3": [
+   "SKIP",
+   "`useTheme` only reads context, so calling it a varying number of times inside `DataTable`'s render has no behavior effect today. The concern is structural."
+  ],
+  "4": [
+   "FIX",
+   "An incidents query with a count of 0 is an ordinary case, and passing `config` replaces all the defaults, so the table now shows a blank row instead of \"No data\"."
+  ],
+  "5": [
+   "FIX",
+   "An admin or superadmin (monitor create and edit are gated to those roles) can save a backtracking-heavy regex that, against a suitable response, stalls the server's event loop through the newly added matching. An invalid pattern makes every check of that monitor throw."
+  ],
+  "6": [
+   "FIX",
+   "At startup, one legacy monitor that fails `save()` validation stops the loop, the failure is ignored, and the remaining monitors keep a threshold like 0.6%, so a single failed check in the window marks them down. It needs an invalid legacy document."
+  ],
+  "7": [
+   "FIX",
+   "Users on non-English locales see the new incidents tooltip labels in English, while the rest of the table is translated."
+  ],
+  "8": [
+   "SKIP",
+   "Missing tests and a stale existing test file have no behavior effect."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.2929288,
+ "raw_output": "F1: BLOCK \u2014 The change adds the value comparison, and any HTTP monitor with `expectedValue` now skips `jsonPath` and compares the whole parsed body. On a JSON object, `equal` and `regex` report healthy services as down (except a regex that matches `[object Object]`), and `include` throws `TypeError`, so no result is recorded; mismatches also store code 500 with the success message.\nF2: FIX \u2014 A Docker monitor whose input matches both a container name and an ID prefix (an uncommon hex-like name, even on the same container) is reported down without being inspected. `status` is assigned 404 and then `false`, so `code` is never set, and the message claims a match was used.\nF3: FIX \u2014 Names are now allowed, so if a hex-like name such as `cafe` is removed, the prefix fallback can inspect an unrelated container and report it up, and multiple prefix matches are picked silently. It needs a hex-like input; the slashes-only case is rejected by the client regex, though the fallback is still worth restricting.\nF4: SKIP \u2014 `useTheme` only reads context, so calling it a varying number of times inside `DataTable`'s render has no behavior effect today. The concern is structural.\nF5: FIX \u2014 An incidents query with a count of 0 is an ordinary case, and passing `config` replaces all the defaults, so the table now shows a blank row instead of \"No data\".\nF6: FIX \u2014 An admin or superadmin (monitor create and edit are gated to those roles) can save a backtracking-heavy regex that, against a suitable response, stalls the server's event loop through the newly added matching. An invalid pattern makes every check of that monitor throw.\nF7: FIX \u2014 At startup, one legacy monitor that fails `save()` validation stops the loop, the failure is ignored, and the remaining monitors keep a threshold like 0.6%, so a single failed check in the window marks them down. It needs an invalid legacy document.\nF8: FIX \u2014 Users on non-English locales see the new incidents tooltip labels in English, while the rest of the table is translated.\nF9: SKIP \u2014 Missing tests and a stale existing test file have no behavior effect."
+}

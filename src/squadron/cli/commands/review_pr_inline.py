@@ -67,7 +67,7 @@ def _summary_body(
     marker = reviewed_marker(record.key, fetched.head_sha, review.verdict)
     budget = HOST_COMMENT_MAX_CHARS - len(visible) - len(marker) - 2 * len(_PART_JOIN)
     try:
-        block = unthreaded_block(record.key, fetched.head_sha, plan, budget)
+        block = unthreaded_block(record.key, fetched.head_sha, plan, budget, review.sort)
     except UnthreadedBudgetError as exc:
         raise _fail(f"cannot post the summary: {exc}") from exc
     unmarked = _PART_JOIN.join([visible, *([block] if block else [])])
@@ -110,6 +110,7 @@ def build_inline_plan(
         record.key,
         fetched.head_sha,
         review.model or UNKNOWN_MODEL,
+        review.sort,
     )
     unmarked, body = _summary_body(review, record, fetched, plan, live_head_sha)
     return InlinePlan(plan, unmarked, body, len(marked) - len(mine))

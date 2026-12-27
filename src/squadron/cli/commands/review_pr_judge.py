@@ -1,4 +1,4 @@
-"""``sq review pr --post --judge``: the CLI side of the PR judge (slice 389).
+"""``sq review pr --judge``: the CLI side of the PR judge (slices 389 and 390).
 
 ``recipes/pr_judge.py`` asks the question. This module checks the options, gives the judge
 a worktree and a review call, and says and saves what it decided. ``run_judge`` and
@@ -13,6 +13,8 @@ import hashlib
 import logging
 import shlex
 import uuid
+from collections import Counter
+from collections.abc import Sequence
 from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
@@ -22,16 +24,21 @@ from rich.console import Console
 from rich.markup import escape
 
 from squadron.cli.commands.refusal import refuse
+from squadron.codehost.git_refs import GIT_QUERY_TIMEOUT_SECONDS
 from squadron.codehost.models import FetchedRange, PullRequestRecord
 from squadron.codehost.worktree import ScratchWorktree, WorktreeError
-from squadron.config.keys import REVIEW_PR_JUDGE_MODEL_KEY
-from squadron.config.manager import get_config
+from squadron.config.manager import get_typed_config
 from squadron.core.file_write import write_new_file
 from squadron.core.process_runner import ProcessRunner, ProcessTimedOutError
-from squadron.metrology.recall_run_models import CombVerdict
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.recipes.comb_call import StageModel
-from squadron.recipes.model_ref import missing_key_reason, unusable_alias_reason
+from squadron.recipes.model_ref import (
+    RecipeRef,
+    ReviewModelError,
+    classify_review_model,
+    missing_key_reason,
+    unusable_alias_reason,
+)
 from squadron.recipes.pr_judge import (
     JudgeError,
     Judgement,
@@ -40,44 +47,64 @@ from squadron.recipes.pr_judge import (
     judge_review,
     judged_findings,
 )
+from squadron.recipes.recipe_search import production_recipe_dirs
+from squadron.recipes.sort_call import change_input
 from squadron.recipes.stage_config import stage_model
+from squadron.review.default_reviewer import PR_JUDGE_MODEL
+from squadron.review.finding_sort import SortAnswer
+from squadron.review.models import StructuredFinding
 from squadron.review.persistence import archive_existing_review
 from squadron.review.postable_review import PostableReview
 from squadron.review.review_client import run_review_with_profile
-from squadron.review.saved_pr_review import drop_findings
+from squadron.review.rounds.changed_lines import DIFF_FORMAT_FLAGS
+from squadron.review.saved_pr_review import apply_sort
 
 _logger = logging.getLogger(__name__)
 
 _ROLE = "judge"
-#: The verdicts whose findings get a line of their own (D8).
-_LISTED_VERDICTS = (CombVerdict.DROP, CombVerdict.UNDECIDED)
+#: The answers in the order their findings are printed (390 D9).
+_PRINT_ORDER = (
+    SortAnswer.BLOCK,
+    SortAnswer.FIX,
+    SortAnswer.UNDECIDED,
+    SortAnswer.SKIP,
+    SortAnswer.DROP,
+)
 _JSON_SUFFIX = ".json"
 
 
-def check_judge_options(*, judge: bool, post: bool, checkout_cwd: str) -> StageModel | None:
-    """The judge's model, or ``None`` without ``--judge``.
+def check_judge_options(
+    *, judge: bool, judge_model: str | None, checkout_cwd: str
+) -> StageModel | None:
+    """The judge's model, or ``None`` without ``--judge``: *judge_model*, or the default (390 D3).
 
     Every refusal here comes before any host or model call, so a review is never paid for
-    and then left unposted (D6).
+    and then left unsorted (389 D6).
     """
     if not judge:
+        if judge_model is not None:
+            raise refuse("--judge-model requires --judge", StartFailureKind.INVALID_PARAMETER)
         return None
-    if not post:
-        raise refuse("--judge requires --post", StartFailureKind.INVALID_PARAMETER)
-    # Read from the operator's checkout, so nothing a PR changes can pick the judge (D4).
-    configured = get_config(REVIEW_PR_JUDGE_MODEL_KEY, cwd=checkout_cwd)
-    alias = configured.strip() if isinstance(configured, str) else ""
-    if not alias:
-        raise refuse(
-            f"--judge needs a model: {REVIEW_PR_JUDGE_MODEL_KEY} is unset. Set it with "
-            f"`sq config set {REVIEW_PR_JUDGE_MODEL_KEY} ALIAS`.",
-            StartFailureKind.INVALID_PARAMETER,
-        )
+    alias = PR_JUDGE_MODEL if judge_model is None else judge_model
+    if (reason := _not_an_alias_reason(alias, checkout_cwd)) is not None:
+        raise refuse(reason, StartFailureKind.INVALID_PARAMETER)
     if (reason := unusable_alias_reason(_ROLE, alias)) is not None:
         raise refuse(reason, StartFailureKind.INVALID_PARAMETER)
     if (reason := missing_key_reason(_ROLE, alias)) is not None:
         raise refuse(reason, StartFailureKind.MISSING_CREDENTIAL)
     return stage_model(alias)
+
+
+def _not_an_alias_reason(name: str, checkout_cwd: str) -> str | None:
+    """Why *name* is not a model alias, or ``None``. A recipe is many calls; the judge is one."""
+    search_dirs = production_recipe_dirs(Path(checkout_cwd))
+    try:
+        ref = classify_review_model(name, profile_source=False, search_dirs=search_dirs)
+    except ReviewModelError as exc:
+        return f"the judge needs a model alias, not '{name}': {exc}"
+    if isinstance(ref, RecipeRef):
+        return f"the judge needs a model alias, not '{name}', which is a recipe ({ref.path})"
+    return None
 
 
 def run_judge(
@@ -97,6 +124,7 @@ def run_judge(
     """
     if not judged_findings(review):
         return Judgement.nothing_to_judge(model)
+    change = _change(runner, fetched, checkout_cwd)
     # D4: code from the worktree; conventions and config from the operator's checkout.
     review_call = partial(
         run_review_with_profile, convention_root=checkout_cwd, setting_sources_override=[]
@@ -107,7 +135,7 @@ def run_judge(
             judge_review(
                 review,
                 worktree=directory,
-                changed_paths=fetched.changed_paths,
+                change=change,
                 model=model,
                 review_call=review_call,
             )
@@ -128,47 +156,80 @@ def run_judge(
         return _judge_in(entered.path)
 
 
+def _change(runner: ProcessRunner, fetched: FetchedRange, checkout_cwd: str) -> str:
+    """The diff of the reviewed range as the judge is sent it (390 D4), or ``JudgeError``."""
+    # The operator's git settings must not change what the judge is sent.
+    argv = ["git", "diff", *DIFF_FORMAT_FLAGS, fetched.diff_range]
+    try:
+        result = runner.run(argv, cwd=checkout_cwd, timeout=GIT_QUERY_TIMEOUT_SECONDS)
+    except ProcessTimedOutError as exc:
+        raise _no_diff(f"git diff {fetched.diff_range} exceeded {exc.timeout}s") from exc
+    if result.returncode != 0:
+        raise _no_diff(f"git diff {fetched.diff_range} failed: {result.stderr.strip()}")
+    if not result.stdout.strip():
+        raise _no_diff(f"git diff {fetched.diff_range} is empty")
+    try:
+        max_file = get_typed_config("review.max_file_size_bytes", int, cwd=checkout_cwd)
+        max_total = get_typed_config("review.max_total_injection_bytes", int, cwd=checkout_cwd)
+    except ValueError as exc:
+        raise _no_diff(str(exc)) from exc
+    return change_input(result.stdout, max_file_chars=max_file, max_total_chars=max_total)
+
+
+def _no_diff(reason: str) -> JudgeError:
+    message = f"no diff to show the judge: {reason}"
+    _logger.warning(message)
+    return JudgeError(message)
+
+
 def apply_judgement(
     review: PostableReview, judgement: Judgement, *, review_file: Path | None, dry_run: bool
 ) -> PostableReview:
-    """Say what the judge decided, save it beside the review, and leave the dropped out.
+    """Sort *review* as the judge decided, say so, and save the answers beside the review.
 
     Raises ``JudgeError`` when the review was saved and its record cannot be written (D6).
     """
     console = Console(stderr=True)
-    _print_judgement(console, judgement)
-    if judgement.decisions and not dry_run:
+    if not judgement.sort.decisions:
+        console.print(escape(f"Judge ({judgement.alias}): nothing to judge"), soft_wrap=True)
+        return review
+    judged = apply_sort(review, judgement.sort)
+    # From the review before the sort, which still has the dropped findings.
+    _print_judgement(console, judgement, review.findings)
+    console.print(f"Verdict: {judged.verdict.value}")
+    if not dry_run:
         if review_file is None:
             message = "Judge verdicts not saved: there is no saved review to put them beside."
             _logger.warning(message)
             console.print(f"[yellow]{message}[/yellow]", soft_wrap=True)
         else:
-            path = _write_record(review, judgement, review_file)
+            path = _write_record(judged, judgement, review_file)
             console.print(f"Saved judge verdicts to {escape(str(path))}", soft_wrap=True)
-    return drop_findings(review, judgement.dropped_ids)
+    return judged
 
 
-def _print_judgement(console: Console, judgement: Judgement) -> None:
-    label = f"Judge ({judgement.alias})"
-    if not judgement.decisions:
-        console.print(escape(f"{label}: nothing to judge"), soft_wrap=True)
-        return
-    verdicts = [decision.verdict for decision in judgement.decisions.values()]
-    console.print(
-        escape(
-            f"{label}: {len(verdicts)} judged, {verdicts.count(CombVerdict.DROP)} dropped, "
-            f"{verdicts.count(CombVerdict.UNDECIDED)} undecided; cost {judgement.cost.cost_text()}"
-        ),
-        soft_wrap=True,
-    )
-    for finding_id, decision in judgement.decisions.items():
-        if decision.verdict not in _LISTED_VERDICTS:
-            continue
-        reason = f" — {decision.reason}" if decision.reason else ""
-        console.print(escape(f"  {finding_id} {decision.verdict.value}{reason}"), soft_wrap=True)
+def _print_judgement(
+    console: Console, judgement: Judgement, findings: Sequence[StructuredFinding]
+) -> None:
+    """The count of each answer, then every finding sent with its answer and reason (390 D9)."""
+    sent = [(f, judgement.sort.decisions[f.id]) for f in findings if f.id in judgement.sort.decisions]
+    counts = Counter(decision.answer for _, decision in sent)
+    counted = ", ".join(f"{counts[answer]} {answer.value.lower()}" for answer in SortAnswer)
+    cost = judgement.cost.cost_text()
+    lines = [f"Judge ({judgement.alias}): {len(sent)} sorted: {counted}; cost {cost}"]
+    for answer in _PRINT_ORDER:
+        for finding, decision in sent:
+            if decision.answer is not answer:
+                continue
+            where = f" {finding.location}" if finding.location else ""
+            lines.append(f"  {finding.id} {answer.value}{where} — {finding.summary}")
+            if decision.reason:
+                lines.append(f"    {decision.reason}")
+    for line in lines:
+        console.print(escape(line), soft_wrap=True)
 
 
-def _write_record(review: PostableReview, judgement: Judgement, review_file: Path) -> Path:
+def _write_record(judged: PostableReview, judgement: Judgement, review_file: Path) -> Path:
     """Write the judge record beside *review_file*, archiving an earlier one first (D7)."""
     path = judge_record_path(review_file)
     try:
@@ -176,7 +237,8 @@ def _write_record(review: PostableReview, judgement: Judgement, review_file: Pat
             judgement,
             review_file=review_file.name,
             review_sha256=hashlib.sha256(review_file.read_bytes()).hexdigest(),
-            reviewed_sha=review.reviewed_sha,
+            reviewed_sha=judged.reviewed_sha,
+            verdict=judged.verdict,
         )
         if not archive_existing_review(path):
             raise JudgeError(f"cannot write the judge record {path}: the earlier one is not archived")
@@ -192,8 +254,20 @@ def judge_failure(error: JudgeError, *, retry: str) -> typer.Exit:
     return refuse(f"Judge failed: {error}. Nothing was posted. {retry}")
 
 
-def new_review_retry(saved: Path | None, *, url: str, inline: bool, dry_run: bool) -> str:
-    """How to retry after a judge failed on a new review saved at *saved*, if it was."""
+def new_review_retry(
+    saved: Path | None,
+    *,
+    url: str,
+    judge_model: str | None,
+    post: bool,
+    inline: bool,
+    dry_run: bool,
+) -> str:
+    """How to retry after a judge failed on a new review saved at *saved*, if it was.
+
+    The command repeats the options as they were given, so a retry never posts what was not to
+    be posted.
+    """
     if saved is None:
         return "The review was not saved, so a retry is a new review."
     if saved.suffix != _JSON_SUFFIX:
@@ -201,10 +275,13 @@ def new_review_retry(saved: Path | None, *, url: str, inline: bool, dry_run: boo
             f"The review is saved at {saved}. --from reads only a --json review, "
             "so a retry is a new review."
         )
-    flags = ["--post", "--from", shlex.quote(str(saved)), "--judge"]
+    flags = ["--from", shlex.quote(str(saved)), "--judge"]
+    if judge_model is not None:
+        flags += ["--judge-model", shlex.quote(judge_model)]
+    if post:
+        flags.insert(0, "--post")
     if inline:
         flags.append("--inline")
-    # A preview must not be retried as a real post.
     if dry_run:
         flags.append("--dry-run")
     command = " ".join(["sq review pr", shlex.quote(url), *flags])

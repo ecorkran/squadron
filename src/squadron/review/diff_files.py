@@ -2,8 +2,15 @@
 
 from __future__ import annotations
 
+import logging
+from dataclasses import dataclass
+
 from squadron.review.models import DiffFileInjection
 
+_logger = logging.getLogger(__name__)
+
+#: How an injected diff is labelled in a prompt and named in a warning.
+DIFF_LABEL = "Git Diff"
 _FILE_HEADER_PREFIX = "diff --git "
 _NEW_PATH_SEPARATOR = " b/"
 # Label for a diff with no `diff --git` headers (hand-built input); it is one section.
@@ -69,6 +76,41 @@ def omit_all(sections: list[tuple[str, str]]) -> tuple[DiffFileInjection, ...]:
         DiffFileInjection(path=path, total_chars=len(section), injected_chars=0)
         for path, section in sections
     )
+
+
+@dataclass(frozen=True)
+class SizedDiff:
+    """A diff as it goes into a prompt: ``text`` is ``None`` when it was left out whole."""
+
+    text: str | None
+    files: tuple[DiffFileInjection, ...]
+
+
+def exceeds_total_limit(label: str, size: int, *, used_chars: int, max_total_chars: int) -> bool:
+    """Whether *size* more characters break the prompt's total limit; says so when they do."""
+    if used_chars + size <= max_total_chars:
+        return False
+    _logger.warning("Total injection limit reached (%dKB), skipping %s", max_total_chars // 1000, label)
+    return True
+
+
+def size_diff(
+    diff: str, *, max_file_chars: int, max_total_chars: int, used_chars: int = 0
+) -> SizedDiff:
+    """*diff* cut to the limits a prompt has: each file's section, then the whole (#278).
+
+    *used_chars* is what the prompt already holds of the total. A cut file and a diff left
+    out whole are each logged at WARNING and are in the per-file record.
+    """
+    sections = split_diff_by_file(diff)
+    capped, files = cap_sections(sections, max_file_chars)
+    if cut := [f.path for f in files if f.cut]:
+        _logger.warning("Truncated diff for %s", ", ".join(cut))
+    if exceeds_total_limit(
+        DIFF_LABEL, len(capped), used_chars=used_chars, max_total_chars=max_total_chars
+    ):
+        return SizedDiff(None, omit_all(sections))
+    return SizedDiff(capped, files)
 
 
 def describe_cut_files(files: tuple[DiffFileInjection, ...]) -> str | None:

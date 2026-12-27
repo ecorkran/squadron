@@ -1,0 +1,16 @@
+{
+ "case": "elastic-elasticsearch-133945",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "The diff adds no tests, but this is a coverage request with no behaviour effect. The buffer is clamped to [1, `numCentroids`] and refilled as centroids are popped (`DefaultIVFVectorsReader.java:247`), so a small ratio doesn't by itself cap the number of centroids that can be visited."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.06992989999999999,
+ "raw_output": "F1: SKIP \u2014 The diff adds no tests, but this is a coverage request with no behaviour effect. The buffer is clamped to [1, `numCentroids`] and refilled as centroids are popped (`DefaultIVFVectorsReader.java:247`), so a small ratio doesn't by itself cap the number of centroids that can be visited."
+}

@@ -1,0 +1,46 @@
+{
+ "case": "cline-cline-5177",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`commit()` rethrows (`CheckpointTracker.ts:195`) and the background `.then` has no `.catch`. A git failure with checkpoints enabled leaves an unhandled rejection and a checkpoint row with no hash; the harm from restoring such a row is covered in F5."
+  ],
+  "1": [
+   "BLOCK",
+   "`saveCheckpoint()` now returns before `git add .` finishes, so on a large repo with checkpoints enabled the next tool's edits or commands can be staged into this checkpoint. Restore and diff then silently give the wrong workspace state."
+  ],
+  "2": [
+   "BLOCK",
+   "Nothing serializes a pending commit against the next commit, the attempt-completion commit or a diff or reset. An `index.lock` failure is swallowed into an incomplete checkpoint or makes a commit throw, and overlapping nested-repo renames can re-enable `.git` directories while another `git add` is still staging."
+  ],
+  "3": [
+   "BLOCK",
+   "The callback picks the latest `checkpoint_created` row when the commit finishes, so if a second checkpoint starts while a slow first commit is pending, hashes land on the wrong row or one row gets none. A later restore from that row resets to the wrong state."
+  ],
+  "4": [
+   "BLOCK",
+   "The row is restorable before its hash arrives, and stays hashless if the commit fails. Restoring it takes the fallback at `index.ts:429-433`, which hard-resets to an older checkpoint and reports success, losing more work than the user chose to roll back."
+  ],
+  "5": [
+   "FIX",
+   "If a commit is still pending at cancel or restore, the old `Task`'s callback saves its stale, untruncated message array and can overwrite what the new `Task` wrote. The window is narrow, and a later save by the new task would rewrite the file."
+  ],
+  "6": [
+   "SKIP",
+   "Missing tests have no behavior effect of their own; the defects they would cover are listed above."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1735429,
+ "raw_output": "F1: FIX \u2014 `commit()` rethrows (`CheckpointTracker.ts:195`) and the background `.then` has no `.catch`. A git failure with checkpoints enabled leaves an unhandled rejection and a checkpoint row with no hash; the harm from restoring such a row is covered in F5.\nF2: BLOCK \u2014 `saveCheckpoint()` now returns before `git add .` finishes, so on a large repo with checkpoints enabled the next tool's edits or commands can be staged into this checkpoint. Restore and diff then silently give the wrong workspace state.\nF3: BLOCK \u2014 Nothing serializes a pending commit against the next commit, the attempt-completion commit or a diff or reset. An `index.lock` failure is swallowed into an incomplete checkpoint or makes a commit throw, and overlapping nested-repo renames can re-enable `.git` directories while another `git add` is still staging.\nF4: BLOCK \u2014 The callback picks the latest `checkpoint_created` row when the commit finishes, so if a second checkpoint starts while a slow first commit is pending, hashes land on the wrong row or one row gets none. A later restore from that row resets to the wrong state.\nF5: BLOCK \u2014 The row is restorable before its hash arrives, and stays hashless if the commit fails. Restoring it takes the fallback at `index.ts:429-433`, which hard-resets to an older checkpoint and reports success, losing more work than the user chose to roll back.\nF6: FIX \u2014 If a commit is still pending at cancel or restore, the old `Task`'s callback saves its stale, untruncated message array and can overwrite what the new `Task` wrote. The window is narrow, and a later save by the new task would rewrite the file.\nF7: SKIP \u2014 Missing tests have no behavior effect of their own; the defects they would cover are listed above."
+}

@@ -1,0 +1,31 @@
+{
+ "case": "elastic-elasticsearch-132077",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "With entitlements off (`es.entitlement.enableForTests` is set only for the `test` and `internalClusterTest` tasks), a leftover `TEST`-scope cluster reaches `revokeNodeGrants()` and hits an NPE on the null `POLICY_MANAGER`. It is test-only and rare, since `afterInternal` normally clears clusters, and needs only the same null guard `newNodeGrant` has."
+  ],
+  "1": [
+   "FIX",
+   "`afterInternal` clears `TEST`-scope clusters, so `testCluster` is normally null at `ESIntegTestCase.java:550` and the new revoke never runs. Grants pile up until the suite ends and can let a test access earlier clusters' directories; this affects only test entitlement checks, and the old code also kept them until class end."
+  ],
+  "2": [
+   "FIX",
+   "`dataDirs()`, `sharedDataDir()` and `repoDirs()` return `Path[]`, so the grant debug logs print array identity hashes instead of paths. This misleads anyone using those logs to diagnose a `NotEntitledException` in tests."
+  ],
+  "3": [
+   "SKIP",
+   "This only asks for more tests of test-framework code and has no behaviour effect."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1817275,
+ "raw_output": "F1: FIX \u2014 With entitlements off (`es.entitlement.enableForTests` is set only for the `test` and `internalClusterTest` tasks), a leftover `TEST`-scope cluster reaches `revokeNodeGrants()` and hits an NPE on the null `POLICY_MANAGER`. It is test-only and rare, since `afterInternal` normally clears clusters, and needs only the same null guard `newNodeGrant` has.\nF2: FIX \u2014 `afterInternal` clears `TEST`-scope clusters, so `testCluster` is normally null at `ESIntegTestCase.java:550` and the new revoke never runs. Grants pile up until the suite ends and can let a test access earlier clusters' directories; this affects only test entitlement checks, and the old code also kept them until class end.\nF3: FIX \u2014 `dataDirs()`, `sharedDataDir()` and `repoDirs()` return `Path[]`, so the grant debug logs print array identity hashes instead of paths. This misleads anyone using those logs to diagnose a `NotEntitledException` in tests.\nF4: SKIP \u2014 This only asks for more tests of test-framework code and has no behaviour effect."
+}

@@ -1,0 +1,31 @@
+{
+ "case": "langflow-ai-langflow-5896",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `get_result` holds `self._lock` (base.py:621) while both `_get_result` versions await `_log_transaction_async`, which re-acquires the same non-reentrant `asyncio.Lock` (base.py:637). Any run with a `flow_id` hangs at the first upstream result lookup, even with transaction storage disabled, because that check is only reached after the lock."
+  ],
+  "1": [
+   "FIX",
+   "Once the deadlock is gone, each `get_result` on a source with a pending log write waits for that database insert, under the vertex lock. This slows fan-out flows with a slow database when transaction storage is enabled; remove the gather along with the F1 fix."
+  ],
+  "2": [
+   "FIX",
+   "Once the deadlock is gone, cancelling a build during the `gather` or the lock wait also cancels log writes started by earlier calls, losing transaction records. It only happens on cancellation with writes still pending; drop the gather and both cancellation handlers."
+  ],
+  "3": [
+   "SKIP",
+   "It is true that the diff adds no tests, but a missing test has no behavior effect of its own; the defect it would catch is covered by F1."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.0992257,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `get_result` holds `self._lock` (base.py:621) while both `_get_result` versions await `_log_transaction_async`, which re-acquires the same non-reentrant `asyncio.Lock` (base.py:637). Any run with a `flow_id` hangs at the first upstream result lookup, even with transaction storage disabled, because that check is only reached after the lock.\nF2: FIX \u2014 Once the deadlock is gone, each `get_result` on a source with a pending log write waits for that database insert, under the vertex lock. This slows fan-out flows with a slow database when transaction storage is enabled; remove the gather along with the F1 fix.\nF3: FIX \u2014 Once the deadlock is gone, cancelling a build during the `gather` or the lock wait also cancels log writes started by earlier calls, losing transaction records. It only happens on cancellation with writes still pending; drop the gather and both cancellation handlers.\nF4: SKIP \u2014 It is true that the diff adds no tests, but a missing test has no behavior effect of its own; the defect it would catch is covered by F1."
+}

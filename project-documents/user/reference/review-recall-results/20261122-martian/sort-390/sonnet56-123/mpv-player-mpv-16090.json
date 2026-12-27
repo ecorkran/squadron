@@ -1,0 +1,51 @@
+{
+ "case": "mpv-player-mpv-16090",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`do_redraw` passes a zeroed `vo_frame` when `current_frame` is NULL, which `run_reconfig` leaves until the first frame arrives (`video/out/vo.c:627-628`). A redraw then (expose, resize, OSD) segfaults `gpu-next` for any video, flipped or not."
+  ],
+  "1": [
+   "FIX",
+   "Confirmed: `mp_image_copy_attributes` and the AVFrame round trip both drop `vflip`. A flipped file with a libavfilter `--vf`, or with the lavfi rotate inserted for a non-90\u00b0 angle, shows unflipped; only flipped files are affected."
+  ],
+  "2": [
+   "FIX",
+   "`FLIPPED` (4) mirrors horizontally, so flipped hardware-decoded files on `dmabuf-wayland` (a non-default VO) display wrongly. A vertical flip followed by clockwise rotation maps to `4 + ((2 - rotate/90) & 3)`."
+  ],
+  "3": [
+   "FIX",
+   "`dmabuf-wayland` applies the transform but lacks `VO_CAP_VFLIP`. Flipped hardware-decoded files therefore log a false \"not supported\" error and an unsupported-flip warning."
+  ],
+  "4": [
+   "FIX",
+   "The `libmpv` driver advertises `VO_CAP_VFLIP` for every backend, but `libmpv_sw.c` never reads `vflip`. Software render API clients playing flipped files get no flip and no fallback filter or warning."
+  ],
+  "5": [
+   "FIX",
+   "`video_screenshot` in `gpu-next` never sets the flip distortion, so video screenshots of a flipped file come out vertically inverted compared with playback."
+  ],
+  "6": [
+   "FIX",
+   "`mp_image_params_equal` ignores `vflip`, so a flip-only change does not reconfigure the VO, and the decoder wrapper restores the old value. This can leave stale flip state, for example between otherwise identical playlist files on the `vo_gpu` hwdec path or `dmabuf-wayland`."
+  ],
+  "7": [
+   "SKIP",
+   "Missing tests only, with no behavior effect; the underlying propagation defect is covered by F2."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.2211857,
+ "raw_output": "F1: BLOCK \u2014 `do_redraw` passes a zeroed `vo_frame` when `current_frame` is NULL, which `run_reconfig` leaves until the first frame arrives (`video/out/vo.c:627-628`). A redraw then (expose, resize, OSD) segfaults `gpu-next` for any video, flipped or not.\nF2: FIX \u2014 Confirmed: `mp_image_copy_attributes` and the AVFrame round trip both drop `vflip`. A flipped file with a libavfilter `--vf`, or with the lavfi rotate inserted for a non-90\u00b0 angle, shows unflipped; only flipped files are affected.\nF3: FIX \u2014 `FLIPPED` (4) mirrors horizontally, so flipped hardware-decoded files on `dmabuf-wayland` (a non-default VO) display wrongly. A vertical flip followed by clockwise rotation maps to `4 + ((2 - rotate/90) & 3)`.\nF4: FIX \u2014 `dmabuf-wayland` applies the transform but lacks `VO_CAP_VFLIP`. Flipped hardware-decoded files therefore log a false \"not supported\" error and an unsupported-flip warning.\nF5: FIX \u2014 The `libmpv` driver advertises `VO_CAP_VFLIP` for every backend, but `libmpv_sw.c` never reads `vflip`. Software render API clients playing flipped files get no flip and no fallback filter or warning.\nF6: FIX \u2014 `video_screenshot` in `gpu-next` never sets the flip distortion, so video screenshots of a flipped file come out vertically inverted compared with playback.\nF7: FIX \u2014 `mp_image_params_equal` ignores `vflip`, so a flip-only change does not reconfigure the VO, and the decoder wrapper restores the old value. This can leave stale flip state, for example between otherwise identical playlist files on the `vo_gpu` hwdec path or `dmabuf-wayland`.\nF8: SKIP \u2014 Missing tests only, with no behavior effect; the underlying propagation defect is covered by F2."
+}

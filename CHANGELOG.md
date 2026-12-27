@@ -17,6 +17,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - New recipe `sonnet-ember` for reviewing large or risky code changes: `sq review code --model sonnet-ember` adds `muse-ember` as a second reviewer to the default one. It needs `OPENROUTER_API_KEY`. No default changed. See [docs/PIPELINES.md](docs/PIPELINES.md#recipe-reviews).
+- `sq review pr --judge` works without `--post`: it prints and saves the sorted findings and writes nothing to the pull request. `--from FILE --judge` does the same for a saved review.
+- `--judge-model ALIAS` picks the judge for one run. Without it the judge is `sonnet`, so `--judge` needs no setup.
+
+### Changed
+- `sq review pr --judge` sorts the findings where it used to keep or drop them. Each `concern` and `fail` finding is Block (fix before the merge), Fix (worth fixing, does not hold the merge), Skip (one line in the summary, no thread) or Drop (not posted). Only a Block makes the verdict FAIL, and each thread says whether it blocks. The judge record file has `answer` where it had `verdict` for each finding, and the sorted verdict. See [docs/COMMANDS.md](docs/COMMANDS.md#review-pr).
+- `sq config unset` also removes a key squadron does not know, when it is in the file.
+
+### Removed
+- The config key `review.pr_judge_model`; use `--judge-model`. A config file that still has it gives a warning, and the default judge runs. Remove it with `sq config unset review.pr_judge_model` (add `--project` for the project's file).
 
 ### Fixed
 - `sq review pr --post --from FILE --drop` no longer posts PASS for a review that did not finish. It posts FAIL while a concern or fail finding is left, otherwise UNKNOWN (#424).

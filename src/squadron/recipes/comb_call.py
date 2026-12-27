@@ -53,6 +53,27 @@ def render_findings(findings: list[RecallFinding]) -> str:
     return "\n\n".join(blocks)
 
 
+async def call_stage(
+    template: ReviewTemplate,
+    inputs: dict[str, str],
+    *,
+    model: StageModel,
+    review_call: ReviewCall,
+) -> ReviewResult:
+    """Send *inputs* with the read-only tools and the settings of the stage's model."""
+    return await review_call(
+        template,
+        inputs,
+        profile=model.profile,
+        model=model.model,
+        allowed_tools=list(COMB_ALLOWED_TOOLS),
+        model_allows_tools=model.allows_tools,
+        effort=model.effort,
+        alias=model.alias,
+        max_output_tokens=model.max_output_tokens,
+    )
+
+
 @dataclass(frozen=True)
 class CombCallResult:
     """One comb call's review result and its parsed decisions (keyed ``F1..Fn``)."""
@@ -72,17 +93,7 @@ async def call_comb(
 ) -> CombCallResult:
     """Send *findings* to the comb with read-only tools; parse its decision lines."""
     inputs = {"findings": render_findings(findings), "changed_files": changed, "cwd": str(cwd)}
-    result = await review_call(
-        template,
-        inputs,
-        profile=model.profile,
-        model=model.model,
-        allowed_tools=list(COMB_ALLOWED_TOOLS),
-        model_allows_tools=model.allows_tools,
-        effort=model.effort,
-        alias=model.alias,
-        max_output_tokens=model.max_output_tokens,
-    )
+    result = await call_stage(template, inputs, model=model, review_call=review_call)
     ids = [finding_id_at(index) for index in range(len(findings))]
     return CombCallResult(result=result, parsed=parse_decisions(result.raw_output, ids))
 

@@ -69,10 +69,13 @@ def split_by_category(
     return tuple(gating), tuple(not_gating)
 
 
-def decisions_by_finding(
-    findings: Sequence[RecallFinding], positional: Mapping[str, CombDecision]
-) -> dict[str, CombDecision]:
-    """Map a comb's decisions, keyed by the ``F1..Fn`` it was shown, to the findings' ids."""
+def decisions_by_finding[D](
+    findings: Sequence[RecallFinding], positional: Mapping[str, D]
+) -> dict[str, D]:
+    """Map a comb's decisions, keyed by the ``F1..Fn`` it was shown, to the findings' ids.
+
+    The PR judge's answers are mapped the same way (390), so the decision type is open.
+    """
     return {
         finding.finding_id: positional[finding_id_at(index)]
         for index, finding in enumerate(findings)

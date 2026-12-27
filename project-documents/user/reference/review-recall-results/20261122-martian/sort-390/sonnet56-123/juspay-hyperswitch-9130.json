@@ -1,0 +1,26 @@
+{
+ "case": "juspay-hyperswitch-9130",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "With Hyperswitch-held Google Pay keys and Checkout's `network_tokenization` setting (added here to the shipped configs), a PAN_ONLY token now skips connector tokenization and fails at `checkout/transformers.rs:356-361` with \"missing cryptogram\". Before, it was tokenized by Checkout and authorized, and PAN_ONLY is an offered auth method, so this turns away legitimate payments."
+  ],
+  "1": [
+   "FIX",
+   "Every decrypted Google Pay authorization through Checkout sends `eci: \"06\"` and discards the token's `eci_indicator`, unlike the Apple Pay branch. This can misstate authentication (liability shift or interchange); pass the token's value through, with a fallback only if Checkout requires one."
+  ],
+  "2": [
+   "SKIP",
+   "Missing tests have no behavior effect of their own, and the concrete defects in these paths are covered by F1 and F2."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.2145123,
+ "raw_output": "F1: BLOCK \u2014 With Hyperswitch-held Google Pay keys and Checkout's `network_tokenization` setting (added here to the shipped configs), a PAN_ONLY token now skips connector tokenization and fails at `checkout/transformers.rs:356-361` with \"missing cryptogram\". Before, it was tokenized by Checkout and authorized, and PAN_ONLY is an offered auth method, so this turns away legitimate payments.\nF2: FIX \u2014 Every decrypted Google Pay authorization through Checkout sends `eci: \"06\"` and discards the token's `eci_indicator`, unlike the Apple Pay branch. This can misstate authentication (liability shift or interchange); pass the token's value through, with a fallback only if Checkout requires one.\nF3: SKIP \u2014 Missing tests have no behavior effect of their own, and the concrete defects in these paths are covered by F1 and F2."
+}

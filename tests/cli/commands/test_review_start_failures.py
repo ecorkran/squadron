@@ -22,8 +22,6 @@ from squadron.cli.background.start_failure import StartFailure
 from squadron.cli.background.start_hook import StartHook
 from squadron.cli.commands import review
 from squadron.cli.commands.review_start_checks import empty_scope_kind
-from squadron.config.keys import REVIEW_PR_JUDGE_MODEL_KEY
-from squadron.config.manager import set_config
 from squadron.integrations.context_forge import (
     ContextForgeError,
     ContextForgeNotAvailable,
@@ -91,14 +89,6 @@ def _client(**answers: object) -> Callable[[Path], AbstractContextManager[object
         for name, error in answers.items():
             getattr(client, name).side_effect = error
         return patch(CF, return_value=client)
-
-    return arrange
-
-
-def _judge(alias: str) -> Callable[[Path], AbstractContextManager[object]]:
-    def arrange(project: Path) -> AbstractContextManager[object]:
-        set_config(REVIEW_PR_JUDGE_MODEL_KEY, alias, project=True, cwd=str(project))
-        return nullcontext()
 
     return arrange
 
@@ -239,35 +229,40 @@ CASES = {
     "inline without a post": Case(
         Kind.INVALID_PARAMETER, ["pr", "7", "--inline"], "--inline requires --post", prefix=""
     ),
-    "a judge without a post": Case(
+    "a judge that is not used": Case(
         Kind.INVALID_PARAMETER,
-        ["pr", "7", "--judge"],
-        "--judge requires --post",
+        ["pr", "7", "--judge-model", "claude"],
+        "--judge-model requires --judge",
         prefix="",
         on_stderr=True,
     ),
-    "no judge set": Case(
+    "a recipe as the judge": Case(
         Kind.INVALID_PARAMETER,
-        ["pr", "7", "--post", "--judge"],
-        f"--judge needs a model: {REVIEW_PR_JUDGE_MODEL_KEY} is unset.",
+        ["pr", "7", "--judge", "--judge-model", "checked"],
+        "the judge needs a model alias, not 'checked', which is a recipe",
+        prefix="",
+        on_stderr=True,
+    ),
+    "an unknown judge": Case(
+        Kind.INVALID_PARAMETER,
+        ["pr", "7", "--judge", "--judge-model", "nosuch"],
+        "the judge needs a model alias, not 'nosuch'",
         prefix="",
         on_stderr=True,
     ),
     "a judge without tools": Case(
         Kind.INVALID_PARAMETER,
-        ["pr", "7", "--post", "--judge"],
+        ["pr", "7", "--post", "--judge", "--judge-model", "blind"],
         "judge 'blind' has tool_use = false",
         prefix="",
         on_stderr=True,
-        during=_judge("blind"),
     ),
     "a judge without its key": Case(
         Kind.MISSING_CREDENTIAL,
-        ["pr", "7", "--post", "--judge"],
+        ["pr", "7", "--post", "--judge", "--judge-model", "keyed"],
         f"judge 'keyed' needs {KEY_VARIABLE}, which is unset or empty",
         prefix="",
         on_stderr=True,
-        during=_judge("keyed"),
     ),
 }
 

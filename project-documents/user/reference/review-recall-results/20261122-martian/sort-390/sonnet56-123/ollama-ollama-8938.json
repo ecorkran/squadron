@@ -1,0 +1,26 @@
+{
+ "case": "ollama-ollama-8938",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "True that the value only seeds `NumCtx` and request or Modelfile options can override it, which is evidently how a default is meant to work. Only the comment and an `AsMap` description are wrong, and that description is not in any help output I found, so it has no behavior effect."
+  ],
+  "1": [
+   "FIX",
+   "`serveCmd`'s `appendEnvDocs` list in `cmd/cmd.go` omits `OLLAMA_CONTEXT_LENGTH`, so anyone running `ollama serve --help` cannot discover the new setting. It is a one-line addition (word it as the default context length); the missing docs are secondary."
+  ],
+  "2": [
+   "FIX",
+   "Setting `OLLAMA_CONTEXT_LENGTH=0` logs \"context length is less than 0\", which is misleading, and it repeats because `DefaultOptions()` runs per request. Only misconfigured servers hit this and the 2048 fallback is correct; the constant and export points are style only."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.057804600000000005,
+ "raw_output": "F1: SKIP \u2014 True that the value only seeds `NumCtx` and request or Modelfile options can override it, which is evidently how a default is meant to work. Only the comment and an `AsMap` description are wrong, and that description is not in any help output I found, so it has no behavior effect.\nF2: FIX \u2014 `serveCmd`'s `appendEnvDocs` list in `cmd/cmd.go` omits `OLLAMA_CONTEXT_LENGTH`, so anyone running `ollama serve --help` cannot discover the new setting. It is a one-line addition (word it as the default context length); the missing docs are secondary.\nF3: FIX \u2014 Setting `OLLAMA_CONTEXT_LENGTH=0` logs \"context length is less than 0\", which is misleading, and it repeats because `DefaultOptions()` runs per request. Only misconfigured servers hit this and the 2048 fallback is correct; the constant and export points are style only."
+}

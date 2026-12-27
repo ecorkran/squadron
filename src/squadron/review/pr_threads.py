@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from squadron.review.cited_paths import location_path, location_span
+from squadron.review.finding_sort import FindingSort, SortAnswer, SortDecision
 from squadron.review.models import StructuredFinding
 from squadron.review.pr_markers import finding_id, neutralize_marker, parse_thread_marker, thread_marker
 from squadron.review.pr_thread_placement import (
@@ -64,6 +65,7 @@ class AlreadyPosted:
 
     finding: StructuredFinding
     urls: tuple[str, ...]
+    finding_id: str
 
 
 @dataclass(frozen=True)
@@ -84,6 +86,11 @@ class ThreadPlan:
     summary_only: tuple[SummaryOnly, ...]
 
 
+#: How the first visible line of a sorted finding's thread starts (390 D7).
+_BLOCKS_LABEL = "blocks merge"
+_DOES_NOT_BLOCK_LABEL = "does not block"
+
+
 def thread_body(
     finding: StructuredFinding,
     *,
@@ -92,20 +99,29 @@ def thread_body(
     fid: str,
     line: int,
     model: str,
+    decision: SortDecision | None = None,
 ) -> str:
     """The first comment of a thread, laid out as D10 gives it.
+
+    With the judge's *decision* it says whether the finding blocks the merge in place of the
+    reviewer's severity, and gives the judge's reason (390 D7).
 
     The ``Cited:`` line appears only when the cited location is a range or names a
     different line than the thread's. Free text goes through ``neutralize_marker`` so the
     body holds exactly one marker.
     """
+    label = finding.severity
+    if decision is not None:
+        blocks = decision.treated_as is SortAnswer.BLOCK
+        label = _BLOCKS_LABEL if blocks else _DOES_NOT_BLOCK_LABEL
     lines = [
         thread_marker(pr_key, sha, fid),
-        f"**[{finding.severity}]** {neutralize_marker(finding.category)} — "
-        f"{neutralize_marker(finding.summary)}",
+        f"**[{label}]** {neutralize_marker(finding.category)} — {neutralize_marker(finding.summary)}",
     ]
     if finding.description.strip():
         lines += ["", neutralize_marker(finding.description.strip())]
+    if decision is not None and (reason := decision.posted_reason):
+        lines += ["", neutralize_marker(reason)]
     if finding.location and _cites_elsewhere(finding.location, line):
         lines += ["", f"Cited: `{neutralize_marker(finding.location)}`"]
     lines += [
@@ -154,17 +170,24 @@ def plan_threads(
     pr_key: str,
     sha: str,
     model: str,
+    sort: FindingSort | None = None,
 ) -> ThreadPlan:
     """Decide, for each finding, a new thread, an existing one, or the summary only.
 
     ``existing`` is the operator's own threads; the caller filters by author. Two
-    findings on one line give two threads.
+    findings on one line give two threads. A finding *sort* skips gets none, also when an
+    earlier post opened one for it (390 D7).
     """
     planned: list[PlannedThread] = []
     already: list[AlreadyPosted] = []
     summary_only: list[SummaryOnly] = []
     for finding in findings:
-        placement = place_finding(finding, added_lines)
+        decision = None if sort is None else sort.decisions.get(finding.id)
+        placement = (
+            SummaryOnlyReason.SKIPPED
+            if decision is not None and decision.treated_as is SortAnswer.SKIP
+            else place_finding(finding, added_lines)
+        )
         if isinstance(placement, SummaryOnlyReason):
             summary_only.append(SummaryOnly(finding, placement, _summary_only_id(finding, added_lines)))
             continue
@@ -172,8 +195,10 @@ def plan_threads(
         fid = finding_id(path, finding.summary)
         matches = _matching_threads(path, line, fid, existing)
         if matches:
-            already.append(AlreadyPosted(finding, tuple(t.url for t in matches)))
+            already.append(AlreadyPosted(finding, tuple(t.url for t in matches), fid))
             continue
-        body = thread_body(finding, pr_key=pr_key, sha=sha, fid=fid, line=line, model=model)
+        body = thread_body(
+            finding, pr_key=pr_key, sha=sha, fid=fid, line=line, model=model, decision=decision
+        )
         planned.append(PlannedThread(path, line, body, fid, finding))
     return ThreadPlan(tuple(planned), tuple(already), tuple(summary_only))

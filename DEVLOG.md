@@ -13,6 +13,33 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261226
 
+
+**p6: devlog-4**
+- branch-0:branch-0: PASS
+- implement-1:cf-op-0: PASS
+- implement-1:cf-op-1: PASS
+- implement-1:cf-op-2: PASS
+- implement-1:cf-op-3: PASS
+- implement-1:dispatch-4: PASS
+- implement-1:review-5: PASS (verdict: CONCERNS)
+- implement-1:checkpoint-6: PASS
+- implement-1:commit-7: PASS
+- close-out:dispatch-0: PASS
+- revise-code:dispatch-0: PASS
+- revise-code:review-1: PASS (verdict: CONCERNS)
+- revise-code:commit-2: PASS
+- revise-code:dispatch-3: PASS
+- revise-code:review-4: PASS (verdict: PASS)
+- revise-code:commit-5: PASS
+
+### Slice 390: Sort PR Findings Into Block, Fix, Skip and Drop — Implementation Complete
+
+- **Delivered:** `sq review pr --judge` gives each `concern` and `fail` finding one of four answers. Block and Fix are posted, with threads that say whether they block; a Skip is one line in the summary; a Drop is not posted. Only a Block makes the verdict `FAIL`. It also works without `--post` and with `--from`.
+- **The judge:** `sonnet` by default, `--judge-model` for another one. The config key `review.pr_judge_model` is gone, and `sq config unset` now removes keys squadron does not know.
+- **Measured on the 123 pull requests:** 231 of the 248 bugs the reviews found are in Block or Fix (the bar was 230, the trial had 236), 17 in Skip, none of them high or critical, and no answer was missing. One run, $15.16 at list price. Details: `RESULTS.md` in `review-recall-results/20261122-martian/`.
+- **For 388:** `check_judge_options`, `run_judge` and `apply_judgement`; the returned review's verdict says whether to hold the pull request. In the live run `haiku` answered Fix where `sonnet` answered Block, for a new function with no caller yet, so the choice of judge matters.
+- **Checks:** 15,072 tests pass. The live run used draft pull request #443, now closed.
+
 ### Release 0.26.6
 
 - **Contents:** pipelines, recipes and review templates are read with the faster YAML parser (#437). CI and tests: parallel tests (#436), test isolation (#438), tests split over two machines and the named Python versions tested (#439).

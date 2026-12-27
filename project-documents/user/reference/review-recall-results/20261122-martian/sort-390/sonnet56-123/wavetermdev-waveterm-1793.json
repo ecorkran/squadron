@@ -1,0 +1,56 @@
+{
+ "case": "wavetermdev-waveterm-1793",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: WSL runs `connserver --router`, and `HandleClientProxyAuth` rejects `authenticatetoken` with \"connection not authenticated\". Every wsh-enabled WSL shell therefore loses the JWT that the old command prefix supplied, along with its env vars and init script, so `wsh` stops working."
+  ],
+  "1": [
+   "FIX",
+   "`blockcontroller.go:544` checks `conn.WshEnabled` rather than `connUnion.WshEnabled`, so a `cmd:nowsh` block on a wsh-enabled SSH connection is still given a JWT and swap token, against its opt-out. Only blocks that set `cmd:nowsh` are affected."
+  ],
+  "2": [
+   "FIX",
+   "A local `cmd:nowsh` block leaves `ShellPath` empty, so `StartLocalShellProc` uses the detected default shell and ignores `term:localshellpath` from block meta or settings. This is a regression limited to `cmd:nowsh` blocks."
+  ],
+  "3": [
+   "FIX",
+   "When `conn:shellpath` names a different shell from the remote login shell (SSH or WSL), the init script is picked for the login shell but runs in the configured one."
+  ],
+  "4": [
+   "FIX",
+   "A `\"[conn]\"` override of `cmd:env` or `cmd:cwd` is silently ignored, although the new `wtypemeta.go` comment says these keys can be nested there and init scripts do honor it."
+  ],
+  "5": [
+   "FIX",
+   "One env name such as `my-var` from `cmd:env` or the env file makes `wsh token` fail to encode, so the shell silently gets no env vars, JWT or init script. It needs an unusual name, but the old direct passing did not lose everything this way."
+  ],
+  "6": [
+   "FIX",
+   "If reading the env file fails, the block now starts without the file's vars or `cmd:env`, and the error appears only in the server log, not the block log. The old `cmd` path aborted the start."
+  ],
+  "7": [
+   "FIX",
+   "`WslConn.Debugf` calls `blocklogger.Infof`, so the packed swap token goes into the block log even with verbose logging off. The token is single-use and expires in 5 minutes, which limits exposure; other lines also log the token or the command containing it."
+  ],
+  "8": [
+   "SKIP",
+   "Missing tests have no behavior effect. Separately, and not raised by any finding, `cmd` blocks run `shell -c` without the rc files that call `wsh token`, so with `cmdOpts.Env` removed they appear to get no `cmd:env`, env file or JWT on local or SSH; this should be treated as merge-blocking."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.34389759999999997,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: WSL runs `connserver --router`, and `HandleClientProxyAuth` rejects `authenticatetoken` with \"connection not authenticated\". Every wsh-enabled WSL shell therefore loses the JWT that the old command prefix supplied, along with its env vars and init script, so `wsh` stops working.\nF2: FIX \u2014 `blockcontroller.go:544` checks `conn.WshEnabled` rather than `connUnion.WshEnabled`, so a `cmd:nowsh` block on a wsh-enabled SSH connection is still given a JWT and swap token, against its opt-out. Only blocks that set `cmd:nowsh` are affected.\nF3: FIX \u2014 A local `cmd:nowsh` block leaves `ShellPath` empty, so `StartLocalShellProc` uses the detected default shell and ignores `term:localshellpath` from block meta or settings. This is a regression limited to `cmd:nowsh` blocks.\nF4: FIX \u2014 When `conn:shellpath` names a different shell from the remote login shell (SSH or WSL), the init script is picked for the login shell but runs in the configured one.\nF5: FIX \u2014 A `\"[conn]\"` override of `cmd:env` or `cmd:cwd` is silently ignored, although the new `wtypemeta.go` comment says these keys can be nested there and init scripts do honor it.\nF6: FIX \u2014 One env name such as `my-var` from `cmd:env` or the env file makes `wsh token` fail to encode, so the shell silently gets no env vars, JWT or init script. It needs an unusual name, but the old direct passing did not lose everything this way.\nF7: FIX \u2014 If reading the env file fails, the block now starts without the file's vars or `cmd:env`, and the error appears only in the server log, not the block log. The old `cmd` path aborted the start.\nF8: FIX \u2014 `WslConn.Debugf` calls `blocklogger.Infof`, so the packed swap token goes into the block log even with verbose logging off. The token is single-use and expires in 5 minutes, which limits exposure; other lines also log the token or the command containing it.\nF9: SKIP \u2014 Missing tests have no behavior effect. Separately, and not raised by any finding, `cmd` blocks run `shell -c` without the rc files that call `wsh token`, so with `cmdOpts.Env` removed they appear to get no `cmd:env`, env file or JWT on local or SSH; this should be treated as merge-blocking."
+}

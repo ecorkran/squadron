@@ -38,7 +38,7 @@ from squadron.review.coverage import (
     impose_output_coverage,
     load_coverage_limits,
 )
-from squadron.review.diff_files import cap_sections, describe_cut_files, omit_all, split_diff_by_file
+from squadron.review.diff_files import DIFF_LABEL, describe_cut_files, exceeds_total_limit, size_diff
 from squadron.review.document_injection import (
     NUMBERED_NOTE,
     number_lines,
@@ -607,24 +607,19 @@ def _inject_file_contents(
     injected_files: list[InjectedFile] = []
     total_size = 0
 
-    def _add_injection(label: str, content: str, *, cap: bool = True) -> bool:
-        """Add content to injections, respecting total limit. Returns False if full.
-
-        ``cap=False`` is for content already capped per file (the diff, #278).
-        """
+    def _append(label: str, content: str) -> None:
         nonlocal total_size
-        if cap:
-            content = _truncate(content, label, max_file_size)
-        file_size = len(content)
-        if total_size + file_size > max_total_injection:
-            _logger.warning(
-                "Total injection limit reached (%dKB), skipping %s",
-                max_total_injection // 1000,
-                label,
-            )
-            return False
-        total_size += file_size
+        total_size += len(content)
         injections.append(f"### {label}\n\n```\n{content}\n```")
+
+    def _add_injection(label: str, content: str) -> bool:
+        """Add content to injections, respecting total limit. Returns False if full."""
+        content = _truncate(content, label, max_file_size)
+        if exceeds_total_limit(
+            label, len(content), used_chars=total_size, max_total_chars=max_total_injection
+        ):
+            return False
+        _append(label, content)
         return True
 
     # Inject file contents for regular input keys. Skipped when the run has a reader
@@ -683,19 +678,16 @@ def _inject_file_contents(
             diff_injection = DiffInjection(total_chars=0, injected_chars=0)
         else:
             # #278: review.max_file_size_bytes caps each file's section, not the whole diff.
-            sections = split_diff_by_file(diff_content)
-            capped_diff, file_record = cap_sections(sections, max_file_size)
-            if any(f.cut for f in file_record):
-                _logger.warning(
-                    "Truncated diff for %s",
-                    ", ".join(f.path for f in file_record if f.cut),
-                )
-            if _add_injection("Git Diff", capped_diff, cap=False):
-                diff_injection = DiffInjection.from_files(file_record)
-            else:
-                # D3: dropped entirely by the total-injection limit. The model saw none of
-                # it, the worst case of the same fact _add_injection already detected.
-                diff_injection = DiffInjection.from_files(omit_all(sections))
+            sized = size_diff(
+                diff_content,
+                max_file_chars=max_file_size,
+                max_total_chars=max_total_injection,
+                used_chars=total_size,
+            )
+            # D3: a diff the total limit dropped entirely is recorded as omitted files.
+            diff_injection = DiffInjection.from_files(sized.files)
+            if sized.text is not None:
+                _append(DIFF_LABEL, sized.text)
 
     # Handle files glob input — resolve and inject matching files
     files_glob = inputs.get("files") if include_bodies else None

@@ -1,0 +1,26 @@
+{
+ "case": "sveltejs-svelte-16232",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `module.scope.references` is a `Map`, so `.keys().some(...)` needs iterator helpers, which Node 18 and 20 lack despite `engines: node >=18`. On those versions, compiling any non-runes component without `runes={false}`, the default legacy path, throws a `TypeError`."
+  ],
+  "1": [
+   "SKIP",
+   "True: `runtime-runes` forces `runes: true` (`shared.ts:161`), and the `-explicit-false` sample stops before the new scans, so none of the samples exercises the fallback. This is a test-coverage gap only, including the `-export-let` expectation that would be wrong under legacy mode, and has no effect on shipped behaviour."
+  ],
+  "2": [
+   "FIX",
+   "Confirmed: `export var` props and top-level `$:` statements still give `maybe_runes: true`. By default, such legacy components with no `export let`, `$$props` or `$$restProps` lose coarse-grained dependency wrapping, so template calls or member reads can update on state that legacy mode would not have tracked."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.11713570000000001,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `module.scope.references` is a `Map`, so `.keys().some(...)` needs iterator helpers, which Node 18 and 20 lack despite `engines: node >=18`. On those versions, compiling any non-runes component without `runes={false}`, the default legacy path, throws a `TypeError`.\nF2: SKIP \u2014 True: `runtime-runes` forces `runes: true` (`shared.ts:161`), and the `-explicit-false` sample stops before the new scans, so none of the samples exercises the fallback. This is a test-coverage gap only, including the `-export-let` expectation that would be wrong under legacy mode, and has no effect on shipped behaviour.\nF3: FIX \u2014 Confirmed: `export var` props and top-level `$:` statements still give `maybe_runes: true`. By default, such legacy components with no `export let`, `$$props` or `$$restProps` lose coarse-grained dependency wrapping, so template calls or member reads can update on state that legacy mode would not have tracked."
+}

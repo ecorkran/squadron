@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from squadron.review.finding_sort import FindingSort
 from squadron.review.models import ReviewResult, StructuredFinding, Verdict
 
 
@@ -26,6 +27,9 @@ class PostableReview:
 
     ``complete`` is false for a recipe review with a failed stage, which a post never
     shows as PASS (389 D5, #424), and ``None`` for a saved file that does not say.
+
+    ``sort`` is the judge's answers, set by ``apply_sort``; without it a review is posted
+    as the reviewer left it.
     """
 
     reviewed_sha: str
@@ -34,6 +38,7 @@ class PostableReview:
     findings: list[StructuredFinding]
     total_findings: int
     complete: bool | None
+    sort: FindingSort | None = None
 
     @classmethod
     def from_result(cls, result: ReviewResult, reviewed_sha: str) -> PostableReview:

@@ -14,23 +14,32 @@ import pytest
 
 from squadron.cli.commands.review_pr import PrTarget
 from squadron.codehost.models import PullRequestRecord
-from squadron.config.keys import REVIEW_PR_JUDGE_MODEL_KEY
-from squadron.config.manager import set_config
 from squadron.core.models import Effort
+from squadron.core.process_runner import ProcessResult
 from squadron.models import aliases
 from squadron.models.aliases import ModelAlias
 from squadron.recipes.comb_call import StageModel
-from squadron.review.models import ReviewFinding, ReviewResult, StructuredFinding, Verdict
-from squadron.review.parsers import verdict_from_severities
+from squadron.review.default_reviewer import PR_JUDGE_MODEL
+from squadron.review.models import (
+    ReviewFinding,
+    ReviewResult,
+    Severity,
+    StructuredFinding,
+    Verdict,
+)
+from squadron.review.parsers import verdict_from_findings, verdict_from_severities
 from squadron.review.persistence import save_review_result
 from squadron.review.postable_review import PostableReview
 from squadron.review.rules import RulesSource
 from squadron.review.templates import ReviewTemplate
-from tests.cli.pr_post_support import RECORD, stub_review_result
+from tests.cli.pr_inline_support import finding
+from tests.cli.pr_post_support import RECORD, Script, ok, stub_review_result
 from tests.recipes.support import Scripted, ScriptedReviewCall, decisions_text, review_result
 
 KEY_VARIABLE = "OPENROUTER_API_KEY"
 JUDGE_ALIAS = "judge-ok"
+#: ``--judge`` with the scripted judge.
+JUDGE_OPTIONS = ("--judge", "--judge-model", JUDGE_ALIAS)
 JUDGE_ALIASES: dict[str, ModelAlias] = {
     JUDGE_ALIAS: {
         "profile": "openrouter",
@@ -42,6 +51,35 @@ JUDGE_ALIASES: dict[str, ModelAlias] = {
     "judge-lost": {"profile": "no-such-profile", "model": "vendor/lost"},
 }
 
+#: Each refusal of the judge's options (390 D3): the options, the key variable's value, and
+#: what the message names.
+REFUSED_JUDGES = [
+    pytest.param(["--judge-model", JUDGE_ALIAS], "dummy", "requires --judge", id="without-judge"),
+    pytest.param(
+        ["--judge", "--judge-model", "sonnet-high-behavior"],
+        "dummy",
+        "needs a model alias, not 'sonnet-high-behavior', which is a recipe",
+        id="recipe",
+    ),
+    pytest.param(
+        ["--judge", "--judge-model", "no-such-alias"],
+        "dummy",
+        "needs a model alias, not 'no-such-alias'",
+        id="unknown",
+    ),
+    pytest.param(["--judge", "--judge-model", ""], "dummy", "needs a model alias, not ''", id="empty"),
+    pytest.param(
+        ["--judge", "--judge-model", "judge-lost"],
+        "dummy",
+        "'no-such-profile' not found",
+        id="no-profile",
+    ),
+    pytest.param(
+        ["--judge", "--judge-model", "judge-blind"], "dummy", "has tool_use = false", id="no-tools"
+    ),
+    pytest.param(JUDGE_OPTIONS, "", f"needs {KEY_VARIABLE}", id="empty-key"),
+]
+
 JUDGE_MODEL = StageModel(
     alias="judge-1",
     model="vendor/judge",
@@ -52,6 +90,24 @@ JUDGE_MODEL = StageModel(
 )
 
 REVIEWED_SHA = "a" * 40
+
+#: What the scripted ``git diff`` of the reviewed range prints.
+CHANGE = """\
+diff --git a/src/a.py b/src/a.py
+--- a/src/a.py
++++ b/src/a.py
+@@ -1 +1 @@
+-value = 1
++value = 2
+"""
+
+
+def judged_diff(outcome: ProcessResult | Exception | None = None) -> Script:
+    """The judge's own ``git diff``, for a scripted run that reaches the judge.
+
+    It goes after ``resolve_script()``, whose ``--name-only`` entry must be used first.
+    """
+    return [(["git", "diff"], outcome if outcome is not None else ok(CHANGE))]
 
 
 def judge_finding(
@@ -91,15 +147,35 @@ def use_judge_aliases(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr("squadron.config.manager.user_config_path", lambda: user_file)
 
 
-def configure_judge(checkout: Path, alias: str = JUDGE_ALIAS) -> None:
-    set_config(REVIEW_PR_JUDGE_MODEL_KEY, alias, project=True, cwd=str(checkout))
+FAIL = finding("a fail", "src/a.py:1", Severity.FAIL)
+CONCERN = finding("a false concern", "src/a.py:1")
+NOTE = finding("a note", "src/a.py:1", Severity.NOTE)
+
+
+@dataclass
+class FakeReview:
+    """Stands in for the review run, noting the directory each one was given."""
+
+    findings: tuple[ReviewFinding, ...] = (FAIL, CONCERN, NOTE)
+    cwds: list[str] = field(default_factory=list[str])
+
+    def __call__(
+        self, _type: str, inputs: dict[str, str], *_args: object, **_kwargs: object
+    ) -> ReviewResult:
+        self.cwds.append(inputs["cwd"])
+        return stub_review_result(
+            verdict=verdict_from_findings(list(self.findings)), findings=list(self.findings)
+        )
 
 
 class JudgeCall(ScriptedReviewCall):
-    """The scripted judge call; ``on_call`` runs while the call is being made."""
+    """The scripted judge call; ``on_call`` runs while the call is being made.
+
+    It answers for ``JUDGE_ALIAS`` and for the default judge.
+    """
 
     def __init__(self) -> None:
-        super().__init__({JUDGE_ALIAS: []})
+        super().__init__({JUDGE_ALIAS: [], PR_JUDGE_MODEL: []})
         self.kwargs: list[dict[str, Any]] = []
         self.on_call: Callable[[], None] = lambda: None
 
@@ -128,7 +204,8 @@ class JudgeHarness:
         self.returns(review_result([], raw=decisions_text(*pairs), cost=0.04))
 
     def returns(self, outcome: Scripted) -> None:
-        self.call.script[JUDGE_ALIAS] = [outcome]
+        for alias in self.call.script:
+            self.call.script[alias] = [outcome]
 
     def sent(self) -> str:
         """The findings text of the one judge call made."""

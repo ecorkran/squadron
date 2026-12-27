@@ -207,14 +207,15 @@ def unset_config(
 ) -> bool:
     """Remove a config key from the user or project TOML file.
 
-    Returns True if the key was present and removed, False if not found.
+    Returns True if the key was present and removed, False if not found. A key squadron no
+    longer knows is removed too, since a file may still have it; one that is not in the
+    file either raises ``KeyError``.
     """
-    if key not in CONFIG_KEYS:
-        raise KeyError(f"Unknown config key: {key}")
-
     path = project_config_path(cwd) if project else user_config_path()
     existing = _read_toml(path)
     if key not in existing:
+        if key not in CONFIG_KEYS:
+            raise KeyError(f"Unknown config key: {key}")
         return False
 
     del existing[key]

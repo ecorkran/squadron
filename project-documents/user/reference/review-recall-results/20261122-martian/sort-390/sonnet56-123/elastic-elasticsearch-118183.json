@@ -1,0 +1,21 @@
+{
+ "case": "elastic-elasticsearch-118183",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `MultiDenseVectorScriptDocValuesTests` lines 179, 182, 203, 206, 229 and 255 still expect the old \"multi-vector\" text, but the change reworded both messages. Those four tests will fail on any snapshot test run, where the `rank_vectors` feature flag is on, so merging breaks the build."
+  ],
+  "1": [
+   "SKIP",
+   "The inconsistency is real, but it only affects the wording of error messages on a feature-flagged field type. Exception types and behaviour are unchanged, and the test breakage from the rewording is already covered by F1."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1309728,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `MultiDenseVectorScriptDocValuesTests` lines 179, 182, 203, 206, 229 and 255 still expect the old \"multi-vector\" text, but the change reworded both messages. Those four tests will fail on any snapshot test run, where the `rank_vectors` feature flag is on, so merging breaks the build.\nF2: SKIP \u2014 The inconsistency is real, but it only affects the wording of error messages on a feature-flagged field type. Exception types and behaviour are unchanged, and the test breakage from the rewording is already covered by F1."
+}

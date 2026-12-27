@@ -1,0 +1,41 @@
+{
+ "case": "kestra-io-kestra-7381",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`run()` stores the assembled list in `commands` but leaves `interpreter` and `beforeCommands` set, and `TaskRunner.renderCommands` prepends both again in `Process` and `Docker`. Any `CommandsWrapper` caller using `withInterpreter` gets `/bin/sh -c /bin/sh -c \u2026`, so the user's script does not run."
+  ],
+  "1": [
+   "FIX",
+   "A direct `TaskRunner.run` with `interpreter` plus `beforeCommands` or several commands passes them as separate argv entries, so `sh -c` runs only the first as the script. In this repo only tests call runners this way, but it is the new `TaskCommands` contract and should be fixed along with F1."
+  ],
+  "2": [
+   "BLOCK",
+   "With no interpreter, which `AbstractExecScript.commands()` never sets, `run()` still calls `scriptCommands` and joins the whole command line into one argument. A caller passing a full `[\"/bin/sh\",\"-c\",\u2026]` list through `withCommands` can no longer execute it, although it worked before."
+  ],
+  "3": [
+   "BLOCK",
+   "For an expression-backed list, `Property.asList` renders the serialized JSON as one template before parsing it, and this change routes command rendering through it. An ordinary substituted value containing quotes or newlines, or an expression using double quotes, then fails to render or parse, and backslashes can be silently altered."
+  ],
+  "4": [
+   "FIX",
+   "`Docker.java:431` renders again after the container has started, even with debug logging off. On the Docker runner this re-downloads any `kestra://` files still in the cached property values and logs paths that differ from those executed; a failure there also leaves the container behind, because it is outside the `try/finally`."
+  ],
+  "5": [
+   "SKIP",
+   "This is only missing test coverage with no behaviour effect of its own; the defects it would catch are covered by F1\u2013F3."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.20428630000000003,
+ "raw_output": "F1: BLOCK \u2014 `run()` stores the assembled list in `commands` but leaves `interpreter` and `beforeCommands` set, and `TaskRunner.renderCommands` prepends both again in `Process` and `Docker`. Any `CommandsWrapper` caller using `withInterpreter` gets `/bin/sh -c /bin/sh -c \u2026`, so the user's script does not run.\nF2: FIX \u2014 A direct `TaskRunner.run` with `interpreter` plus `beforeCommands` or several commands passes them as separate argv entries, so `sh -c` runs only the first as the script. In this repo only tests call runners this way, but it is the new `TaskCommands` contract and should be fixed along with F1.\nF3: BLOCK \u2014 With no interpreter, which `AbstractExecScript.commands()` never sets, `run()` still calls `scriptCommands` and joins the whole command line into one argument. A caller passing a full `[\"/bin/sh\",\"-c\",\u2026]` list through `withCommands` can no longer execute it, although it worked before.\nF4: BLOCK \u2014 For an expression-backed list, `Property.asList` renders the serialized JSON as one template before parsing it, and this change routes command rendering through it. An ordinary substituted value containing quotes or newlines, or an expression using double quotes, then fails to render or parse, and backslashes can be silently altered.\nF5: FIX \u2014 `Docker.java:431` renders again after the container has started, even with debug logging off. On the Docker runner this re-downloads any `kestra://` files still in the cached property values and logs paths that differ from those executed; a failure there also leaves the container behind, because it is outside the `try/finally`.\nF6: SKIP \u2014 This is only missing test coverage with no behaviour effect of its own; the defects it would catch are covered by F1\u2013F3."
+}

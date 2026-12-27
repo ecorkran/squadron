@@ -1,0 +1,46 @@
+{
+ "case": "bitcoin-bitcoin-32425",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`GetSettingsList` returns command line, then `settings.json`, then config values, and the loop at `src/init.cpp:1598` lets the last one win. Any node with `-proxy` in two sources now uses the lower-priority one, and a config `proxy=0` sends traffic directly despite a command-line proxy."
+  ],
+  "1": [
+   "BLOCK",
+   "With `-proxy=A -proxy=0=ipv4` (or `0=ipv6`), `name_proxy` is cleared and never set, so hostnames go to the OS resolver although a proxy is still configured. It needs the new per-network removal syntax, but it is a DNS privacy leak that contradicts the documented DNS-proxy rule."
+  ],
+  "2": [
+   "FIX",
+   "`-proxy=X=tor` alone, or `-proxy=0=ipv4` alone, turns off listening, NAT-PMP and discovery (and so `-listenonion`) although clearnet isn't proxied. A config with `proxy=0` before `proxy=X=ipv4` gets a proxy without those privacy defaults."
+  ],
+  "3": [
+   "FIX",
+   "`auth_cb` checks only `-onion`, so Tor control replaces a `-proxy=...=tor` choice, or re-enables onion after `=0=tor`. This needs `-listenonion` active (for example with `-listen=1`) and a successful Tor control authentication."
+  ],
+  "4": [
+   "FIX",
+   "A `-proxy=unix:` socket path containing `=` started before and now fails startup with \"Unrecognized network\". Such paths are unusual and the failure is visible."
+  ],
+  "5": [
+   "SKIP",
+   "The later `-bind` loop is now redundant, but this has no behavior effect."
+  ],
+  "6": [
+   "SKIP",
+   "This is only missing test coverage; the underlying defects are tracked in F1\u2013F5."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1426806,
+ "raw_output": "F1: BLOCK \u2014 `GetSettingsList` returns command line, then `settings.json`, then config values, and the loop at `src/init.cpp:1598` lets the last one win. Any node with `-proxy` in two sources now uses the lower-priority one, and a config `proxy=0` sends traffic directly despite a command-line proxy.\nF2: BLOCK \u2014 With `-proxy=A -proxy=0=ipv4` (or `0=ipv6`), `name_proxy` is cleared and never set, so hostnames go to the OS resolver although a proxy is still configured. It needs the new per-network removal syntax, but it is a DNS privacy leak that contradicts the documented DNS-proxy rule.\nF3: FIX \u2014 `-proxy=X=tor` alone, or `-proxy=0=ipv4` alone, turns off listening, NAT-PMP and discovery (and so `-listenonion`) although clearnet isn't proxied. A config with `proxy=0` before `proxy=X=ipv4` gets a proxy without those privacy defaults.\nF4: FIX \u2014 `auth_cb` checks only `-onion`, so Tor control replaces a `-proxy=...=tor` choice, or re-enables onion after `=0=tor`. This needs `-listenonion` active (for example with `-listen=1`) and a successful Tor control authentication.\nF5: FIX \u2014 A `-proxy=unix:` socket path containing `=` started before and now fails startup with \"Unrecognized network\". Such paths are unusual and the failure is visible.\nF6: SKIP \u2014 The later `-bind` loop is now redundant, but this has no behavior effect.\nF7: SKIP \u2014 This is only missing test coverage; the underlying defects are tracked in F1\u2013F5."
+}

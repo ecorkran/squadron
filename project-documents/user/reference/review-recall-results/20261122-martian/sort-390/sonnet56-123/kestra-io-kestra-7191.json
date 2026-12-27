@@ -1,0 +1,36 @@
+{
+ "case": "kestra-io-kestra-7191",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A flow author who passes `%2E%2E` segments gets past the raw-string prefix check and `parentTraversalGuard`, and `LocalStorage.getPath` then decodes them, so the new functions can probe files outside the execution directory on local storage. The flaw already exists in `read`, which exposes contents, so the added exposure is small; fix it centrally on the decoded path."
+  ],
+  "1": [
+   "SKIP",
+   "The duplication is real, but it is a structural concern with no behavior effect of its own. The F1 fix can be made centrally without requiring this refactor."
+  ],
+  "2": [
+   "FIX",
+   "Calling `fileEmpty` on a large internal storage file loads all of it as bytes and then as a `String`, which can exhaust the heap of the rendering process. It only affects large files, and a streaming check that stops at the first non-whitespace character is a small fix."
+  ],
+  "3": [
+   "FIX",
+   "A call without `path` makes `fileExists` report `'fileSize'` and `fileEmpty` report `'read'`. The `fileEmpty` message also wrongly says namespace file paths are accepted, which misleads flow authors debugging the error."
+  ],
+  "4": [
+   "SKIP",
+   "The coverage gap is real, but missing tests alone have no behavior effect."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.08631710000000001,
+ "raw_output": "F1: FIX \u2014 A flow author who passes `%2E%2E` segments gets past the raw-string prefix check and `parentTraversalGuard`, and `LocalStorage.getPath` then decodes them, so the new functions can probe files outside the execution directory on local storage. The flaw already exists in `read`, which exposes contents, so the added exposure is small; fix it centrally on the decoded path.\nF2: SKIP \u2014 The duplication is real, but it is a structural concern with no behavior effect of its own. The F1 fix can be made centrally without requiring this refactor.\nF3: FIX \u2014 Calling `fileEmpty` on a large internal storage file loads all of it as bytes and then as a `String`, which can exhaust the heap of the rendering process. It only affects large files, and a streaming check that stops at the first non-whitespace character is a small fix.\nF4: FIX \u2014 A call without `path` makes `fileExists` report `'fileSize'` and `fileEmpty` report `'read'`. The `fileEmpty` message also wrongly says namespace file paths are accepted, which misleads flow authors debugging the error.\nF5: SKIP \u2014 The coverage gap is real, but missing tests alone have no behavior effect."
+}

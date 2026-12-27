@@ -191,12 +191,19 @@ class TestBoolConfigCli:
         assert "must be a boolean" in result.output
 
 
-def test_the_pr_judge_model_is_set_read_and_unset(
+def test_a_removed_key_can_only_be_unset(
     cli_runner: CliRunner, patch_config_paths: dict[str, Path]
 ) -> None:
-    key = "review.pr_judge_model"
+    key = "review.pr_judge_model"  # removed by 390 D3
+    path = patch_config_paths["project"]
+    path.write_text(f'"{key}" = "sol-r"\n"review.max_file_size_bytes" = 5\n')
 
-    assert cli_runner.invoke(app, ["config", "set", key, "sol-r"]).exit_code == 0
-    assert f"{key} = sol-r" in cli_runner.invoke(app, ["config", "get", key]).output
-    assert cli_runner.invoke(app, ["config", "unset", key]).exit_code == 0
-    assert "(default)" in cli_runner.invoke(app, ["config", "get", key]).output
+    for arguments in (["set", key, "sol-r"], ["get", key]):
+        refused = cli_runner.invoke(app, ["config", *arguments])
+        assert refused.exit_code == 1
+        assert f"Unknown config key: {key}" in refused.output
+    removed = cli_runner.invoke(app, ["config", "unset", key, "--project"])
+
+    assert removed.exit_code == 0
+    assert f"Removed {key} from project config" in removed.output
+    assert path.read_text() == '"review.max_file_size_bytes" = 5\n'

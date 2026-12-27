@@ -1,0 +1,26 @@
+{
+ "case": "elastic-elasticsearch-123744",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True: `Files.*` calls on paths inside a mounted zip or jar now skip the check. Mounting is not instrumented for the zip provider, and its archive I/O is attributed to JDK code, so a plugin with no file entitlement can read or rewrite an unentitled archive's entries. It doesn't block because the exemption is evidently intended and direct `provider()` calls on zip paths already appeared to bypass checks; this rests on code reading and JDK zipfs behaviour, not a runtime test."
+  ],
+  "1": [
+   "SKIP",
+   "This is only missing test coverage, with no behaviour effect of its own."
+  ],
+  "2": [
+   "FIX",
+   "With debug logging on for the entitlement library (off by default), every file check dumps the whole allowed-path array and every prefix comparison logs a line, including during tree construction, which floods the logs. Removing the two lines is trivial; the reentrancy risk is speculative and unproven."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1685789,
+ "raw_output": "F1: FIX \u2014 True: `Files.*` calls on paths inside a mounted zip or jar now skip the check. Mounting is not instrumented for the zip provider, and its archive I/O is attributed to JDK code, so a plugin with no file entitlement can read or rewrite an unentitled archive's entries. It doesn't block because the exemption is evidently intended and direct `provider()` calls on zip paths already appeared to bypass checks; this rests on code reading and JDK zipfs behaviour, not a runtime test.\nF2: SKIP \u2014 This is only missing test coverage, with no behaviour effect of its own.\nF3: FIX \u2014 With debug logging on for the entitlement library (off by default), every file check dumps the whole allowed-path array and every prefix comparison logs a line, including during tree construction, which floods the logs. Removing the two lines is trivial; the reentrancy risk is speculative and unproven."
+}

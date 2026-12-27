@@ -1,5 +1,8 @@
 """Judge stored reviews with the shipped PR judge (slice 389, D10): judge_pr.py ALIAS LABEL RUN[,RUN] [JOBS] [CASE].
 
+It measured 389's judge (KEEP or DROP) and no longer runs: slice 390 replaced that judge. It stays because triage_pr.py and
+sort_set.py import its helpers.
+
 Each case of cases.json is read from out/<name>-lp-new-<run>.json and judged by `squadron.recipes.pr_judge.judge_review`,
 with the sandbox at head as the worktree and as the conventions root. Writes comb/<LABEL>/<name>-lp-new-<run>.json in
 comb.py's shape, so convert.py reads it as a comb's. `kept` is every index of `findings` that would be posted: KEEP,

@@ -311,7 +311,7 @@ def set_result(monkeypatch: pytest.MonkeyPatch) -> SetResult:
 def judge_harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> JudgeHarness:
     """A usable judge alias, a scripted judge call and a fake scratch worktree.
 
-    The test still says which checkout names the judge, with ``configure_judge``.
+    The test names the judge, with ``JUDGE_OPTIONS`` or the default.
     """
     from squadron.cli.commands import review_pr_judge
     from tests.cli.pr_judge_support import JudgeHarness, use_judge_aliases

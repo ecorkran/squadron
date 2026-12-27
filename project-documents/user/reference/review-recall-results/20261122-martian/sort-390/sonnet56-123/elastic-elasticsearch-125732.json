@@ -1,0 +1,31 @@
+{
+ "case": "elastic-elasticsearch-125732",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True: each test captures logs around a second async submit with `wait_for_completion_timeout=0ms` and asserts as soon as it returns (`AsyncSearchErrorTraceIT.java:177-181, 211-215, 245-249`). In CI the two \"seen\" tests can fail intermittently and the \"unseen\" test can pass before any shard has failed; only tests are affected."
+  ],
+  "1": [
+   "SKIP",
+   "The scroll path does now use the stored request's `channelVersion`, but behavior differs only in a mixed-version cluster spanning `ERROR_TRACE_IN_TRANSPORT_HEADER`, with a scroll created and continued through nodes on opposite sides of it. The harm also needs a failing shard query and only changes whether a stack trace is kept, so the trigger is far-fetched and the harm small."
+  ],
+  "2": [
+   "SKIP",
+   "True that the level isn't restored, but this is test-only hygiene whose effect is at most extra DEBUG output from `SearchService` for later tests in the same JVM."
+  ],
+  "3": [
+   "SKIP",
+   "The two test names are misleading, but this is naming only, with no effect on behavior."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1335552,
+ "raw_output": "F1: FIX \u2014 True: each test captures logs around a second async submit with `wait_for_completion_timeout=0ms` and asserts as soon as it returns (`AsyncSearchErrorTraceIT.java:177-181, 211-215, 245-249`). In CI the two \"seen\" tests can fail intermittently and the \"unseen\" test can pass before any shard has failed; only tests are affected.\nF2: SKIP \u2014 The scroll path does now use the stored request's `channelVersion`, but behavior differs only in a mixed-version cluster spanning `ERROR_TRACE_IN_TRANSPORT_HEADER`, with a scroll created and continued through nodes on opposite sides of it. The harm also needs a failing shard query and only changes whether a stack trace is kept, so the trigger is far-fetched and the harm small.\nF3: SKIP \u2014 True that the level isn't restored, but this is test-only hygiene whose effect is at most extra DEBUG output from `SearchService` for later tests in the same JVM.\nF4: SKIP \u2014 The two test names are misleading, but this is naming only, with no effect on behavior."
+}

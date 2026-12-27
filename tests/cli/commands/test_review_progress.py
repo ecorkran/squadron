@@ -36,7 +36,7 @@ from squadron.recipes import recipe_review
 from squadron.recipes.recipe_search import PROJECT_RECIPES_DIR
 from squadron.review.models import ReviewFinding, ReviewResult, Severity, Verdict
 from tests.cli.pr_inline_support import finding, read_script, summary_write
-from tests.cli.pr_judge_support import JudgeHarness, configure_judge
+from tests.cli.pr_judge_support import JUDGE_OPTIONS, JudgeHarness, judged_diff
 from tests.cli.pr_post_support import arm, fail, stub_review_result
 from tests.recipes.conftest import RECIPE_ALIASES
 from tests.recipes.support import (
@@ -332,7 +332,6 @@ class TestPullRequest:
     def reviews(
         self, pr_review_repo: Path, judge_harness: JudgeHarness, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        configure_judge(pr_review_repo)
         self._review(monkeypatch, Verdict.FAIL, FAIL_FINDING)
 
     def _review(
@@ -350,8 +349,8 @@ class TestPullRequest:
         self, tmp_path: Path, patched_host: dict[str, object], judge_harness: JudgeHarness
     ) -> None:
         judge_harness.answers("DROP")
-        arm(patched_host, *read_script(), *summary_write())
-        result, job = self._pr(tmp_path / "out", "--judge")
+        arm(patched_host, *judged_diff(), *read_script(), *summary_write())
+        result, job = self._pr(tmp_path / "out", *JUDGE_OPTIONS)
         assert result.exit_code == 0, result.output
         # The verdict is that of the saved file, not of what was posted.
         assert job.notes == [("saved", self.SAVED, "FAIL", _counts(fail=1)), ("posted",), ("end",)]
@@ -360,8 +359,8 @@ class TestPullRequest:
         self, tmp_path: Path, patched_host: dict[str, object], judge_harness: JudgeHarness
     ) -> None:
         judge_harness.returns(ProviderError("quota exceeded"))
-        arm(patched_host, *read_script(), *summary_write())
-        result, job = self._pr(tmp_path / "out", "--judge")
+        arm(patched_host, *judged_diff(), *read_script(), *summary_write())
+        result, job = self._pr(tmp_path / "out", *JUDGE_OPTIONS)
         assert result.exit_code == 1
         saved, (_, kind, message) = job.notes
         assert saved[0] == "saved"
@@ -379,8 +378,8 @@ class TestPullRequest:
         monkeypatch.setattr(
             "squadron.cli.commands.review_pr_judge.archive_existing_review", lambda _: False
         )
-        arm(patched_host, *read_script(), *summary_write())
-        _, job = self._pr(tmp_path / "out", "--judge")
+        arm(patched_host, *judged_diff(), *read_script(), *summary_write())
+        _, job = self._pr(tmp_path / "out", *JUDGE_OPTIONS)
         assert job.steps == ["saved", "failed"]
         assert job.notes[1][1] is Failed.JUDGE_FAILED
         assert "cannot write the judge record" in str(job.notes[1][2])
