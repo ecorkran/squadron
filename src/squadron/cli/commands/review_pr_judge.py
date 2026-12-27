@@ -14,7 +14,6 @@ import logging
 import shlex
 import uuid
 from contextlib import ExitStack
-from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
@@ -42,8 +41,6 @@ from squadron.recipes.pr_judge import (
     judged_findings,
 )
 from squadron.recipes.stage_config import stage_model
-from squadron.review.models import Verdict
-from squadron.review.parsers import verdict_from_severities
 from squadron.review.persistence import archive_existing_review
 from squadron.review.postable_review import PostableReview
 from squadron.review.review_client import run_review_with_profile
@@ -148,12 +145,7 @@ def apply_judgement(
         else:
             path = _write_record(review, judgement, review_file)
             console.print(f"Saved judge verdicts to {escape(str(path))}", soft_wrap=True)
-    judged = drop_findings(review, judgement.dropped_ids)
-    if review.complete is False:
-        # D5: an incomplete review never becomes PASS, whatever was dropped from it.
-        verdict = verdict_from_severities(finding.level for finding in judged.findings)
-        return replace(judged, verdict=Verdict.UNKNOWN if verdict is Verdict.PASS else Verdict.FAIL)
-    return judged
+    return drop_findings(review, judgement.dropped_ids)
 
 
 def _print_judgement(console: Console, judgement: Judgement) -> None:

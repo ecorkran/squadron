@@ -16,7 +16,7 @@ from pathlib import Path
 from pydantic import BaseModel, ValidationError, field_validator
 
 from squadron.review.models import Severity, StructuredFinding, Verdict
-from squadron.review.parsers import verdict_from_severities
+from squadron.review.parsers import merged_verdict_from_severities
 from squadron.review.postable_review import PostableReview
 
 #: Appended to every load failure: the one remedy for a file that lacks what is read.
@@ -144,8 +144,9 @@ def drop_findings(review: PostableReview, ids: Iterable[str]) -> PostableReview:
 
     An id the review does not have raises ``SavedReviewError`` naming it. Kept findings keep
     their ids. With at least one dropped, the verdict is the most-severe-wins rule over what
-    is left; with none, the saved verdict stands. ``total_findings`` is unchanged, so the
-    summary can say how many of how many it posts.
+    is left, and an incomplete review is never PASS (#424); with none, the saved verdict
+    stands. ``total_findings`` is unchanged, so the summary can say how many of how many it
+    posts.
     """
     wanted: Sequence[str] = list(ids)
     known = {finding.id for finding in review.findings}
@@ -155,6 +156,8 @@ def drop_findings(review: PostableReview, ids: Iterable[str]) -> PostableReview:
     if not wanted:
         return review
     kept = [finding for finding in review.findings if finding.id not in set(wanted)]
-    return replace(
-        review, verdict=verdict_from_severities(finding.level for finding in kept), findings=kept
+    # ``None`` is a file saved before 389, which does not say; it keeps the plain rule.
+    verdict = merged_verdict_from_severities(
+        (finding.level for finding in kept), complete=review.complete is not False
     )
+    return replace(review, verdict=verdict, findings=kept)

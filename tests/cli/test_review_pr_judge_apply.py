@@ -133,9 +133,9 @@ def test_an_incomplete_review_keeping_a_concern_is_fail(review_file: Path) -> No
 
 
 def test_an_incomplete_review_with_nothing_judged_is_never_pass(review_file: Path) -> None:
-    """``--drop`` removed every concern and left PASS before the judge saw the review."""
+    """``--drop`` removed every concern before the judge saw the review."""
     dropped = drop_findings(postable(judge_finding("F001"), complete=False), ["F001"])
-    assert dropped.verdict is Verdict.PASS
+    assert dropped.verdict is Verdict.UNKNOWN
 
     judged = _apply(dropped, {}, review_file)
 
