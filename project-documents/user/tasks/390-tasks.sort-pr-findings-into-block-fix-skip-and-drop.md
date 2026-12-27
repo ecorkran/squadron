@@ -287,29 +287,29 @@ One commit: `Judgement` is shared by the recipe side and the CLI side.
 
 Before the posting code, since a miss would change the prompt path.
 
-- [ ] **7.1 The default model**
-  - [ ] `PR_JUDGE_MODEL = "sonnet"` in `review/default_reviewer.py`, with a comment that the trial ran
+- [x] **7.1 The default model**
+  - [x] `PR_JUDGE_MODEL = "sonnet"` in `review/default_reviewer.py`, with a comment that the trial ran
         this alias with no effort level
-  - [ ] `tests/review/test_default_reviewer.py`: it is a built-in alias, not a recipe, may use tools and
+  - [x] `tests/review/test_default_reviewer.py`: it is a built-in alias, not a recipe, may use tools and
         sets no effort
-- [ ] **7.2 `sort_set.py`** in the harness folder
-  - [ ] Takes an output folder, the cases file, the review pattern, the number of jobs and an optional
+- [x] **7.2 `sort_set.py`** in the harness folder
+  - [x] Takes an output folder, the cases file, the review pattern, the number of jobs and an optional
         case name. The model is `PR_JUDGE_MODEL`
-  - [ ] Per case: `postable` and `git` from `judge_pr.py`; the diff of `base_local` to `HEAD` through
+  - [x] Per case: `postable` and `git` from `judge_pr.py`; the diff of `base_local` to `HEAD` through
         `change_input` with the defaults in `CONFIG_KEYS`; the shipped `judge_review` with the sandbox
         as `worktree`
-  - [ ] The `review_call` it gives `judge_review` awaits `run_review_with_profile` with
+  - [x] The `review_call` it gives `judge_review` awaits `run_review_with_profile` with
         `convention_root` set to the sandbox and `setting_sources_override=[]`, and keeps the returned
         `ReviewResult`, whose `raw_output` goes into the file
-  - [ ] Writes `triage_set.py`'s shape with `write_new_file`: `case`, `model`, `sent`, `decisions` by
+  - [x] Writes `triage_set.py`'s shape with `write_new_file`: `case`, `model`, `sent`, `decisions` by
         finding index, `cost_usd`, `raw_output`. An `UNDECIDED` finding is written as `FIX`; an extra
         key `undecided` lists those indexes. A review with nothing to send still gets a file
-  - [ ] A case with an output is skipped, so a killed or partly failed run is continued by the same
+  - [x] A case with an output is skipped, so a killed or partly failed run is continued by the same
         command. It ends with the totals of failed cases and undecided findings
-  - [ ] `judge_pr.py` gets a line saying that it measured 389's judge and no longer runs, and that
+  - [x] `judge_pr.py` gets a line saying that it measured 389's judge and no longer runs, and that
         `triage_pr.py` and `sort_set.py` import its helpers. The folder's `README.md` lists the script
-  - [ ] Checked on one case into a folder `sonnet56-123` under `/tmp`: `e18.py` accepts the file
-  - [ ] Effort: 2
+  - [x] Checked on one case into a folder `sonnet56-123` under `/tmp`: `e18.py` accepts the file
+  - [x] Effort: 2
 
 **Commit**: `test: add the script that measures the shipped finding sort`
 
