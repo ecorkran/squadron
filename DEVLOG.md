@@ -13,6 +13,25 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261226
 
+
+**p6: devlog-4**
+- branch-0:branch-0: PASS
+- implement-1:cf-op-0: PASS
+- implement-1:cf-op-1: PASS
+- implement-1:cf-op-2: PASS
+- implement-1:cf-op-3: PASS
+- implement-1:dispatch-4: PASS
+- implement-1:review-5: PASS (verdict: CONCERNS)
+- implement-1:checkpoint-6: PASS
+- implement-1:commit-7: PASS
+- close-out:dispatch-0: PASS
+- revise-code:dispatch-0: PASS
+- revise-code:review-1: PASS (verdict: CONCERNS)
+- revise-code:commit-2: PASS
+- revise-code:dispatch-3: PASS
+- revise-code:review-4: PASS (verdict: PASS)
+- revise-code:commit-5: PASS
+
 ### Slice 390: Sort PR Findings Into Block, Fix, Skip and Drop — Implementation Complete
 
 - **Delivered:** `sq review pr --judge` gives each `concern` and `fail` finding one of four answers. Block and Fix are posted, with threads that say whether they block; a Skip is one line in the summary; a Drop is not posted. Only a Block makes the verdict `FAIL`. It also works without `--post` and with `--from`.
