@@ -11,8 +11,8 @@ projectState: '0.26.6 released on main; #424 fixed (PR 440), unreleased. 389 shi
   the keep-or-drop judge behind `sq review pr --post --judge`; 387 the threads, `--from`
   and `--drop`. Design 390 is committed, all decisions decided.'
 dateCreated: 20261226
-dateUpdated: 20261227
-status: not_started
+dateUpdated: 20261226
+status: in_progress
 turns: 2
 promptTokens: 66419
 cachedTokens: 45413
@@ -101,30 +101,30 @@ usageByModel:
 
 ## Task 1 — The sort and its effect on a review (D5)
 
-- [ ] **1.1 Implement `review/finding_sort.py`** (new)
-  - [ ] `SortAnswer` (`StrEnum`: `BLOCK`, `FIX`, `SKIP`, `DROP`, `UNDECIDED`)
-  - [ ] `SortDecision(answer, reason)`, frozen, `reason: str | None`; its property `treated_as` gives
+- [x] **1.1 Implement `review/finding_sort.py`** (new)
+  - [x] `SortAnswer` (`StrEnum`: `BLOCK`, `FIX`, `SKIP`, `DROP`, `UNDECIDED`)
+  - [x] `SortDecision(answer, reason)`, frozen, `reason: str | None`; its property `treated_as` gives
         `FIX` for `UNDECIDED` and the answer itself otherwise
-  - [ ] `FindingSort(model, decisions)`, frozen; `decisions` maps the review's finding id to a
+  - [x] `FindingSort(model, decisions)`, frozen; `decisions` maps the review's finding id to a
         `SortDecision`, in the review's order
-  - [ ] It imports nothing from `postable_review`, `recipes` or `codehost`
-  - [ ] Effort: 1
-- [ ] **1.2 Implement `apply_sort(review, sort)`** in `review/saved_pr_review.py`
-  - [ ] `PostableReview` gains `sort: FindingSort | None = None`
-  - [ ] With no decisions it returns *review* itself. Otherwise it leaves out `DROP` findings, attaches
+  - [x] It imports nothing from `postable_review`, `recipes` or `codehost`
+  - [x] Effort: 1
+- [x] **1.2 Implement `apply_sort(review, sort)`** in `review/saved_pr_review.py`
+  - [x] `PostableReview` gains `sort: FindingSort | None = None`
+  - [x] With no decisions it returns *review* itself. Otherwise it leaves out `DROP` findings, attaches
         the sort and sets the verdict with `merged_verdict_from_severities`: `FAIL` for a Block,
         nothing for another sorted finding, the own severity of a finding that was not sent
-  - [ ] `complete` is passed as `drop_findings` passes it; `total_findings` is unchanged
-  - [ ] Effort: 1
-- [ ] **1.3 Tests** (`tests/review/test_finding_sort.py` new, `tests/review/test_saved_pr_review.py`)
-  - [ ] `treated_as` for all five answers
-  - [ ] Every sent finding is Skip or Drop, complete → `PASS`; Skips are still in `findings`
-  - [ ] A `concern` answered Block → `FAIL`. A `fail` answered Fix, no Block → `PASS`
-  - [ ] Incomplete, no Block, no coverage finding → `UNKNOWN`; incomplete with a coverage finding →
+  - [x] `complete` is passed as `drop_findings` passes it; `total_findings` is unchanged
+  - [x] Effort: 1
+- [x] **1.3 Tests** (`tests/review/test_finding_sort.py` new, `tests/review/test_saved_pr_review.py`)
+  - [x] `treated_as` for all five answers
+  - [x] Every sent finding is Skip or Drop, complete → `PASS`; Skips are still in `findings`
+  - [x] A `concern` answered Block → `FAIL`. A `fail` answered Fix, no Block → `PASS`
+  - [x] Incomplete, no Block, no coverage finding → `UNKNOWN`; incomplete with a coverage finding →
         `FAIL`
-  - [ ] Coverage finding and only Fix answers → `CONCERNS`
-  - [ ] An `UNDECIDED` finding stays and does not make the verdict `FAIL`
-  - [ ] `tests/codehost/test_import_boundaries.py`: `finding_sort.py` imports neither
+  - [x] Coverage finding and only Fix answers → `CONCERNS`
+  - [x] An `UNDECIDED` finding stays and does not make the verdict `FAIL`
+  - [x] `tests/codehost/test_import_boundaries.py`: `finding_sort.py` imports neither
         `squadron.review.postable_review` nor `squadron.recipes`
 
 **Commit**: `feat: add the finding sort and the verdict it gives a review`

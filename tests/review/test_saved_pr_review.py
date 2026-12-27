@@ -14,11 +14,19 @@ import pytest
 
 from squadron.cli.commands.review_pr import PrTarget
 from squadron.codehost.models import PullRequestRecord
+from squadron.review.coverage import COVERAGE_CATEGORY
+from squadron.review.finding_sort import FindingSort, SortAnswer, SortDecision
 from squadron.review.models import ReviewFinding, ReviewResult, Severity, Verdict
 from squadron.review.persistence import save_review_result
 from squadron.review.postable_review import PostableReview
 from squadron.review.rules import RulesSource
-from squadron.review.saved_pr_review import SAVE_HINT, SavedReviewError, drop_findings, load
+from squadron.review.saved_pr_review import (
+    SAVE_HINT,
+    SavedReviewError,
+    apply_sort,
+    drop_findings,
+    load,
+)
 from tests.cli.pr_post_support import stub_review_result
 
 HEAD = "b" * 40
@@ -37,12 +45,12 @@ def _record() -> PullRequestRecord:
     )
 
 
-def _finding(title: str, severity: Severity) -> ReviewFinding:
+def _finding(title: str, severity: Severity, category: str = "logic") -> ReviewFinding:
     return ReviewFinding(
         severity=severity,
         title=title,
         description=f"{title} in detail",
-        category="logic",
+        category=category,
         location="src/a.py:1",
     )
 
@@ -224,3 +232,75 @@ def test_an_incomplete_review_with_a_concern_left_is_fail(tmp_path: Path) -> Non
     dropped = drop_findings(review, [f.id for f in review.findings if f.id != concern.id])
 
     assert dropped.verdict is Verdict.FAIL
+
+
+def _sorted(review: PostableReview, *answers: SortAnswer) -> PostableReview:
+    """*review* with *answers* given to its first findings, in order."""
+    ids = [finding.id for finding in review.findings]
+    decisions = {
+        finding_id: SortDecision(answer, "why")
+        for finding_id, answer in zip(ids, answers, strict=False)
+    }
+    return apply_sort(review, FindingSort("claude-sonnet-5-6", decisions))
+
+
+def _review_of(*findings: ReviewFinding, complete: bool = True) -> PostableReview:
+    return replace(PostableReview.from_result(_result(*findings), HEAD), complete=complete)
+
+
+def _coverage() -> ReviewFinding:
+    return _finding("the review read too little", Severity.CONCERN, COVERAGE_CATEGORY)
+
+
+def test_a_sort_drops_only_the_dropped_and_is_attached(tmp_path: Path) -> None:
+    review = _loaded(tmp_path)
+    ids = [f.id for f in review.findings]
+
+    result = _sorted(review, SortAnswer.SKIP, SortAnswer.DROP, SortAnswer.SKIP)
+
+    assert [f.id for f in result.findings] == [ids[0], ids[2], ids[3]]
+    assert result.verdict is Verdict.PASS
+    assert result.total_findings == 4
+    assert result.sort is not None
+    assert list(result.sort.decisions) == ids[:3]
+
+
+def test_a_sort_with_no_decisions_returns_the_review_itself(tmp_path: Path) -> None:
+    review = _loaded(tmp_path)
+
+    assert apply_sort(review, FindingSort("m", {})) is review
+
+
+@pytest.mark.parametrize(
+    ("severity", "answer", "expected"),
+    [
+        (Severity.CONCERN, SortAnswer.BLOCK, Verdict.FAIL),
+        (Severity.FAIL, SortAnswer.FIX, Verdict.PASS),
+        (Severity.FAIL, SortAnswer.UNDECIDED, Verdict.PASS),
+        (Severity.FAIL, SortAnswer.SKIP, Verdict.PASS),
+    ],
+)
+def test_only_a_block_makes_a_sorted_finding_count(
+    severity: Severity, answer: SortAnswer, expected: Verdict
+) -> None:
+    result = _sorted(_review_of(_finding("one", severity)), answer)
+
+    assert result.verdict is expected
+    assert len(result.findings) == 1
+
+
+@pytest.mark.parametrize(
+    ("findings", "answers", "complete", "expected"),
+    [
+        ([], [SortAnswer.FIX], False, Verdict.UNKNOWN),
+        ([_coverage()], [SortAnswer.FIX], False, Verdict.FAIL),
+        ([_coverage()], [SortAnswer.FIX], True, Verdict.CONCERNS),
+    ],
+    ids=["incomplete", "incomplete with coverage", "coverage"],
+)
+def test_what_was_not_sent_still_counts(
+    findings: list[ReviewFinding], answers: list[SortAnswer], complete: bool, expected: Verdict
+) -> None:
+    review = _review_of(_finding("one", Severity.CONCERN), *findings, complete=complete)
+
+    assert _sorted(review, *answers).verdict is expected

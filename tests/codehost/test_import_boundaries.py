@@ -128,3 +128,10 @@ def test_pr_judge_imports_neither_the_host_nor_the_cli() -> None:
     for imported in _imported_modules(_SRC / "recipes" / "pr_judge.py"):
         for forbidden in ("squadron.codehost", "squadron.cli", "typer"):
             assert not _is_or_is_under(imported, forbidden), imported
+
+
+def test_finding_sort_is_a_leaf() -> None:
+    """390: ``postable_review`` holds a sort, and ``recipes`` sits above ``review``."""
+    for imported in _imported_modules(_SRC / "review" / "finding_sort.py"):
+        for forbidden in ("squadron.review.postable_review", "squadron.recipes"):
+            assert not _is_or_is_under(imported, forbidden), imported
