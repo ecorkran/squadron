@@ -54,3 +54,20 @@ def _replace_file(path: Path, content: bytes) -> None:
         if not replaced:
             with contextlib.suppress(FileNotFoundError):  # already gone: nothing to clean
                 tmp_path.unlink()
+
+
+def append_line(path: Path, line: str) -> None:
+    """Add *line* to the end of *path*, keeping the lines it already has."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as handle:
+        handle.write(f"{line}\n")
+
+
+def first_line(path: Path) -> str:
+    """The first line of the text file *path*, without its line ending."""
+    return path.read_text(encoding="utf-8").splitlines()[0]
+
+
+def do_it(p: Path) -> bool:
+    """Whether *p* is a file that has something in it."""
+    return p.is_file() and p.stat().st_size > 0
