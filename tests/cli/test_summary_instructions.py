@@ -6,8 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from click.testing import Result
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from squadron.cli.app import app
 from squadron.config.keys import COMPACT_INSTRUCTIONS_KEY, COMPACT_TEMPLATE_KEY
@@ -42,7 +41,7 @@ class TestSummaryInstructions:
     def test_help_accessible(self) -> None:
         result = runner.invoke(app, ["_summary-instructions", "--help"])
         assert result.exit_code == 0
-        assert "TEMPLATE" in result.output
+        assert "template" in result.output.lower()  # typer changed the case
 
     def test_suffix_flag_returns_suffix_for_minimal_sdk(self) -> None:
         result = runner.invoke(app, ["_summary-instructions", "minimal-sdk", "--suffix"])

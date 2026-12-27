@@ -10,8 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 import typer
-from click.testing import Result
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from squadron.cli.app import app
 from squadron.cli.commands.run import _finish_run
@@ -380,7 +379,7 @@ def _run_at_a_terminal(answer: str, runner: AsyncMock) -> Result:
     with (
         patch(f"{_RUN}._run_pipeline_sdk", runner),
         patch(f"{_RUN}._check_cf"),
-        patch("click.testing._NamedTextIOWrapper.isatty", return_value=True, create=True),
+        patch("typer.testing._NamedTextIOWrapper.isatty", return_value=True, create=True),
     ):
         return CliRunner().invoke(app, ["run", PIPELINE], input=answer)
 

@@ -5,12 +5,13 @@ from __future__ import annotations
 
 from typing import Any
 
-import click
 import typer
-from click.core import ParameterSource
-from typer.core import TyperCommand
+
+from squadron.cli.current_context import ContextCommand
 
 PARAM_OPTION_NAME = "param"
+# The name of the source typer gives a value that nobody passed; its enum is private.
+_DEFAULT_SOURCE = "DEFAULT"
 
 
 def param_pairs(param_list: list[str] | None) -> list[tuple[str, str]]:
@@ -48,19 +49,21 @@ def with_stray_pairs(param_list: list[str] | None, extra_args: list[str]) -> lis
     return [*(param_list or []), *extra_args]
 
 
-def was_passed(ctx: click.Context, name: str) -> bool:
+def was_passed(ctx: typer.Context, name: str) -> bool:
     """Whether the caller gave the parameter *name*. ``False`` for one the command lacks."""
     source = ctx.get_parameter_source(name)
-    return source is not None and source is not ParameterSource.DEFAULT
+    return source is not None and source.name != _DEFAULT_SOURCE
 
 
-class StrayParamCommand(TyperCommand):
+class StrayParamCommand(ContextCommand):
     """A command whose stray ``key=value`` arguments continue a ``-p`` list (#291).
 
     The command must declare its param option as ``param``.
     """
 
-    def parse_args(self, ctx: click.Context, args: list[str]) -> list[str]:
+    def parse_args(  # pyright: ignore[reportIncompatibleMethodOverride]
+        self, ctx: typer.Context, args: list[str]
+    ) -> list[str]:
         remaining = super().parse_args(ctx, args)
         if PARAM_OPTION_NAME not in ctx.params:
             raise RuntimeError(f"{ctx.command.name}: no '{PARAM_OPTION_NAME}' option to extend")

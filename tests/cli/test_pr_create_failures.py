@@ -16,8 +16,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from click.testing import Result
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from squadron.cli.app import app
 from squadron.codehost.github_cli import HOST_COMMAND_TIMEOUT_SECONDS

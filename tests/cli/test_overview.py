@@ -8,14 +8,16 @@ import sys
 import tomllib
 from pathlib import Path
 
-import click
 import pytest
+import typer
+from typer.core import TyperGroup
 from typer.main import get_command
 from typer.testing import CliRunner
 
 from squadron import bundled
 from squadron.cli.app import app
 from squadron.cli.commands.overview import OVERVIEW_PAGE
+from tests.plain_output import unstyle
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _PAGE = _REPO_ROOT / OVERVIEW_PAGE
@@ -49,13 +51,13 @@ def test_a_missing_page_is_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 def test_the_top_level_help_names_the_command() -> None:
     result = CliRunner().invoke(app, ["--help"])
     assert result.exit_code == 0
-    assert "sq overview" in " ".join(click.unstyle(result.output).split())
+    assert "sq overview" in " ".join(unstyle(result.output).split())
 
 
 def test_overview_heads_the_command_list() -> None:
     group = get_command(app)
-    assert isinstance(group, click.Group)
-    assert group.list_commands(click.Context(group))[0] == "overview"
+    assert isinstance(group, TyperGroup)
+    assert group.list_commands(typer.Context(group))[0] == "overview"
 
 
 def test_the_wheel_ships_the_page() -> None:

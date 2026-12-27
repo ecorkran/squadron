@@ -10,8 +10,7 @@ from typing import Any
 
 import pytest
 import typer
-from click.testing import Result
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from squadron.benchmark.legacy_prune import Reason, apply_plan, plan_prune
 from squadron.cli.commands.benchmark_prune import make_prune_command

@@ -12,9 +12,9 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 from unittest.mock import patch
 
-import click
 import pytest
 import typer
+from typer.core import TyperGroup
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
@@ -376,6 +376,6 @@ class TestMetrShorthand:
     def test_root_help_shows_metrology_and_hides_metr(self) -> None:
         """Read the registration, not ``--help`` text: CI forces colour, which breaks text parsing."""
         root = typer.main.get_command(app)
-        assert isinstance(root, click.Group)
+        assert isinstance(root, TyperGroup)
         assert root.commands["metrology"].hidden is False
         assert root.commands["metr"].hidden is True

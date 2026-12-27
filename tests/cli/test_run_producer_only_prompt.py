@@ -6,27 +6,26 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-import click
 import pytest
-from click.testing import Result
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from squadron.cli.app import app
 from squadron.pipeline.control_params import RUN_PRODUCER_ONLY
 from squadron.pipeline.state import StateManager
 from tests.conftest import run_test_git
 from tests.pipeline.conftest import phase_artifact_cf_client
+from tests.plain_output import unstyle
 
 runner = CliRunner()
 
 
 def _text(result: Result) -> str:
-    return " ".join(click.unstyle(result.output).split())
+    return " ".join(unstyle(result.output).split())
 
 
 def _json_of(result: Result) -> dict[str, object]:
     """The JSON object in mixed stdout/stderr output."""
-    output = click.unstyle(result.output)
+    output = unstyle(result.output)
     return json.loads(output[output.index("{") :])
 
 

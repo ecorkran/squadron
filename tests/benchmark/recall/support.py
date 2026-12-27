@@ -6,8 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from click.testing import Result
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from squadron.benchmark.recall.live_services import LiveRunServices
 from squadron.benchmark.recall.recall_services import RecallServices

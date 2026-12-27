@@ -9,7 +9,8 @@ from __future__ import annotations
 import re
 import shlex
 
-import click
+import typer
+from typer.core import TyperCommand, TyperGroup
 from typer.main import get_command
 
 from squadron.cli.app import app
@@ -45,7 +46,7 @@ def extract_examples(text: str, prefixes: tuple[str, ...]) -> list[str]:
     return examples
 
 
-def _resolve_command(example: str) -> tuple[click.Command, list[str]]:
+def _resolve_command(example: str) -> tuple[TyperCommand | TyperGroup, list[str]]:
     """The Click command an example names, at any depth, and its remaining arguments.
 
     Click accepts two mistakes when it only parses, so they are refused here: a word that is
@@ -54,10 +55,10 @@ def _resolve_command(example: str) -> tuple[click.Command, list[str]]:
     program, *args = shlex.split(example)
     if program != "sq":
         raise AssertionError(f"example does not start with sq: {example!r}")
-    command: click.Command = get_command(app)
-    while isinstance(command, click.Group) and args and args[0] in command.commands:
+    command: TyperCommand | TyperGroup = get_command(app)
+    while isinstance(command, TyperGroup) and args and args[0] in command.commands:
         command = command.commands[args.pop(0)]
-    if isinstance(command, click.Group):
+    if isinstance(command, TyperGroup):
         if args and not args[0].startswith("-"):
             raise AssertionError(f"example names no command {args[0]!r}: {example!r}")
         if not args and not command.invoke_without_command:
@@ -71,5 +72,5 @@ def parse_example(example: str) -> None:
     try:
         with command.make_context("test", args):
             pass
-    except click.ClickException as exc:
+    except typer.TyperException as exc:
         raise AssertionError(f"example failed to parse: {example!r} ({exc})") from exc

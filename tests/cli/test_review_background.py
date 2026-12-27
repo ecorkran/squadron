@@ -10,8 +10,7 @@ from typing import Annotated, cast
 
 import pytest
 import typer
-from click.testing import Result
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from squadron.cli.commands import review_background
 from squadron.cli.commands.review_background import REFUSED_OPTIONS

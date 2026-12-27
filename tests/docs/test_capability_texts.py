@@ -8,8 +8,8 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-import click
 import pytest
+from typer.core import TyperCommand, TyperGroup
 from typer.main import get_command
 
 from squadron.capabilities import CapabilityCatalog, ExemptCommand, load_capabilities
@@ -81,12 +81,14 @@ def unusable_cli_commands(catalog: CapabilityCatalog) -> list[str]:
             if entry.startswith("/"):
                 continue
             program, *path = entry.split()
-            command: click.Command | None = get_command(app) if program == "sq" and path else None
+            command: TyperCommand | TyperGroup | None = (
+                get_command(app) if program == "sq" and path else None
+            )
             for word in path:
-                command = command.commands.get(word) if isinstance(command, click.Group) else None
+                command = command.commands.get(word) if isinstance(command, TyperGroup) else None
             if command is None:
                 problems.append(f"{entry} is not an sq command")
-            elif isinstance(command, click.Group) and not command.invoke_without_command:
+            elif isinstance(command, TyperGroup) and not command.invoke_without_command:
                 problems.append(f"{entry} only prints help")
     return problems
 

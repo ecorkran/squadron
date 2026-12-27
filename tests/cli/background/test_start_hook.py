@@ -19,6 +19,7 @@ from squadron.cli.background.start_hook import (
     report_start_failure,
     reports_start_failure,
 )
+from squadron.cli.current_context import ContextCommand
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from tests.cli.background.fake_launcher import FakeLauncher
 
@@ -106,7 +107,7 @@ def _app() -> typer.Typer:
     @app.callback()
     def root() -> None: ...
 
-    @app.command()
+    @app.command(cls=ContextCommand)
     @reports_start_failure({typer.BadParameter: StartFailureKind.INVALID_PARAMETER})
     def act(
         what: str = typer.Argument(..., help="What to do"),
@@ -142,7 +143,7 @@ def _invoke(*arguments: str, launcher: FakeLauncher | None = None) -> Result:
 
 class TestDecoratedCommand:
     def test_the_command_finds_its_hook(self) -> None:
-        assert current_start_hook() is None  # no Click context at all
+        assert current_start_hook() is None  # no context at all
         assert _invoke("act", "x").output == "x 1 None\n"
         assert _invoke("act", "x", "--count", "2", launcher=FakeLauncher()).output == "x 2 run-1\n"
 

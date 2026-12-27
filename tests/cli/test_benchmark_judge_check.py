@@ -7,11 +7,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
-import click
 import pytest
 import typer
-from click.testing import Result
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from squadron.cli.app import app
 from squadron.cli.commands.benchmark_judge_check import (
@@ -24,6 +22,7 @@ from squadron.metrology.models import MetrologyRecord
 from squadron.metrology.slice_case_store import SliceCaseRecordStore
 from squadron.metrology.store import MetrologyStore
 from tests.benchmark.slice_case_support import BENCHMARK_ID, judge_ref, judgment, reason
+from tests.plain_output import unstyle
 
 runner = CliRunner()
 NOW = datetime(2026, 12, 8, tzinfo=UTC)
@@ -186,7 +185,7 @@ def test_command_is_mounted_beside_judge() -> None:
 
     assert result.exit_code == 0
     # CI renders help in colour, which puts style codes inside an option name.
-    plain = click.unstyle(result.output)
+    plain = unstyle(result.output)
     assert "--count" in plain
     assert "--seed" in plain
     assert "--judge-model" in plain
