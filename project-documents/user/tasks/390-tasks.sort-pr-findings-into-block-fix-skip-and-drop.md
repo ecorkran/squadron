@@ -148,19 +148,19 @@ usageByModel:
 
 ## Task 3 — One line reader for comb and sort answers (D10)
 
-- [ ] **3.1 Implement** in `recipes/decisions.py`
-  - [ ] A generic function takes the raw text, the ids, the word table (lower-case word → answer) and
+- [x] **3.1 Implement** in `recipes/decisions.py`
+  - [x] A generic function takes the raw text, the ids, the word table (lower-case word → answer) and
         whether a lower-case word needs a separator. It returns answer and reason per id (first one
         counts), the duplicates, the unknown ids, and whether any line was an answer
-  - [ ] The separator rule is the one under "Decided in this breakdown". A first word that fails it
+  - [x] The separator rule is the one under "Decided in this breakdown". A first word that fails it
         does not end the line's reading: the trailing pattern is tried next
-  - [ ] `parse_decisions` wraps it without the separator rule and returns the same `DecisionParse` as
+  - [x] `parse_decisions` wraps it without the separator rule and returns the same `DecisionParse` as
         today, missing ids as `UNDECIDED` included
-  - [ ] `decisions_by_finding` in `recipes/kept_findings.py` becomes generic over the decision type
-  - [ ] Effort: 2
-- [ ] **3.2 Tests**
-  - [ ] `tests/benchmark/recall/test_decisions.py` passes **unchanged**
-  - [ ] New `tests/recipes/test_answer_lines.py`, with the four words and the separator rule:
+  - [x] `decisions_by_finding` in `recipes/kept_findings.py` becomes generic over the decision type
+  - [x] Effort: 2
+- [x] **3.2 Tests**
+  - [x] `tests/benchmark/recall/test_decisions.py` passes **unchanged**
+  - [x] New `tests/recipes/test_answer_lines.py`, with the four words and the separator rule:
         `F2: Block size is computed wrong — SKIP` → Skip; `**F2**: fix — reason` → Fix;
         `F2: Block-size is wrong — SKIP` → Skip; `F2: BLOCK` → Block with no reason;
         `F2: Skip list grows` → no answer; two answers for one id → the first, one duplicate; an
