@@ -208,7 +208,9 @@ class TestReadsOnlyCwd:
 
         kwargs = fake_sdk.client.thread_start.call_args.kwargs
         assert kwargs["sandbox"] is Sandbox.workspace_write
-        assert kwargs["config"] is None
+        # Only the read limit gives way; the checkout's own config stays out.
+        assert "default_permissions" not in kwargs["config"]
+        assert {"projects", "features", "web_search", "mcp_servers"} <= set(kwargs["config"])
         assert "is not limited to reading its directory" in caplog.text
 
 

@@ -226,10 +226,10 @@ class CodexAgent:
 
         sandbox = self._resolve_sandbox()
         self._check_sandbox_allows_writes(sandbox)
-        limited = self._is_limited_reviewer(sandbox)
+        limit_reads = self._limits_reads(sandbox)
 
         started = time.monotonic()
-        codex = AsyncCodex(CodexConfig(env=RUNTIME_ENV if limited else None))
+        codex = AsyncCodex(CodexConfig(env=RUNTIME_ENV if limit_reads else None))
         try:
             # Spawn + initialize: CodexError from the protocol, OSError when the
             # binary cannot run, RuntimeError from initialize-metadata checks.
@@ -239,10 +239,15 @@ class CodexAgent:
         _log.debug("Codex runtime started in %.2fs", time.monotonic() - started)
         cwd = self._config.cwd or os.getcwd()
         try:
+            config = (
+                await reviewer_thread_config(self._codex, cwd, limit_reads=limit_reads)
+                if self._config.reads_only_cwd
+                else None
+            )
             self._thread = await self._codex.thread_start(
                 model=model,
-                sandbox=None if limited else sandbox,
-                config=await reviewer_thread_config(self._codex, cwd) if limited else None,
+                sandbox=None if limit_reads else sandbox,
+                config=config,
                 cwd=cwd,
                 approval_mode=ApprovalMode.deny_all,
                 base_instructions=self._config.instructions or None,
@@ -267,8 +272,8 @@ class CodexAgent:
         if sandbox == Sandbox.read_only and self._config.requires_writes:
             raise ProviderError(_READ_ONLY_WRITES_REFUSAL.format(profile=self._config.provider))
 
-    def _is_limited_reviewer(self, sandbox: Sandbox) -> bool:
-        """Whether ``reviewer_limits`` replaces *sandbox* for this agent."""
+    def _limits_reads(self, sandbox: Sandbox) -> bool:
+        """Whether the permission profile that reads only ``cwd`` replaces *sandbox*."""
         from openai_codex import Sandbox
 
         if not self._config.reads_only_cwd:

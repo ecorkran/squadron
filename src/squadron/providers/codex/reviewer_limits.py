@@ -24,19 +24,27 @@ _OFF: Final = {"enabled": False}
 RUNTIME_ENV: Final = {"GIT_CONFIG_GLOBAL": "/dev/null"}
 
 
-async def reviewer_thread_config(codex: AsyncCodex, cwd: str) -> dict[str, Any]:
-    """``thread_start``'s ``config`` for a reviewer in *cwd*. Send no ``sandbox`` with it.
+async def reviewer_thread_config(codex: AsyncCodex, cwd: str, *, limit_reads: bool) -> dict[str, Any]:
+    """``thread_start``'s ``config`` for a reviewer in *cwd*.
+
+    With *limit_reads* send no ``sandbox`` with it: the permission profile takes its place.
 
     Raises:
         CodexError: Codex did not report its MCP servers, so they cannot be turned off.
     """
-    return _thread_config(cwd, await _mcp_servers(codex))
+    config = _isolation(cwd, await _mcp_servers(codex))
+    return config | _read_limit() if limit_reads else config
 
 
-def _thread_config(cwd: str, mcp_servers: list[str]) -> dict[str, Any]:
+def _read_limit() -> dict[str, Any]:
     return {
         "default_permissions": _PROFILE,
         "permissions": {_PROFILE: {"filesystem": _filesystem(), "network": _OFF}},
+    }
+
+
+def _isolation(cwd: str, mcp_servers: list[str]) -> dict[str, Any]:
+    return {
         # Leaves out everything Codex loads from the checkout: servers, hooks, permission
         # profiles (one of this name could widen it) and AGENTS.md.
         "projects": {str(Path(cwd).resolve()): {"trust_level": "untrusted"}},

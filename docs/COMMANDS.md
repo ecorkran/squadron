@@ -247,7 +247,7 @@ The exit code of a new review follows the sorted verdict, with or without `--pos
 
 **What the reviewer can read.** A reviewer reads the checkout it reviews and nothing else on the machine, so a pull request cannot get it to read a private file for `--post` to publish. A Codex reviewer also gets none of your MCP servers, apps or plugins, no web access, and nothing from the checkout's own `.codex` folder or `AGENTS.md`. This holds for every review command, with these limits:
 
-- A Codex profile that sets `sandbox` to anything but `read-only` keeps that sandbox and loses all of the above, and a warning says so.
+- A Codex profile that sets `sandbox` to anything but `read-only` keeps that sandbox and can read what it allows, and a warning says so. The rest still holds.
 - A template or pipeline step that gives the reviewer `bash` lets it read any file, and a warning says so. No built-in one does.
 - On Codex, `git` does not work in a pull request's checkout, because the repository's data is outside it. The reviewer is given the diff.
 
