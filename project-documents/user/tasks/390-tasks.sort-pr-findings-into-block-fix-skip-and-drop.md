@@ -131,18 +131,18 @@ usageByModel:
 
 ## Task 2 — The template `sort-findings` (D2)
 
-- [ ] **2.1 Add `data/templates/sort-findings.yaml`**
-  - [ ] `system_prompt`, `prompt_template`, tools, permission mode, output, setting sources and inputs
+- [x] **2.1 Add `data/templates/sort-findings.yaml`**
+  - [x] `system_prompt`, `prompt_template`, tools, permission mode, output, setting sources and inputs
         copied from the harness folder's `triage4.yaml`, no wording changed
-  - [ ] Own `name: sort-findings`, description and header comment; no `model:` key
-  - [ ] The header says where the prompt was measured and has the sentence
+  - [x] Own `name: sort-findings`, description and header comment; no `model:` key
+  - [x] The header says where the prompt was measured and has the sentence
         `Deliberately NO tool_exclude_patterns` with its reason
-  - [ ] Effort: 1
-- [ ] **2.2 Tests**
-  - [ ] `tests/review/test_tool_exclusions.py`: listed in `NON_EXCLUDING_TEMPLATES` with its reason
-  - [ ] New `tests/recipes/test_sort_template.py`: both prompts and the inputs equal those of
+  - [x] Effort: 1
+- [x] **2.2 Tests**
+  - [x] `tests/review/test_tool_exclusions.py`: listed in `NON_EXCLUDING_TEMPLATES` with its reason
+  - [x] New `tests/recipes/test_sort_template.py`: both prompts and the inputs equal those of
         `triage4.yaml`, and `model` is `None`
-  - [ ] Tests that enumerate the built-in templates pass, updated only where they pin the set
+  - [x] Tests that enumerate the built-in templates pass, updated only where they pin the set
 
 **Commit**: `feat: add the sort-findings review template`
 
