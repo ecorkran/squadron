@@ -278,11 +278,12 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
      reviewer that are slightly off the diff.
    - **Relative Effort:** 3/5
 
-7. [ ] **(388) Watch and Review Open PRs** — `sq pr watch`: a polling loop that lists the open PRs of
+7. [ ] **(388) Watch and Review Open PRs** — Designed:
+   `388-slice.watch-and-review-open-prs.md`. `sq pr watch`: a polling loop that lists the open PRs of
    the current repository, reviews each one whose head sha has no squadron review yet, and posts
    the result through 387; `--once` for a single pass; filters for which PRs to take (author,
    label, drafts skipped by default); one review at a time; a PR whose review failed is reported
-   and retried only when its head moves; never merges, pushes or approves. With it, a documented
+   and retried only when its head moves, or once more with `--retry-failed`; never merges, pushes or approves. With it, a documented
    example workflow file that runs one review on the host's pull-request event, for repositories
    that prefer an event trigger to polling, naming the credential it needs.
    **Pull requests from strangers.** Decided by the Project Manager on 20261227: a stranger's pull
@@ -294,6 +295,12 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
    must not read as approval to merge; and anyone who can open pull requests can spend the
    operator's money, so an unattended run needs a bound. The example workflow must not give a
    pull request from a fork a way to read its credential or run its own code with it.
+   The design decided: each review is a background review (484) of `sq review pr --post --inline
+   --judge`, always sorted (388 D1); a rolling day has two limits, one for all reviews and a lower one
+   for authors outside the project (D5); a PASS on someone else's pull request is posted as "no blocking
+   findings" with a line that it is not an approval, by every `--post` (D6); a fork's pull request
+   is reviewed without any submodule (D7); two provider failures in a row stop the watcher (D4); and the example workflow runs only for branches of the
+   repository itself and posts with the operator's own token, so forks are left to the watcher (D8).
    - **Value:** User value — every PR in a repository gets a review without anyone asking for one,
      including PRs from outside contributors and small fixes that today get none.
    - **Success Criteria:**
@@ -301,10 +308,11 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
        exactly the other two.
      - A push to a reviewed PR causes one new review on the next pass and no other.
      - A review that fails is reported with its PR and error, and the pass continues with the next.
-     - `SIGINT` and `SIGTERM` stop the loop between reviews and leave no scratch worktree behind.
+     - `SIGINT` and `SIGTERM` stop the loop, let a running review finish by itself and leave no
+       scratch worktree behind.
      - The example workflow runs as written on a real repository; one recorded live pass.
    - **Dependencies:** 387; 382 (review a PR); 389 (the judge pass) and 390 (the sorting), which must
-     exist before this posts unattended.
+     exist before this posts unattended; 383, 384; 482 and 484 (background reviews).
    - **Interfaces:** Adds `watch` to the `sq pr` group. Consumes 387's markers to know what is
      already reviewed.
    - **Risk:** Medium — unattended model spend, and host rate limits when polling.
