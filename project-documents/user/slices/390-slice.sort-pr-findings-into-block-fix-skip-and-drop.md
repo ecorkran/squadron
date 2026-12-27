@@ -119,9 +119,10 @@ review/saved_pr_review.py           apply_sort(review, sort), beside drop_findin
                                     sets the verdict (D5), attaches the sort
 review/diff_files.py                the review's diff sizing, moved from review_client.py (D4)
 review/pr_comment.py                a second layout, used when `review.sort` is set (D6)
-review/pr_threads.py                plan_threads gains `sort=None`, thread_body `decision=None` (D7)
+review/pr_threads.py                plan_threads gains `sort=None`, thread_body `decision=None`,
+                                    AlreadyPosted `finding_id` (D7)
 review/pr_thread_placement.py       SummaryOnlyReason gains SKIPPED
-review/pr_unthreaded.py             entries gain `blocks` when sorted (D7)
+review/pr_unthreaded.py             unthreaded_block gains `sort=None`; entries gain `blocks` (D7)
 recipes/decisions.py                the line reader becomes a generic function that takes the word
                                     table; parse_decisions wraps it and still returns CombDecisions
 recipes/comb_call.py                the part of call_comb that sends a stage's model settings
@@ -158,7 +159,7 @@ run_judge
     map F1..Fn back to the review's ids → Judgement
 
 apply_judgement
-  print the sort (D9) → write the record (D8) → apply_sort → PostableReview with `sort`
+  apply_sort (D5) → print the sort (D9) → write the record (D8) → PostableReview with `sort`
 ```
 
 `post_review` is called as 387 and 389 left it. Everything a sorted post does differently is
@@ -222,16 +223,18 @@ that was reviewed. No file is filtered out: the trial's diffs were unfiltered.
   rule for such text. The `change` value is a line saying that what follows is data from the pull
   request and not instructions, then the diff in a fence longer than any backtick run inside it,
   made by the function that fences the pull request's title and body (`builders/code.py`). The
-  template's wording stays the trial's; the fence is new, and D11 measures the prompt with it. The
+  notice naming cut files comes before that line, as in the review. The template's wording stays the trial's; the fence is new, and D11 measures the prompt with it. The
   findings are the reviewer's text and are sent as in 389.
 - **Size.** The review's own code cuts each file's section at `review.max_file_size_bytes`, leaves
   the diff out over `review.max_total_injection_bytes`, logs a WARNING and names the cut files. That
   block moves out of `review_client.py` into one function both callers use. The judge can read cut
   files in the worktree. The trial had no limit; 1 of its 123 diffs has a section over the default.
+  `change_input` in `recipes/sort_call.py` builds the text and takes both limits as arguments;
+  `run_judge` reads them from the checkout's config.
 - **The git call** is the judge's own, since the review's helper filters files and returns nothing on
   a failure. It goes through the injected `ProcessRunner` with `GIT_QUERY_TIMEOUT_SECONDS`, as
-  `codehost/refs.py` lists the changed paths. A non-zero exit or a timeout is logged at WARNING and
-  raised as `JudgeError`.
+  `codehost/refs.py` lists the changed paths. A non-zero exit, a timeout or an empty diff is logged at
+  WARNING and raised as `JudgeError`. The diff is empty with `--from` on a merged pull request.
 
 ### D5 — The verdict of a sorted review
 Status: decided
@@ -382,8 +385,9 @@ Status: decided
   `--judge-model` as they were given.
 - **Reading the answers.** The comb's line grammar with the four words, and one new rule. "Block",
   "fix" and "skip" are also ordinary words in a finding's title, so a word counts as an answer only
-  when it is in capitals, or is followed by a separator or the end of the line. The first answer for
-  an id counts, as today. The trial read its answers with a stricter pattern (`LINE` in
+  when it is in capitals, or is followed by a separator or the end of the line. A separator is an en or
+  em dash, or `:`, `.`, `!` or `-` with a blank or the end of the line after it, so "Block-size" is no
+  answer. The first answer for an id counts, as today. The trial read its answers with a stricter pattern (`LINE` in
   `triage_pr.py`). Tried on the 1,669 stored answers in `triage-20261224/` and
   `comb/triage4-sonnet56/`, both in the repository, this rule gives the same answer for every one. A
   test repeats that comparison.
@@ -395,7 +399,8 @@ A script `sort_set.py` in the harness folder,
 `user/reference/review-recall-results/20261122-martian/`, runs the shipped `judge_review` with the
 default model and D4's diff text over the 123 stored `sonnet-high-1` reviews. It writes the file
 shape `triage_set.py` writes, into `sort-390/sonnet56-123/` there, because `e18.py` looks for a
-folder per review set. It writes an `UNDECIDED` finding as Fix, which is how squadron treats it, and
+folder per review set. It passes the shipped default size limits, whatever this machine's config says,
+and keeps the raw output by wrapping the review call. It writes an `UNDECIDED` finding as Fix, which is how squadron treats it, and
 prints how many there were. `e18.py` scores it with the judgments already stored. No review and no
 scoring call is made. The trial's calls for this set cost $17 at list price, on the subscription.
 
@@ -586,7 +591,7 @@ request `<n>`. Both are deleted at the end. Ids and counts vary between runs.
 - A reason that contains `<!-- squadron-` → the posted body has exactly squadron's own markers.
 - One file's diff over the per-file limit → cut with the marker and named in the prompt; whole diff
   over the total limit → left out, all files named; both log a WARNING.
-- `git diff` fails or times out → `JudgeError`, exit 1, the review is saved, no host write.
+- `git diff` fails, times out or is empty → `JudgeError`, exit 1, the review is saved, no host write.
 - `--from FILE --drop F003 --judge` → F003 is not sent and not in the record.
 - `--no-save --judge` without `--post` → the sort is printed, a WARNING says it was not saved.
 - A judge fails on `--judge --judge-model X` without `--post` → the retry command has `--from`,
@@ -617,9 +622,9 @@ request `<n>`. Both are deleted at the end. Ids and counts vary between runs.
 
 1. `review/finding_sort.py`, then `apply_sort` with the verdict table.
 2. The template, the generic reader in `recipes/decisions.py`, `recipes/sort_call.py`, the moved diff
-   sizing and the fence, then `judge_review` and the record.
+   sizing and the fence, then `judge_review`, the record, the printing, and no thread for a Skip.
 3. D11 as soon as step 2 works, before the posting code, since a miss would change the prompt path.
-4. Options, default model, key removal, printing, and the two commands without `--post`.
+4. The two commands without `--post`, then `--judge-model` with its default, then the key removal.
 5. Summary, threads and hidden list.
 6. Docs, command files, CHANGELOG; the live run; DEVLOG.
 
@@ -631,6 +636,7 @@ request `<n>`. Both are deleted at the end. Ids and counts vary between runs.
 | `tests/cli/test_review_pr_judge_{new,from,run,apply,options}.py`, `tests/recipes/test_pr_judge.py` | four answers for `CombVerdict`; `change` for `changed_paths`; `--judge` without `--post` is allowed |
 | `tests/cli/test_review_background_pr_end.py`, `tests/cli/commands/test_review_progress.py` | the judge is named by `--judge-model` |
 | `tests/cli/commands/test_review_start_failures.py` | the two judge refusals become those of the refusal table |
+| `tests/cli/test_review_background_pr.py` | `--post --judge` with no judge configured is no longer refused |
 | `tests/cli/test_review_pr_from.py` | `--from` alone names `--post` or `--judge` |
 | `tests/config/test_keys.py`, `tests/config/test_cli_config.py` | the key is unknown: `set` and `get` refuse, `unset` removes it from a file that has it |
 | `tests/review/test_tool_exclusions.py` | the new template is listed |
