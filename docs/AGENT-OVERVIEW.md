@@ -128,6 +128,7 @@ The first two return JSON with `run_id`; if `started` is false, `failure` says w
 - Slice numbers need a project set up with Context Forge.
 - Implementing pipelines (`P6`, `P456`) merge the slice branch locally after its review, unless `-p merge=false`.
 - `sq review pr` posts nothing without `--post`.
+- On macOS and Linux 6.12 or later, a Claude agent that squadron starts can stop only processes it started. `sudo` fails too, and on macOS so does a command that starts a sandbox (`swift build`). If a build needs those, ask the user, then `sq config set agent.confine_signals false --project`. Windows does not enforce this: stop only PIDs you started.
 - `bash`, for models that use squadron's own tools, is not sandboxed.
 - Inside a run, do not review your own work: the pipeline does.
 

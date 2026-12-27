@@ -149,3 +149,4 @@ The rest are the server's own:
 
 - `--from` and `--until` of a run, the other options of `sq review`, and retrying the items of a batch are not among the tools. Use `sq` in a shell; `sq overview` says how.
 - Runs and reviews in the background work on macOS and Linux only.
+- A Claude agent in a run or review can stop only processes it started itself, on macOS and Linux 6.12 or later. Windows has no such limit. See [Which processes an agent can stop](PIPELINES.md#which-processes-an-agent-can-stop).

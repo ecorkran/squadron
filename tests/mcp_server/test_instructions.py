@@ -12,8 +12,9 @@ from squadron.mcp_server.server import TOOLS
 
 #: Clients cut longer text.
 _LIMIT = 2_000
-#: The names in the text that are no tools: keys and values of a run document.
-_OF_A_RUN_DOCUMENT = {
+#: The names in the text that are no tools: keys and values of a run document, and a config key.
+_NO_TOOLS = {
+    "confine_signals",
     "has_pause_command",
     "resume_options",
     "needs_terminal",
@@ -62,7 +63,7 @@ def test_every_tool_they_name_is_published(text: str) -> None:
     published = {tool.name for tool in TOOLS}
     named = set(re.findall(r"[a-z]+(?:_[a-z]+)+", text))
     assert named & published >= {"list_pipelines", "start_pipeline", "check_run", "list_runs"}
-    assert named - published == _OF_A_RUN_DOCUMENT
+    assert named - published == _NO_TOOLS
 
 
 def test_a_missing_capability_stops_the_server() -> None:
