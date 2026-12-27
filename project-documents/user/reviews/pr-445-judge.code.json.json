@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-445-review.code.json",
+  "review_sha256": "258ff731e5b3159436b9c992585dfa1bb448db32178ac2d9aafabd81f9d57db7",
+  "reviewed_sha": "231703ab4a2090667419436f0b1d03f0c45ac6b8",
+  "judged_at": "2026-12-27T15:02:30Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 4,
+    "prompt_tokens": 39654,
+    "cached_tokens": 19059,
+    "cache_write_tokens": 20591,
+    "completion_tokens": 1333,
+    "reasoning_tokens": null,
+    "duration_seconds": 14.409668874985073,
+    "cost_usd": 0.09824069999999999,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "This affects only users who set `pipeline.on_pause_command`: if the command answers and the resumed step runs past 300 s, the wait exits 4 while the run is `running` (`run_wait.py:116-123`). The monitor then wrongly says the question was left to the user and drops the stale/unowned two-wait limit; it keeps watching and nothing is lost, so branch on the JSON `status` in both files."
+    }
+  ]
+}
