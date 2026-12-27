@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261227
 
+### Release 0.26.8
+
+- **Contents:** agents can stop only processes they started, macOS and Linux (PR 444); `/sq:monitor` leaves agent questions to the pause command (PR 445); current `typer`, no upper limit (PR 446)
+
 ### Release 0.26.7
 
 - **Contents:** slice 390 (`sq review pr --judge` sorts findings into Block, Fix, Skip and Drop), incomplete reviews never post PASS after `--drop` (#424), opt-in recipe `sonnet-ember` (PR 441)
