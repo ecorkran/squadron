@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261227
 
+### Release 0.26.9
+
+- **Contents:** security: a reviewer reads only the checkout it reviews, and a Codex reviewer ignores the checkout's own `.codex` folder and has no MCP servers, apps or web access (PR 447)
+
 ### Release 0.26.8
 
 - **Contents:** agents can stop only processes they started, macOS and Linux (PR 444); `/sq:monitor` leaves agent questions to the pause command (PR 445); current `typer`, no upper limit (PR 446)
