@@ -10,7 +10,9 @@ import pytest
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
+from squadron.config.manager import project_config_path
 from squadron.recipes.pr_judge import JudgeRecord, judge_record_path
+from squadron.review.default_reviewer import PR_JUDGE_MODEL
 from squadron.review.models import ReviewFinding, Verdict
 from tests.cli.pr_judge_support import (
     CONCERN,
@@ -90,7 +92,7 @@ def test_a_saved_review_is_sorted_and_a_block_exits_zero(
 
 @pytest.mark.parametrize(
     ("options", "alias"),
-    [(["--judge"], "sonnet"), (JUDGE_OPTIONS, JUDGE_ALIAS)],
+    [(["--judge"], PR_JUDGE_MODEL), (JUDGE_OPTIONS, JUDGE_ALIAS)],
     ids=["default", "named"],
 )
 def test_the_judge_is_the_default_or_the_one_named(
@@ -110,6 +112,27 @@ def test_the_judge_is_the_default_or_the_one_named(
     assert result.exit_code == 0, result.output
     assert judge_harness.call.aliases() == [alias]
     assert f"Judge ({alias}): 1 sorted" in result.stderr
+
+
+def test_the_removed_config_key_is_warned_about_and_the_default_judges(
+    cli_runner: CliRunner,
+    patched_host: dict[str, object],
+    judge_harness: JudgeHarness,
+    pr_review_repo: Path,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    saved = save_judged_review(tmp_path / "saved", FAIL)
+    project_config_path(str(pr_review_repo)).write_text(f'"review.pr_judge_model" = "{JUDGE_ALIAS}"\n')
+    judge_harness.answers("FIX")
+    _script(patched_host, saved=True)
+
+    with caplog.at_level(logging.WARNING):
+        result = cli_runner.invoke(app, ["review", "pr", "83", "--from", str(saved), "--judge"])
+
+    assert result.exit_code == 0, result.output
+    assert "Unknown config key 'review.pr_judge_model'" in caplog.text
+    assert judge_harness.call.aliases() == [PR_JUDGE_MODEL]
 
 
 @pytest.mark.parametrize(

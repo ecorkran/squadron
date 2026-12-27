@@ -12,6 +12,7 @@ from squadron.config.manager import (
     load_config,
     resolve_config_source,
     set_config,
+    unset_config,
 )
 
 
@@ -133,6 +134,36 @@ class TestSetConfig:
     def test_default_model_round_trip(self, patch_config_paths: dict[str, Path]) -> None:
         set_config("default_model", "opus")
         assert get_config("default_model") == "opus"
+
+
+class TestUnsetConfig:
+    """Any key in the chosen file can be removed, known or not (390 D3)."""
+
+    @pytest.mark.parametrize("project", [True, False], ids=["project", "user"])
+    def test_an_unknown_key_is_removed_and_the_others_stay(
+        self, patch_config_paths: dict[str, Path], project: bool
+    ) -> None:
+        path = patch_config_paths["project" if project else "user"]
+        path.write_text('"no.such_key" = "x"\nother_unknown = 1\n"review.max_file_size_bytes" = 5\n')
+
+        assert unset_config("no.such_key", project=project) is True
+
+        assert path.read_text() == 'other_unknown = 1\n"review.max_file_size_bytes" = 5\n'
+
+    def test_an_unknown_key_that_is_only_in_the_other_file_is_refused(
+        self, patch_config_paths: dict[str, Path]
+    ) -> None:
+        patch_config_paths["user"].write_text('"no.such_key" = "x"\n')
+
+        with pytest.raises(KeyError, match="Unknown config key: no.such_key"):
+            unset_config("no.such_key", project=True)
+
+        assert patch_config_paths["user"].read_text() == '"no.such_key" = "x"\n'
+
+    def test_a_known_key_that_is_not_set_is_not_an_error(
+        self, patch_config_paths: dict[str, Path]
+    ) -> None:
+        assert unset_config("review.max_file_size_bytes") is False
 
 
 class TestResolveConfigSource:

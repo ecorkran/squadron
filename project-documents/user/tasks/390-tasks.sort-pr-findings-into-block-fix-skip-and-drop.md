@@ -417,18 +417,20 @@ After this task nothing reads the config key; Task 10 deletes it.
 
 ## Task 10 — Remove the config key; `sq config unset` removes any key in the file (D3)
 
-- [ ] **10.1 Implement**
-  - [ ] `unset_config` in `config/manager.py` removes the key when the chosen file has it, known or not.
+- [x] **10.1 Implement**
+  - [x] `unset_config` in `config/manager.py` removes the key when the chosen file has it, known or not.
         A key that is in neither that file nor `CONFIG_KEYS` raises today's `KeyError`
-  - [ ] `REVIEW_PR_JUDGE_MODEL_KEY` and its `CONFIG_KEYS` entry are deleted
-  - [ ] Effort: 1
-- [ ] **10.2 Tests** (`tests/config/test_manager.py`, `tests/config/test_cli_config.py`)
-  - [ ] An unknown key in the project file and in the user file is removed, and the other keys stay
-  - [ ] An unknown key in no file is refused, as today
-  - [ ] `sq config set` and `get` refuse `review.pr_judge_model`; `unset --project` removes it from a file
+  - [x] `REVIEW_PR_JUDGE_MODEL_KEY` and its `CONFIG_KEYS` entry are deleted
+  - [x] Effort: 1
+- [x] **10.2 Tests** (`tests/config/test_manager.py`, `tests/config/test_cli_config.py`)
+  - [x] An unknown key in the project file and in the user file is removed, and the other keys stay
+  - [x] An unknown key in no file is refused, as today
+  - [x] `sq config set` and `get` refuse `review.pr_judge_model`; `unset --project` removes it from a file
         that has it (the 389 tests of the key in `test_keys.py` and `test_cli_config.py` are replaced, D3)
-  - [ ] `review.pr_judge_model` still in the project config: the unknown-key WARNING, and the default
+  - [x] `review.pr_judge_model` still in the project config: the unknown-key WARNING, and the default
         judge runs
+- Removed with the key (D3): `TestPrJudgeModelKey` in `test_keys.py` and
+  `test_the_pr_judge_model_is_set_read_and_unset` in `test_cli_config.py`.
 
 **Commit**: `feat: remove review.pr_judge_model and let unset remove unknown keys`
 
