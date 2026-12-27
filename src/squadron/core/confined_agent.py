@@ -26,6 +26,9 @@ from typing import Final
 #: The console script in ``pyproject.toml`` that runs :func:`main`.
 LAUNCHER_NAME: Final = "squadron-agent"
 
+#: Set for a confined agent and all it runs, to tell squadron's macOS sandbox from another.
+CONFINED_ENV: Final = "SQUADRON_AGENT_CONFINED"
+
 SANDBOX_EXEC: Final = "/usr/bin/sandbox-exec"
 # ``ps`` is setuid root, which a sandboxed process may not run; it signals nothing.
 SEATBELT_PROFILE: Final = (
@@ -48,6 +51,8 @@ _CANNOT_START: Final = 126
 def unsupported_reason() -> str | None:
     """Why this machine cannot confine an agent's signals, or ``None`` when it can."""
     if sys.platform == "darwin":
+        if in_seatbelt() and CONFINED_ENV not in os.environ:
+            return "squadron itself runs in another macOS sandbox, whose rules apply instead"
         return None if Path(SANDBOX_EXEC).exists() else f"{SANDBOX_EXEC} is missing"
     if sys.platform.startswith("linux"):
         if _landlock_abi() >= _LANDLOCK_SIGNAL_ABI:
@@ -67,7 +72,7 @@ def confined_command(command: list[str]) -> list[str]:
     if sys.platform == "darwin":
         # A sandbox cannot start inside another. Squadron run by a confined agent keeps
         # that agent's rule, which its children inherit.
-        if _in_seatbelt():
+        if in_seatbelt():
             return command
         return [SANDBOX_EXEC, "-p", SEATBELT_PROFILE, *command]
     _enter_landlock_signal_scope()
@@ -75,7 +80,10 @@ def confined_command(command: list[str]) -> list[str]:
 
 
 def find_claude() -> str | None:
-    """The CLI the Agent SDK would run: the one in its package, else the one on PATH."""
+    """The CLI in the Agent SDK's package, else the one on PATH.
+
+    The SDK looks in more places; an agent whose CLI is in one of those is not confined.
+    """
     spec = find_spec("claude_agent_sdk")
     if spec is not None and spec.origin is not None:
         bundled = Path(spec.origin).parent / "_bundled" / "claude"
@@ -91,13 +99,15 @@ def main() -> None:
         sys.exit(f"{LAUNCHER_NAME}: Claude Code was not found")
     try:
         command = confined_command([claude, *sys.argv[1:]])
+        os.environ[CONFINED_ENV] = "1"
         os.execv(command[0], command)
     except OSError as exc:
         print(f"{LAUNCHER_NAME}: cannot start Claude Code confined: {exc}", file=sys.stderr)
         sys.exit(_CANNOT_START)
 
 
-def _in_seatbelt() -> bool:
+def in_seatbelt() -> bool:
+    """Whether this process is in a macOS sandbox, squadron's or another."""
     libc = ctypes.CDLL(None)
     return bool(libc.sandbox_check(os.getpid(), None, 0))
 

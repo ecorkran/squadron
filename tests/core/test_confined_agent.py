@@ -16,7 +16,7 @@ pytestmark = [
     ),
     # There the outsider would be in the agent's own sandbox, where a kill is allowed.
     pytest.mark.skipif(
-        sys.platform == "darwin" and confined_agent._in_seatbelt(),  # pyright: ignore[reportPrivateUsage]
+        sys.platform == "darwin" and confined_agent.in_seatbelt(),
         reason="the tests themselves run in a macOS sandbox",
     ),
 ]
@@ -90,3 +90,14 @@ def test_exit_code_and_arguments_pass_through() -> None:
     done = _confined('printf "%s" "two words"; exit 7')
 
     assert (done.stdout, done.returncode) == ("two words", 7)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS sandboxes")
+def test_another_macos_sandbox_is_not_taken_for_squadrons() -> None:
+    ask = "from squadron.core.confined_agent import unsupported_reason; print(unsupported_reason())"
+    other = [confined_agent.SANDBOX_EXEC, "-p", "(version 1)(allow default)", sys.executable, "-c", ask]
+
+    done = subprocess.run(other, capture_output=True, text=True, timeout=_TIMEOUT_S, check=True)
+    assert "another macOS sandbox" in done.stdout
+
+    assert _confined(f"'{sys.executable}' -c '{ask}'").stdout.strip() == "None"

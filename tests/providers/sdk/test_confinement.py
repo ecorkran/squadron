@@ -21,6 +21,10 @@ _SANDBOX_OFF = json.dumps({"sandbox": {"enabled": False}})
 @pytest.fixture(autouse=True)
 def supported(monkeypatch: pytest.MonkeyPatch, patch_config_paths: dict[str, Path]) -> None:
     monkeypatch.setattr(confinement, "unsupported_reason", lambda: None)
+    monkeypatch.setattr(confinement, "find_claude", lambda: "/usr/bin/claude")
+    monkeypatch.setattr(
+        confinement, "MANAGED_SETTINGS", patch_config_paths["user"].parent / "managed.json"
+    )
     confinement._warn_unconfined.cache_clear()  # pyright: ignore[reportPrivateUsage]
 
 
@@ -96,3 +100,44 @@ def test_an_unsupported_machine_gets_one_warning(
     assert [record.message for record in caplog.records] == [
         "Claude agents can stop processes they did not start: no support on win32"
     ]
+
+
+def test_an_administrators_settings_outrank_the_others(tmp_path: Path) -> None:
+    confinement.MANAGED_SETTINGS.write_text(_SANDBOX_ON)
+    assert _options(tmp_path, [], claude_settings=_SANDBOX_OFF) == {}
+
+    confinement.MANAGED_SETTINGS.write_text(_SANDBOX_OFF)
+    assert _options(tmp_path, claude_settings=_SANDBOX_ON)
+
+
+def test_a_settings_file_with_a_byte_order_mark_counts(tmp_path: Path) -> None:
+    _write_settings(tmp_path, "\ufeff" + _SANDBOX_ON)
+
+    assert _options(tmp_path) == {}
+
+
+@pytest.mark.parametrize(
+    ("missing", "says"),
+    [("_launcher", "reinstall squadron"), ("find_claude", "nor on PATH")],
+)
+def test_a_missing_part_leaves_the_search_to_the_sdk(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    missing: str,
+    says: str,
+) -> None:
+    monkeypatch.setattr(confinement, missing, lambda: None)
+
+    assert _options(tmp_path) == {}
+    assert says in caplog.text
+
+
+def test_an_unsupported_platform_is_named_before_a_missing_launcher(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(confinement, "unsupported_reason", lambda: "no support on win32")
+    monkeypatch.setattr(confinement, "_launcher", lambda: None)
+
+    assert _options(tmp_path) == {}
+    assert "win32" in caplog.text and "reinstall" not in caplog.text

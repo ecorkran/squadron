@@ -11,13 +11,20 @@ from pathlib import Path
 from typing import Final, cast
 
 from squadron.config.manager import get_typed_config
-from squadron.core.confined_agent import LAUNCHER_NAME, unsupported_reason
+from squadron.core.confined_agent import LAUNCHER_NAME, find_claude, unsupported_reason
 from squadron.logging import get_logger
 from squadron.providers.sdk.settings import USER_SETTING_SOURCE
 
 _log = get_logger("squadron.providers.sdk.confinement")
 
 CONFINE_SIGNALS_KEY: Final = "agent.confine_signals"
+
+#: An administrator's settings: always loaded, and stronger than every other source.
+MANAGED_SETTINGS: Final = (
+    Path("/Library/Application Support/ClaudeCode/managed-settings.json")
+    if sys.platform == "darwin"
+    else Path("/etc/claude-code/managed-settings.json")
+)
 
 
 def confined_cli_options(
@@ -34,10 +41,14 @@ def confined_cli_options(
     if _claude_sandbox_is_on(cwd, setting_sources, claude_settings):
         _log.info("Claude Code's own sandbox is on for this agent; squadron adds no signal limit")
         return {}
-    launcher = _launcher()
-    reason = unsupported_reason() if launcher else f"{LAUNCHER_NAME} is missing; reinstall squadron"
-    if launcher is None or reason is not None:
-        _warn_unconfined(str(reason))
+    if (reason := unsupported_reason()) is not None:
+        _warn_unconfined(reason)
+        return {}
+    if (launcher := _launcher()) is None:
+        _warn_unconfined(f"{LAUNCHER_NAME} is missing; reinstall squadron")
+        return {}
+    if find_claude() is None:
+        _warn_unconfined("Claude Code is neither bundled with the Agent SDK nor on PATH")
         return {}
     return {"cli_path": launcher}
 
@@ -57,8 +68,9 @@ def _claude_sandbox_is_on(
 ) -> bool:
     """Whether the settings the agent will load turn on Claude Code's sandbox.
 
-    The strongest source that says anything decides, as in Claude Code: ``--settings``,
-    then local, project and user settings. ``None`` as *setting_sources* loads all three.
+    The strongest source that says anything decides, as in Claude Code: managed settings,
+    ``--settings``, then local, project and user settings. ``None`` as *setting_sources*
+    loads the last three.
     """
     project = Path(cwd) / ".claude"
     files = {
@@ -66,17 +78,24 @@ def _claude_sandbox_is_on(
         "project": project / "settings.json",
         USER_SETTING_SOURCE: Path.home() / ".claude" / "settings.json",
     }
-    texts = [claude_settings] if claude_settings else []
-    texts += [
-        path.read_text(encoding="utf-8")
-        for source, path in files.items()
-        if (setting_sources is None or source in setting_sources) and path.is_file()
+    loaded = [
+        path for source, path in files.items() if setting_sources is None or source in setting_sources
     ]
-    for text in texts:
+    for text in (_text_of(MANAGED_SETTINGS), claude_settings or "", *map(_text_of, loaded)):
         enabled = _sandbox_enabled(text)
         if enabled is not None:
             return enabled
     return False
+
+
+def _text_of(path: Path) -> str:
+    """The file's text; empty for one that is absent or that Claude Code cannot read either."""
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as exc:
+        if not isinstance(exc, FileNotFoundError):
+            _log.warning("cannot read Claude Code settings %s: %s", path, exc)
+        return ""
 
 
 def _sandbox_enabled(text: str) -> bool | None:
