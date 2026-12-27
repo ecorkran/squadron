@@ -17,9 +17,9 @@ from squadron.cli.commands.review_pr_judge import (
     saved_review_retry,
 )
 from squadron.core.usage import CostBasis
-from squadron.metrology.recall_run_models import CombDecision, CombVerdict
 from squadron.recipes.pr_judge import JudgeError, Judgement, JudgeRecord, judge_record_path
 from squadron.review.coverage import COVERAGE_CATEGORY
+from squadron.review.finding_sort import FindingSort, SortAnswer, SortDecision
 from squadron.review.models import Verdict
 from squadron.review.persistence import ARCHIVE_SUBDIR
 from squadron.review.postable_review import PostableReview
@@ -27,25 +27,29 @@ from squadron.review.run_cost import RunCost
 from squadron.review.saved_pr_review import drop_findings
 from tests.cli.pr_judge_support import JUDGE_MODEL, REVIEWED_SHA, judge_finding, postable
 
-KEEP = CombVerdict.KEEP
-DROP = CombVerdict.DROP
-UNDECIDED = CombVerdict.UNDECIDED
+BLOCK = SortAnswer.BLOCK
+FIX = SortAnswer.FIX
+SKIP = SortAnswer.SKIP
+DROP = SortAnswer.DROP
+UNDECIDED = SortAnswer.UNDECIDED
 
 FIVE = tuple(judge_finding(f"F00{index}") for index in range(1, 6))
-FIVE_VERDICTS = {"F001": KEEP, "F002": DROP, "F003": KEEP, "F004": DROP, "F005": UNDECIDED}
+FIVE_ANSWERS = {"F001": BLOCK, "F002": DROP, "F003": BLOCK, "F004": DROP, "F005": UNDECIDED}
 
 PR_URL = "https://github.com/acme/widgets/pull/83"
 
 
-def _judgement(verdicts: dict[str, CombVerdict], cost: float | None = 0.04) -> Judgement:
+def _judgement(answers: dict[str, SortAnswer], cost: float | None = 0.04) -> Judgement:
     basis = None if cost is None else CostBasis.PROVIDER
     return Judgement(
         alias=JUDGE_MODEL.alias,
-        model=JUDGE_MODEL.model,
-        decisions={
-            finding_id: CombDecision(verdict=verdict, reason=f"reason for {finding_id}")
-            for finding_id, verdict in verdicts.items()
-        },
+        sort=FindingSort(
+            JUDGE_MODEL.model,
+            {
+                finding_id: SortDecision(answer, f"reason for {finding_id}")
+                for finding_id, answer in answers.items()
+            },
+        ),
         cost=RunCost(cost_usd=cost, cost_basis=basis),
         duplicate_decisions=0,
         unknown_ids=0,
@@ -61,13 +65,13 @@ def review_file(tmp_path: Path) -> Path:
 
 def _apply(
     review: PostableReview,
-    verdicts: dict[str, CombVerdict],
+    answers: dict[str, SortAnswer],
     review_file: Path | None,
     *,
     dry_run: bool = False,
     cost: float | None = 0.04,
 ) -> PostableReview:
-    return apply_judgement(review, _judgement(verdicts, cost), review_file=review_file, dry_run=dry_run)
+    return apply_judgement(review, _judgement(answers, cost), review_file=review_file, dry_run=dry_run)
 
 
 def _record(review_file: Path) -> JudgeRecord:
@@ -77,14 +81,10 @@ def _record(review_file: Path) -> JudgeRecord:
 def test_two_of_five_dropped(review_file: Path, capsys: pytest.CaptureFixture[str]) -> None:
     before = review_file.read_bytes()
 
-    judged = _apply(postable(*FIVE), FIVE_VERDICTS, review_file)
+    judged = _apply(postable(*FIVE), FIVE_ANSWERS, review_file)
 
     err = capsys.readouterr().err
-    assert "Judge (judge-1): 5 judged, 2 dropped, 1 undecided; cost $0.04" in err
-    assert "F002 DROP — reason for F002" in err
-    assert "F004 DROP — reason for F004" in err
-    assert "F005 UNDECIDED — reason for F005" in err
-    assert "F001" not in err and "F003" not in err
+    assert "Judge (judge-1): 5 sorted: 2 block, 0 fix, 0 skip, 2 drop, 1 undecided; cost $0.04" in err
     record_path = judge_record_path(review_file)
     assert f"Saved judge verdicts to {record_path}" in err
 
@@ -94,9 +94,9 @@ def test_two_of_five_dropped(review_file: Path, capsys: pytest.CaptureFixture[st
     assert record.reviewed_sha == REVIEWED_SHA
     assert (record.judge.alias, record.judge.model) == ("judge-1", "vendor/judge")
     assert record.cost["cost_usd"] == 0.04
-    assert [(d.id, d.verdict, d.reason) for d in record.decisions] == [
-        (finding_id, verdict, f"reason for {finding_id}")
-        for finding_id, verdict in FIVE_VERDICTS.items()
+    assert record.verdict is judged.verdict is Verdict.FAIL
+    assert [(d.id, d.answer, d.reason) for d in record.decisions] == [
+        (finding_id, answer, f"reason for {finding_id}") for finding_id, answer in FIVE_ANSWERS.items()
     ]
 
     assert review_file.read_bytes() == before
@@ -104,10 +104,54 @@ def test_two_of_five_dropped(review_file: Path, capsys: pytest.CaptureFixture[st
     assert judged.total_findings == 5
 
 
+def test_every_finding_sent_is_printed_with_its_answer_and_reason(
+    review_file: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The findings come in the reverse of the order they are printed in (390 D9)."""
+    findings = [
+        replace(judge_finding("F001"), location=None, summary="a [bold]dropped[/bold] one"),
+        *(judge_finding(f"F00{index}") for index in range(2, 6)),
+        judge_finding("F006", "note"),
+    ]
+    answers = {"F001": DROP, "F002": SKIP, "F003": UNDECIDED, "F004": FIX, "F005": BLOCK}
+
+    judged = _apply(postable(*findings), answers, review_file)
+
+    assert capsys.readouterr().err.splitlines() == [
+        "Judge (judge-1): 5 sorted: 1 block, 1 fix, 1 skip, 1 drop, 1 undecided; cost $0.04 (provider)",
+        "  F005 BLOCK app.py:1 — summary of F005",
+        "    reason for F005",
+        "  F004 FIX app.py:1 — summary of F004",
+        "    reason for F004",
+        "  F003 UNDECIDED app.py:1 — summary of F003",
+        "    reason for F003",
+        "  F002 SKIP app.py:1 — summary of F002",
+        "    reason for F002",
+        "  F001 DROP — a [bold]dropped[/bold] one",
+        "    reason for F001",
+        "Verdict: FAIL",
+        f"Saved judge verdicts to {judge_record_path(review_file)}",
+    ]
+    assert [finding.id for finding in judged.findings] == ["F002", "F003", "F004", "F005", "F006"]
+    assert {d.id: d.answer for d in _record(review_file).decisions} == answers
+
+
+@pytest.mark.parametrize("answer", [FIX, SKIP, DROP, UNDECIDED])
+def test_the_record_has_the_sorted_verdict_and_not_the_reviewers(
+    review_file: Path, answer: SortAnswer
+) -> None:
+    review = postable(judge_finding("F001", "fail"), verdict=Verdict.FAIL)
+
+    judged = _apply(review, {"F001": answer}, review_file)
+
+    assert judged.verdict is Verdict.PASS
+    assert _record(review_file).verdict is Verdict.PASS
+
+
 def test_a_cost_that_was_not_reported_stays_null(
     review_file: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _apply(postable(*FIVE), FIVE_VERDICTS, review_file, cost=None)
+    _apply(postable(*FIVE), FIVE_ANSWERS, review_file, cost=None)
 
     assert "cost not reported" in capsys.readouterr().err
     assert _record(review_file).cost["cost_usd"] is None
@@ -127,7 +171,7 @@ def test_an_incomplete_review_left_with_nothing_is_unknown(review_file: Path) ->
 def test_an_incomplete_review_keeping_a_concern_is_fail(review_file: Path) -> None:
     review = postable(judge_finding("F001"), judge_finding("F002"), complete=False)
 
-    judged = _apply(review, {"F001": DROP, "F002": KEEP}, review_file)
+    judged = _apply(review, {"F001": DROP, "F002": BLOCK}, review_file)
 
     assert judged.verdict is Verdict.FAIL
 
@@ -156,7 +200,7 @@ def test_the_coverage_finding_keeps_its_say_in_the_verdict(review_file: Path) ->
 
 
 def test_judged_twice_keeps_the_first_record_in_the_archive(review_file: Path) -> None:
-    _apply(postable(*FIVE), FIVE_VERDICTS, review_file)
+    _apply(postable(*FIVE), FIVE_ANSWERS, review_file)
     record_path = judge_record_path(review_file)
     first = record_path.read_bytes()
     review_file.write_bytes(b"# a new review of the same PR\n")
@@ -164,7 +208,7 @@ def test_judged_twice_keeps_the_first_record_in_the_archive(review_file: Path) -
     # The record left behind is not one about the file now there.
     assert _record(review_file).review_sha256 != hashlib.sha256(review_file.read_bytes()).hexdigest()
 
-    _apply(postable(judge_finding("F001")), {"F001": KEEP}, review_file)
+    _apply(postable(judge_finding("F001")), {"F001": BLOCK}, review_file)
 
     assert (record_path.parent / ARCHIVE_SUBDIR / record_path.name).read_bytes() == first
     assert [decision.id for decision in _record(review_file).decisions] == ["F001"]
@@ -174,8 +218,8 @@ def test_the_markdown_and_json_reviews_have_their_own_records(review_file: Path)
     json_file = review_file.with_suffix(".json")
     json_file.write_bytes(b"{}\n")
 
-    _apply(postable(*FIVE), FIVE_VERDICTS, review_file)
-    _apply(postable(*FIVE), FIVE_VERDICTS, json_file)
+    _apply(postable(*FIVE), FIVE_ANSWERS, review_file)
+    _apply(postable(*FIVE), FIVE_ANSWERS, json_file)
 
     assert _record(review_file).review_file == review_file.name
     assert _record(json_file).review_file == json_file.name
@@ -185,7 +229,7 @@ def test_the_markdown_and_json_reviews_have_their_own_records(review_file: Path)
 def test_a_record_that_cannot_be_written_is_a_judge_error(
     review_file: Path, monkeypatch: pytest.MonkeyPatch, fault: str
 ) -> None:
-    _apply(postable(*FIVE), FIVE_VERDICTS, review_file)
+    _apply(postable(*FIVE), FIVE_ANSWERS, review_file)
     record_path = judge_record_path(review_file)
     earlier = record_path.read_bytes()
     names = sorted(entry.name for entry in record_path.parent.iterdir())
@@ -199,7 +243,7 @@ def test_a_record_that_cannot_be_written_is_a_judge_error(
         monkeypatch.setattr(review_pr_judge, "archive_existing_review", lambda _path: False)
 
     with pytest.raises(JudgeError) as error:
-        _apply(postable(*FIVE), FIVE_VERDICTS, review_file)
+        _apply(postable(*FIVE), FIVE_ANSWERS, review_file)
 
     assert str(record_path) in str(error.value)
     assert record_path.read_bytes() == earlier
@@ -211,7 +255,7 @@ def test_a_review_file_that_cannot_be_read_is_a_judge_error(tmp_path: Path) -> N
     gone = tmp_path / "pr-83-review.code.json"
 
     with pytest.raises(JudgeError) as error:
-        _apply(postable(*FIVE), FIVE_VERDICTS, gone)
+        _apply(postable(*FIVE), FIVE_ANSWERS, gone)
 
     assert str(judge_record_path(gone)) in str(error.value)
 
@@ -220,9 +264,9 @@ def test_a_dry_run_prints_and_saves_nothing(
     review_file: Path, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level(logging.WARNING):
-        judged = _apply(postable(*FIVE), FIVE_VERDICTS, review_file, dry_run=True)
+        judged = _apply(postable(*FIVE), FIVE_ANSWERS, review_file, dry_run=True)
 
-    assert "5 judged, 2 dropped" in capsys.readouterr().err
+    assert "5 sorted: 2 block" in capsys.readouterr().err
     assert not judge_record_path(review_file).exists()
     assert caplog.records == []
     assert len(judged.findings) == 3
@@ -232,7 +276,7 @@ def test_no_saved_review_is_a_warning(
     capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level(logging.WARNING):
-        judged = _apply(postable(*FIVE), FIVE_VERDICTS, None)
+        judged = _apply(postable(*FIVE), FIVE_ANSWERS, None)
 
     (record,) = caplog.records
     assert record.levelno == logging.WARNING

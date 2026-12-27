@@ -110,6 +110,7 @@ def build_inline_plan(
         record.key,
         fetched.head_sha,
         review.model or UNKNOWN_MODEL,
+        review.sort,
     )
     unmarked, body = _summary_body(review, record, fetched, plan, live_head_sha)
     return InlinePlan(plan, unmarked, body, len(marked) - len(mine))

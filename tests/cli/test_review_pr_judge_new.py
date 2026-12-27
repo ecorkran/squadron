@@ -29,7 +29,7 @@ from tests.cli.pr_inline_support import (
     summary_update,
     summary_write,
 )
-from tests.cli.pr_judge_support import KEY_VARIABLE, JudgeHarness, configure_judge
+from tests.cli.pr_judge_support import KEY_VARIABLE, JudgeHarness, configure_judge, judged_diff
 from tests.cli.pr_post_support import arm, comments_page, fixture, ok, runner_of, stub_review_result
 from tests.cli.pr_worktree_support import (
     HybridRunner,
@@ -116,8 +116,8 @@ def test_the_review_is_saved_before_the_judge_is_asked_in_a_worktree_of_its_own(
 ) -> None:
     seen: list[list[Path]] = []
     judge_harness.call.on_call = lambda: seen.append(list(out.glob("pr-83-review.*")))
-    judge_harness.answers("KEEP", "DROP")
-    arm(patched_host, *read_script(), *summary_write())
+    judge_harness.answers("BLOCK", "DROP")
+    arm(patched_host, *judged_diff(), *read_script(), *summary_write())
 
     result = cli_runner.invoke(app, _args(out, "--json"))
 
@@ -138,8 +138,8 @@ def test_a_dry_run_shows_what_dropping_the_same_ids_would_post(
     review: FakeReview,
     out: Path,
 ) -> None:
-    judge_harness.answers("KEEP", "DROP")
-    arm(patched_host, *read_script())
+    judge_harness.answers("BLOCK", "DROP")
+    arm(patched_host, *judged_diff(), *read_script())
 
     judged = cli_runner.invoke(app, _args(out, "--json", "--inline", "--dry-run"))
     judged_writes = _writes(patched_host)
@@ -156,7 +156,7 @@ def test_a_dry_run_shows_what_dropping_the_same_ids_would_post(
     assert "## Squadron review" in judged.stdout
     assert judged.stdout == dropped.stdout
     assert judged_writes == []
-    assert "2 judged, 1 dropped" in judged.stderr
+    assert "2 sorted: 1 block, 0 fix, 0 skip, 1 drop" in judged.stderr
     assert _records(out) == []
 
 
@@ -170,7 +170,7 @@ def test_a_fail_the_judge_drops_exits_zero_and_the_saved_file_keeps_fail(
 ) -> None:
     review.findings = (FAIL, NOTE)
     judge_harness.answers("DROP")
-    arm(patched_host, *read_script(), *summary_write())
+    arm(patched_host, *judged_diff(), *read_script(), *summary_write())
 
     result = cli_runner.invoke(app, _args(out, "--json"))
 
@@ -190,7 +190,7 @@ def test_an_incomplete_review_with_everything_dropped_is_unknown_and_exits_one(
 ) -> None:
     monkeypatch.setattr("squadron.review.postable_review.review_complete", lambda _result: False)
     judge_harness.answers("DROP", "DROP")
-    arm(patched_host, *read_script(), *summary_write())
+    arm(patched_host, *judged_diff(), *read_script(), *summary_write())
 
     result = cli_runner.invoke(app, _args(out))
 
@@ -219,7 +219,7 @@ def test_a_judge_failure_exits_one_and_posts_nothing(
 ) -> None:
     review.findings = findings
     judge_harness.returns(provider_error())
-    arm(patched_host, *read_script(), *summary_write())
+    arm(patched_host, *judged_diff(), *read_script(), *summary_write())
 
     with caplog.at_level(logging.WARNING):
         result = cli_runner.invoke(app, _args(out, *extra))
@@ -250,7 +250,7 @@ def test_an_unsaved_review_is_still_judged_and_posted(
         monkeypatch.setattr("squadron.cli.commands.review_pr.save_review_result", _fail)
     review.findings = (CONCERN, NOTE)
     judge_harness.answers("DROP")
-    arm(patched_host, *read_script(), *summary_write())
+    arm(patched_host, *judged_diff(), *read_script(), *summary_write())
 
     with caplog.at_level(logging.WARNING):
         result = cli_runner.invoke(app, _args(out, *extra))
@@ -269,8 +269,15 @@ def test_a_posted_inline_review_leaves_the_dropped_finding_unthreaded(
     review: FakeReview,
     out: Path,
 ) -> None:
-    judge_harness.answers("KEEP", "DROP")
-    arm(patched_host, *read_script(), *summary_write(), *review_write(), *summary_update())
+    judge_harness.answers("BLOCK", "DROP")
+    arm(
+        patched_host,
+        *judged_diff(),
+        *read_script(),
+        *summary_write(),
+        *review_write(),
+        *summary_update(),
+    )
 
     result = cli_runner.invoke(app, _args(out, "--inline"))
 
@@ -371,7 +378,7 @@ def _posts(host: HybridRunner) -> list[tuple[str, ...]]:
 @pytest.mark.parametrize(
     ("outcome", "exit_code", "posts"),
     [
-        (review_result([], raw=decisions_text(("F1", "KEEP"), ("F2", "DROP"))), 2, 1),
+        (review_result([], raw=decisions_text(("F1", "BLOCK"), ("F2", "DROP"))), 2, 1),
         (provider_error(), 1, 0),
         (review_result([], raw="no decision here"), 1, 0),
     ],

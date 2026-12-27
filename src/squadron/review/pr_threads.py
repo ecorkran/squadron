@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from squadron.review.cited_paths import location_path, location_span
+from squadron.review.finding_sort import FindingSort, SortAnswer
 from squadron.review.models import StructuredFinding
 from squadron.review.pr_markers import finding_id, neutralize_marker, parse_thread_marker, thread_marker
 from squadron.review.pr_thread_placement import (
@@ -154,17 +155,23 @@ def plan_threads(
     pr_key: str,
     sha: str,
     model: str,
+    sort: FindingSort | None = None,
 ) -> ThreadPlan:
     """Decide, for each finding, a new thread, an existing one, or the summary only.
 
     ``existing`` is the operator's own threads; the caller filters by author. Two
-    findings on one line give two threads.
+    findings on one line give two threads. A finding *sort* skips gets none, also when an
+    earlier post opened one for it (390 D7).
     """
     planned: list[PlannedThread] = []
     already: list[AlreadyPosted] = []
     summary_only: list[SummaryOnly] = []
     for finding in findings:
-        placement = place_finding(finding, added_lines)
+        placement = (
+            SummaryOnlyReason.SKIPPED
+            if sort is not None and sort.treated_as(finding.id) is SortAnswer.SKIP
+            else place_finding(finding, added_lines)
+        )
         if isinstance(placement, SummaryOnlyReason):
             summary_only.append(SummaryOnly(finding, placement, _summary_only_id(finding, added_lines)))
             continue

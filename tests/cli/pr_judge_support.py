@@ -17,6 +17,7 @@ from squadron.codehost.models import PullRequestRecord
 from squadron.config.keys import REVIEW_PR_JUDGE_MODEL_KEY
 from squadron.config.manager import set_config
 from squadron.core.models import Effort
+from squadron.core.process_runner import ProcessResult
 from squadron.models import aliases
 from squadron.models.aliases import ModelAlias
 from squadron.recipes.comb_call import StageModel
@@ -26,7 +27,7 @@ from squadron.review.persistence import save_review_result
 from squadron.review.postable_review import PostableReview
 from squadron.review.rules import RulesSource
 from squadron.review.templates import ReviewTemplate
-from tests.cli.pr_post_support import RECORD, stub_review_result
+from tests.cli.pr_post_support import RECORD, Script, ok, stub_review_result
 from tests.recipes.support import Scripted, ScriptedReviewCall, decisions_text, review_result
 
 KEY_VARIABLE = "OPENROUTER_API_KEY"
@@ -52,6 +53,24 @@ JUDGE_MODEL = StageModel(
 )
 
 REVIEWED_SHA = "a" * 40
+
+#: What the scripted ``git diff`` of the reviewed range prints.
+CHANGE = """\
+diff --git a/src/a.py b/src/a.py
+--- a/src/a.py
++++ b/src/a.py
+@@ -1 +1 @@
+-value = 1
++value = 2
+"""
+
+
+def judged_diff(outcome: ProcessResult | Exception | None = None) -> Script:
+    """The judge's own ``git diff``, for a scripted run that reaches the judge.
+
+    It goes after ``resolve_script()``, whose ``--name-only`` entry must be used first.
+    """
+    return [(["git", "diff"], outcome if outcome is not None else ok(CHANGE))]
 
 
 def judge_finding(

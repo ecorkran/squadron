@@ -40,3 +40,8 @@ class FindingSort:
 
     model: str
     decisions: Mapping[str, SortDecision]
+
+    def treated_as(self, finding_id: str) -> SortAnswer | None:
+        """The answer acted on for a finding, or ``None`` for one that was not sent."""
+        decision = self.decisions.get(finding_id)
+        return None if decision is None else decision.treated_as

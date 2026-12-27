@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import pytest
+
+from squadron.review.finding_sort import FindingSort, SortAnswer, SortDecision
 from squadron.review.models import StructuredFinding
 from squadron.review.pr_markers import (
     THREAD_MARKER_PREFIX,
@@ -167,3 +170,29 @@ def test_summary_only_id_uses_the_cited_path_otherwise() -> None:
     ids = {s.finding.summary: s.finding_id for s in plan.summary_only}
     assert ids["far"] == finding_id("other/b.py", "far")
     assert ids["none"] == finding_id("", "none")
+
+
+def _sorted(answer: SortAnswer) -> FindingSort:
+    return FindingSort("judge", {"F001": SortDecision(answer)})
+
+
+@pytest.mark.parametrize("already_there", [False, True])
+def test_a_skipped_finding_gets_no_thread_also_with_one_from_an_earlier_post(
+    already_there: bool,
+) -> None:
+    finding = _finding()
+    fid = finding_id(PATH, finding.summary)
+    existing = [_thread(fid)] if already_there else []
+
+    plan = plan_threads([finding], _added(), existing, KEY, SHA, "model-x", _sorted(SortAnswer.SKIP))
+
+    assert (plan.planned, plan.already_posted) == ((), ())
+    (entry,) = plan.summary_only
+    assert (entry.reason, entry.finding_id) == (SummaryOnlyReason.SKIPPED, fid)
+
+
+@pytest.mark.parametrize("answer", [SortAnswer.BLOCK, SortAnswer.FIX, SortAnswer.UNDECIDED])
+def test_the_other_answers_are_placed_as_without_a_sort(answer: SortAnswer) -> None:
+    plan = plan_threads([_finding()], _added(), [], KEY, SHA, "model-x", _sorted(answer))
+
+    assert [thread.line for thread in plan.planned] == [5]

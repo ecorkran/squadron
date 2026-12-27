@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from squadron.metrology.recall_run_models import CombVerdict
 from squadron.recipes.comb_call import StageModel
 from squadron.recipes.pr_judge import (
     JudgeDecision,
@@ -20,6 +19,7 @@ from squadron.recipes.pr_judge import (
     judge_review,
 )
 from squadron.review.coverage import COVERAGE_CATEGORY
+from squadron.review.finding_sort import SortAnswer
 from squadron.review.models import StructuredFinding, Verdict
 from squadron.review.postable_review import PostableReview
 from squadron.review.run_cost import RunCost
@@ -64,6 +64,8 @@ def _review(*findings: StructuredFinding) -> PostableReview:
     )
 
 
+CHANGE = "the diff of the change"
+
 THREE = (_finding("F001"), _finding("F004", "fail"), _finding("F009"))
 
 
@@ -80,11 +82,15 @@ def _judge(review: PostableReview, call: ScriptedReviewCall, cwd: Path) -> Judge
         judge_review(
             review,
             worktree=cwd,
-            changed_paths=["src/a.py", "src/b.py"],
+            change=CHANGE,
             model=MODEL,
             review_call=call,
         )
     )
+
+
+def _answers(judgement: Judgement) -> list[str]:
+    return [decision.answer.value for decision in judgement.sort.decisions.values()]
 
 
 def test_notes_passes_and_the_coverage_finding_are_not_sent(tmp_path: Path) -> None:
@@ -94,7 +100,7 @@ def test_notes_passes_and_the_coverage_finding_are_not_sent(tmp_path: Path) -> N
         _finding("F003", "pass"),
         _finding("F004", "concern", COVERAGE_CATEGORY),
     )
-    call = _answer(("F1", "KEEP"))
+    call = _answer(("F1", "BLOCK"))
 
     judgement = _judge(review, call, tmp_path)
 
@@ -102,7 +108,7 @@ def test_notes_passes_and_the_coverage_finding_are_not_sent(tmp_path: Path) -> N
     assert "summary of F001" in sent
     for other in ("F002", "F003", "F004"):
         assert f"summary of {other}" not in sent
-    assert list(judgement.decisions) == ["F001"]
+    assert list(judgement.sort.decisions) == ["F001"]
 
 
 def test_a_review_with_nothing_to_judge_makes_no_call(tmp_path: Path) -> None:
@@ -112,58 +118,56 @@ def test_a_review_with_nothing_to_judge_makes_no_call(tmp_path: Path) -> None:
     judgement = _judge(review, call, tmp_path)
 
     assert call.calls == []
-    assert judgement.decisions == {}
-    assert judgement.dropped_ids == []
+    assert judgement.sort.decisions == {}
     assert judgement.cost == RunCost()
 
 
-def test_one_call_with_the_comb_template_its_tools_and_the_worktree(tmp_path: Path) -> None:
-    call = _answer(("F1", "KEEP"))
+def test_one_call_with_the_sort_template_its_tools_and_the_worktree(tmp_path: Path) -> None:
+    call = _answer(("F1", "BLOCK"))
 
     _judge(_review(*THREE), call, tmp_path)
 
     (record,) = call.calls
-    assert record.template == "comb"
+    assert record.template == "sort-findings"
     assert record.allowed_tools == ["read_file", "list_files", "grep"]
     assert record.cwd == str(tmp_path)
-    assert record.inputs["changed_files"] == "src/a.py\nsrc/b.py"
+    assert record.inputs["change"] == CHANGE
 
 
 def test_answers_come_back_under_the_reviews_own_ids(tmp_path: Path) -> None:
-    call = _answer(("F1", "KEEP"), ("F2", "DROP"), ("F3", "KEEP"))
+    call = _answer(("F1", "BLOCK"), ("F2", "DROP"), ("F3", "BLOCK"))
 
     judgement = _judge(_review(*THREE), call, tmp_path)
 
     sent = call.calls[0].inputs["findings"]
     assert "### F2 [FAIL] summary of F004" in sent
-    assert list(judgement.decisions) == ["F001", "F004", "F009"]
-    assert judgement.dropped_ids == ["F004"]
-    assert (judgement.alias, judgement.model) == ("judge-1", "vendor/judge")
+    assert list(judgement.sort.decisions) == ["F001", "F004", "F009"]
+    assert _answers(judgement) == ["BLOCK", "DROP", "BLOCK"]
+    assert (judgement.alias, judgement.sort.model) == ("judge-1", "vendor/judge")
     assert judgement.cost.cost_usd == 0.04
 
 
-def test_a_finding_with_no_line_is_undecided_and_kept(tmp_path: Path) -> None:
-    judgement = _judge(_review(*THREE), _answer(("F1", "KEEP"), ("F3", "DROP")), tmp_path)
+def test_a_finding_with_no_line_is_undecided(tmp_path: Path) -> None:
+    judgement = _judge(_review(*THREE), _answer(("F1", "BLOCK"), ("F3", "DROP")), tmp_path)
 
-    assert judgement.decisions["F004"].verdict is CombVerdict.UNDECIDED
-    assert judgement.dropped_ids == ["F009"]
+    assert _answers(judgement) == ["BLOCK", "UNDECIDED", "DROP"]
 
 
 def test_an_unknown_id_is_counted_beside_a_real_decision(tmp_path: Path) -> None:
-    judgement = _judge(_review(*THREE), _answer(("F1", "KEEP"), ("F9", "DROP")), tmp_path)
+    judgement = _judge(_review(*THREE), _answer(("F1", "BLOCK"), ("F9", "DROP")), tmp_path)
 
     assert judgement.unknown_ids == 1
-    assert judgement.dropped_ids == []
+    assert _answers(judgement) == ["BLOCK", "UNDECIDED", "UNDECIDED"]
 
 
 def test_the_first_of_two_lines_for_one_finding_wins(tmp_path: Path) -> None:
-    judgement = _judge(_review(*THREE), _answer(("F1", "KEEP"), ("F1", "DROP")), tmp_path)
+    judgement = _judge(_review(*THREE), _answer(("F1", "BLOCK"), ("F1", "DROP")), tmp_path)
 
     assert judgement.duplicate_decisions == 1
-    assert judgement.dropped_ids == []
+    assert _answers(judgement) == ["BLOCK", "UNDECIDED", "UNDECIDED"]
 
 
-@pytest.mark.parametrize("raw", ["F9: KEEP — no such finding", "They all look right to me."])
+@pytest.mark.parametrize("raw", ["F9: BLOCK — no such finding", "They all look right to me."])
 def test_an_answer_that_decides_nothing_sent_is_an_error_with_the_cost(
     tmp_path: Path, raw: str
 ) -> None:
@@ -217,11 +221,16 @@ def test_a_record_read_back_from_its_bytes_is_equal() -> None:
         cost=RunCost().json_fields(),
         duplicate_decisions=0,
         unknown_ids=0,
-        decisions=[JudgeDecision(id="F002", verdict=CombVerdict.DROP, reason=None)],
+        verdict=Verdict.FAIL,
+        decisions=[
+            JudgeDecision(id=f"F00{index}", answer=answer, reason=None)
+            for index, answer in enumerate(SortAnswer, 1)
+        ],
     )
 
     data = record.model_dump_json().encode()
 
+    assert b'"answer":"UNDECIDED"' in data
     assert b'"judged_at":"2026-12-22T21:04:11Z"' in data
     assert JudgeRecord.model_validate_json(data) == record
     assert record.judged_at.tzinfo is UTC

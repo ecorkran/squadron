@@ -5,6 +5,7 @@ A real checkout and real git; the review call is scripted.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
@@ -15,12 +16,14 @@ import pytest
 
 from squadron.cli.commands import review_pr_judge
 from squadron.codehost.models import FetchedRange, PullRequestRecord
+from squadron.config.manager import set_config
 from squadron.core.process_runner import ProcessResult, ProcessTimedOutError
 from squadron.recipes.pr_judge import JudgeError, Judgement
 from squadron.review.models import ReviewResult
 from squadron.review.postable_review import PostableReview
 from squadron.review.templates import ReviewTemplate
 from tests.cli.pr_judge_support import JUDGE_MODEL, judge_finding, postable
+from tests.cli.pr_post_support import fail, ok
 from tests.cli.pr_worktree_support import GITHUB, HybridRunner, rev_parse
 from tests.recipes.support import (
     Scripted,
@@ -92,14 +95,38 @@ class RecordingCall:
         return await self.scripted(template, inputs, **kwargs)
 
 
+class DiffRunner(HybridRunner):
+    """A runner whose ``git diff`` gives the scripted outcome."""
+
+    def __init__(self, outcome: ProcessResult | Exception) -> None:
+        super().__init__([])
+        self._outcome = outcome
+
+    def run(
+        self,
+        argv: Sequence[str],
+        *,
+        cwd: str | None,
+        timeout: float,
+        env: Mapping[str, str] | None = None,
+        stdin: str | None = None,
+        replace_env: bool = False,
+    ) -> ProcessResult:
+        assert tuple(argv[:2]) == ("git", "diff")
+        self.calls.append(tuple(argv))
+        if isinstance(self._outcome, Exception):
+            raise self._outcome
+        return self._outcome
+
+
 def _script(monkeypatch: pytest.MonkeyPatch, outcome: Scripted) -> RecordingCall:
     call = RecordingCall(ScriptedReviewCall({JUDGE_MODEL.alias: [outcome]}))
     monkeypatch.setattr(review_pr_judge, "run_review_with_profile", call)
     return call
 
 
-def _keep() -> ReviewResult:
-    return review_result([], raw=decisions_text(("F1", "KEEP")))
+def _block() -> ReviewResult:
+    return review_result([], raw=decisions_text(("F1", "BLOCK")))
 
 
 def _run(
@@ -146,23 +173,23 @@ def _adds(runner: HybridRunner) -> list[tuple[str, ...]]:
 def test_the_call_reads_the_pr_head_and_takes_conventions_from_the_checkout(
     real_checkout: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    call = _script(monkeypatch, _keep())
+    call = _script(monkeypatch, _block())
 
     judgement = _run(real_checkout, HybridRunner([]))
 
-    assert list(judgement.decisions) == ["F001"]
+    assert list(judgement.sort.decisions) == ["F001"]
     (seen,) = call.seen
     assert seen.kwargs["convention_root"] == str(real_checkout)
     assert seen.kwargs["setting_sources_override"] == []
     assert seen.app_py == "value = 2\n"
     assert seen.cwd != real_checkout
-    assert seen.inputs["changed_files"] == "app.py\nCLAUDE.md"
+    assert "+value = 2" in seen.inputs["change"]
 
 
 @pytest.mark.parametrize(
     ("outcome", "expected"),
     [
-        (_keep(), nullcontext()),
+        (_block(), nullcontext()),
         (provider_error(), pytest.raises(JudgeError, match="the judge call failed")),
         (review_result([], raw="nothing"), pytest.raises(JudgeError, match="decided none")),
     ],
@@ -191,7 +218,7 @@ def test_a_given_worktree_is_used_and_left_alone(
     given = tmp_path / "given"
     given.mkdir()
     (given / "app.py").write_text("given\n")
-    call = _script(monkeypatch, _keep())
+    call = _script(monkeypatch, _block())
     runner = HybridRunner([])
 
     _run(real_checkout, runner, worktree=given)
@@ -206,7 +233,7 @@ def test_a_given_worktree_is_used_and_left_alone(
 def test_no_worktree_is_a_judge_error_and_no_call(
     real_checkout: Path, monkeypatch: pytest.MonkeyPatch, times_out: bool
 ) -> None:
-    call = _script(monkeypatch, _keep())
+    call = _script(monkeypatch, _block())
 
     with pytest.raises(JudgeError, match="no worktree for the judge") as error:
         _run(real_checkout, AddFailsRunner(times_out=times_out))
@@ -218,11 +245,64 @@ def test_no_worktree_is_a_judge_error_and_no_call(
 def test_nothing_to_judge_makes_no_worktree_and_no_call(
     real_checkout: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    call = _script(monkeypatch, _keep())
+    call = _script(monkeypatch, _block())
     runner = HybridRunner([])
 
     judgement = _run(real_checkout, runner, postable(judge_finding("F001", "note")))
 
-    assert judgement.decisions == {}
+    assert judgement.sort.decisions == {}
     assert call.seen == []
     assert runner.calls == []
+
+
+@pytest.mark.parametrize(
+    ("outcome", "reason"),
+    [
+        (fail(128, stderr="fatal: bad object"), "failed: fatal: bad object"),
+        (ProcessTimedOutError(("git", "diff"), 30.0), "exceeded 30.0s"),
+        (ok("\n"), "is empty"),
+    ],
+    ids=["fails", "times-out", "empty"],
+)
+def test_no_diff_is_a_logged_judge_error_with_no_worktree_and_no_call(
+    real_checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    outcome: ProcessResult | Exception,
+    reason: str,
+) -> None:
+    call = _script(monkeypatch, _block())
+    runner = DiffRunner(outcome)
+
+    with caplog.at_level(logging.WARNING), pytest.raises(JudgeError, match=reason) as error:
+        _run(real_checkout, runner)
+
+    assert [record.getMessage() for record in caplog.records] == [str(error.value)]
+    assert len(runner.calls) == 1
+    assert call.seen == []
+
+
+@pytest.mark.parametrize("key", ["review.max_file_size_bytes", "review.max_total_injection_bytes"])
+def test_the_checkouts_size_limits_cut_the_diff_and_name_the_file(
+    real_checkout: Path, monkeypatch: pytest.MonkeyPatch, key: str
+) -> None:
+    set_config(key, "40", project=True, cwd=str(real_checkout))
+    call = _script(monkeypatch, _block())
+
+    _run(real_checkout, HybridRunner([]))
+
+    (seen,) = call.seen
+    assert "+value = 2" not in seen.inputs["change"]
+    assert "app.py" in seen.inputs["change"]
+
+
+def test_a_size_limit_that_is_no_number_is_a_judge_error(
+    real_checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    call = _script(monkeypatch, _block())
+    monkeypatch.setattr("squadron.config.manager.get_config", lambda _key, cwd: "lots")
+
+    with pytest.raises(JudgeError, match="must be an integer"):
+        _run(real_checkout, HybridRunner([]))
+
+    assert call.seen == []

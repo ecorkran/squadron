@@ -228,55 +228,58 @@ No behavior change in this task.
 
 One commit: `Judgement` is shared by the recipe side and the CLI side.
 
-- [ ] **6.1 `recipes/pr_judge.py`**
-  - [ ] `judge_review` takes `change: str` in place of `changed_paths` and calls `call_sort`; the
+- [x] **6.1 `recipes/pr_judge.py`**
+  - [x] `judge_review` takes `change: str` in place of `changed_paths` and calls `call_sort`; the
         selection of findings does not change
-  - [ ] `Judgement` holds `sort: FindingSort` in place of `model` and `decisions`; `dropped_ids` goes.
+  - [x] `Judgement` holds `sort: FindingSort` in place of `model` and `decisions`; `dropped_ids` goes.
         `nothing_to_judge` has a sort with no decisions
-  - [ ] An answer that decides no finding sent, and a provider error, stay `JudgeError`s with the cost
-  - [ ] `JudgeRecord` gains `verdict`; `JudgeDecision.verdict` becomes `answer: SortAnswer`;
+  - [x] An answer that decides no finding sent, and a provider error, stay `JudgeError`s with the cost
+  - [x] `JudgeRecord` gains `verdict`; `JudgeDecision.verdict` becomes `answer: SortAnswer`;
         `JudgeRecord.of` takes the verdict (D8). `UNDECIDED` is stored as such
-  - [ ] Effort: 2
-- [ ] **6.2 `run_judge`** in `cli/commands/review_pr_judge.py` (signature unchanged)
-  - [ ] After the nothing-to-judge return and before the worktree: `git diff {fetched.diff_range}` in
+  - [x] Effort: 2
+- [x] **6.2 `run_judge`** in `cli/commands/review_pr_judge.py` (signature unchanged)
+  - [x] After the nothing-to-judge return and before the worktree: `git diff {fetched.diff_range}` in
         the checkout through the injected runner, with `GIT_QUERY_TIMEOUT_SECONDS` from
         `codehost/git_refs.py`
-  - [ ] A non-zero exit, a `ProcessTimedOutError` or an empty diff is logged at WARNING and raised as
+  - [x] A non-zero exit, a `ProcessTimedOutError` or an empty diff is logged at WARNING and raised as
         `JudgeError` with the reason
-  - [ ] The two limits are read with `get_typed_config` from the checkout and given to `change_input`
-  - [ ] Effort: 1
-- [ ] **6.3 `apply_judgement` and printing** (signature unchanged)
-  - [ ] Order: `apply_sort`, print the sort, `Verdict: …`, write the record, return the sorted review
-  - [ ] The printed text is D9's, entries in the order Block, Fix, Undecided, Skip, Drop, each with
+  - [x] The two limits are read with `get_typed_config` from the checkout and given to `change_input`
+  - [x] Effort: 1
+- [x] **6.3 `apply_judgement` and printing** (signature unchanged)
+  - [x] Order: `apply_sort`, print the sort, `Verdict: …`, write the record, return the sorted review
+  - [x] The printed text is D9's, entries in the order Block, Fix, Undecided, Skip, Drop, each with
         location (when there is one), summary and reason. A review with nothing to send prints only
         `Judge (ALIAS): nothing to judge`
-  - [ ] `--dry-run` writes no record; no saved review is a WARNING, as today
-  - [ ] Effort: 2
-- [ ] **6.4 A Skip gets no thread (D7)**
-  - [ ] `SummaryOnlyReason` gains `SKIPPED = "skipped"`, declared after `NO_LINE` so the reasons that hide
+  - [x] `--dry-run` writes no record; no saved review is a WARNING, as today
+  - [x] Effort: 2
+- [x] **6.4 A Skip gets no thread (D7)**
+  - [x] `SummaryOnlyReason` gains `SKIPPED = "skipped"`, declared after `NO_LINE` so the reasons that hide
         a problem are still printed first
-  - [ ] `plan_threads` gains `sort: FindingSort | None = None`. A finding treated as Skip becomes
+  - [x] `plan_threads` gains `sort: FindingSort | None = None`. A finding treated as Skip becomes
         `SummaryOnly` with `SKIPPED` before `place_finding` is called; `place_finding` does not change
-  - [ ] `build_inline_plan` passes `review.sort`
-  - [ ] Effort: 1
-- [ ] **6.5 Tests**
-  - [ ] `tests/cli/pr_judge_support.py`: a helper for the scripted `git diff` answer, added to every
+  - [x] `build_inline_plan` passes `review.sort`
+  - [x] Effort: 1
+- [x] **6.5 Tests**
+  - [x] `tests/cli/pr_judge_support.py`: a helper for the scripted `git diff` answer, added to every
         scripted test that reaches the judge. `resolve_script()` does not change
-  - [ ] `tests/recipes/test_pr_judge.py` and `tests/cli/test_review_pr_judge_{run,apply,new,from}.py`:
+  - [x] `tests/recipes/test_pr_judge.py` and `tests/cli/test_review_pr_judge_{run,apply,new,from}.py`:
         four answers in place of `CombVerdict`; the record has `verdict` and `answer`. `KEEP` becomes
         `BLOCK`, which keeps the verdicts these tests assert, and `DROP` stays `DROP`
-  - [ ] A record with each of the five answers reads back equal; its `verdict` is D5's
-  - [ ] The printed text of a review whose findings have the five answers in reverse order: D9's count
+  - [x] A record with each of the five answers reads back equal; its `verdict` is D5's
+  - [x] The printed text of a review whose findings have the five answers in reverse order: D9's count
         line, the entries in D9's order with location, summary and reason, then `Verdict: …`, then the
         saved path. A finding with no location is printed without one
-  - [ ] `tests/review/test_pr_threads.py`: a Skip gets no thread, also when an open thread from an
+  - [x] `tests/review/test_pr_threads.py`: a Skip gets no thread, also when an open thread from an
         earlier post matches it
-  - [ ] `git diff` fails, times out, is empty → `JudgeError`, no worktree, no call. Through the command:
+  - [x] `git diff` fails, times out, is empty → `JudgeError`, no worktree, no call. Through the command:
         exit 1, the review is saved, no host write
-  - [ ] The prompt has the diff of the reviewed range, run against a real checkout
-  - [ ] Answers for unknown ids only → exit 1, no host write
-  - [ ] `--from FILE --drop F003 --post --judge`: F003 is not sent and not in the record
-  - [ ] The saved review is byte-identical after a sort
+  - [x] The prompt has the diff of the reviewed range, run against a real checkout
+  - [x] Answers for unknown ids only → exit 1, no host write
+  - [x] `--from FILE --drop F003 --post --judge`: F003 is not sent and not in the record
+  - [x] The saved review is byte-identical after a sort
+  - Changed assertions, by decision: the printed count line and the unlisted `KEEP` findings in
+    `test_two_of_five_dropped` (D9), and the comb template and `changed_files` input (D2, D4). A size
+    limit in the config that is no number is a `JudgeError` too.
 
 **Commit**: `feat: sort PR findings into block, fix, skip and drop`
 
