@@ -70,7 +70,7 @@ def test_monitor_waits_out_a_usage_limit_and_resumes(relative: str) -> None:
 
 @pytest.mark.parametrize("relative", MONITOR)
 def test_monitor_answers_an_agent_question(relative: str) -> None:
-    branch = _step3_branch(relative, f"`kind` is `{CheckpointKind.AGENT_QUESTION}`")
+    branch = _step3_branch(relative, f"`kind` is `{CheckpointKind.AGENT_QUESTION}`, otherwise")
     assert '--instructions "<answer>"' in branch, relative
     assert BACK_TO_WAIT in branch, relative
 
