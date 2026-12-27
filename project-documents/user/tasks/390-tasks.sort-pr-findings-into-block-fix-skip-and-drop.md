@@ -143,6 +143,7 @@ usageByModel:
   - [x] New `tests/recipes/test_sort_template.py`: both prompts and the inputs equal those of
         `triage4.yaml`, and `model` is `None`
   - [x] Tests that enumerate the built-in templates pass, updated only where they pin the set
+    Run 20261226: the named test files pass (1283 passed, 5 skipped, exit 0), this one included.
 
 **Commit**: `feat: add the sort-findings review template`
 
@@ -160,6 +161,7 @@ usageByModel:
   - [x] Effort: 2
 - [x] **3.2 Tests**
   - [x] `tests/benchmark/recall/test_decisions.py` passes **unchanged**
+    Run 20261226: passes with the other named files (1283 passed, 5 skipped, exit 0); the file is not in `git diff main...HEAD`.
   - [x] New `tests/recipes/test_answer_lines.py`, with the four words and the separator rule:
         `F2: Block size is computed wrong — SKIP` → Skip; `**F2**: fix — reason` → Fix;
         `F2: Block-size is wrong — SKIP` → Skip; `F2: BLOCK` → Block with no reason;
@@ -180,6 +182,7 @@ No behavior change in this task.
         total up to date
   - [x] `tests/review/test_review_client.py` and the existing tests in `tests/review/test_diff_files.py`
         pass unchanged
+    Run 20261226: both files pass (named test files, 1283 passed, exit 0); neither is in the diff.
   - [x] New tests in `test_diff_files.py` call it directly: one file over its limit is cut with the
         marker; a diff over the total limit gives `None` and records every file as omitted; each logs
         a WARNING
@@ -187,10 +190,12 @@ No behavior change in this task.
 - [x] **4.2 The fence**
   - [x] `_fence_for` in `review/builders/code.py` becomes the public `fence_for`
   - [x] `tests/review/test_code_builder_pr_block.py` passes
+    Run 20261226: passes with the other named files (1283 passed, exit 0).
 - [x] **4.3 The model settings of a stage call**
   - [x] `recipes/comb_call.py`: the part of `call_comb` that awaits `review_call` with the read-only
         tools and the `StageModel`'s settings becomes a public function; `call_comb` uses it
   - [x] The recipe runner, comb and verifier tests pass unchanged
+    Run 20261226: the comb, verifier and runner tests pass (named run, 1283 passed, exit 0); their test files are not in the diff.
 
 **Commit**: `refactor: share the diff sizing, the fence and the stage call settings`
 
@@ -309,6 +314,7 @@ Before the posting code, since a miss would change the prompt path.
   - [x] `judge_pr.py` gets a line saying that it measured 389's judge and no longer runs, and that
         `triage_pr.py` and `sort_set.py` import its helpers. The folder's `README.md` lists the script
   - [x] Checked on one case into a folder `sonnet56-123` under `/tmp`: `e18.py` accepts the file
+    Not repeated: `/tmp/sonnet56-123` no longer exists. `uv run python e18.py sort-390` (run 20261226) reads the 123 files of that shape and scores them.
   - [x] Effort: 2
 
 **Commit**: `test: add the script that measures the shipped finding sort`
@@ -453,6 +459,7 @@ After this task nothing reads the config key; Task 10 deletes it.
   - [x] A reason that contains `<!-- squadron-`: the body has exactly squadron's own markers
   - [x] 201 findings: the omission line, and every Block is shown
   - [x] `tests/review/test_pr_comment.py` passes unchanged
+    Run 20261226: passes (named run, 1283 passed, exit 0); the file is not in the diff.
   - [x] 389's two tests that a judged dry run prints what `--drop` would are replaced: D6 reverses them.
         Noted here
 - Replaced, reversed by D6: `test_a_dry_run_shows_what_dropping_the_same_ids_would_post` (`_new`) and
@@ -483,6 +490,7 @@ After this task nothing reads the config key; Task 10 deletes it.
   - [x] Effort: 2
 - [x] **12.3 Tests** (`test_pr_threads.py`, `test_pr_unthreaded.py`)
   - [x] Existing tests of both files pass unchanged
+    Run 20261226: both files pass (named run, 1283 passed, exit 0); the existing tests are unchanged in the diff except the import line of `test_pr_unthreaded.py`.
   - [x] First visible line and reason for Block, Fix and undecided; a reason with a marker opener leaves
         one marker
   - [x] A Block outside the diff is first in the list with `"blocks":true`
@@ -523,6 +531,7 @@ After this task nothing reads the config key; Task 10 deletes it.
 - [x] `grep -rn pr_judge_model src docs README.md commands` finds nothing
 - [x] The tests in `tests/docs/`, `tests/review/test_pr_markers_doc.py`,
       `tests/cli/test_command_surface.py` and `tests/cli/test_install_commands.py` pass
+    Run 20261226: `tests/docs`, `test_pr_markers_doc.py`, `test_command_surface.py` and `test_install_commands.py` pass (named run, 1283 passed, exit 0).
 
 **Commit**: `docs: describe the finding sort of sq review pr --judge`
 
@@ -538,12 +547,15 @@ After this task nothing reads the config key; Task 10 deletes it.
         the project. The file names then have the owner and repository in them
   - [x] The key and the options of step 1 are refused as the LLD says
   - [x] Step 2 leaves the pull request without a comment or review
+    Read during the live run, before step 5 posted: `gh pr view 443 --json comments,reviews` gave `{"comments":[],"reviews":[]}`.
   - [x] Step 5's comment, threads and reviewed marker are read back and agree with the record
+    Checked 20261226: PR 443 has one summary comment with `verdict=FAIL` in its reviewed marker and `### Skipped` for F003, and two review threads, on `file_write.py:62` and `:68`.
   - [x] The LLD's walkthrough is updated with the real commands and output
   - A step that fails because of this slice's code is a bug of this slice: fix it with a test and walk
     that step again. Ids, counts and answers vary between runs and are no failure.
 - [x] **14.3 Clean up**
   - [x] The pull request is closed, the branch deleted locally and on the host, the worktree removed
+    Checked 20261226: PR 443 is CLOSED and a draft; `git ls-remote --heads origin 'scratch/*'` is empty; `git worktree list` shows only this checkout; no local `scratch` branch.
 - Live run: PR 443, closed. Every step came out as the LLD says; no code change was needed. The walkthrough
   now uses `--reviews-dir` and names two outputs that are older than this slice (the refusal shown twice, the parser WARNING).
 
@@ -553,6 +565,7 @@ After this task nothing reads the config key; Task 10 deletes it.
 
 - [x] The full suite passes with `scripts/test-parallel`; `ruff format --check`, `ruff check` and `pyright`
       are clean
+    Run 20261226: `ruff format --check` and `ruff check` on the changed `.py` files are clean; `uv run pyright` reports 0 errors. The full suite is the recorded result below.
 - [x] `git diff main --stat` shows no change to `src/squadron/data/templates/comb.yaml` or
       `tests/benchmark/recall/test_decisions.py`, nor to the 384 and 387 post, inline and `--from` tests
       except the one refusal text of Task 8
