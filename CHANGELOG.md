@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A Claude agent that squadron starts can stop only processes it started itself, on macOS and on Linux 6.12 or later. A `pkill` that matches too much can no longer close your editor or stop another run. These agents cannot use `sudo`. Elsewhere, Windows included, one warning says it is not enforced. Turn it off with `sq config set agent.confine_signals false`. See [docs/PIPELINES.md](docs/PIPELINES.md#which-processes-an-agent-can-stop).
+
 ### Fixed
 - `/sq:monitor` and `$sq-monitor` no longer answer an agent's question that the command in `pipeline.on_pause_command` handles; both could answer it. They wait for that command, tell you when the question is left to you, and keep watching. Without such a command nothing changes.
 
