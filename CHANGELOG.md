@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `sq review pr --post --from FILE --drop` no longer posts PASS for a review that did not finish. It posts FAIL while a concern or fail finding is left, otherwise UNKNOWN (#424).
+
 ## [0.26.6] - 20261226
 
 ### Changed

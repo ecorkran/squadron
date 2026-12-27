@@ -174,7 +174,12 @@ def verdict_from_severities(severities: Iterable[Severity]) -> Verdict:
 
 def merged_verdict(findings: list[ReviewFinding], complete: bool) -> Verdict:
     """The existing findings rule; an incomplete recipe gives UNKNOWN or FAIL, never PASS."""
-    verdict = verdict_from_findings(findings)
+    return merged_verdict_from_severities((finding.severity for finding in findings), complete)
+
+
+def merged_verdict_from_severities(severities: Iterable[Severity], complete: bool) -> Verdict:
+    """``merged_verdict`` over ``severities``: the one definition of the incomplete rule."""
+    verdict = verdict_from_severities(severities)
     if complete:
         return verdict
     return Verdict.UNKNOWN if verdict is Verdict.PASS else Verdict.FAIL
