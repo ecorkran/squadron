@@ -1,0 +1,12 @@
+# sonnet-high-behavior plus a second, cheap reviewer on OpenRouter (needs a Claude login and
+# OPENROUTER_API_KEY; the code goes to both), duplicates merged by haiku. For large or risky
+# changes. No pipeline uses this recipe by default.
+name: sonnet-ember
+reviewers: [sonnet-high, muse-ember]
+dedupe: haiku
+keep_categories:
+  - correctness
+  - security-hygiene
+  - error-handling-observability
+  - consistency-rot
+  - type-contract-debt
