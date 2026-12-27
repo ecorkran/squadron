@@ -69,7 +69,9 @@ now.
 - **Line threads are a second, optional write.** Slice 387 added two operations to the protocol:
   post a comment-type review holding line threads, and list the review threads carrying a marker.
   With `--post --inline`, findings that can be placed on a line the PR added are posted as
-  threads; the summary comment below is still posted or updated and lists every finding. Squadron
+  threads; the summary comment below is still posted or updated and lists every finding. With
+  `--judge` (slice 390) a finding judged true but not worth fixing gets a summary line and no
+  thread, and one judged wrong is not posted. Squadron
   only opens threads: it never replies to, resolves, edits or approves. The thread marker format
   is a published contract (`docs/PR-MARKERS.md`).
 - **Host behind a protocol.** Every hosting interaction (resolve a PR, report its base branch
@@ -196,7 +198,9 @@ composed from the same `ReviewResult` the artifact is written from — not excer
 artifact file, which carries frontmatter, a run digest, and at `-vv` the full prompt text that
 must not reach a public PR. Drawing both from the same structured findings is what keeps the
 comment and the artifact from disagreeing, and it means posting does not gate on a successful
-save. Established at 384 design.
+save. Established at 384 design. A post with `--judge` (slices 389 and 390) is the exception: its
+verdict follows the judge's answers, the saved review keeps the reviewer's, the comment names the
+judge, and the judge's record beside the saved review holds its answers.
 
 **`sq pr create` is a composition step.** It gathers the branch's commits against the target, the
 slice design and tasks when the branch name and `cf` identify a slice, and the latest saved
@@ -366,6 +370,10 @@ only after the CLI has proven the shape.
   between a PR review and its post that drops findings that are untrue, about code the change
   did not touch, or not behavior defects, with its verdicts saved
   beside the review. Built before 388.
+- **Sort PR findings into Block, Fix, Skip and Drop** (added 20261224, slice 390). Replaces 389's
+  keep or drop. The judge is shown the diff and says which findings hold up the merge, which are
+  worth fixing, which are only listed in the summary and which are wrong. It also runs without
+  posting. Built before 388.
 
 ## Related Work
 

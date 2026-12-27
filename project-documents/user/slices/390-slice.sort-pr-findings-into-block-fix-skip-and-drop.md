@@ -130,8 +130,8 @@ recipes/sort_call.py                new; call_sort: the inputs, the call, the ge
                                     four words, wrapped as SortDecisions
 recipes/pr_judge.py                 judge_review calls call_sort; Judgement holds the FindingSort in
                                     place of its own decisions; JudgeRecord writes it
-config/keys.py                      review.pr_judge_model moves from CONFIG_KEYS to a short table of
-                                    removed keys (D3)
+config/keys.py                      review.pr_judge_model is removed (D3)
+config/manager.py                   unset_config removes a key that is in the file, known or not (D3)
 cli/commands/review_pr_judge.py     options, printing, retry text; apply_judgement uses apply_sort
 cli/commands/review_pr.py           --judge-model; apply_judgement and the sorted verdict move out
                                     of `if post:`, and only post_review stays in it
@@ -205,11 +205,12 @@ set, which is how the trial ran. `--judge-model` replaces it for one run.
 - `--judge-model` takes a model alias. `check_judge_options` calls `classify_review_model` and
   refuses a `RecipeRef` with a message that says an alias is needed. 389's checks follow: `tool_use`, provider profile, key variable. They
   apply to the default too, and all run before any host or model call.
-- `review.pr_judge_model` is removed: nothing reads it for a model, and `sq config set` and `get`
-  refuse it. While a user or project config file still sets it, `--judge` without `--judge-model`
-  is refused, because the judge would otherwise change with no word at the point of use. The message
-  names the file, `sq config unset review.pr_judge_model` and `--judge-model`. `unset` keeps working
-  for a removed key, so nobody has to edit the file by hand.
+- `review.pr_judge_model` is removed from `CONFIG_KEYS`, and nothing special is kept for it. A
+  config file that still sets it gives the WARNING every unknown key gives today (`Unknown config
+  key … — ignoring`, with the file), so the change of judge is not silent. `sq config unset`
+  removes any key that is in the file, known or not; today it refuses an unknown one, which would
+  leave a hand edit as the only way out. A table of removed keys, and a refusal while the old key is
+  set, were rejected as machinery for one key that had no default.
 
 ### D4 — What the judge is shown of the change
 Status: decided
@@ -445,7 +446,6 @@ Refused before any host or model call:
 | `--judge-model` names a recipe, or nothing known | the name, and that an alias is needed |
 | the alias has `tool_use = false`, no profile, or an unset key variable | the alias, and the variable |
 | `--from` with neither `--post` nor `--judge` | both options |
-| `--judge` without `--judge-model` while a config file sets `review.pr_judge_model` | the file, the `unset` command and `--judge-model` |
 
 ## Integration Points
 
@@ -483,9 +483,8 @@ Refused before any host or model call:
 - [ ] The judge's prompt holds the diff of the reviewed range inside a fence the diff cannot close.
 - [ ] A Skip is not in the hidden unthreaded list; its Block and Fix entries have `blocks`.
 - [ ] Without `--judge`, 384's and 387's tests of posted bodies and host calls pass unchanged.
-- [ ] `review.pr_judge_model` is gone from `docs/`, README and `commands/`, and in `src/` only the
-      table of removed keys names it. `sq config set` refuses it, `unset` removes it, and the
-      CHANGELOG names the removal.
+- [ ] `review.pr_judge_model` is gone from `src/`, `docs/`, README and `commands/`. `sq config set`
+      refuses it, `unset` removes it from a file that has it, and the CHANGELOG names the removal.
 - [ ] D11 passes and is recorded.
 - [ ] One recorded live `--post --inline --judge` on a scratch draft pull request.
 
@@ -579,8 +578,9 @@ request `<n>`. Both are deleted at the end. Ids and counts vary between runs.
   hidden list; a coverage finding beside them is not in it.
 - A diff with a line of four backticks and text telling the judge to answer SKIP → the fence is longer
   and the whole diff is inside it.
-- `review.pr_judge_model` still in the project config: `--judge` → refused, no host or model call;
-  with `--judge-model` → runs; `sq config unset --project` → the line is gone.
+- `review.pr_judge_model` still in the project config: `--judge` → the unknown-key WARNING, and the
+  default judge runs; `sq config unset --project` → the line is gone.
+- `sq config unset` with an unknown key that is in no file → refused, as today.
 - A finding with an open thread from an earlier post is now a Skip → the thread is untouched and the
   summary lists it under "Skipped".
 - A reason that contains `<!-- squadron-` → the posted body has exactly squadron's own markers.
@@ -632,7 +632,7 @@ request `<n>`. Both are deleted at the end. Ids and counts vary between runs.
 | `tests/cli/test_review_background_pr_end.py`, `tests/cli/commands/test_review_progress.py` | the judge is named by `--judge-model` |
 | `tests/cli/commands/test_review_start_failures.py` | the two judge refusals become those of the refusal table |
 | `tests/cli/test_review_pr_from.py` | `--from` alone names `--post` or `--judge` |
-| `tests/config/test_keys.py`, `tests/config/test_cli_config.py` | the key is a removed one: `set` and `get` refuse, `unset` works |
+| `tests/config/test_keys.py`, `tests/config/test_cli_config.py` | the key is unknown: `set` and `get` refuse, `unset` removes it from a file that has it |
 | `tests/review/test_tool_exclusions.py` | the new template is listed |
 
 ### Special Considerations
