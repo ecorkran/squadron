@@ -62,6 +62,7 @@ from squadron.review.turn_capture import (
     fold_empty_turn,
 )
 from squadron.tools import resolve_effective_tools
+from squadron.tools.builtin import BASH_NAME
 
 _logger = logging.getLogger(__name__)
 
@@ -264,6 +265,13 @@ async def run_review_with_profile(
             "Review tools suppressed (model=%s, reason=%s)",
             resolved_model or "(default)",
             tools_suppressed_reason,
+        )
+
+    if BASH_NAME in (resolved_allowed_tools or ()):
+        _logger.warning(
+            "%s review is given `bash`, which can read any file on this machine: do not use it "
+            "on code from people you do not trust",
+            template.name,
         )
 
     # Inject file contents only when nothing in this run can fetch them: neither the provider

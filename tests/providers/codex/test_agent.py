@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from codex_cli_bin import bundled_codex_path
 
 from squadron.core.models import AgentConfig, AgentState, Effort, Message, MessageType
 from squadron.core.usage import TokenUsage
@@ -160,6 +162,9 @@ class TestReadsOnlyCwd:
         self, agent_config: AgentConfig, fake_sdk: FakeSdk, credentials: dict[str, str]
     ) -> None:
         config = agent_config.model_copy(update={"reads_only_cwd": True, "credentials": credentials})
+        fake_sdk.client._client.request.return_value.config.model_dump.return_value = {
+            "mcp_servers": {"files": {"command": "x"}, "mail": {"url": "y"}}
+        }
         _send(CodexAgent(name="test-codex", config=config), "hi")
 
         kwargs = fake_sdk.client.thread_start.call_args.kwargs
@@ -168,8 +173,25 @@ class TestReadsOnlyCwd:
         profile = kwargs["config"]["permissions"][kwargs["config"]["default_permissions"]]
         assert profile["network"] == {"enabled": False}
         granted = {path for path, access in profile["filesystem"].items() if access != "none"}
-        assert granted == {":minimal", ":workspace_roots"}
+        codex_itself = str(bundled_codex_path().resolve().parent.parent)
+        assert granted == {":minimal", ":workspace_roots", codex_itself}
         assert "write" not in profile["filesystem"].values()
+
+        sent = kwargs["config"]
+        assert sent["mcp_servers"] == {"files": {"enabled": False}, "mail": {"enabled": False}}
+        assert sent["features"] == {"apps": False, "plugins": False, "hooks": False}
+        assert sent["web_search"] == "disabled"
+        checkout = str(Path("/tmp/test-project").resolve())
+        assert sent["projects"] == {checkout: {"trust_level": "untrusted"}}
+
+    def test_unknown_servers_stop_the_review(
+        self, agent_config: AgentConfig, fake_sdk: FakeSdk
+    ) -> None:
+        fake_sdk.client._client.request.side_effect = fake_sdk.module.CodexError("no config")
+        config = agent_config.model_copy(update={"reads_only_cwd": True})
+        with pytest.raises(ProviderError, match="no config"):
+            _send(CodexAgent(name="test-codex", config=config), "hi")
+        fake_sdk.client.thread_start.assert_not_called()
 
     def test_without_it_no_profile_is_sent(self, agent: CodexAgent, fake_sdk: FakeSdk) -> None:
         _send(agent, "hi")
@@ -187,7 +209,7 @@ class TestReadsOnlyCwd:
         kwargs = fake_sdk.client.thread_start.call_args.kwargs
         assert kwargs["sandbox"] is Sandbox.workspace_write
         assert kwargs["config"] is None
-        assert "can read files outside its directory" in caplog.text
+        assert "is not limited to reading its directory" in caplog.text
 
 
 class TestSandbox:

@@ -16,7 +16,7 @@ from squadron.core.usage import TokenUsage
 from squadron.logging import get_logger
 from squadron.providers.base import TURNS_KEY, USAGE_KEY, ProviderType
 from squadron.providers.codex.auth import OAuthFileStrategy
-from squadron.providers.codex.read_limit import RUNTIME_ENV, thread_config
+from squadron.providers.codex.reviewer_limits import RUNTIME_ENV, reviewer_thread_config
 from squadron.providers.codex.turn_result import collect_turn
 from squadron.providers.errors import ProviderError, ProviderTimeoutError
 from squadron.tools.builtin import READ_TOOL_NAMES
@@ -44,8 +44,8 @@ _WRITE_STEP_SANDBOX_INFO = (
     "Codex profile `%s` sets no sandbox; this write step runs with workspace-write "
     '(set `sandbox = "read-only"` in the profile to refuse write steps instead)'
 )
-_PINNED_SANDBOX_READS = (
-    "Codex profile `%s` pins the sandbox %s, so this review can read files outside its "
+_PINNED_SANDBOX_REVIEW = (
+    "Codex profile `%s` pins the sandbox %s, so this review is not limited to reading its "
     "directory; remove `sandbox` from the profile credentials to limit it"
 )
 
@@ -226,10 +226,10 @@ class CodexAgent:
 
         sandbox = self._resolve_sandbox()
         self._check_sandbox_allows_writes(sandbox)
-        limit_reads = self._limits_reads(sandbox)
+        limited = self._is_limited_reviewer(sandbox)
 
         started = time.monotonic()
-        codex = AsyncCodex(CodexConfig(env=RUNTIME_ENV if limit_reads else None))
+        codex = AsyncCodex(CodexConfig(env=RUNTIME_ENV if limited else None))
         try:
             # Spawn + initialize: CodexError from the protocol, OSError when the
             # binary cannot run, RuntimeError from initialize-metadata checks.
@@ -237,12 +237,13 @@ class CodexAgent:
         except (CodexError, OSError, RuntimeError) as exc:
             raise ProviderError(f"Codex runtime failed to start: {exc}") from exc
         _log.debug("Codex runtime started in %.2fs", time.monotonic() - started)
+        cwd = self._config.cwd or os.getcwd()
         try:
             self._thread = await self._codex.thread_start(
                 model=model,
-                sandbox=None if limit_reads else sandbox,
-                config=thread_config() if limit_reads else None,
-                cwd=self._config.cwd or os.getcwd(),
+                sandbox=None if limited else sandbox,
+                config=await reviewer_thread_config(self._codex, cwd) if limited else None,
+                cwd=cwd,
                 approval_mode=ApprovalMode.deny_all,
                 base_instructions=self._config.instructions or None,
                 # A saved thread is listed in the Codex and ChatGPT desktop apps: one
@@ -266,15 +267,15 @@ class CodexAgent:
         if sandbox == Sandbox.read_only and self._config.requires_writes:
             raise ProviderError(_READ_ONLY_WRITES_REFUSAL.format(profile=self._config.provider))
 
-    def _limits_reads(self, sandbox: Sandbox) -> bool:
-        """Whether the permission profile that reads only ``cwd`` replaces *sandbox*."""
+    def _is_limited_reviewer(self, sandbox: Sandbox) -> bool:
+        """Whether ``reviewer_limits`` replaces *sandbox* for this agent."""
         from openai_codex import Sandbox
 
         if not self._config.reads_only_cwd:
             return False
         if sandbox == Sandbox.read_only:
             return True
-        _log.warning(_PINNED_SANDBOX_READS, self._config.provider, sandbox.value)
+        _log.warning(_PINNED_SANDBOX_REVIEW, self._config.provider, sandbox.value)
         return False
 
     def _resolve_sandbox(self) -> Sandbox:

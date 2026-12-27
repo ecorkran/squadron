@@ -75,7 +75,9 @@ def _make_template(*, setting_sources: list[str] | None) -> ReviewTemplate:
     )
 
 
-async def _built_options_for_run(*, cwd: str, setting_sources_override: list[str] | None):
+async def _built_options_for_run(
+    *, cwd: str, setting_sources_override: list[str] | None, allowed_tools: list[str] | None = None
+):
     """Run run_review_with_profile against the real SDK provider profile, SDK agent mocked."""
     task_file = Path(cwd) / "task.md"
     task_file.write_text("# Task\nreview me")
@@ -99,6 +101,7 @@ async def _built_options_for_run(*, cwd: str, setting_sources_override: list[str
             inputs,
             profile="sdk",
             setting_sources_override=setting_sources_override,
+            allowed_tools=allowed_tools,
         )
         return mock_cls.call_args.kwargs["options"]
 
@@ -125,6 +128,16 @@ async def test_a_reviewer_reads_nothing_outside_its_directory(tmp_path: Path) ->
     assert json.loads(options.settings) == {
         "permissions": {"blockReadsOutsideWorkingDirectories": True}
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tools", [["read_file"], ["read_file", "bash"]])
+async def test_a_reviewer_with_bash_is_reported_as_unlimited(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, tools: list[str]
+) -> None:
+    await _built_options_for_run(cwd=str(tmp_path), setting_sources_override=[], allowed_tools=tools)
+
+    assert ("can read any file on this machine" in caplog.text) is ("bash" in tools)
 
 
 @pytest.mark.asyncio

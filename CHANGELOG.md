@@ -16,7 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
-- A reviewer reads only the checkout it reviews. A Claude or Codex reviewer could read any file you can, so a pull request could ask it for a private file and `sq review pr --post` would publish the answer. Reviewers on other providers were already limited. Do not post reviews of strangers' pull requests with 0.26.8 or older. See [docs/COMMANDS.md](docs/COMMANDS.md#review-pr).
+- Update before you review pull requests from people you do not trust. With 0.26.8 or older, do not review them with a Codex model at all, and do not use `--post` with a Claude one.
+- A Codex reviewer ignores the reviewed checkout's own `.codex` folder. In a repository Codex trusts, a pull request could use it to run a program on your machine. The reviewer also no longer has your MCP servers, apps, plugins or web access.
+- A Claude or Codex reviewer reads only the checkout it reviews. It could read any file you can, so a pull request could ask it for a private one and `sq review pr --post` would publish the answer. Reviewers on other providers were already limited. See [docs/COMMANDS.md](docs/COMMANDS.md#review-pr).
 
 ## [0.26.8] - 20261227
 

@@ -185,6 +185,12 @@ def _build_fake_sdk() -> FakeSdk:
     run_module = types.ModuleType("openai_codex._run")
     run_module._collect_async_turn_result = collect  # type: ignore[attr-defined]
     module._run = run_module  # type: ignore[attr-defined]
+    # What the runtime answers to "config/read": a test sets its MCP servers here.
+    client._client.request.return_value.config = MagicMock()
+    client._client.request.return_value.config.model_dump.return_value = {}
+    generated = types.ModuleType("openai_codex.generated.v2_all")
+    generated.ConfigReadResponse = MagicMock()  # type: ignore[attr-defined]
+    module.generated = generated  # type: ignore[attr-defined]
     return sdk
 
 
@@ -198,6 +204,8 @@ def installed_fake_sdk() -> Iterator[FakeSdk]:
             "openai_codex": sdk.module,
             "openai_codex.types": sdk.module.types,
             "openai_codex._run": sdk.module._run,
+            "openai_codex.generated": types.ModuleType("openai_codex.generated"),
+            "openai_codex.generated.v2_all": sdk.module.generated,
         },
     ):
         yield sdk

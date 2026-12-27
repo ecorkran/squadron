@@ -245,9 +245,10 @@ If the judge call fails, answers none of the findings, or its record cannot be w
 
 The exit code of a new review follows the sorted verdict, with or without `--post`: 2 for `FAIL`, 1 for `UNKNOWN`, else 0. `--from` exits 0 when it did what was asked, also for a `FAIL`. `--from --judge` also requires the pull request to be at the file's `reviewed_sha`, and a file that says whether its review is complete; a file saved by an older squadron does not, and needs a new review.
 
-**What the reviewer can read.** A reviewer reads the checkout it reviews and nothing else on the machine, so a pull request cannot get it to read a private file for `--post` to publish. This holds for every review command. Two limits:
+**What the reviewer can read.** A reviewer reads the checkout it reviews and nothing else on the machine, so a pull request cannot get it to read a private file for `--post` to publish. A Codex reviewer also gets none of your MCP servers, apps or plugins, no web access, and nothing from the checkout's own `.codex` folder or `AGENTS.md`. This holds for every review command, with these limits:
 
-- A Codex profile that sets `sandbox` to anything but `read-only` keeps that sandbox, and a warning says the review can read other files.
+- A Codex profile that sets `sandbox` to anything but `read-only` keeps that sandbox and loses all of the above, and a warning says so.
+- A template or pipeline step that gives the reviewer `bash` lets it read any file, and a warning says so. No built-in one does.
 - On Codex, `git` does not work in a pull request's checkout, because the repository's data is outside it. The reviewer is given the diff.
 
 **With `--model claude-code-review`** the reviewer is Claude Code's own `/code-review`, and two things differ from squadron's reviewer:
