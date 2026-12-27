@@ -3,7 +3,7 @@ docType: slice-plan
 parent: 380-arch.pull-request-workflow.md
 project: squadron
 dateCreated: 20260912
-dateUpdated: 20261226
+dateUpdated: 20261227
 status: in_progress
 ---
 
@@ -371,11 +371,45 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
      miss.
    - **Relative Effort:** 3/5
 
+10. [ ] **(391) Fix PR Findings Automatically** *(added 20261227)* — A built-in pipeline that a person
+   starts on one of their own pull requests. It reviews the PR, sorts the findings (390), has a
+   model fix every Block and Fix finding on the PR's branch, runs the project's checks, commits,
+   pushes the branch and reviews again. It ends when nothing is in Block or Fix, or after a set
+   number of rounds, and then says what is left. It never merges, approves or closes a pull request.
+   It is the pipeline form of what the fix process asks an agent to do by hand after
+   `sq review pr`. It uses the revise loop `fix-reviewed` has and the check step of 204, so there
+   is no second loop and no second way to run checks. For the design: whether it needs a pull
+   request as pipeline input in general (Future Work 2) or only here, how the threads of fixed
+   findings are answered, and whether a finding the model declines is reported or stops the run.
+   **Who can cause a change.** Decided by the Project Manager on 20261227: a stranger's pull request
+   must never lead to automated changes in a repository unless someone very intentionally set that
+   up. So only a person's own command starts this; `sq pr watch` (388), its example workflow and
+   text in a pull request cannot. It refuses a pull request whose author is not the signed-in
+   operator or whose branch is in a fork, before any model reads it. No option or config key lifts
+   the refusal in this slice.
+   - **Value:** User value — the operator's own pull requests reach a clean review without someone
+     carrying each finding from the review to an editor.
+   - **Success Criteria:**
+     - On an own PR with a known Block and a known Fix finding, both are fixed, the checks pass, the
+       branch is pushed and the next review has neither.
+     - A PR by another author, and one from a fork, are each refused with the reason, with no model
+       call, commit or push.
+     - 388 has no path that starts it; a test pins that.
+     - Text in the PR that asks for a change no finding names causes none, in a recorded live run.
+     - Failing checks are never pushed. The round limit ends the run with the open findings listed.
+     - It never force-pushes, never pushes to the PR's base, and stops when the branch moved on the
+       host during the run.
+   - **Dependencies:** 390, 382, 387, 204 (pipeline intelligence plan: the check step). After 388.
+   - **Interfaces:** Consumes 390's sorted findings and 387's thread markers. Adds the initiative's
+     first push to a pull request that is already open.
+   - **Risk:** High — a model changes and publishes code from text a review produced.
+   - **Relative Effort:** 4/5
+
 ---
 
 ## Integration Work
 
-10. [x] **(386) Slash-Command Parity, Documentation, and Live Evidence** — Designed: `386-slice.slash-command-parity-documentation-and-live-evidence.md`. `/sq:review pr` and
+11. [x] **(386) Slash-Command Parity, Documentation, and Live Evidence** — Designed: `386-slice.slash-command-parity-documentation-and-live-evidence.md`. `/sq:review pr` and
    `/sq:pr` transports producing the same artifacts as the CLI; README and quickstart coverage for
    review, post, and create, including the unplanned-repository path and the `--reviews-dir`
    and `review.external_reviews_dir` surface; `sq doctor` output documented; and a recorded
@@ -428,6 +462,9 @@ looking first, so the judge has to exist by then. The order is 387 → 389 → 3
 390 was added on 20261224 and is built before 388 too: 388 should post sorted findings from its
 first day. The order is 387 → 389 → 390 → 388.
 
+391 was added on 20261227 and comes after 388. Neither needs the other to work; 388 comes first
+because it only writes comments.
+
 ---
 
 ## Future Work
@@ -449,8 +486,9 @@ first day. The order is 387 → 389 → 390 → 388.
   pipeline action must pass their existing tests unchanged after each slice; 383 is the one slice
   that changes their internals and does so behind the same interfaces.
 - Host writes in this initiative are exactly three: a comment (384), a PR (385), and a
-  comment-type review holding line threads (387, only with `--inline`). No slice pushes a branch,
-  merges, approves, or edits another operator's comment or any existing thread.
+  comment-type review holding line threads (387, only with `--inline`). `sq pr create` pushes the
+  PR's own branch when the host lacks it, and 391 will push fixes to it. No slice merges, approves,
+  or edits another operator's comment.
 - The fake process runner from 381 is the test seam for every later slice's host interaction;
   live runs are evidence, not the test suite.
 - 383's context-forge dependency is discovered by running `cf validate frontmatter` on a sample PR
