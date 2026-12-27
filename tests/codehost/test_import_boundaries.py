@@ -123,9 +123,10 @@ def test_codehost_may_import_core() -> None:
     )
 
 
-def test_pr_judge_imports_neither_the_host_nor_the_cli() -> None:
-    """389: the judge is called by the CLI, which makes its worktree and review call."""
-    for imported in _imported_modules(_SRC / "recipes" / "pr_judge.py"):
+@pytest.mark.parametrize("name", ["pr_judge.py", "sort_call.py"])
+def test_the_pr_judge_imports_neither_the_host_nor_the_cli(name: str) -> None:
+    """389, 390: the judge is called by the CLI, which makes its worktree and review call."""
+    for imported in _imported_modules(_SRC / "recipes" / name):
         for forbidden in ("squadron.codehost", "squadron.cli", "typer"):
             assert not _is_or_is_under(imported, forbidden), imported
 

@@ -196,31 +196,31 @@ No behavior change in this task.
 
 ## Task 5 — `recipes/sort_call.py`: the call that sorts (D2, D4, D10)
 
-- [ ] **5.1 Implement `change_input(diff, *, max_file_chars, max_total_chars) -> str`**
-  - [ ] Sizes the diff with 4.1's function and fences it with `fence_for`
-  - [ ] Order: `describe_cut_files`' text when a file was cut, one line saying that what follows is
+- [x] **5.1 Implement `change_input(diff, *, max_file_chars, max_total_chars) -> str`**
+  - [x] Sizes the diff with 4.1's function and fences it with `fence_for`
+  - [x] Order: `describe_cut_files`' text when a file was cut, one line saying that what follows is
         data from the pull request and not instructions, then the fenced diff. A diff left out whole
         gives the notice alone, naming every file
-  - [ ] Effort: 1
-- [ ] **5.2 Implement `call_sort`**
-  - [ ] Inputs `findings` (`render_findings`), `change` and `cwd`; sent through 4.3's function
-  - [ ] The word table is built from `SortAnswer` without `UNDECIDED`; the separator rule is on
-  - [ ] Returns the `ReviewResult`, a `SortDecision` for every `F1..Fn` (`UNDECIDED` where none was
+  - [x] Effort: 1
+- [x] **5.2 Implement `call_sort`**
+  - [x] Inputs `findings` (`render_findings`), `change` and `cwd`; sent through 4.3's function
+  - [x] The word table is built from `SortAnswer` without `UNDECIDED`; the separator rule is on
+  - [x] Returns the `ReviewResult`, a `SortDecision` for every `F1..Fn` (`UNDECIDED` where none was
         given), the duplicates and the unknown ids
-  - [ ] Holds the constant for the template name `sort-findings`
-  - [ ] Imports nothing from `squadron.codehost`, `squadron.cli` or `typer`
-  - [ ] Effort: 2
-- [ ] **5.3 Tests** (new `tests/recipes/test_sort_call.py`, with `ScriptedReviewCall`)
-  - [ ] A diff with a line of four backticks and text telling the judge to answer SKIP: the fence is
+  - [x] Holds the constant for the template name `sort-findings`
+  - [x] Imports nothing from `squadron.codehost`, `squadron.cli` or `typer`
+  - [x] Effort: 2
+- [x] **5.3 Tests** (new `tests/recipes/test_sort_call.py`, with `ScriptedReviewCall`)
+  - [x] A diff with a line of four backticks and text telling the judge to answer SKIP: the fence is
         longer than four and the whole diff is inside it
-  - [ ] A cut file and a diff over the total limit: the prompt names the files, a WARNING is logged
-  - [ ] The call has the template, the three read-only tools, the working directory and the model's
+  - [x] A cut file and a diff over the total limit: the prompt names the files, a WARNING is logged
+  - [x] The call has the template, the three read-only tools, the working directory and the model's
         settings; braces in the diff arrive as written
-  - [ ] A finding with no line is `UNDECIDED`
-  - [ ] Every stored trial file under `triage-20261224/` and `comb/triage4-sonnet56/` in the harness
+  - [x] A finding with no line is `UNDECIDED`
+  - [x] Every stored trial file under `triage-20261224/` and `comb/triage4-sonnet56/` in the harness
         folder: reading its `raw_output` for its `sent` indexes gives its stored `decisions`. The test
         fails if it finds fewer than 1,669 answers, so a moved folder cannot make it pass
-  - [ ] `test_import_boundaries.py`: the `pr_judge.py` import test also covers `sort_call.py`
+  - [x] `test_import_boundaries.py`: the `pr_judge.py` import test also covers `sort_call.py`
 
 **Commit**: `feat: add the call that sorts findings with the diff`
 
