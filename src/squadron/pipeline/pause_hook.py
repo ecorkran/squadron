@@ -11,40 +11,74 @@ from __future__ import annotations
 import logging
 import shlex
 import subprocess
-import tomllib
+from dataclasses import dataclass
 
-from squadron.config.keys import ON_PAUSE_COMMAND_KEY
+from squadron.config.keys import ON_PAUSE_COMMAND_KEY, ON_PAUSE_KINDS_KEY
 from squadron.config.manager import get_config
+from squadron.pipeline.pause_kind import CheckpointKind, checkpoint_kind
+from squadron.pipeline.state import RunState
 
 _logger = logging.getLogger(__name__)
 
 
-def _configured_command(cwd: str) -> object | None:
-    """The value of ``pipeline.on_pause_command`` for *cwd*; ``None`` when there is no command."""
+@dataclass(frozen=True)
+class PauseCommand:
+    """The configured command and the kinds of pause that are left to it (#451)."""
+
+    command: str
+    kinds: frozenset[CheckpointKind]
+
+
+def parse_pause_kinds(value: object) -> frozenset[CheckpointKind]:
+    """The kinds that a ``pipeline.on_pause_kinds`` value lists; none for an empty one.
+
+    Raises:
+        ValueError: *value* is not a string, or names an unknown kind.
+    """
+    if not isinstance(value, str):
+        raise ValueError(f"{ON_PAUSE_KINDS_KEY} must be a comma-separated string, got {value!r}")
+    names = {name.strip().lower() for name in value.split(",")} - {""}
+    if unknown := sorted(names - set(CheckpointKind)):
+        raise ValueError(
+            f"{ON_PAUSE_KINDS_KEY}: unknown kind {', '.join(unknown)} "
+            f"(known: {', '.join(CheckpointKind)})"
+        )
+    return frozenset(CheckpointKind(name) for name in names)
+
+
+def _configured(cwd: str) -> PauseCommand | None:
+    """The command configured for *cwd*; ``None`` when there is none or it cannot be read."""
     try:
-        return get_config(ON_PAUSE_COMMAND_KEY, cwd=cwd)
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
-        # A pause must be saved whatever the config file holds; no command can be read from it.
+        command = get_config(ON_PAUSE_COMMAND_KEY, cwd=cwd)
+        if command is None:
+            return None
+        return PauseCommand(str(command), parse_pause_kinds(get_config(ON_PAUSE_KINDS_KEY, cwd=cwd)))
+    except (OSError, ValueError) as exc:
+        # A malformed file is a ValueError too. A pause must be saved whatever the config file
+        # holds. Without the kinds nobody could tell which pauses are the command's, so it
+        # does not start either.
         _logger.warning("cannot read %s, so no command starts: %s", ON_PAUSE_COMMAND_KEY, exc)
         return None
 
 
-def pause_command_configured(cwd: str) -> bool:
-    """Whether a run that pauses in *cwd* has a command to start."""
-    return _configured_command(cwd) is not None
+def command_takes_pause(cwd: str, state: RunState) -> bool:
+    """Whether the pause that *state* records is left to the command configured for *cwd*."""
+    configured = _configured(cwd)
+    return configured is not None and checkpoint_kind(state) in configured.kinds
 
 
 def start_pause_command(run_id: str, cwd: str) -> bool:
     """Start ``pipeline.on_pause_command`` with *run_id* as its last argument.
 
-    The command runs in *cwd*. Returns ``True`` when it started; ``False`` when the key is
-    unset or the command could not be started (logged at WARNING).
+    It starts for a pause of any kind: ``checkpoint.has_pause_command`` tells it whether
+    the pause is its own. The command runs in *cwd*. Returns ``True`` when it started;
+    ``False`` when the key is unset or the command could not be started (logged at WARNING).
     """
-    configured = _configured_command(cwd)
+    configured = _configured(cwd)
     if configured is None:
         return False
     try:
-        argv = [*shlex.split(str(configured)), run_id]
+        argv = [*shlex.split(configured.command), run_id]
         subprocess.Popen(
             argv,
             cwd=cwd,
@@ -56,7 +90,11 @@ def start_pause_command(run_id: str, cwd: str) -> bool:
     except (OSError, ValueError) as exc:
         # The run already paused cleanly; a hook that cannot start must not change that.
         _logger.warning(
-            "%s %r did not start for run %s: %s", ON_PAUSE_COMMAND_KEY, configured, run_id, exc
+            "%s %r did not start for run %s: %s",
+            ON_PAUSE_COMMAND_KEY,
+            configured.command,
+            run_id,
+            exc,
         )
         return False
     return True

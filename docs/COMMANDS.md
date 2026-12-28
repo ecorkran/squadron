@@ -1059,10 +1059,10 @@ sq runs wait <RUN_ID> [--timeout SECONDS] [--json]
 | `max_lines` | `pipeline.document_max_lines`, or `null` when unset |
 | `split_advised` | `true` when the document is known to be over `max_lines`. Do not resume such a run: split the slice |
 
-`checkpoint.has_pause_command` says whether this pause starts [`pipeline.on_pause_command`](PIPELINES.md#starting-a-command-when-a-run-pauses):
+`checkpoint.has_pause_command` says who acts on this pause, the command in [`pipeline.on_pause_command`](PIPELINES.md#starting-a-command-when-a-run-pauses) or you:
 
-- `true`: it does, so leave the pause to that command. It stays `true` when the command could not be started; if the run is still paused at a later check, tell a person.
-- `false`: nothing else handles the pause. No command is configured, or this run starts none (`--no-pause-hook`, `--item`, `--flagged`).
+- `true`: the command, because `pipeline.on_pause_kinds` lists this `kind`. Leave the pause to it. It stays `true` when the command could not be started; if the run is still paused at a later check, tell a person.
+- `false`: you do; nothing else handles the pause. No command is configured, this `kind` is not in its list, or this run starts none (`--no-pause-hook`, `--item`, `--flagged`).
 - `null`: the run paused before this was recorded.
 
 The command itself is not shown.

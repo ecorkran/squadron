@@ -1455,9 +1455,17 @@ Resolve the blocker, delete the `BLOCKED:` line, and `sq run --resume <run-id>`:
 
 ### Starting a command when a run pauses
 
-`sq config set pipeline.on_pause_command "<command>"` starts that command whenever an `sq run` (fresh or `--resume`) ends `paused`, for any checkpoint kind. Read `checkpoint.kind` from `sq runs wait --json` to tell them apart. `checkpoint.has_pause_command` there says whether the pause starts the command, so another program or agent knows to leave it alone. The run id is appended as the last argument, and the command runs in the run's directory with no shell (the string is split like a shell line).
+`sq config set pipeline.on_pause_command "<command>"` starts that command whenever an `sq run` (fresh or `--resume`) ends `paused`, for any checkpoint kind. Read `checkpoint.kind` from `sq runs wait --json` to tell them apart. The run id is appended as the last argument, and the command runs in the run's directory with no shell (the string is split like a shell line).
 
-It starts after the run's state is saved and the run lock is released, so it can take the lock or resume the run at once. It is detached in its own session: it survives the terminal closing, `sq run` never waits for it, and it never changes the run's status or exit code. If it cannot start, one warning is logged. The config is read when the step pauses: a command configured after that is not started for that pause. A resumed run that pauses again starts it again. Item resumes (`--item`, `--flagged`) do not start it. `sq run --no-pause-hook` skips it for one run; unset means nothing starts.
+It starts after the run's state is saved and the run lock is released, so it can take the lock or resume the run at once. It is detached in its own session: it survives the terminal closing, `sq run` never waits for it, and it never changes the run's status or exit code. If it cannot start, one warning is logged. A resumed run that pauses again starts it again. Item resumes (`--item`, `--flagged`) do not start it. `sq run --no-pause-hook` skips it for one run; unset means nothing starts.
+
+**Which pauses the command answers.** A command that answers pauses must not collide with an agent that watches the run, such as `/sq:monitor`. `pipeline.on_pause_kinds` lists the kinds that are the command's, separated by commas:
+
+```bash
+sq config set pipeline.on_pause_kinds "agent_question,awaits_human"
+```
+
+`checkpoint.has_pause_command` is then `true` for a pause of a listed kind: the command acts, and nobody else does. For any other kind it is `false`: the command must leave the pause alone, and the monitor or your agent acts. The value is saved with the pause, so a later config change does not alter it. The command starts either way, so one that only notifies you sees every pause; give it an empty list (`""`). The default is `agent_question`. The kinds are those of `checkpoint.kind` in [COMMANDS.md](COMMANDS.md#runs-wait). An unknown one is refused; if one is in the config file anyway, no command starts and a warning says so.
 
 ### Background shells
 

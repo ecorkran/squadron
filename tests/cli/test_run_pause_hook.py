@@ -1,5 +1,5 @@
 """``sq run`` starts the on-pause command only for a paused run (#302), and saves with the
-pause whether it does (slice 481 D6)."""
+pause whether it is left to the command (slice 481 D6, #451)."""
 
 from __future__ import annotations
 
@@ -18,12 +18,12 @@ from typer.testing import CliRunner
 
 from squadron.cli.app import app
 from squadron.cli.commands.run import _finish_run, _run_pipeline
-from squadron.config.keys import ON_PAUSE_COMMAND_KEY
+from squadron.config.keys import ON_PAUSE_COMMAND_KEY, ON_PAUSE_KINDS_KEY
 from squadron.config.manager import project_config_path, set_config
 from squadron.pipeline.batch_report import FlagKind
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, execute_pipeline
-from squadron.pipeline.pause_hook import pause_command_configured, start_pause_command
-from squadron.pipeline.state import StateManager
+from squadron.pipeline.pause_hook import command_takes_pause, start_pause_command
+from squadron.pipeline.state import RunState, StateManager
 from tests.pipeline.item_resume_support import make_project, ok_action
 from tests.pipeline.pause_support import (
     PIPELINE,
@@ -54,7 +54,7 @@ def _ended(sm: StateManager, status: ExecutionStatus) -> PipelineResult:
     """The result of a run that ended with *status*, and its saved state."""
     run_id = begin_run(sm)
     if status == ExecutionStatus.PAUSED:
-        sm.record_step_completed(run_id, plain_pause(WORK_STEP), lambda: True)
+        sm.record_step_completed(run_id, plain_pause(WORK_STEP), lambda _: False)
     result = PipelineResult(PIPELINE, status, [], run_id=run_id)
     sm.finalize(run_id, result)
     return result
@@ -174,14 +174,14 @@ def test_no_write_shows_the_pause_without_the_flag(
 def test_a_broken_config_saves_the_pause_without_a_command(
     sm: StateManager, pausing_pipeline: str, caplog: pytest.LogCaptureFixture
 ) -> None:
-    def break_config_and_check(cwd: str) -> bool:
+    def break_config_and_check(cwd: str, state: RunState) -> bool:
         # Broken only now: the events around the action read the same file.
         project_config_path(cwd).write_text("not = = toml")
-        return pause_command_configured(cwd)
+        return command_takes_pause(cwd, state)
 
     with (
         caplog.at_level(logging.WARNING, logger="squadron.pipeline.pause_hook"),
-        patch(f"{_RUN}.pause_command_configured", break_config_and_check),
+        patch(f"{_RUN}.command_takes_pause", break_config_and_check),
     ):
         result = _run_until_pause(pausing_pipeline)
 
@@ -242,17 +242,20 @@ def test_a_command_that_does_not_exist_leaves_the_saved_pause_alone(
     assert result.run_id is not None and _saved_flag(sm, result.run_id) is True
 
 
-def test_a_command_configured_after_the_pause_is_not_started(
+def test_the_command_starts_for_a_pause_that_is_not_its_own(
     sm: StateManager, pausing_pipeline: str
 ) -> None:
-    result = _run_until_pause(pausing_pipeline)
+    """One that only notifies sees every pause; the flag says that this one is not its own."""
     _configure()
+    set_config(ON_PAUSE_KINDS_KEY, "awaits_human", project=True, cwd=str(Path.cwd()))
 
-    with patch(_START) as start:
-        assert _finish(result, True) == 0
+    with _actions(_asking()), patch(_START) as start:
+        result = runner.invoke(app, ["run", pausing_pipeline])
 
-    start.assert_not_called()
-    assert result.run_id is not None and _saved_flag(sm, result.run_id) is False
+    assert result.exit_code == 0, result.output
+    run_id = _only_run_id(sm)
+    assert _saved_flag(sm, run_id) is False
+    start.assert_called_once_with(run_id, str(Path.cwd()))
 
 
 def test_an_item_that_pauses_starts_no_command(
