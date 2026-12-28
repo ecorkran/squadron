@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - `sq review pr --post` on someone else's pull request says that the review is not an approval, and heads a PASS with "no blocking findings". The hidden marker still carries `verdict=PASS`. Your own pull requests are posted as before.
 
+### Fixed
+- `sq review` and `sq pr` work in a repository that does not have the folder your `cwd` setting names, such as `./project-documents/user`. They stopped with a traceback. A `--cwd` that does not exist, or a `cwd` setting that points outside the current directory and does not exist, is now a one-line error (#449).
+
 ## [0.26.9] - 20261227
 
 ### Security
