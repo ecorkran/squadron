@@ -544,7 +544,7 @@ def test_a_run_without_a_directory_is_refused_until_one_is_given(tmp_path: Path)
 
 
 @pytest.mark.parametrize("flag", [True, False, None])
-def test_the_checkpoint_says_whether_the_pause_starts_a_command(
+def test_the_checkpoint_says_whether_the_pause_is_left_to_a_command(
     tmp_path: Path, flag: bool | None
 ) -> None:
     sm = StateManager(runs_dir=tmp_path / "runs")

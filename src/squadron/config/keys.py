@@ -57,6 +57,8 @@ COST_CAP_KEY = "pipeline.max_cost_usd"
 DOCUMENT_MAX_LINES_KEY = "pipeline.document_max_lines"
 # Read by pipeline.pause_hook.start_pause_command (#302); unset means no command.
 ON_PAUSE_COMMAND_KEY = "pipeline.on_pause_command"
+# Read by pipeline.pause_hook.command_takes_pause (#451); a comma-separated list.
+ON_PAUSE_KINDS_KEY = "pipeline.on_pause_kinds"
 # Slice 951 D5: the summary template a rotation renders; read with get_typed_config.
 COMPACT_TEMPLATE_KEY = "compact.template"
 COMPACT_INSTRUCTIONS_KEY = "compact.instructions"
@@ -214,7 +216,20 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
             "Started detached after run state is saved and the run lock is released, so it "
             "may resume the run at once. `sq run` never waits for it; if it cannot start, "
             "one warning is logged and the run is unchanged. Split like a shell line but "
-            "run without a shell. Skip it for one run with --no-pause-hook. Unset means none."
+            "run without a shell. Skip it for one run with --no-pause-hook. Unset means none. "
+            "pipeline.on_pause_kinds says which pauses are left to it."
+        ),
+    ),
+    ON_PAUSE_KINDS_KEY: ConfigKey(
+        name=ON_PAUSE_KINDS_KEY,
+        type_=str,
+        default="agent_question",
+        description=(
+            "Checkpoint kinds that pipeline.on_pause_command answers, comma-separated "
+            "(for example agent_question,awaits_human). A pause of a listed kind has "
+            "checkpoint.has_pause_command true: the command acts and nobody else does. For "
+            "any other kind it is false, and the command must not act. The command starts "
+            "on every pause. Empty means it answers none."
         ),
     ),
     COST_CAP_KEY: ConfigKey(

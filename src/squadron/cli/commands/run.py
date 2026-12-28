@@ -115,7 +115,7 @@ from squadron.pipeline.loader import (
 from squadron.pipeline.loop_config import NOT_CONVERGING_KEY
 from squadron.pipeline.models import REQUIRED_PARAM, ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.owned_record import RunOwner
-from squadron.pipeline.pause_hook import pause_command_configured, start_pause_command
+from squadron.pipeline.pause_hook import command_takes_pause, start_pause_command
 from squadron.pipeline.producer_only import ProducerOnlyError, narrow_for_params
 from squadron.pipeline.prompt_renderer import (
     CompletionResult,
@@ -507,7 +507,7 @@ async def _run_pipeline(
         profile_source=has_profile_param(params),
     )
 
-    has_pause_command = partial(pause_command_configured, os.getcwd()) if pause_hook else None
+    has_pause_command = partial(command_takes_pause, os.getcwd()) if pause_hook else None
 
     # A failed claim propagates before the try: the run was never ours to finalize.
     heartbeat: AbstractAsyncContextManager[object] = (
@@ -885,7 +885,7 @@ def _finish_run(
         print_recovery(state, state_mgr.runs_dir, Path.cwd())
     print_stop_line(result, producer_only)
     paused = result.status == ExecutionStatus.PAUSED
-    if pause_hook and paused and state is not None and _has_pause_command(state):
+    if pause_hook and paused and state is not None and _saved_as_paused(state):
         start_pause_command(state.run_id, os.getcwd())
     raise typer.Exit(_exit_code(result))
 
@@ -902,10 +902,9 @@ def _saved_state(state_mgr: StateManager, result: PipelineResult) -> RunState | 
         return None
 
 
-def _has_pause_command(state: RunState) -> bool:
-    """Whether the run was saved as a pause that starts the on-pause command (slice 481 D6)."""
-    paused = state.status == ExecutionStatus.PAUSED.value
-    return paused and state.checkpoint is not None and state.checkpoint.has_pause_command is True
+def _saved_as_paused(state: RunState) -> bool:
+    """Whether the run was saved as a pause, which the on-pause command can then read."""
+    return state.status == ExecutionStatus.PAUSED.value and state.checkpoint is not None
 
 
 def _held_pause(run: RunState, step_name: str) -> bool:

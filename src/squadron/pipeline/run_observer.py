@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from squadron.pipeline.executor import StepResult
     from squadron.pipeline.models import ActionResult
-    from squadron.pipeline.state import ActiveItem, StateManager
+    from squadron.pipeline.state import ActiveItem, RunState, StateManager
 
 
 class RunObserver(Protocol):
@@ -38,7 +38,7 @@ class RunStateRecorder:
         self,
         state_mgr: StateManager,
         run_id: str,
-        has_pause_command: Callable[[], bool] | None = None,
+        has_pause_command: Callable[[RunState], bool] | None = None,
     ) -> None:
         self._state_mgr = state_mgr
         self._run_id = run_id

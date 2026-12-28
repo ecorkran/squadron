@@ -12,6 +12,7 @@ from squadron.config.keys import (
     CONTEXT_CEILING_TOKENS_KEY,
     CONTEXT_ROTATE_TOKENS_KEY,
     CONTEXT_WARN_SHARE_KEY,
+    ON_PAUSE_KINDS_KEY,
 )
 
 
@@ -32,6 +33,20 @@ class TestConfigSet:
         assert result.exit_code == 0
         assert "Set cwd = /my/path" in result.output
         assert "(user config)" in result.output
+
+    def test_set_refuses_an_unknown_pause_kind(
+        self,
+        cli_runner: CliRunner,
+        patch_config_paths: dict[str, Path],
+    ) -> None:
+        kinds = "agent_question,awaits_human"
+        assert cli_runner.invoke(app, ["config", "set", ON_PAUSE_KINDS_KEY, kinds]).exit_code == 0
+
+        result = cli_runner.invoke(app, ["config", "set", ON_PAUSE_KINDS_KEY, "awaits_humna"])
+
+        assert result.exit_code == 1
+        assert "unknown kind awaits_humna" in result.output
+        assert kinds in cli_runner.invoke(app, ["config", "get", ON_PAUSE_KINDS_KEY]).output
 
     def test_set_project_config(
         self,

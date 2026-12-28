@@ -437,10 +437,10 @@ class TestStepCallback:
         assert state.checkpoint.reason == "on_concerns"
 
     @pytest.mark.parametrize(
-        ("check", "saved"), [(lambda: True, True), (lambda: False, False), (None, False)]
+        ("check", "saved"), [(lambda _: True, True), (lambda _: False, False), (None, False)]
     )
-    def test_a_pause_saves_whether_it_starts_a_command(
-        self, state_manager: StateManager, check: Callable[[], bool] | None, saved: bool
+    def test_a_pause_saves_whether_it_is_left_to_a_command(
+        self, state_manager: StateManager, check: Callable[[RunState], bool] | None, saved: bool
     ) -> None:
         run_id = state_manager.init_run("pipe", {})
 
@@ -455,7 +455,7 @@ class TestStepCallback:
     def test_a_step_that_does_not_pause_is_not_checked(
         self, state_manager: StateManager, status: ExecutionStatus
     ) -> None:
-        def check() -> bool:
+        def check(_state: RunState) -> bool:
             raise AssertionError("called for a step that did not pause")
 
         run_id = state_manager.init_run("pipe", {})
@@ -469,7 +469,7 @@ class TestStepCallback:
     ) -> None:
         run_id = state_manager.init_run("pipe", {})
         state_manager.record_step_completed(
-            run_id, _make_step_result(status=ExecutionStatus.PAUSED), lambda: True
+            run_id, _make_step_result(status=ExecutionStatus.PAUSED), lambda _: True
         )
         path = tmp_path / f"{run_id}.json"
         raw = json.loads(path.read_text())

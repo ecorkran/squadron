@@ -1196,18 +1196,21 @@ def test_monitor_accepts_a_not_converging_pause_unless_a_split_is_advised(relati
 
 
 @pytest.mark.parametrize("relative", ["sq/monitor.md", "agents/sq-monitor/SKILL.md"])
-def test_monitor_leaves_a_question_to_the_pause_command(relative: str) -> None:
-    """Both would answer it. The run is still watched, and the monitor answers without one."""
+def test_monitor_leaves_a_pause_to_the_pause_command(relative: str) -> None:
+    """Both would answer it (#451). The run is still watched; other pauses are the monitor's."""
     content = (get_commands_source() / relative).read_text()
     step3 = content.split("## Step 3", 1)[1].split("## Step 4", 1)[0]
-    question = f"  - `kind` is `{CheckpointKind.AGENT_QUESTION}`"
-    _, handled, own = step3.split(question)
-    assert handled.startswith(" and `has_pause_command` is true"), relative
+    paused = step3.split("- **3, paused:**", 1)[1].split("- **1, failed:**", 1)[0]
+    intro, handled, *own = paused.split("\n  - ")
+    assert "first item that fits" in intro, relative
+    assert handled.startswith("`has_pause_command` is true, whatever the `kind`"), relative
     assert "Do not answer it and do not resume" in handled and "--after" in handled, relative
     assert "Step 7" not in handled, f"{relative}: the monitor stops watching"
-    # A wait also times out while the answered run works on.
-    assert "`status` is `running`: the question was answered" in handled, relative
-    assert '`sq run --resume <run-id> --instructions "<answer>"`' in own, relative
+    # A wait also times out while the resumed run works on.
+    assert "`status` is `running`: the pause was cleared" in handled, relative
+    assert not any("has_pause_command" in item for item in own), relative
+    (question,) = [i for i in own if i.startswith(f"`kind` is `{CheckpointKind.AGENT_QUESTION}`")]
+    assert '`sq run --resume <run-id> --instructions "<answer>"`' in question, relative
 
 
 @pytest.mark.parametrize("relative", ["sq/monitor.md", "agents/sq-monitor/SKILL.md"])
