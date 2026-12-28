@@ -26,7 +26,11 @@ from squadron.codehost.errors import (
     RefMovedSinceResolutionError,
     RefNotFetchableError,
 )
-from squadron.codehost.git_refs import GIT_FETCH_TIMEOUT_SECONDS, GIT_QUERY_TIMEOUT_SECONDS
+from squadron.codehost.git_refs import (
+    FETCH_COMMAND,
+    GIT_FETCH_TIMEOUT_SECONDS,
+    GIT_QUERY_TIMEOUT_SECONDS,
+)
 from squadron.codehost.head_resolution import (
     HEAD_FETCHED_BY_SHA,
     HEAD_PRESENT_LOCALLY,
@@ -143,7 +147,7 @@ def test_fetch_argv_carries_no_tags_and_both_forced_refspecs() -> None:
     _run(runner)
 
     fetch_call = runner.calls[0]
-    assert fetch_call.argv[:4] == ("git", "fetch", "--no-tags", REMOTE)
+    assert fetch_call.argv[:5] == (*FETCH_COMMAND, REMOTE)
     assert f"+refs/heads/main:{BASE_LOCAL}" in fetch_call.argv
     assert f"+refs/pull/{NUMBER}/head:{HEAD_LOCAL}" in fetch_call.argv
 
@@ -337,8 +341,8 @@ def test_lagging_ref_from_the_issue_fetches_the_api_head_from_the_fallback() -> 
     runner = FakeProcessRunner(
         _script_with_head_disagreement(
             (["git", "cat-file", "-e", f"{HEAD_SHA}^{{commit}}"], _fail("")),
-            (["git", "fetch", "--no-tags", REMOTE, f"+{HEAD_SHA}:{api_local}"], _fail("not our ref")),
-            (["git", "fetch", "--no-tags", REMOTE, f"+refs/heads/dev/jane:{api_local}"], _ok()),
+            ([*FETCH_COMMAND, REMOTE, f"+{HEAD_SHA}:{api_local}"], _fail("not our ref")),
+            ([*FETCH_COMMAND, REMOTE, f"+refs/heads/dev/jane:{api_local}"], _ok()),
             (["git", "rev-parse", "--verify", f"{api_local}^{{commit}}"], _ok(HEAD_SHA)),
             (_PR_BEHIND_API, _ok()),
             (_UPDATE_REF, _ok()),
@@ -550,7 +554,7 @@ def test_base_fast_forward_is_recorded_as_one_adjustment() -> None:
 def test_primary_fetch_timeout_raises_a_code_host_error_not_a_traceback(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    argv = ["git", "fetch", "--no-tags", REMOTE]
+    argv = [*FETCH_COMMAND, REMOTE]
     runner = FakeProcessRunner([(["git", "fetch"], ProcessTimedOutError(argv, 300.0))])
 
     with caplog.at_level(logging.WARNING, logger="squadron.codehost.refs"):

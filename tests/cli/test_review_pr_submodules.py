@@ -6,6 +6,7 @@ a ``git submodule`` call would fetch it with the operator's credentials all the 
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ from squadron.cli.app import app
 from squadron.cli.commands import review_pr_judge
 from squadron.codehost.models import PullRequestRecord
 from squadron.codehost.worktree import ScratchWorktree
+from squadron.review.review_client import _run_git_diff  # pyright: ignore[reportPrivateUsage]
 from tests.cli.pr_judge_support import (
     CONCERN,
     JUDGE_OPTIONS,
@@ -127,3 +129,21 @@ def test_only_a_branch_of_the_repository_gets_its_submodules(
     assert seen == [[] if from_fork else ["secret.txt"]], result.output
     calls = [argv for argv in host.calls if argv[:2] == ("git", "submodule")]
     assert len(calls) == (0 if from_fork else 1)
+
+
+def test_a_moved_submodule_shows_no_content_in_the_diff_a_model_reads(checkout: Path) -> None:
+    """The operator's ``diff.submodule=diff`` prints a populated submodule's own changes."""
+    library = checkout / _SUBMODULE
+    run_git(["config", "user.email", "test@example.com"], library)
+    run_git(["config", "user.name", "Test"], library)
+    (library / "secret.txt").write_text("PRIVATE-4242\n")
+    run_git(["commit", "-q", "-am", "change"], library)
+    run_git(["config", "diff.submodule", "diff"], checkout)
+
+    by_default = subprocess.run(
+        ["git", "diff", "HEAD"], cwd=checkout, check=True, capture_output=True, text=True
+    )
+    assert "PRIVATE-4242" in by_default.stdout
+    reviewed = _run_git_diff("HEAD", str(checkout))
+    assert reviewed is not None and "Subproject commit" in reviewed
+    assert "PRIVATE-4242" not in reviewed

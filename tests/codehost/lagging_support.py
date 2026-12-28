@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from squadron.codehost.git_refs import FETCH_COMMAND
 from squadron.codehost.github_cli import GitHubCli
 from squadron.codehost.models import RepositoryLocator
 from squadron.codehost.targets import parse_target
@@ -50,7 +51,7 @@ def lagging_script(*, fallback_returns: str) -> list[tuple[list[str], ProcessRes
     return [
         (["gh", "api", "graphql"], _ok(_fixture("pr83-resolve.json"))),
         (
-            ["git", "fetch", "--no-tags", "origin", "+refs/heads/main:refs/squadron/pr/origin/83/base"],
+            [*FETCH_COMMAND, "origin", "+refs/heads/main:refs/squadron/pr/origin/83/base"],
             _ok(),
         ),
         (
@@ -63,10 +64,10 @@ def lagging_script(*, fallback_returns: str) -> list[tuple[list[str], ProcessRes
         ),
         (["git", "cat-file", "-e"], _fail(1)),
         (
-            ["git", "fetch", "--no-tags", "origin", f"+{RESOLVED_HEAD}:{API_LOCAL}"],
+            [*FETCH_COMMAND, "origin", f"+{RESOLVED_HEAD}:{API_LOCAL}"],
             _fail(1, stderr="not our ref"),
         ),
-        (["git", "fetch", "--no-tags", "origin", f"+refs/heads/{HEAD_BRANCH}:{API_LOCAL}"], _ok()),
+        ([*FETCH_COMMAND, "origin", f"+refs/heads/{HEAD_BRANCH}:{API_LOCAL}"], _ok()),
         (["git", "rev-parse", "--verify", f"{API_LOCAL}^{{commit}}"], _ok(fallback_returns)),
         (["git", "merge-base", "--is-ancestor", LAGGING_PR_REF, RESOLVED_HEAD], _ok()),
         (["git", "update-ref"], _ok()),

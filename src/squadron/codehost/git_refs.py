@@ -24,6 +24,10 @@ _logger = logging.getLogger(__name__)
 GIT_QUERY_TIMEOUT_SECONDS = 30
 
 
+#: Never into submodules: git would fetch a populated one whose commit the pull request moved,
+#: with the operator's credentials.
+FETCH_COMMAND = ("git", "fetch", "--no-tags", "--no-recurse-submodules")
+
 #: Fetch moves data over the network; the query bound is far too tight for it.
 GIT_FETCH_TIMEOUT_SECONDS = 300
 

@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from squadron.codehost.git_refs import FETCH_COMMAND
 from squadron.core.process_runner import ProcessResult, SubprocessRunner
 
 GITHUB = "github.com"
@@ -61,12 +62,12 @@ class HybridRunner:
         self.calls.append(argv_tuple)
         if (
             self._real_origin is not None
-            and argv_tuple[:3] == ("git", "fetch", "--no-tags")
-            and len(argv_tuple) > 3
-            and argv_tuple[3] == "origin"
+            and argv_tuple[: len(FETCH_COMMAND)] == FETCH_COMMAND
+            and len(argv_tuple) > len(FETCH_COMMAND)
+            and argv_tuple[len(FETCH_COMMAND)] == "origin"
         ):
             # Same refspecs, redirected at a real local remote instead of "origin".
-            redirected = ["git", "fetch", "--no-tags", self._real_origin, *argv_tuple[4:]]
+            redirected = [*FETCH_COMMAND, self._real_origin, *argv_tuple[len(FETCH_COMMAND) + 1 :]]
             return self._real.run(redirected, cwd=cwd, timeout=timeout, env=env, stdin=stdin)
         if argv_tuple[0] == "gh":
             for index, (prefix, outcome) in enumerate(self._gh_script):

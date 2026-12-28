@@ -120,7 +120,8 @@ def to_resolved(node: Mapping[str, Any], locator: RepositoryLocator) -> Resolved
         state=state,
         author_login=_nested_str(node, "author", "login"),
         base_sha=require_str(node, "baseRefOid", argv),
-        is_cross_repository=bool(node.get("isCrossRepository")),
+        # An answer that does not say is taken for a fork, which is the careful case.
+        is_cross_repository=node.get("isCrossRepository") is not False,
         head_repository=_nested_str(node, "headRepository", "nameWithOwner"),
         linked_issue_numbers=tuple(int(item["number"]) for item in linked if "number" in item),
     )
