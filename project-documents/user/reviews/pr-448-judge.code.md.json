@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-448-review.code.md",
+  "review_sha256": "79f34e140eb97af8ba360fd02ccbab68c2cd7d5952c6ef0bf2869bff63d3c6b1",
+  "reviewed_sha": "33c04f7fc9e7d7f709c603218d367d269bdf5d64",
+  "judged_at": "2026-12-28T02:59:59Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 7,
+    "prompt_tokens": 125195,
+    "cached_tokens": 76921,
+    "cache_write_tokens": 48268,
+    "completion_tokens": 2309,
+    "reasoning_tokens": null,
+    "duration_seconds": 17.706465666997246,
+    "cost_usd": 0.2263075,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "Confirmed: the PR fetches (`refs.py:125`, `head_resolution.py:127`) lack `--no-recurse-submodules`, so a fork moving a populated submodule's pointer still triggers a credentialed fetch by default. Private content reaches a prompt, and possibly a public comment, only if the operator has `diff.submodule=diff|log`, so pin `--submodule=short` on the judge diff and also on the reviewer's own `git diff` (`review_client.py:792`, which does not use `DIFF_FORMAT_FLAGS`)."
+    }
+  ]
+}
