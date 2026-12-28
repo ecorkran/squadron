@@ -17,7 +17,15 @@ the import-graph test pins ``cli -> codehost -> core``.
 
 from __future__ import annotations
 
+import logging
+import sys
+from pathlib import Path
+
+from squadron.cli.background.start_failure import printed_failure
+from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.review.git_utils import find_git_root
+
+_logger = logging.getLogger(__name__)
 
 
 def resolve_cwd(cwd: str | None) -> str:
@@ -46,5 +54,27 @@ def resolve_repo_cwd(cwd: str | None) -> str:
 
     Falls back to the resolved cwd when there is no git work tree (issue #86).
     """
-    resolved_cwd = resolve_cwd(cwd)
+    resolved_cwd = _existing_directory(resolve_cwd(cwd), from_flag=cwd is not None)
     return find_git_root(resolved_cwd) or resolved_cwd
+
+
+def _existing_directory(directory: str, *, from_flag: bool) -> str:
+    """*directory*, or the process directory for a configured folder missing below it.
+
+    Only the repository around the folder is used, and a folder below the process directory
+    is in the same one. So a user-wide ``./project-documents/user`` works in a repository
+    without that folder (issue #449). Any other missing folder may name another repository,
+    and is an error.
+    """
+    if Path(directory).is_dir():
+        return directory
+    path = Path(directory).expanduser()
+    if not from_flag and not path.is_absolute() and ".." not in path.parts:
+        _logger.info("Configured cwd %s is not here; using the current directory", directory)
+        return "."
+    source = "--cwd" if from_flag else "config key 'cwd'; pass --cwd to use another"
+    raise printed_failure(
+        StartFailureKind.DIRECTORY_MISSING,
+        f"there is no directory {directory} (from {source}).",
+        file=sys.stderr,
+    )
