@@ -1457,7 +1457,7 @@ Resolve the blocker, delete the `BLOCKED:` line, and `sq run --resume <run-id>`:
 
 `sq config set pipeline.on_pause_command "<command>"` starts that command whenever an `sq run` (fresh or `--resume`) ends `paused`, for any checkpoint kind. Read `checkpoint.kind` from `sq runs wait --json` to tell them apart. The run id is appended as the last argument, and the command runs in the run's directory with no shell (the string is split like a shell line).
 
-It starts after the run's state is saved and the run lock is released, so it can take the lock or resume the run at once. It is detached in its own session: it survives the terminal closing, `sq run` never waits for it, and it never changes the run's status or exit code. If it cannot start, one warning is logged. A resumed run that pauses again starts it again. Item resumes (`--item`, `--flagged`) do not start it. `sq run --no-pause-hook` skips it for one run; unset means nothing starts.
+It starts after the run's state is saved and the run lock is released, so it can take the lock or resume the run at once. It is detached in its own session: it survives the terminal closing, `sq run` never waits for it, and it never changes the run's status or exit code. If it cannot start, one warning is logged. A resumed run that pauses again starts it again. Item resumes (`--item`, `--flagged`) do not start it. `sq run --no-pause-hook` skips it for one run; unset or empty means nothing starts, so a project can turn off your user-wide command with `""`.
 
 **Which pauses the command answers.** A command that answers pauses must not collide with an agent that watches the run, such as `/sq:monitor`. `pipeline.on_pause_kinds` lists the kinds that are the command's, separated by commas:
 

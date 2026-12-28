@@ -50,14 +50,19 @@ def _configured(cwd: str) -> PauseCommand | None:
     """The command configured for *cwd*; ``None`` when there is none or it cannot be read."""
     try:
         command = get_config(ON_PAUSE_COMMAND_KEY, cwd=cwd)
-        if command is None:
+        if command is None or not str(command).strip():
             return None
         return PauseCommand(str(command), parse_pause_kinds(get_config(ON_PAUSE_KINDS_KEY, cwd=cwd)))
     except (OSError, ValueError) as exc:
         # A malformed file is a ValueError too. A pause must be saved whatever the config file
         # holds. Without the kinds nobody could tell which pauses are the command's, so it
         # does not start either.
-        _logger.warning("cannot read %s, so no command starts: %s", ON_PAUSE_COMMAND_KEY, exc)
+        _logger.warning(
+            "cannot read %s and %s, so no command starts: %s",
+            ON_PAUSE_COMMAND_KEY,
+            ON_PAUSE_KINDS_KEY,
+            exc,
+        )
         return None
 
 

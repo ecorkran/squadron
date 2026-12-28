@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sq review pr` does not fetch submodules for a pull request from a fork. They were fetched with your git credentials, so a private one could be quoted in a public review. See [docs/COMMANDS.md](docs/COMMANDS.md#review-pr).
 
 ### Added
-- `pipeline.on_pause_kinds` lists the kinds of pause that `pipeline.on_pause_command` answers, `agent_question` by default. `checkpoint.has_pause_command` is true only for those, and `/sq:monitor` now leaves every one of them alone, not only questions. It was true for every pause, so an agent could leave a pause to a command that skipped it. See [docs/PIPELINES.md](docs/PIPELINES.md#starting-a-command-when-a-run-pauses) (#451).
+- `pipeline.on_pause_kinds` lists the kinds of pause that `pipeline.on_pause_command` answers, `agent_question` by default. `checkpoint.has_pause_command` is true only for those, and `/sq:monitor` now leaves every one of them alone, not only questions. If your command answers other kinds, list them. The flag was true for every pause, so an agent could leave a pause to a command that skipped it. See [docs/PIPELINES.md](docs/PIPELINES.md#starting-a-command-when-a-run-pauses) (#451).
 
 ### Changed
 - `sq review pr --post` on someone else's pull request says that the review is not an approval, and heads a PASS with "no blocking findings". The hidden marker still carries `verdict=PASS`. Your own pull requests are posted as before.

@@ -149,6 +149,19 @@ class TestCommandTakesPause:
 
         assert takes is (kind is CheckpointKind.AGENT_QUESTION)
 
+    @pytest.mark.parametrize("blank", ["", "  "])
+    def test_a_blank_command_is_no_command(
+        self, patch_config_paths: dict[str, Path], tmp_path: Path, blank: str
+    ) -> None:
+        """A project turns off the user's command with one."""
+        set_config(ON_PAUSE_COMMAND_KEY, blank, project=True, cwd=str(tmp_path))
+
+        state = _paused(tmp_path, CheckpointKind.AGENT_QUESTION)
+        assert command_takes_pause(str(tmp_path), state) is False
+        with patch("squadron.pipeline.pause_hook.subprocess.Popen") as popen:
+            assert start_pause_command("run-1", str(tmp_path)) is False
+        popen.assert_not_called()
+
     def test_an_unknown_kind_in_the_file_is_a_warning_and_no_command(
         self,
         patch_config_paths: dict[str, Path],
