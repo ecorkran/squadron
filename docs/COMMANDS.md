@@ -199,6 +199,10 @@ The artifact is named `pr-{number}-review.{type}.md` in the project's `project-d
 
 `--post` writes to the host; a second `--post` on the same pull request updates the existing squadron comment rather than adding a new one.
 
+On a pull request by anyone but you, the comment says that it is not an approval, and a `PASS` is headed "no blocking findings". Its author controls the text and code the model read, and can talk it into a `PASS`. The hidden marker keeps the verdict for tools; do not let one merge or approve on it.
+
+A pull request from a fork is reviewed without the repository's submodules. They would be fetched with your git credentials, and a private one could end up quoted in the review. The reviewer may report something in them as missing.
+
 `--inline` writes the summary first, then one review holding a thread per finding it can place: a `concern` or `fail` whose cited line the pull request added. Findings that cannot be placed stay in the summary, and the concerns among them are also listed in a hidden block there. A finding that already has a thread of yours (open or resolved) is not posted again, and no thread is ever edited or resolved. It prints the summary's URL, the review's URL and a count line:
 
 ```

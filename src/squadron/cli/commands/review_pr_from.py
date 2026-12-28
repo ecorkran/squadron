@@ -129,6 +129,7 @@ def post_saved_review(
                 record=record,
                 fetched=fetched,
                 checkout_cwd=checkout_cwd,
+                fetch_submodules=not resolved.is_cross_repository,
             )
             review = apply_judgement(review, judgement, review_file=from_file, dry_run=dry_run)
         except JudgeError as exc:

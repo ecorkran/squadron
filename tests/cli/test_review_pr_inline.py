@@ -96,7 +96,10 @@ def test_the_unthreaded_block_obeys_the_host_limit_and_keeps_the_visible_list_wh
 
     body = posted_summary(patched_host)
     visible = compose_summary(
-        PostableReview.from_result(result, HEAD_SHA), RECORD, live_head_sha=HEAD_SHA
+        PostableReview.from_result(result, HEAD_SHA),
+        RECORD,
+        live_head_sha=HEAD_SHA,
+        own_pull_request=False,
     )
     assert len(body) <= HOST_COMMENT_MAX_CHARS
     assert body.startswith(visible)

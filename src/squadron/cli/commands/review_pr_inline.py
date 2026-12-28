@@ -58,12 +58,15 @@ def _summary_body(
     fetched: FetchedRange,
     plan: ThreadPlan,
     live_head_sha: str,
+    own_pull_request: bool,
 ) -> tuple[str, str]:
     """D12/D15: visible text, the hidden unthreaded list when there is one, reviewed marker last.
 
     Returns the body without the marker and with it; the size limit is checked with it.
     """
-    visible = compose_summary(review, record, live_head_sha=live_head_sha)
+    visible = compose_summary(
+        review, record, live_head_sha=live_head_sha, own_pull_request=own_pull_request
+    )
     marker = reviewed_marker(record.key, fetched.head_sha, review.verdict)
     budget = HOST_COMMENT_MAX_CHARS - len(visible) - len(marker) - 2 * len(_PART_JOIN)
     try:
@@ -88,6 +91,7 @@ def build_inline_plan(
     *,
     operator_login: str,
     live_head_sha: str,
+    own_pull_request: bool,
     cwd: str,
 ) -> InlinePlan:
     """The reads after 384's three, then the plan and the summary body (D9 rows 1-2).
@@ -112,7 +116,7 @@ def build_inline_plan(
         review.model or UNKNOWN_MODEL,
         review.sort,
     )
-    unmarked, body = _summary_body(review, record, fetched, plan, live_head_sha)
+    unmarked, body = _summary_body(review, record, fetched, plan, live_head_sha, own_pull_request)
     return InlinePlan(plan, unmarked, body, len(marked) - len(mine))
 
 

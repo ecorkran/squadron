@@ -50,7 +50,7 @@ def _body(findings: list[StructuredFinding], decisions: dict[str, SortDecision])
         complete=True,
     )
     judged = apply_sort(review, FindingSort("vendor/judge", decisions))
-    return compose_summary(judged, RECORD, live_head_sha=HEAD)
+    return compose_summary(judged, RECORD, live_head_sha=HEAD, own_pull_request=True)
 
 
 def test_each_answer_has_its_section() -> None:

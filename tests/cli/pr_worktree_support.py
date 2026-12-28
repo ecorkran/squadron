@@ -81,7 +81,7 @@ def ok(stdout: str = "") -> ProcessResult:
     return ProcessResult(argv=(), returncode=0, stdout=stdout, stderr="")
 
 
-def pr_resolve_payload(number: int, base_sha: str, head_sha: str) -> str:
+def pr_resolve_payload(number: int, base_sha: str, head_sha: str, *, from_fork: bool = False) -> str:
     return json.dumps(
         {
             "data": {
@@ -97,7 +97,7 @@ def pr_resolve_payload(number: int, base_sha: str, head_sha: str) -> str:
                         "headRefName": "feature/x",
                         "baseRefOid": base_sha,
                         "headRefOid": head_sha,
-                        "isCrossRepository": False,
+                        "isCrossRepository": from_fork,
                         "headRepository": {"nameWithOwner": "acme/widgets"},
                         "closingIssuesReferences": {"nodes": []},
                     }
@@ -131,7 +131,11 @@ def rev_parse(checkout: Path, ref: str) -> str:
 
 
 def patch_host_with_hybrid_runner(
-    monkeypatch: pytest.MonkeyPatch, checkout: Path, extra_gh: GhScript = ()
+    monkeypatch: pytest.MonkeyPatch,
+    checkout: Path,
+    extra_gh: GhScript = (),
+    *,
+    from_fork: bool = False,
 ) -> HybridRunner:
     from squadron.codehost.github_cli import GitHubCli
     from squadron.codehost.github_config import read_gh_hosts
@@ -139,7 +143,7 @@ def patch_host_with_hybrid_runner(
     base_sha = rev_parse(checkout, "main")
     head_sha = rev_parse(checkout, "feature/x")
     gh_script: list[tuple[list[str], ProcessResult]] = [
-        (["gh", "api", "graphql"], ok(pr_resolve_payload(83, base_sha, head_sha))),
+        (["gh", "api", "graphql"], ok(pr_resolve_payload(83, base_sha, head_sha, from_fork=from_fork))),
         (["gh", "api", "graphql"], ok(discussions_payload())),
         *extra_gh,
     ]

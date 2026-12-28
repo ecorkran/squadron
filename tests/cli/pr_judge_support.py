@@ -195,6 +195,8 @@ class JudgeHarness:
     call: JudgeCall = field(default_factory=JudgeCall)
     created: list[Path] = field(default_factory=list[Path])
     removed: list[Path] = field(default_factory=list[Path])
+    #: What each worktree was told about submodules.
+    fetch_submodules: list[bool] = field(default_factory=list[bool])
     #: Raised on entering the worktree, to stand in for a failed ``git worktree add``.
     worktree_error: Exception | None = None
 
@@ -219,8 +221,11 @@ class JudgeHarness:
         _head_ref: str,
         run_id: str,
         _checkout_cwd: str,
+        *,
+        fetch_submodules: bool,
     ) -> FakeScratchWorktree:
         """Stands in for ``ScratchWorktree``'s constructor."""
+        self.fetch_submodules.append(fetch_submodules)
         return FakeScratchWorktree(self, self.root / f"judge-{run_id}")
 
 

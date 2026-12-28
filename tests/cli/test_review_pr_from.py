@@ -14,6 +14,7 @@ from squadron.cli.commands.review_pr_from import REVIEW_RUN_OPTIONS, drop_ids
 from squadron.codehost.models import PullRequestRecord
 from squadron.review.models import ReviewFinding, ReviewResult, Severity, Verdict
 from squadron.review.persistence import save_review_result
+from squadron.review.pr_comment import PASS_FOR_ANOTHER_AUTHOR
 from squadron.review.pr_unthreaded import UNTHREADED_MARKER_PREFIX
 from squadron.review.rules import RulesSource
 from tests.cli.pr_inline_support import (
@@ -173,7 +174,7 @@ def test_dropping_every_concern_and_fail_posts_a_pass_and_no_review(
     assert result.exit_code == 0, result.output
     assert review_calls(patched_host) == []
     summary = posted_summary(patched_host)
-    assert "## Squadron review — PASS" in summary
+    assert f"## Squadron review — {PASS_FOR_ANOTHER_AUTHOR}" in summary
     assert "_Posted 1 of 3 findings._" in summary
 
 

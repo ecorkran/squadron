@@ -72,8 +72,8 @@ def resolve_script() -> Script:
     ]
 
 
-def pr_resolve_payload(head_sha: str = HEAD_SHA) -> str:
-    """A minimal GraphQL PR node, with a controllable head sha for D7 tests."""
+def pr_resolve_payload(head_sha: str = HEAD_SHA, *, author: str | None = "mikemikimike") -> str:
+    """A minimal GraphQL PR node; the operator is ``ecorkran``. No *author*: a deleted account."""
     return json.dumps(
         {
             "data": {
@@ -83,7 +83,7 @@ def pr_resolve_payload(head_sha: str = HEAD_SHA) -> str:
                         "title": "t",
                         "body": "b",
                         "state": "OPEN",
-                        "author": {"login": "mikemikimike"},
+                        "author": None if author is None else {"login": author},
                         "url": f"https://{GITHUB}/ecorkran/squadron/pull/83",
                         "baseRefName": "main",
                         "headRefName": "feature",

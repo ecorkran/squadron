@@ -100,6 +100,9 @@ The last line of the summary comment: which head the review covered, and how it 
 - **Fields:** `sha` is the reviewed head. `verdict` is `PASS`, `CONCERNS`, `FAIL` or `UNKNOWN`.
   An incomplete review can be `UNKNOWN` with no findings, so no open threads does not mean
   clean. Markers written by 0.26.0 have no `verdict`; do not read one as clean.
+- **Never merge or approve on `verdict=PASS`** when the pull request's author is someone else.
+  The author controls what the model read. The visible heading then says "no blocking
+  findings" and not `PASS`; the marker keeps the word.
 - **Write order:** when there are threads to post, the summary is written without this marker,
   the threads are posted, and the summary is then updated with it. A marker therefore means
   the threads are up. If anything fails in between, the head stays unmarked.

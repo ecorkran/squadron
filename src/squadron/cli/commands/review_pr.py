@@ -575,6 +575,7 @@ def review_pr(
                     record=resolved.record,
                     fetched=fetched,
                     checkout_cwd=checkout_cwd,
+                    fetch_submodules=not resolved.is_cross_repository,
                     worktree=worktree,
                 )
             except JudgeError as exc:
@@ -589,7 +590,14 @@ def review_pr(
         # ScratchWorktree.__enter__ sweeps orphans itself before creating this one
         # (design D3) — no separate sweep_orphans() call needed here.
         run_id = uuid.uuid4().hex[:8]
-        scratch = ScratchWorktree(host.runner, resolved.record, fetched.head_ref, run_id, checkout_cwd)
+        scratch = ScratchWorktree(
+            host.runner,
+            resolved.record,
+            fetched.head_ref,
+            run_id,
+            checkout_cwd,
+            fetch_submodules=not resolved.is_cross_repository,
+        )
         # Only setup failures become an error panel (929 D4), not failures in the review
         # run: ExitStack lets the try wrap entry alone while the stack owns cleanup.
         with ExitStack() as stack:
