@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-450-review.code.md",
+  "review_sha256": "ff729a62859ac17566dae4758838be89039320c2c062b612885a9e3fa6e6034d",
+  "reviewed_sha": "bd733b93a41af1d490557c28c76e3261a696c150",
+  "judged_at": "2026-12-28T03:19:57Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 3,
+    "prompt_tokens": 27181,
+    "cached_tokens": 18031,
+    "cache_write_tokens": 9146,
+    "completion_tokens": 580,
+    "reasoning_tokens": null,
+    "duration_seconds": 5.966191208019154,
+    "cost_usd": 0.0447072,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "True: `is_dir()` checks the unexpanded string, so a configured `cwd = \"~/…\"` or a quoted `--cwd \"~/…\"` naming an existing folder exits with a false \"there is no directory\" in `sq review` and `sq pr`; `~nosuchuser` also raises an uncaught `RuntimeError`. It is not a merge blocker because it needs a literal `~` path, which was never expanded on this route before either, so the change mainly makes the failure report the wrong cause."
+    }
+  ]
+}
