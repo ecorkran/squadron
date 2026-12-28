@@ -18,6 +18,7 @@ the import-graph test pins ``cli -> codehost -> core``.
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -59,17 +60,20 @@ def resolve_repo_cwd(cwd: str | None) -> str:
 
 
 def _existing_directory(directory: str, *, from_flag: bool) -> str:
-    """*directory*, or the process directory for a configured folder missing below it.
+    """*directory* with ``~`` expanded, or ``.`` for a configured folder missing below it.
 
-    Only the repository around the folder is used, and a folder below the process directory
-    is in the same one. So a user-wide ``./project-documents/user`` works in a repository
-    without that folder (issue #449). Any other missing folder may name another repository,
-    and is an error.
+    A folder below the process directory stands for the repository around it, which is the
+    process directory's own. So a user-wide ``./project-documents/user`` works in a repository
+    without that folder (issue #449), and outside a repository it counts as unset. Any other
+    missing folder may name another repository, and is an error.
     """
-    if Path(directory).is_dir():
-        return directory
-    path = Path(directory).expanduser()
-    if not from_flag and not path.is_absolute() and ".." not in path.parts:
+    # os.path.expanduser leaves an unknown ``~user`` as it is, where Path.expanduser raises.
+    expanded = os.path.expanduser(directory)
+    path = Path(expanded)
+    if path.is_dir():
+        return expanded
+    names_elsewhere = path.is_absolute() or ".." in path.parts or expanded.startswith("~")
+    if not from_flag and not names_elsewhere:
         _logger.info("Configured cwd %s is not here; using the current directory", directory)
         return "."
     source = "--cwd" if from_flag else "config key 'cwd'; pass --cwd to use another"

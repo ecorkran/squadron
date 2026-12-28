@@ -100,7 +100,9 @@ def test_configured_folder_missing_from_a_bare_clone(
     assert Path(resolve_repo_cwd(None)).resolve() == tmp_path.resolve()
 
 
-@pytest.mark.parametrize("configured", ["/no/such/repo", "../no-such-repo", "~/no-such-repo"])
+@pytest.mark.parametrize(
+    "configured", ["/no/such/repo", "../no-such-repo", "~/no-such-repo", "~nosuchuser/repo"]
+)
 def test_missing_configured_folder_elsewhere_is_an_error(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -131,3 +133,10 @@ def test_missing_flag_folder_is_an_error(
 
     assert failure.value.kind is StartFailureKind.DIRECTORY_MISSING
     assert "--cwd" in capsys.readouterr().err
+
+
+def test_home_folder_is_expanded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    (tmp_path / "repo").mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    assert resolve_repo_cwd("~/repo") == str(tmp_path / "repo")
