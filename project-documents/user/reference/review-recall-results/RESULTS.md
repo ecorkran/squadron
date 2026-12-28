@@ -2,7 +2,7 @@
 docType: reference
 project: squadron
 dateCreated: 20261113
-dateUpdated: 20261224
+dateUpdated: 20261228
 status: draft
 ---
 
@@ -811,3 +811,35 @@ Not supported:
 
 Say so in the article: every row on the 123 except claude-sonnet-5-6 and `haiku-line-pass` is one run; AI judges decided every match and nobody checked the 289 bugs by hand; the main judge is claude-sonnet-5-5, a relative of the models it scored (gpt-6.2-sol agreed with it on 98 to 99% of pairs); the pull requests are public, so a model may have seen the fixes; the no-limit rows join two runs; prices are list prices; squadron is our own tool.
 
+## 27. Our own bugs, which no model has seen (2026-12-28)
+
+Public pull requests may be in a model's training data, fixes included. This set cannot be: 67 bugs in 61 diffs from five of our private repositories, each a defect that a later `fix` commit corrected. 55 of the 67 are in code committed from November 2026 on, after the training data of all four models ends (June 2026 for the 5.5 models, October 2026 for the 5.6 models). Each review saw two commits, before and after, with no history, planning document or saved review. The cases were locked before the first review. The code and the bug texts are private and stay outside this repository.
+
+Reviewer: squadron 0.26.10, its default instructions, high effort, CONCERN and FAIL findings. Judge: claude-sonnet-5-5 on whole findings, one call per review. Two numbers are two runs.
+
+| Reviewer | Bugs of 67 | In both runs | In either | From November, of 55 | High severity, of 11 | With notes, of 67 | Match a known bug | Comments a review | Price | Median time |
+|---|---|---|---|---|---|---|---|---|---|---|
+| claude-opus-5-6 | 52, 54 (78%, 81%) | 51 | 55 | 42, 44 | 10, 11 | 55, 58 | 22%, 20% | 4.1, 4.4 | $1.06, $0.85 | 1.3 min |
+| claude-sonnet-5-6 | 51, 46 (76%, 69%) | 43 | 54 | 41, 36 | 11, 10 | 52, 52 | 21%, 19% | 4.0, 3.9 | $0.50, $0.40 | 1.3 min |
+| claude-opus-5-5 | 22, 31 (33%, 46%) | 19 | 34 | 15, 23 | 4, 4 | 26, 36 | 15%, 20% | 2.5, 2.6 | $0.64, $0.45 | 1.4 min |
+| claude-sonnet-5-5 | 24, 20 (36%, 30%) | 17 | 27 | 16, 16 | 3, 1 | 29, 23 | 18%, 15% | 2.2, 2.2 | $0.24, $0.14 | 0.6 min |
+
+Differences in points, mean of the two runs, 95% range from resampling diffs:
+
+| | All 67 | From November | With notes |
+|---|---|---|---|
+| claude-sonnet-5-6 minus claude-sonnet-5-5 | +39.6 (+29.4 to +50.0) | +40.9 (+29.2 to +52.7) | +38.8 (+28.6 to +49.2) |
+| claude-opus-5-6 minus claude-opus-5-5 | +39.6 (+27.9 to +51.4) | +43.6 (+30.6 to +56.4) | +38.1 (+26.5 to +50.0) |
+| claude-opus-5-6 minus claude-sonnet-5-6 | +6.7 (+0.0 to +13.8) | +8.2 (+0.9 to +16.4) | +6.7 (-0.8 to +14.7) |
+
+- **The 5.6 models' lead is not memory of the answers.** On the 123 public PRs Sonnet gained 23 points and Opus 9 from 5.5 to 5.6. Here, where nothing can have been seen, each gained about 40.
+- **They look further.** In run 1 the 5.6 models made 25 and 30 tool calls a review, the 5.5 models 10 and 13.
+- **claude-opus-5-6 may be slightly better than claude-sonnet-5-6,** at twice the price. The range touches zero, so it is not settled. The default stays claude-sonnet-5-6 (high).
+- Seven bugs were missed by all eight runs.
+
+**What this does not show.**
+
+- The size of the gap in general. At least 52 of the 67 bugs are in code whose commits name claude-sonnet-5-5 (32) or claude-opus-5-5 (20) as co-author. A model may be blind to the mistakes it makes, which would lower the 5.5 rows here.
+- How many bugs a reviewer finds of all there are. 51 of the 67 had been reported by an earlier squadron review, by several models, so the set leans towards bugs a review can find. On the 16 others the order is the same: claude-opus-5-6 12 and 13, claude-sonnet-5-6 11 and 10, claude-opus-5-5 3 and 4, claude-sonnet-5-5 4 and 2.
+- Precision. A comment that matches no known bug may be right.
+- An AI judge made every match. 24 matches of run 1, six a model, were read by hand: 23 name the same bug, one (claude-opus-5-6) names the same line with another effect.

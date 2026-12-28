@@ -2,13 +2,13 @@
 docType: reference
 project: squadron
 dateCreated: 20261117
-dateUpdated: 20261224
+dateUpdated: 20261228
 status: draft
 ---
 
 # Model benchmark: what we measured and what it says
 
-The short version of [RESULTS.md](RESULTS.md) (26 sections of tables) for a person. The same answers in a form an agent can look up: [ANSWERS.yaml](ANSWERS.yaml). Where the two disagree, RESULTS.md and the data files are the source.
+The short version of [RESULTS.md](RESULTS.md) (27 sections of tables) for a person. The same answers in a form an agent can look up: [ANSWERS.yaml](ANSWERS.yaml). Where the two disagree, RESULTS.md and the data files are the source.
 
 **Model names.** Claude models are written as the model id and the effort they were run with, `claude-opus-5-5 (high)`, not the squadron alias: an alias moves to the next model, a result does not. In running text a bare haiku, sonnet, opus or fable means claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5 or claude-fable-5-2. Other names are listed in [RESULTS.md](RESULTS.md#which-model-each-name-means).
 
@@ -49,6 +49,17 @@ What the code review results mean, why the earlier default was wrong and what ca
 | deepseek/deepseek-v4.1-flash-1214 | 184 (64%) | 42 | 35% | 108 | $0.02 | 3.2 min |
 
 Squadron's instructions, CONCERN and FAIL findings only. Price and time are from the 123. Two numbers are two runs.
+
+### On our own bugs, which no model can have seen (2026-12-28, RESULTS 27)
+
+| Reviewer | Bugs of 67, by run | From November 2026 on, of 55 | High severity, of 11 | Price |
+|---|---|---|---|---|
+| claude-opus-5-6 | 52, 54 | 42, 44 | 10, 11 | $1.06, $0.85 |
+| **claude-sonnet-5-6** | **51, 46** | 41, 36 | 11, 10 | $0.50, $0.40 |
+| claude-opus-5-5 | 22, 31 | 15, 23 | 4, 4 | $0.64, $0.45 |
+| claude-sonnet-5-5 | 24, 20 | 16, 16 | 3, 1 | $0.24, $0.14 |
+
+The 5.6 models' lead over 5.5 is larger here than on public PRs, so it does not come from having seen the fixes. Most of this code was written by the 5.5 models, which may make them look worse than they are. claude-opus-5-6 may be slightly ahead of claude-sonnet-5-6, for twice the price: not settled, and the default stays.
 
 ### Squadron's reviewer against Claude Code's `/code-review`, both on claude-sonnet-5-6
 
@@ -161,7 +172,7 @@ From 2026-11-22. Code review per review on the public benchmark: line pass $0.01
 - Precision of document reviews: only recall is measured. On the current templates reviewers raise about 60% more findings, and how many of the added ones are real is not known. This is the largest open question.
 - Whether an architecture review that reads little is a worse review: the key has 19 architecture flaws, 6 needing the code.
 - Whether the 93 code findings that three verifiers confirmed and no golden comment matches are real: nobody has checked them by hand or against later fixes.
-- How the pair scores under another judge model, or on our own code.
+- How the pair scores under another judge model, or on our own code (RESULTS 27 ran four Claude models there, not the pair).
 - Which of the 2026-11-21 template changes did the work.
 - Defaults for the P4, P5 and P6 pipelines (#339): set from this data on 2026-11-17 (claude-haiku-5-5 (xhigh) reviewers, claude-fable-5-2 (medium) and claude-opus-5-5 (high) writers); no run has compared the new defaults against the old.
 - Combs on claude-fable-5-2 (medium) or pooled design reviews: skipped by decision, since the haiku result gave no reason to expect a different answer.
