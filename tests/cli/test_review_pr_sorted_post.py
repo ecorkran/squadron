@@ -11,6 +11,7 @@ from typer.testing import CliRunner
 from squadron.cli.app import app
 from squadron.recipes.pr_judge import JudgeRecord, judge_record_path
 from squadron.review.models import ReviewFinding, Severity, Verdict
+from squadron.review.pr_comment import PASS_FOR_ANOTHER_AUTHOR
 from squadron.review.pr_markers import parse_reviewed_marker
 from squadron.review.pr_unthreaded import ALREADY_POSTED_REASON, UNTHREADED_MARKER_PREFIX
 from tests.cli.pr_inline_support import (
@@ -154,7 +155,9 @@ def test_every_verdict_of_a_new_review_agrees(
 
     assert result.exit_code == exit_code, result.output
     summary = posted_summary(patched_host)
-    assert f"## Squadron review — {verdict}" in summary
+    # The harness's pull request is another author's; the marker below keeps the word.
+    shown = PASS_FOR_ANOTHER_AUTHOR if verdict == Verdict.PASS.value else verdict
+    assert f"## Squadron review — {shown}" in summary
     assert _marker_verdict(summary) == verdict
     (saved,) = tmp_path.glob("pr-83-review.*")
     record = JudgeRecord.model_validate_json(judge_record_path(saved).read_bytes())

@@ -16,6 +16,7 @@ from squadron.codehost.errors import (
     RefNotFetchableError,
 )
 from squadron.codehost.git_refs import (
+    FETCH_COMMAND,
     GIT_FETCH_TIMEOUT_SECONDS,
     GIT_QUERY_TIMEOUT_SECONDS,
     REF_NAMESPACE,
@@ -124,7 +125,7 @@ def _fetch_api_head(
     api_sha: str,
 ) -> str | None:
     """One fetch attempt into ``api_local``; ``None`` on success, else the reason."""
-    argv = ["git", "fetch", "--no-tags", remote_name, f"+{source}:{api_local}"]
+    argv = [*FETCH_COMMAND, remote_name, f"+{source}:{api_local}"]
     try:
         result = runner.run(argv, cwd=cwd, timeout=GIT_FETCH_TIMEOUT_SECONDS)
         if result.returncode != 0:

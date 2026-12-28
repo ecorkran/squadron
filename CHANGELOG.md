@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- `sq review pr` does not fetch submodules for a pull request from a fork. They were fetched with your git credentials, so a private one could be quoted in a public review. See [docs/COMMANDS.md](docs/COMMANDS.md#review-pr).
+
+### Changed
+- `sq review pr --post` on someone else's pull request says that the review is not an approval, and heads a PASS with "no blocking findings". The hidden marker still carries `verdict=PASS`. Your own pull requests are posted as before.
+
 ## [0.26.9] - 20261227
 
 ### Security

@@ -198,7 +198,7 @@ def test_diff_input_triggers_git_diff() -> None:
 
     mock_run.assert_called_once()
     args = mock_run.call_args
-    assert args[0][0] == ["git", "diff", "main"]
+    assert args[0][0] == ["git", "diff", "--submodule=short", "main"]
 
 
 def test_diff_output_in_prompt() -> None:

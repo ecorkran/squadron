@@ -16,6 +16,8 @@ import pytest
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
+from squadron.review.pr_comment import NOT_AN_APPROVAL
+from tests.cli.pr_inline_support import threads_page
 from tests.cli.pr_post_support import (
     HEAD_SHA,
 )
@@ -120,6 +122,31 @@ def test_no_marked_comments_posts(
     argvs = [call.argv for call in runner.write_calls()]
     assert any("POST" in argv for argv in argvs)
     assert not any("PATCH" in argv for argv in argvs)
+
+
+@pytest.mark.parametrize(
+    ("author", "own"), [("ecorkran", True), ("mikemikimike", False), (None, False)]
+)
+@pytest.mark.parametrize("inline", [[], ["--inline"]], ids=["plain", "inline"])
+def test_only_the_operators_own_pull_request_is_posted_without_the_no_approval_line(
+    cli_runner: CliRunner,
+    patched_host: dict[str, object],
+    fake_result: object,
+    author: str | None,
+    own: bool,
+    inline: list[str],
+) -> None:
+    _arm(
+        patched_host,
+        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "--paginate"], _ok(_comments_page())),
+        (["gh", "api", "graphql"], _ok(_pr_resolve_payload(author=author))),
+        *([(["gh", "api", "graphql"], _ok(threads_page()))] if inline else []),
+    )
+    result = cli_runner.invoke(app, [*_PARITY_BASE, "--post", "--dry-run", *inline])
+
+    assert result.exit_code == 0, result.output
+    assert (NOT_AN_APPROVAL in result.stdout) is not own
 
 
 def test_two_consecutive_posts_by_the_same_login_update(

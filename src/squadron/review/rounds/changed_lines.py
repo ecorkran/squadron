@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import TypeGuard
 
-from squadron.review.git_utils import run_git
+from squadron.review.git_utils import SUBMODULE_POINTERS_ONLY, run_git
 from squadron.review.persistence import REVIEWS_DIR
 
 _logger = logging.getLogger(__name__)
@@ -28,6 +28,7 @@ DIFF_FORMAT_FLAGS = (
     "--no-color",
     "--src-prefix=a/",
     "--dst-prefix=b/",
+    SUBMODULE_POINTERS_ONLY,
 )
 #: Paths are printed as they are, not octal-escaped.
 _PLAIN_PATHS = ("-c", "core.quotepath=false")

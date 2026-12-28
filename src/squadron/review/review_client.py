@@ -44,7 +44,7 @@ from squadron.review.document_injection import (
     number_lines,
     read_review_documents,
 )
-from squadron.review.git_utils import EmptyDiffError
+from squadron.review.git_utils import SUBMODULE_POINTERS_ONLY, EmptyDiffError
 from squadron.review.injected_file import InjectedFile, injected_file
 from squadron.review.models import DiffInjection, ReviewResult
 from squadron.review.parsers import parse_review_output
@@ -789,7 +789,7 @@ def _run_git_diff(
     git pathspec exclusion (``':!pattern'``), filtering matching files
     from the diff output.
     """
-    cmd = ["git", "diff", ref]
+    cmd = ["git", "diff", SUBMODULE_POINTERS_ONLY, ref]
     if exclude_patterns:
         cmd.append("--")
         cmd.append(".")

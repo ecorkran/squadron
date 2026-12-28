@@ -21,6 +21,7 @@ from squadron.codehost.errors import (
     RefNotFetchableError,
 )
 from squadron.codehost.git_refs import (
+    FETCH_COMMAND,
     GIT_FETCH_TIMEOUT_SECONDS,
     GIT_QUERY_TIMEOUT_SECONDS,
     REF_NAMESPACE,
@@ -122,7 +123,7 @@ def _fetch(
     The ``+`` prefix force-updates, so re-resolving the same pull request after
     its head moves overwrites rather than failing.
     """
-    argv = ["git", "fetch", "--no-tags", remote_name]
+    argv = [*FETCH_COMMAND, remote_name]
     argv += [f"+{source}:{destination}" for source, destination in specs]
     try:
         result = runner.run(argv, cwd=cwd, timeout=GIT_FETCH_TIMEOUT_SECONDS)

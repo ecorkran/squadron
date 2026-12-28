@@ -29,6 +29,10 @@ INTEGRATION_BRANCH_KEY = "git.integration_branch"
 #: no output. Generous enough that a slow local repository never trips it.
 GIT_COMMAND_TIMEOUT_SECONDS = 30
 
+#: For a diff a model reads: with the user's ``diff.submodule=diff`` git would print the content
+#: of a submodule, which can be private, in the middle of a public pull request's diff.
+SUBMODULE_POINTERS_ONLY = "--submodule=short"
+
 
 def run_git(
     args: list[str],

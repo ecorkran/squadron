@@ -15,6 +15,7 @@ from typer.testing import CliRunner, Result
 
 from squadron.cli.app import app
 from squadron.review.models import ReviewFinding
+from squadron.review.pr_comment import PASS_FOR_ANOTHER_AUTHOR
 from tests.cli.pr_inline_support import (
     posted_summary,
     read_script,
@@ -159,7 +160,7 @@ def test_a_fail_the_judge_drops_exits_zero_and_the_saved_file_keeps_fail(
     result = cli_runner.invoke(app, _args(out, "--json"))
 
     assert result.exit_code == 0, result.output
-    assert "## Squadron review — PASS" in posted_summary(patched_host)
+    assert f"## Squadron review — {PASS_FOR_ANOTHER_AUTHOR}" in posted_summary(patched_host)
     assert json.loads(_saved(out).read_text())["verdict"] == "FAIL"
 
 

@@ -23,6 +23,7 @@ from squadron.codehost.models import (
     HostComment,
     PullRequestRecord,
     RepositoryLocator,
+    ResolvedPullRequest,
 )
 from squadron.codehost.protocol import CodeHost
 from squadron.codehost.targets import PullRequestTarget, TargetForm
@@ -35,14 +36,14 @@ _logger = logging.getLogger(__name__)
 #: to re-resolve a PR already identified by number. ``resolve_pull_request``
 #: only reads ``remote_name`` to look up a branch's PR when ``target.number``
 #: is absent (see ``_branch_for``/``_number_for_branch`` in ``github_cli.py``);
-#: since ``_resolve_live_head`` always supplies ``target.number``, that path
+#: since ``_resolve_live`` always supplies ``target.number``, that path
 #: never runs and this value is never consulted. Named rather than an inline
 #: literal so a reader does not mistake it for a real remote.
 _UNUSED_REMOTE_NAME = "unused"
 
 
-def _resolve_live_head(host: CodeHost, record: PullRequestRecord, *, cwd: str) -> str:
-    """Re-resolve the pull request at post time, returning its current head sha (D7).
+def _resolve_live(host: CodeHost, record: PullRequestRecord, *, cwd: str) -> ResolvedPullRequest:
+    """The pull request as it is at post time, for its current head sha (D7) and its author.
 
     Not the record captured at resolution — that is the reviewed sha, and
     comparing it to itself means the staleness line could never fire (F001).
@@ -54,8 +55,7 @@ def _resolve_live_head(host: CodeHost, record: PullRequestRecord, *, cwd: str) -
         remote_name=_UNUSED_REMOTE_NAME,
     )
     target = PullRequestTarget(form=TargetForm.NUMBER, number=record.number)
-    resolved = host.resolve_pull_request(locator, target, cwd=cwd)
-    return resolved.record.head_sha
+    return host.resolve_pull_request(locator, target, cwd=cwd)
 
 
 def _read_operator_summaries(
@@ -128,6 +128,7 @@ def _post_inline(
     operator_login: str,
     mine: list[HostComment],
     live_head_sha: str,
+    own_pull_request: bool,
     dry_run: bool,
     cwd: str,
     console: Console,
@@ -144,6 +145,7 @@ def _post_inline(
         fetched,
         operator_login=operator_login,
         live_head_sha=live_head_sha,
+        own_pull_request=own_pull_request,
         cwd=cwd,
     )
     report_other_logins(inline.other_login_threads, console)
@@ -193,11 +195,13 @@ def post_review(
     operator_login, mine = _read_operator_summaries(host, record, console)
 
     try:
-        live_head_sha = _resolve_live_head(host, record, cwd=cwd)
+        live = _resolve_live(host, record, cwd=cwd)
     except CodeHostError as exc:
         render_code_host_error(exc)
         raise typer.Exit(code=1) from exc
 
+    live_head_sha = live.record.head_sha
+    own_pull_request = live.author_login == operator_login
     if inline:
         _post_inline(
             host,
@@ -207,13 +211,16 @@ def post_review(
             operator_login=operator_login,
             mine=mine,
             live_head_sha=live_head_sha,
+            own_pull_request=own_pull_request,
             dry_run=dry_run,
             cwd=cwd,
             console=console,
         )
         return
 
-    body = compose_summary(review, record, live_head_sha=live_head_sha)
+    body = compose_summary(
+        review, record, live_head_sha=live_head_sha, own_pull_request=own_pull_request
+    )
     if dry_run:
         console.print(_would_line(mine))
         print(body)

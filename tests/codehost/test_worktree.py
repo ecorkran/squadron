@@ -288,7 +288,9 @@ def test_claim_is_removed_once_the_real_lock_lands(tmp_path: Path) -> None:
         created_dir=expected_path,
     )
 
-    with ScratchWorktree(runner, record, head_ref, "run1", CHECKOUT_CWD, root=root) as entered:
+    with ScratchWorktree(
+        runner, record, head_ref, "run1", CHECKOUT_CWD, root=root, fetch_submodules=True
+    ) as entered:
         assert (entered.path / "lock.json").exists()
         assert not (root / "github.com-acme-widgets-83-run1.claim").exists()
 
@@ -312,7 +314,9 @@ def test_claim_is_removed_when_worktree_creation_fails(tmp_path: Path) -> None:
     )
 
     with pytest.raises(WorktreeCreationError):
-        with ScratchWorktree(runner, record, head_ref, "run1", CHECKOUT_CWD, root=root):
+        with ScratchWorktree(
+            runner, record, head_ref, "run1", CHECKOUT_CWD, root=root, fetch_submodules=True
+        ):
             pass
 
     assert not (root / "github.com-acme-widgets-83-run1.claim").exists()
@@ -397,7 +401,9 @@ def test_scratch_worktree_create_produces_expected_path_and_lock(tmp_path: Path)
         created_dir=expected_path,
     )
 
-    sw = ScratchWorktree(runner, record, head_ref, "run1", CHECKOUT_CWD, root=root)
+    sw = ScratchWorktree(
+        runner, record, head_ref, "run1", CHECKOUT_CWD, root=root, fetch_submodules=True
+    )
     with sw as entered:
         assert entered.path == expected_path
         lock_data = json.loads((expected_path / "lock.json").read_text())
@@ -422,7 +428,9 @@ def test_scratch_worktree_add_failure_raises_creation_error(tmp_path: Path) -> N
         ]
     )
 
-    sw = ScratchWorktree(runner, record, head_ref, "run1", CHECKOUT_CWD, root=root)
+    sw = ScratchWorktree(
+        runner, record, head_ref, "run1", CHECKOUT_CWD, root=root, fetch_submodules=True
+    )
     with pytest.raises(WorktreeCreationError):
         with sw:
             pass
@@ -476,11 +484,49 @@ def test_submodule_happy_path_populates_submodule_directory(tmp_path: Path) -> N
         created_dir=expected_path,
     )
 
-    sw = ScratchWorktree(runner, record, head_ref, "run1", CHECKOUT_CWD, root=root)
+    sw = ScratchWorktree(
+        runner, record, head_ref, "run1", CHECKOUT_CWD, root=root, fetch_submodules=True
+    )
     with sw:
         submodule_marker = expected_path / "vendor" / "lib" / "marker.txt"
         assert submodule_marker.is_file()
         assert submodule_marker.read_text() == "populated"
+
+
+@pytest.mark.parametrize("has_submodules", [True, False])
+def test_a_forks_submodules_are_not_fetched(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, has_submodules: bool
+) -> None:
+    """A fork: the unscripted ``git submodule`` call would raise. One WARNING when it matters."""
+    root = tmp_path / "worktrees"
+    head_ref = "refs/squadron/pr/origin/83/head"
+    expected_path = root / "github.com-acme-widgets-83-run1"
+
+    class _WithGitmodules(_FakeRunnerCreatingWorktreeDir):
+        def run(self, argv: Sequence[str], **kwargs: object) -> ProcessResult:  # type: ignore[override]
+            result = super().run(argv, **kwargs)  # type: ignore[arg-type]
+            if has_submodules and tuple(argv[:3]) == ("git", "worktree", "add"):
+                (expected_path / ".gitmodules").write_text('[submodule "vendor/lib"]')
+            return result
+
+    runner = _WithGitmodules(
+        [
+            *_create_and_lock_script(expected_path, head_ref, os.getpid()),
+            (["git", "worktree", "remove", "--force"], _worktree_add_ok()),
+        ],
+        created_dir=expected_path,
+    )
+
+    with caplog.at_level("WARNING"):
+        with ScratchWorktree(
+            runner, _record(), head_ref, "run1", CHECKOUT_CWD, root=root, fetch_submodules=False
+        ):
+            pass
+
+    assert not any(call.argv[:2] == ("git", "submodule") for call in runner.calls)
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == (1 if has_submodules else 0)
+    assert all("Submodules are not fetched" in text for text in warnings)
 
 
 def test_submodule_unfetchable_raises_and_removes_worktree(tmp_path: Path) -> None:
@@ -507,7 +553,9 @@ def test_submodule_unfetchable_raises_and_removes_worktree(tmp_path: Path) -> No
         created_dir=expected_path,
     )
 
-    sw = ScratchWorktree(runner, record, head_ref, "run1", CHECKOUT_CWD, root=root)
+    sw = ScratchWorktree(
+        runner, record, head_ref, "run1", CHECKOUT_CWD, root=root, fetch_submodules=True
+    )
     with pytest.raises(SubmoduleUnfetchableError) as excinfo:
         with sw:
             pass
@@ -537,7 +585,9 @@ def test_submodule_timeout_raises_and_removes_worktree(tmp_path: Path) -> None:
         created_dir=expected_path,
     )
 
-    sw = ScratchWorktree(runner, record, head_ref, "run1", CHECKOUT_CWD, root=root)
+    sw = ScratchWorktree(
+        runner, record, head_ref, "run1", CHECKOUT_CWD, root=root, fetch_submodules=True
+    )
     with pytest.raises(SubmoduleTimeoutError) as excinfo:
         with sw:
             pass
@@ -572,7 +622,9 @@ def test_removal_on_success(tmp_path: Path) -> None:
         created_dir=expected_path,
     )
 
-    with ScratchWorktree(runner, record, head_ref, "run1", CHECKOUT_CWD, root=root):
+    with ScratchWorktree(
+        runner, record, head_ref, "run1", CHECKOUT_CWD, root=root, fetch_submodules=True
+    ):
         pass
 
     remove_calls = [c for c in runner.calls if c.argv[:3] == ("git", "worktree", "remove")]
@@ -596,7 +648,9 @@ def test_removal_runs_even_when_exception_raised_inside_with_block(tmp_path: Pat
         pass
 
     with pytest.raises(_Boom):
-        with ScratchWorktree(runner, record, head_ref, "run1", CHECKOUT_CWD, root=root):
+        with ScratchWorktree(
+            runner, record, head_ref, "run1", CHECKOUT_CWD, root=root, fetch_submodules=True
+        ):
             raise _Boom("something failed mid-review")
 
     remove_calls = [c for c in runner.calls if c.argv[:3] == ("git", "worktree", "remove")]
@@ -624,7 +678,9 @@ def test_removal_failure_warns_and_does_not_raise_from_exit(
     )
 
     with caplog.at_level("WARNING"):
-        with ScratchWorktree(runner, record, head_ref, "run1", CHECKOUT_CWD, root=root):
+        with ScratchWorktree(
+            runner, record, head_ref, "run1", CHECKOUT_CWD, root=root, fetch_submodules=True
+        ):
             pass  # __exit__ must not raise even though 'git worktree remove' failed
 
     warnings = [r for r in caplog.records if r.levelname == "WARNING"]
@@ -665,8 +721,12 @@ def test_two_concurrent_instances_same_pr_different_run_id_do_not_collide(
         created_dir=path_b,
     )
 
-    sw_a = ScratchWorktree(runner_a, record, head_ref, "runA", CHECKOUT_CWD, root=root)
-    sw_b = ScratchWorktree(runner_b, record, head_ref, "runB", CHECKOUT_CWD, root=root)
+    sw_a = ScratchWorktree(
+        runner_a, record, head_ref, "runA", CHECKOUT_CWD, root=root, fetch_submodules=True
+    )
+    sw_b = ScratchWorktree(
+        runner_b, record, head_ref, "runB", CHECKOUT_CWD, root=root, fetch_submodules=True
+    )
 
     with sw_a as entered_a, sw_b as entered_b:
         assert entered_a.path != entered_b.path
@@ -762,7 +822,15 @@ def test_concurrent_call_sites_never_overlap_a_metadata_git_call(tmp_path: Path)
 
     def _cycle(index: int) -> Callable[[], None]:
         def _work() -> None:
-            with ScratchWorktree(runner, _record(), head_ref, f"run{index}", CHECKOUT_CWD, root=root):
+            with ScratchWorktree(
+                runner,
+                _record(),
+                head_ref,
+                f"run{index}",
+                CHECKOUT_CWD,
+                root=root,
+                fetch_submodules=True,
+            ):
                 pass
 
         return _work
@@ -796,7 +864,15 @@ def test_submodule_fetch_calls_still_overlap_unlike_worktree_metadata_calls(
 
     def _cycle(index: int) -> None:
         try:
-            with ScratchWorktree(runner, _record(), head_ref, f"run{index}", CHECKOUT_CWD, root=root):
+            with ScratchWorktree(
+                runner,
+                _record(),
+                head_ref,
+                f"run{index}",
+                CHECKOUT_CWD,
+                root=root,
+                fetch_submodules=True,
+            ):
                 pass
         except BaseException as exc:  # noqa: BLE001 - asserted empty below, not swallowed
             errors.append(exc)
@@ -845,7 +921,9 @@ def test_enter_raises_worktree_creation_error_on_lock_timeout(tmp_path: Path) ->
     # sweep's prune times out too, and is logged rather than raised.
     runner = FakeProcessRunner([(["ps", "-o", "lstart=", "-p", str(os.getpid())], _ps_ok())])
 
-    sw = ScratchWorktree(runner, _record(), "refs/x", "run1", CHECKOUT_CWD, root=root)
+    sw = ScratchWorktree(
+        runner, _record(), "refs/x", "run1", CHECKOUT_CWD, root=root, fetch_submodules=True
+    )
     with _metadata_lock_held_elsewhere(root) as lock_path:
         with pytest.raises(WorktreeCreationError) as excinfo:
             sw.__enter__()
@@ -902,7 +980,15 @@ def test_remove_logs_warning_and_falls_through_to_rmtree_on_lock_timeout(
     root = tmp_path / "worktrees"
     path = root / "github.com-acme-widgets-83-run1"
     path.mkdir(parents=True)
-    sw = ScratchWorktree(FakeProcessRunner([]), _record(), "refs/x", "run1", CHECKOUT_CWD, root=root)
+    sw = ScratchWorktree(
+        FakeProcessRunner([]),
+        _record(),
+        "refs/x",
+        "run1",
+        CHECKOUT_CWD,
+        root=root,
+        fetch_submodules=True,
+    )
 
     with _metadata_lock_held_elsewhere(root), caplog.at_level("WARNING"):
         sw._remove(path)  # pyright: ignore[reportPrivateUsage]
@@ -925,7 +1011,9 @@ def test_enter_gives_a_no_wait_fix_hint_when_the_lock_fails_without_timing_out(
     monkeypatch.setattr(worktree, "git_metadata_lock", _unusable_lock)
     runner = FakeProcessRunner([(["ps", "-o", "lstart=", "-p", str(os.getpid())], _ps_ok())])
 
-    sw = ScratchWorktree(runner, _record(), "refs/x", "run1", CHECKOUT_CWD, root=root)
+    sw = ScratchWorktree(
+        runner, _record(), "refs/x", "run1", CHECKOUT_CWD, root=root, fetch_submodules=True
+    )
     with pytest.raises(WorktreeCreationError) as excinfo:
         sw.__enter__()
 
@@ -947,7 +1035,9 @@ def test_enter_wraps_oserror_from_unwritable_root_as_creation_error(tmp_path: Pa
     record = _record(number=83)
     runner = FakeProcessRunner([])
 
-    sw = ScratchWorktree(runner, record, "refs/x", "run1", CHECKOUT_CWD, root=blocker)
+    sw = ScratchWorktree(
+        runner, record, "refs/x", "run1", CHECKOUT_CWD, root=blocker, fetch_submodules=True
+    )
     with pytest.raises(WorktreeCreationError) as excinfo:
         sw.__enter__()
 
@@ -970,7 +1060,9 @@ def test_enter_wraps_oserror_from_claim_write_as_creation_error(
 
     monkeypatch.setattr(worktree, "_write_claim", fail_claim)
 
-    sw = ScratchWorktree(runner, record, "refs/x", "run1", CHECKOUT_CWD, root=root)
+    sw = ScratchWorktree(
+        runner, record, "refs/x", "run1", CHECKOUT_CWD, root=root, fetch_submodules=True
+    )
     with pytest.raises(WorktreeCreationError) as excinfo:
         sw.__enter__()
 

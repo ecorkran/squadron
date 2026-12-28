@@ -115,9 +115,12 @@ def run_judge(
     record: PullRequestRecord,
     fetched: FetchedRange,
     checkout_cwd: str,
+    fetch_submodules: bool,
     worktree: Path | None = None,
 ) -> Judgement:
     """Judge *review* reading the code in *worktree*, or in a scratch one made for the call.
+
+    *fetch_submodules* is for the scratch one: false for a pull request from a fork.
 
     Synchronous: a caller with a running event loop calls it through ``asyncio.to_thread``.
     Raises ``JudgeError``.
@@ -144,7 +147,14 @@ def run_judge(
     if worktree is not None:
         return _judge_in(worktree)
     run_id = uuid.uuid4().hex[:8]
-    scratch = ScratchWorktree(runner, record, fetched.head_ref, run_id, checkout_cwd)
+    scratch = ScratchWorktree(
+        runner,
+        record,
+        fetched.head_ref,
+        run_id,
+        checkout_cwd,
+        fetch_submodules=fetch_submodules,
+    )
     # The try wraps entry alone, so a failure in the call itself is not mistaken for one of
     # the worktree; the stack owns removal. The error's fix hint offers --no-tools, which
     # would not give the judge any code to read.

@@ -17,6 +17,7 @@ from squadron.core.process_runner import ProcessResult, ProcessTimedOutError
 from squadron.recipes.pr_judge import JudgeRecord, judge_record_path
 from squadron.review.coverage import COVERAGE_CATEGORY
 from squadron.review.models import ReviewFinding, Severity
+from squadron.review.pr_comment import PASS_FOR_ANOTHER_AUTHOR
 from tests.cli.pr_inline_support import (
     arm_from,
     existing_summary,
@@ -147,7 +148,7 @@ def test_everything_sent_dropped_leaves_a_pass_with_its_notes(
     assert result.exit_code == 0, result.output
     assert review_calls(patched_host) == []
     summary = posted_summary(patched_host)
-    assert "## Squadron review — PASS" in summary
+    assert f"## Squadron review — {PASS_FOR_ANOTHER_AUTHOR}" in summary
     assert "a note" in summary
 
 

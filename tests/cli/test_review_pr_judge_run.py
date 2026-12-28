@@ -162,6 +162,7 @@ def _run(
             changed_paths=CHANGED_PATHS,
         ),
         checkout_cwd=str(checkout),
+        fetch_submodules=True,
         worktree=worktree,
     )
 
