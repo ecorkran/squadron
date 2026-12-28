@@ -3,7 +3,7 @@ docType: slice-plan
 parent: 380-arch.pull-request-workflow.md
 project: squadron
 dateCreated: 20260912
-dateUpdated: 20261227
+dateUpdated: 20261228
 status: in_progress
 ---
 
@@ -278,45 +278,13 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
      reviewer that are slightly off the diff.
    - **Relative Effort:** 3/5
 
-7. [ ] **(388) Watch and Review Open PRs** — Designed:
-   `388-slice.watch-and-review-open-prs.md`. `sq pr watch`: a polling loop that lists the open PRs of
-   the current repository, reviews each one whose head sha has no squadron review yet, and posts
-   the result through 387; `--once` for a single pass; filters for which PRs to take (author,
-   label, drafts skipped by default); one review at a time; a PR whose review failed is reported
-   and retried only when its head moves, or once more with `--retry-failed`; never merges, pushes or approves. With it, a documented
-   example workflow file that runs one review on the host's pull-request event, for repositories
-   that prefer an event trigger to polling, naming the credential it needs.
-   **Pull requests from strangers.** Decided by the Project Manager on 20261227: a stranger's pull
-   request must never lead to automated changes in a repository unless someone very intentionally
-   set that up. The watcher's only effect is a posted review; it starts nothing that changes code,
-   and 391 is never started by it. Since 0.26.9 a reviewer reads only the checkout and loads no
-   configuration from it. Two risks are left for the design: text in a pull request can persuade
-   the reviewer or the judge to return PASS, so the posted review of someone else's pull request
-   must not read as approval to merge; and anyone who can open pull requests can spend the
-   operator's money, so an unattended run needs a bound. The example workflow must not give a
-   pull request from a fork a way to read its credential or run its own code with it.
-   The design decided: each review is a background review (484) of `sq review pr --post --inline
-   --judge`, always sorted (388 D1); a rolling day has two limits, one for all reviews and a lower one
-   for authors outside the project (D5); a PASS on someone else's pull request is posted as "no blocking
-   findings" with a line that it is not an approval, by every `--post` (D6); a fork's pull request
-   is reviewed without any submodule (D7); two provider failures in a row stop the watcher (D4); and the example workflow runs only for branches of the
-   repository itself and posts with the operator's own token, so forks are left to the watcher (D8).
-   - **Value:** User value — every PR in a repository gets a review without anyone asking for one,
-     including PRs from outside contributors and small fixes that today get none.
-   - **Success Criteria:**
-     - A pass over a repository with three open PRs, one already reviewed at its head, reviews
-       exactly the other two.
-     - A push to a reviewed PR causes one new review on the next pass and no other.
-     - A review that fails is reported with its PR and error, and the pass continues with the next.
-     - `SIGINT` and `SIGTERM` stop the loop, let a running review finish by itself and leave no
-       scratch worktree behind.
-     - The example workflow runs as written on a real repository; one recorded live pass.
-   - **Dependencies:** 387; 382 (review a PR); 389 (the judge pass) and 390 (the sorting), which must
-     exist before this posts unattended; 383, 384; 482 and 484 (background reviews).
-   - **Interfaces:** Adds `watch` to the `sq pr` group. Consumes 387's markers to know what is
-     already reviewed.
-   - **Risk:** Medium — unattended model spend, and host rate limits when polling.
-   - **Relative Effort:** 3/5
+7. [x] **(388) Watch and Review Open PRs** — ⏪ Dropped 20261228 (PM). agent-review
+   (`ecorkran/agent-review`) is the long-running agent: its watcher follows the operator's pull
+   requests and will start the reviews (its slice 109). Squadron reviews one pull request when asked,
+   with `sq review pr`, and has no watcher and no workflow file of its own. The design is kept:
+   `388-slice.watch-and-review-open-prs.md`. Two parts of it that hold for any posted review shipped as
+   a fix (20261228): a review of someone else's pull request is no approval, and a fork's pull request
+   gets no submodules.
 
 8. [x] **(389) Judge PR Findings Before Posting** — Designed: `389-slice.judge-pr-findings-before-posting.md`. Built before 388. A judge pass squadron runs itself
    between a PR review and its post: a second model call reads each `concern` and `fail` finding
@@ -388,39 +356,9 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
      miss.
    - **Relative Effort:** 3/5
 
-10. [ ] **(391) Fix PR Findings Automatically** *(added 20261227)* — A built-in pipeline that a person
-   starts on one of their own pull requests. It reviews the PR, sorts the findings (390), has a
-   model fix every Block and Fix finding on the PR's branch, runs the project's checks, commits,
-   pushes the branch and reviews again. It ends when nothing is in Block or Fix, or after a set
-   number of rounds, and then says what is left. It never merges, approves or closes a pull request.
-   It is the pipeline form of what the fix process asks an agent to do by hand after
-   `sq review pr`. It uses the revise loop `fix-reviewed` has and the check step of 204, so there
-   is no second loop and no second way to run checks. For the design: whether it needs a pull
-   request as pipeline input in general (Future Work 2) or only here, how the threads of fixed
-   findings are answered, and whether a finding the model declines is reported or stops the run.
-   **Who can cause a change.** Decided by the Project Manager on 20261227: a stranger's pull request
-   must never lead to automated changes in a repository unless someone very intentionally set that
-   up. So only a person's own command starts this; `sq pr watch` (388), its example workflow and
-   text in a pull request cannot. It refuses a pull request whose author is not the signed-in
-   operator or whose branch is in a fork, before any model reads it. No option or config key lifts
-   the refusal in this slice.
-   - **Value:** User value — the operator's own pull requests reach a clean review without someone
-     carrying each finding from the review to an editor.
-   - **Success Criteria:**
-     - On an own PR with a known Block and a known Fix finding, both are fixed, the checks pass, the
-       branch is pushed and the next review has neither.
-     - A PR by another author, and one from a fork, are each refused with the reason, with no model
-       call, commit or push.
-     - 388 has no path that starts it; a test pins that.
-     - Text in the PR that asks for a change no finding names causes none, in a recorded live run.
-     - Failing checks are never pushed. The round limit ends the run with the open findings listed.
-     - It never force-pushes, never pushes to the PR's base, and stops when the branch moved on the
-       host during the run.
-   - **Dependencies:** 390, 382, 387, 204 (pipeline intelligence plan: the check step). After 388.
-   - **Interfaces:** Consumes 390's sorted findings and 387's thread markers. Adds the initiative's
-     first push to a pull request that is already open.
-   - **Risk:** High — a model changes and publishes code from text a review produced.
-   - **Relative Effort:** 4/5
+10. [x] **(391) Fix PR Findings Automatically** — ⏪ Dropped 20261228 (PM), the day after it was added.
+   agent-review already does it: it judges each finding, fixes the real ones, runs the checks, pushes and
+   answers the threads, on the operator's own pull requests only.
 
 ---
 
@@ -479,8 +417,7 @@ looking first, so the judge has to exist by then. The order is 387 → 389 → 3
 390 was added on 20261224 and is built before 388 too: 388 should post sorted findings from its
 first day. The order is 387 → 389 → 390 → 388.
 
-391 was added on 20261227 and comes after 388. Neither needs the other to work; 388 comes first
-because it only writes comments.
+388 and 391 were dropped on 20261228 (PM): agent-review watches and fixes, squadron reviews.
 
 ---
 
@@ -504,8 +441,8 @@ because it only writes comments.
   that changes their internals and does so behind the same interfaces.
 - Host writes in this initiative are exactly three: a comment (384), a PR (385), and a
   comment-type review holding line threads (387, only with `--inline`). `sq pr create` pushes the
-  PR's own branch when the host lacks it, and 391 will push fixes to it. No slice merges, approves,
-  or edits another operator's comment.
+  PR's own branch when the host lacks it. No slice merges, approves, or edits another operator's
+  comment or any existing thread.
 - The fake process runner from 381 is the test seam for every later slice's host interaction;
   live runs are evidence, not the test suite.
 - 383's context-forge dependency is discovered by running `cf validate frontmatter` on a sample PR

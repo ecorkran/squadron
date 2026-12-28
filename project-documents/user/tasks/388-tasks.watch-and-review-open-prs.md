@@ -18,7 +18,7 @@ projectState: 0.26.9 released on main; it limits every reviewer to the checkout.
   Design 388 is committed, all decisions decided.
 dateCreated: 20261227
 dateUpdated: 20261228
-status: not_started
+status: deprecated
 turns: 53
 promptTokens: 2868310
 cachedTokens: 2530717

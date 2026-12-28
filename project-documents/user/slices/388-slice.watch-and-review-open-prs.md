@@ -15,8 +15,8 @@ dependencies:
 - 484
 interfaces: []
 dateCreated: 20261227
-dateUpdated: 20261227
-status: not_started
+dateUpdated: 20261228
+status: deprecated
 turns: 52
 promptTokens: 5259663
 cachedTokens: 4901808
@@ -35,6 +35,9 @@ revision_number: 1
 ---
 
 # Slice Design: Watch and Review Open PRs
+
+> **Dropped 20261228 (PM).** agent-review watches pull requests and starts the reviews (its slice 109).
+> D6 and D7 shipped as a fix to `sq review pr`; the rest was not built.
 
 ## Overview
 
