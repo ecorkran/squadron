@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.10] - 20261227
+
 ### Security
 - `sq review pr` does not fetch submodules for a pull request from a fork. They were fetched with your git credentials, so a private one could be quoted in a public review. See [docs/COMMANDS.md](docs/COMMANDS.md#review-pr).
 

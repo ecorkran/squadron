@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261227
 
+### Release 0.26.10
+
+- **Contents:** reviews of other people's pull requests are no approval, and a fork's submodules are not fetched (PR 448); `sq review` and `sq pr` work without the configured `cwd` folder (#449, PR 450); `pipeline.on_pause_kinds` says which pauses the pause command answers, and the monitor leaves those alone (#451, PR 453). Slices 388 and 391 dropped: agent-kit's agent-review watches pull requests
+
 ### Release 0.26.9
 
 - **Contents:** security: a reviewer reads only the checkout it reviews, and a Codex reviewer ignores the checkout's own `.codex` folder and has no MCP servers, apps or web access (PR 447)
