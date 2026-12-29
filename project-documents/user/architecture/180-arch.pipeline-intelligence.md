@@ -61,7 +61,7 @@ Steps that write to git (`commit`, `branch enter`, `branch update`, `branch merg
   - If the branch has no commits of its own, it fast-forwards to the target. Otherwise the target is merged into the branch with `--no-ff`.
   - A conflicting catch-up is aborted back to a clean slice branch, and the item is flagged.
 - `branch update`, just before a merge, catches the slice branch up in the same way (slice 204), so the project's checks cover the merged result. These two are the only merges from the target into a slice branch.
-- Commits stage only what the step produced, except code on its own slice branch.
+- Commits stage only what the step produced, except code on its own slice branch. In 204's merge loop, `branch update` and `branch merge` also commit the slice's code review file, which the loop's review step wrote and does not commit itself.
 - These steps never force, reset, delete a branch, push, or merge beyond one level.
   - One exception (slice 202): when a planning review loop completes on the target, it may replace its own recorded commits with one commit. The commits must be the unpublished tail of the target, the new commit must carry an identical tree, and the swap must be a compare-and-swap on `HEAD`. A backup ref keeps the replaced commits. This applies to the target only, never to a slice branch.
 - A failed merge is aborted back to a clean target.
