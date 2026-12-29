@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261229
 
+### Release 0.26.12
+
+- **Contents:** #399 (a rerun `implement` step is told about uncommitted work an earlier attempt may have left; PR 458).
+
 ### Release 0.26.11
 
 - **Contents:** slice 204 (a merge needs code that was reviewed and that passed the project's own checks), with its follow-ups in PRs 456 and 457; #328 (issue text by outsiders stays away from the fix agent); #442 (unreadable frontmatter is sent back once).
