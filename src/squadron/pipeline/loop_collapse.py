@@ -167,12 +167,13 @@ def collapse_scope(
 
 
 def foreign_commit(ledger: LoopCommitLedger, subject: SubjectPaths, cwd: str) -> str | None:
-    """The first claimed commit that is not the loop's own work, or ``None`` (#375).
+    """The first claimed commit that may not be the loop's own work, or ``None`` (#375).
 
     The HEAD stamps cannot tell a commit someone else made while an action ran from the
-    action's own. Every commit of a loop writes its document or the document's review, so
-    one that touches neither is someone else's. The slice plan and ``DEVLOG.md`` do not
-    count: they are shared, and a plan edit made by hand is the case this catches.
+    action's own. A loop's commits nearly always write its document or the document's
+    review, so one that touches neither is treated as someone else's. An agent that commits
+    only the slice plan, ``DEVLOG.md`` or a parent design is refused too: those are also
+    edited by hand, and leaving commits apart loses nothing while swallowing one does.
     """
     commits = run_checked(["rev-list", "--reverse", f"{ledger.base_sha}..{ledger.tip_sha}"], cwd)
     for sha in commits.split():
@@ -293,7 +294,10 @@ def _collapse(
     try:
         target, subject = collapse_scope(commit_params, cwd, cf_client)
         if (foreign := foreign_commit(ledger, subject, cwd)) is not None:
-            return _refused(f"commit {foreign} touches neither the loop's document nor its review")
+            return _refused(
+                f"commit {foreign} touches neither the loop's document nor its review, "
+                "so it may be someone else's"
+            )
         message = collapse_message(ledger, target, subject, cwd)
     except CollapseGitError as exc:
         return CollapseResult(CollapseOutcome.GIT_FAILED, str(exc))
