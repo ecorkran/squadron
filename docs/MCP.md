@@ -99,7 +99,7 @@ A result is the JSON document that the `sq` command prints. `directory` is alway
 - One review of a target runs at a time. Another start is refused with `review_running`, whose `holder` names the first.
 - Follow it with `check_run`, by the `run_id` of the result. A review never pauses and cannot be resumed. Start it again.
 
-**`check_run`** takes the id of a run or of a review; `kind` in the result says which it is. It answers at once, or waits up to `wait_seconds` (at most 30) for it to stop. The outcome `timed_out` means that it is still running. For a review, `completed` means that there is a verdict and not that it is a good one: the verdict and the file are in `reviews`. `directory` is only for an old run that did not record its own.
+**`check_run`** takes the id of a run or of a review; `kind` in the result says which it is. It answers at once, or waits up to `wait_seconds` (at most 30) for it to stop. The outcome `timed_out` means that it is still running. For a review, `completed` means that there is a verdict and not that it is a good one: the verdict and the file are in `reviews`. `checks` says how the project's own commands last went, with the output of one that failed. A merge needs them to pass, and `decision: accept` does not cover them: fix the cause, then resume. `directory` is only for an old run that did not record its own.
 
 **`list_runs`** without `directory` covers every project on the machine. It lists running, paused, failed and orphaned runs, and the reviews that `start_review` or `sq review --background` started and that have not completed. `kind` tells them apart. `include_finished` adds the completed ones of both. With `pipeline` it lists runs only.
 
@@ -147,6 +147,7 @@ The rest are the server's own:
 
 ## Limits
 
+- The server does not set up a project's [checks](PIPELINES.md#setting-up-the-checks). They are a list in the project's `.squadron.toml`, which an agent edits as any file.
 - `--from` and `--until` of a run, the other options of `sq review`, and retrying the items of a batch are not among the tools. Use `sq` in a shell; `sq overview` says how.
 - Runs and reviews in the background work on macOS and Linux only.
 - A Claude agent in a run or review can stop only processes it started itself, on macOS and Linux 6.12 or later. Windows has no such limit. See [Which processes an agent can stop](PIPELINES.md#which-processes-an-agent-can-stop).
