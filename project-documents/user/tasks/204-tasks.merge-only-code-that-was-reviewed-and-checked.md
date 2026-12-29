@@ -470,16 +470,16 @@ config; `executor.py` calls them.
 
 ## Task 15 — Prompt-only rendering (D9)
 
-- [ ] **15.1 Implement in `prompt_renderer.py`**
-  - [ ] A `loop:` with `until: action.success` and a `branch: merge` in its body renders the body's `branch` and
+- [x] **15.1 Implement in `prompt_renderer.py`**
+  - [x] A `loop:` with `until: action.success` and a `branch: merge` in its body renders the body's `branch` and
         `checks` steps once, in order. Its other steps are left out with one INFO line. With `when: false` it
         renders nothing. Every other loop keeps today's WARNING
-  - [ ] A builder for `checks` gives `sq _checks`; its text says to show the failure and stop, and after a fix
+  - [x] A builder for `checks` gives `sq _checks`; its text says to show the failure and stop, and after a fix
         to run the three commands again
-- [ ] **15.2 `commands/sq/run.md`:** add `### branch` and `### checks` sections and both names to the
+- [x] **15.2 `commands/sq/run.md`:** add `### branch` and `### checks` sections and both names to the
       `action_type` list. `branch`: run the command; on exit 1 show the error and stop. For unreviewed files run
       the review the error names, then the merge command again
-- [ ] **15.3 Test** in `tests/pipeline/test_prompt_renderer.py` (the three commands in order, `when: false`, an
+- [x] **15.3 Test** in `tests/pipeline/test_prompt_renderer.py` (the three commands in order, `when: false`, an
       ordinary loop unchanged) and `tests/cli/test_run_md_actions.py` (both sections exist)
 
 **Commit**: `feat: render a merge loop in prompt-only mode`

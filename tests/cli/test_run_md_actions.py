@@ -76,3 +76,15 @@ def test_removing_the_fix_context_heading_fails_the_check(temp_git_repo: Path, t
     )
     problems = run_md_problems(copy.read_text(encoding="utf-8"), _fix_action_types(temp_git_repo))
     assert problems == [f"no '### {FIX_CONTEXT}' section"]
+
+
+def test_run_md_covers_the_actions_of_a_merge_loop() -> None:
+    text = RUN_MD.read_text(encoding="utf-8")
+    listed = re.search(r'"action_type": "([^"]*)"', text)
+
+    assert listed is not None
+    for action_type, command in (("branch", "sq _branch"), ("checks", "sq _checks")):
+        section = _section(text, action_type)
+        assert section is not None
+        assert command in section
+        assert action_type in listed.group(1).split("|")

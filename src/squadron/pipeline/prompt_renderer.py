@@ -39,6 +39,11 @@ from squadron.pipeline.fix_prompt_args import FixRenderError, fix_commit_args, f
 from squadron.pipeline.guarded_commit import GUARDED_PARAM
 from squadron.pipeline.intelligence.pools.models import PoolNotFoundError
 from squadron.pipeline.loop_commit import round_commit_params
+from squadron.pipeline.merge_loop_render import (
+    CHECKS_INSTRUCTION,
+    is_merge_loop,
+    merge_loop_actions,
+)
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError
 from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.steps import StepTypeName, get_step_type
@@ -439,6 +444,13 @@ def _render_branch(
     )
 
 
+def _render_checks(config: dict[str, object], params: dict[str, object]) -> ActionInstruction:
+    """Build instruction for a checks action: ``sq _checks``, which takes no options."""
+    return ActionInstruction(
+        action_type=ActionType.CHECKS, instruction=CHECKS_INSTRUCTION, command="sq _checks"
+    )
+
+
 def render_loop_round_commit(
     inner_steps: Sequence[StepConfig], params: dict[str, object], round_number: int
 ) -> ActionInstruction:
@@ -589,6 +601,7 @@ _BUILDERS: dict[str, object] = {
     ActionType.CHECKPOINT: _render_checkpoint,
     ActionType.COMMIT: _render_commit,
     ActionType.BRANCH: _render_branch,
+    ActionType.CHECKS: _render_checks,
     ActionType.COMPACT: _render_compact,
     ActionType.SUMMARY: _render_summary,
     ActionType.DEVLOG: _render_devlog,
@@ -649,8 +662,14 @@ def render_step_instructions(
     bootstrap_step_types()
 
     step_type_impl = get_step_type(step.step_type)
-    actions = step_type_impl.expand(step)
-    if not actions and step.step_type in EXECUTOR_ONLY_STEP_TYPES:
+    if is_merge_loop(step):
+        try:
+            actions = merge_loop_actions(step, resolve_placeholders(step.config, params))
+        except ValueError as exc:
+            raise PromptOnlyUnsupportedError(str(exc)) from exc
+    else:
+        actions = step_type_impl.expand(step)
+    if not actions and not is_merge_loop(step) and step.step_type in EXECUTOR_ONLY_STEP_TYPES:
         _logger.warning(
             "step '%s' (%s) is not rendered in prompt-only mode: it produces no instructions, "
             "so the work inside it will not happen",
