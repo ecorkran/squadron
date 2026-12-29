@@ -55,6 +55,36 @@ def test_expands_to_one_branch_action(config: dict[str, object], expected_slice:
 
 
 # ---------------------------------------------------------------------------
+# accept: (slice 204 D5)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("accept", ["review.pass", "review.concerns_or_better", "{accept-threshold}"])
+def test_accept_is_forwarded_on_a_merge(accept: str) -> None:
+    config = _config({"op": "merge", "accept": accept})
+
+    assert BranchStepType().validate(config) == []
+    [(_, params)] = BranchStepType().expand(config)
+    assert params["accept"] == accept
+
+
+@pytest.mark.parametrize("accept", ["action.success", "PASS", 3])
+def test_accept_must_be_a_verdict_threshold(accept: object) -> None:
+    [error] = BranchStepType().validate(_config({"op": "merge", "accept": accept}))
+
+    assert error.field == "accept"
+    assert repr(accept) in error.message
+
+
+@pytest.mark.parametrize("op", ["enter", "update"])
+def test_accept_is_refused_on_the_other_ops(op: str) -> None:
+    [error] = BranchStepType().validate(_config({"op": op, "accept": "review.pass"}))
+
+    assert error.field == "accept"
+    assert "applies to merge only" in error.message
+
+
+# ---------------------------------------------------------------------------
 # plan: (slice 197 D6)
 # ---------------------------------------------------------------------------
 

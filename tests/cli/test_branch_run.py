@@ -95,6 +95,19 @@ def test_merge_reports_the_merge_and_ends_on_the_target(in_repo: Path) -> None:
     assert _branch(in_repo) == "main"
 
 
+def test_merge_with_accept_asks_the_gate(in_repo: Path) -> None:
+    slice_repo(in_repo)
+
+    result = runner.invoke(
+        app, ["_branch", "merge", "--slice", "105", "--accept", "review.concerns_or_better"]
+    )
+
+    assert result.exit_code == 1
+    assert "sq review code 105" in result.output
+    assert "sq _checks" in result.output
+    assert _branch(in_repo) == BRANCH
+
+
 def test_update_reports_the_branch_and_its_target(in_repo: Path) -> None:
     slice_repo(in_repo)
     commit_on_main(in_repo, {"other.py": "x = 1\n"})

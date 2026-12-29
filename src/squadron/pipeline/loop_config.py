@@ -54,6 +54,17 @@ class LoopCondition(StrEnum):
                 raise ValueError(f"{self.value} is not a review verdict threshold")
 
 
+def parse_verdict_threshold(value: object) -> LoopCondition:
+    """The lowest acceptable review verdict that *value* names.
+
+    Raises ValueError for anything else: ``action.success``, an unresolved ``{param}``.
+    """
+    valid = [c.value for c in LoopCondition if c is not LoopCondition.ACTION_SUCCESS]
+    if value not in valid:
+        raise ValueError(f"must be one of {valid}, got: {value!r}")
+    return LoopCondition(str(value))
+
+
 def evaluate_condition(
     condition: LoopCondition,
     action_results: list[ActionResult],

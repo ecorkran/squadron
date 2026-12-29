@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import logging
 import subprocess
-from collections.abc import Collection
-from dataclasses import dataclass
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 
 from squadron.integrations.context_forge import ContextForgeError, ContextForgeNotAvailable
+from squadron.pipeline.branch_commits import commit_round_work, read_round_work
 from squadron.pipeline.closing_refs import closing_lines
 from squadron.pipeline.git_ops import (
     GitEnvironmentError,
@@ -28,6 +29,14 @@ from squadron.pipeline.git_ops import (
     run_git_write,
     slice_branch_name,
     verify_git_state,
+)
+from squadron.pipeline.loop_config import LoopCondition
+from squadron.pipeline.merge_gate import (
+    GateProblem,
+    GateProblemKind,
+    evidence_lines,
+    merge_problems,
+    merged_branch_problems,
 )
 from squadron.pr.branch import parse_slice_branch
 from squadron.pr.tasks import parse_task_items
@@ -74,9 +83,13 @@ MERGED_OUTPUT = "merged"  # present only on a merge; its value is the MergeOutco
 class MergeFailedError(ValueError):
     """A merge could not complete, but the checkout is clean and the branch intact (an item failure)."""
 
-    def __init__(self, message: str, failure: BranchFailure) -> None:
+    def __init__(
+        self, message: str, failure: BranchFailure, problems: Sequence[GateProblem] = ()
+    ) -> None:
         super().__init__(message)
         self.failure = failure
+        #: What the merge gate listed, when it refused the merge.
+        self.problems = tuple(problems)
 
 
 @dataclass(frozen=True)
@@ -140,9 +153,12 @@ def slice_facts(slice_index: int, cf_client: CfClientProtocol) -> tuple[str, str
     return slice_branch_name(slice_index, info["design_file"]), info["name"]
 
 
-def _merge_message(slice_index: int, name: str, design_file: str | None, cwd: str) -> str:
-    """The merge commit message, with a ``Closes`` line for each issue the design names."""
-    subject = f"merge: slice {slice_index} — {name}"
+def _merge_message(
+    slice_index: int, name: str, design_file: str | None, evidence: Sequence[str], cwd: str
+) -> str:
+    """The merge commit message: the gate's ``evidence``, then a ``Closes`` line for each
+    issue the design names."""
+    subject = "\n\n".join([f"merge: slice {slice_index} — {name}", *_paragraph(evidence)])
     if not design_file:
         return subject
     try:
@@ -153,6 +169,10 @@ def _merge_message(slice_index: int, name: str, design_file: str | None, cwd: st
         return subject
     body = closing_lines(text)
     return f"{subject}\n\n{body}" if body else subject
+
+
+def _paragraph(lines: Sequence[str]) -> list[str]:
+    return ["\n".join(lines)] if lines else []
 
 
 def _require_registered_worktree(cwd: str, cf_client: CfClientProtocol) -> None:
@@ -316,8 +336,13 @@ def _write_or_unknown(args: list[str], cwd: str, expected_branch: str, label: st
     raise GitEnvironmentError(f"{label} failed: {stderr}")
 
 
-def merge_slice_branch(slice_index: int, cwd: str, cf_client: CfClientProtocol) -> MergeResult:
+def merge_slice_branch(
+    slice_index: int, cwd: str, cf_client: CfClientProtocol, *, accept: LoopCondition | None = None
+) -> MergeResult:
     """Merge slice ``slice_index``'s branch into the target with a merge commit (D6).
+
+    With ``accept``, the lowest acceptable review verdict, the merge gate decides first
+    (slice 204 D5), and a review file the round left uncommitted is committed.
 
     The branch's own commits are kept as they are. A merge that fails is aborted, so the
     target is never left mid-merge and the slice branch stays unmerged for the PM.
@@ -325,9 +350,10 @@ def merge_slice_branch(slice_index: int, cwd: str, cf_client: CfClientProtocol) 
 
     Raises:
         GitEnvironmentError: the checkout is on the wrong branch, the tree is dirty, or
-            the target is held by another worktree.
+            the target is held by another worktree, or the review's commit was refused.
         GitStateUnknownError: a git step failed and the state cannot be verified.
-        MergeFailedError: the merge failed but the target is clean (an item failure).
+        MergeFailedError: the gate refused the merge, or it failed but the target is clean
+            (an item failure).
         NoDesignFileError: the slice has no design file (an item failure).
         SliceNotInPlanError: the slice is not in the current plan (an item failure).
     """
@@ -337,11 +363,16 @@ def merge_slice_branch(slice_index: int, cwd: str, cf_client: CfClientProtocol) 
     current = current_branch(cwd)
 
     if current == target and is_in_target(branch, target, cwd):
+        if accept is not None and (
+            problems := merged_branch_problems(slice_index, accept, cwd, cf_client)
+        ):
+            raise merged_without_proof(slice_index, target, problems)
         return MergeResult(branch, target, MergeOutcome.ALREADY)
     if current != branch:
         raise GitEnvironmentError(f"on {current}, expected {branch} to merge it into {target}")
+    uncommitted = _commit_review(slice_index, branch, cwd, cf_client) if accept is not None else ()
     paths = dirty_paths(cwd)
-    if paths:
+    if paths and not uncommitted:
         raise GitEnvironmentError(
             f"working tree not clean before merging {branch}: {paths}. Commit or remove "
             f"them, then rerun the merge for slice {slice_index}."
@@ -349,8 +380,13 @@ def merge_slice_branch(slice_index: int, cwd: str, cf_client: CfClientProtocol) 
 
     require_checked_tasks(slice_index, cwd, cf_client)
 
+    evidence: list[str] = []
+    if accept is not None:
+        _ask_gate(slice_index, target, accept, uncommitted, cwd, cf_client)
+        evidence = evidence_lines(slice_index, cwd, cf_client)
+
     # Read on the slice branch, where the design is sure to exist in its final form.
-    message = _merge_message(slice_index, info["name"], info["design_file"], cwd)
+    message = _merge_message(slice_index, info["name"], info["design_file"], evidence, cwd)
     checkout(["checkout", target], cwd, branch)
     merged = run_git_write(["merge", "--no-ff", "-m", message, branch], cwd=cwd)
     if merged is None or merged.returncode != 0:
@@ -362,6 +398,49 @@ def merge_slice_branch(slice_index: int, cwd: str, cf_client: CfClientProtocol) 
             cwd=cwd,
         )
     return MergeResult(branch, target, MergeOutcome.MERGED)
+
+
+def _commit_review(
+    slice_index: int, branch: str, cwd: str, cf_client: CfClientProtocol
+) -> tuple[str, ...]:
+    """Commit the review file the round saved; returns the code files that are uncommitted."""
+    work = read_round_work(slice_index, cwd, cf_client)
+    commit_round_work(replace(work, code=()), slice_index, branch, cwd)
+    return work.code
+
+
+def _ask_gate(
+    slice_index: int,
+    target: str,
+    accept: LoopCondition,
+    uncommitted: Sequence[str],
+    cwd: str,
+    cf_client: CfClientProtocol,
+) -> None:
+    """Refuse the merge, with every reason, unless the gate has none (slice 204 D5).
+
+    ``uncommitted`` code, for example what a formatter among the checks changed, is a
+    reason too: the next round's update commits it, and the checks and the review see it.
+    """
+    problems = merge_problems(slice_index, target, accept, cwd, cf_client)
+    if uncommitted:
+        message = f"uncommitted code, which nothing has checked: {', '.join(uncommitted)}"
+        problems.insert(0, GateProblem(GateProblemKind.CHECKS, message))
+    if problems:
+        why = "; ".join(problem.message for problem in problems)
+        raise MergeFailedError(f"slice {slice_index} not merged: {why}", BranchFailure.GATE, problems)
+
+
+def merged_without_proof(
+    slice_index: int, target: str, problems: Sequence[GateProblem]
+) -> MergeFailedError:
+    """The failure of a slice somebody merged before it was reviewed and checked."""
+    why = "; ".join(problem.message for problem in problems)
+    return MergeFailedError(
+        f"slice {slice_index} was merged into {target} without proof that it was reviewed and "
+        f"checked: {why}. Nothing was reverted.",
+        BranchFailure.OTHER,
+    )
 
 
 _UNCHECKED_PREVIEW = 3  # item texts named in the refusal

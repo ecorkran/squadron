@@ -11,11 +11,10 @@ from dataclasses import dataclass
 
 from squadron.pipeline.branch_commits import commit_round_work, read_round_work
 from squadron.pipeline.branch_ops import (
-    BranchFailure,
-    MergeFailedError,
     catch_up,
     checkout,
     is_in_target,
+    merged_without_proof,
     require_checked_tasks,
     require_clean_tree,
     slice_facts,
@@ -26,7 +25,7 @@ from squadron.pipeline.git_ops import (
     current_branch,
     read_integration_target,
 )
-from squadron.pipeline.merge_gate import GateProblem, merged_branch_problems
+from squadron.pipeline.merge_gate import merged_branch_problems
 from squadron.review.git_utils import run_git
 from squadron.review.persistence import CfClientProtocol
 
@@ -82,18 +81,6 @@ def update_slice_branch(
     require_checked_tasks(slice_index, cwd, cf_client)
     catch_up(slice_index, branch, target, cwd)
     return UpdateResult(branch, target, already_merged=False)
-
-
-def merged_without_proof(
-    slice_index: int, target: str, problems: list[GateProblem]
-) -> MergeFailedError:
-    """The failure of a slice somebody merged before it was reviewed and checked."""
-    why = "; ".join(problem.message for problem in problems)
-    return MergeFailedError(
-        f"slice {slice_index} was merged into {target} without proof that it was reviewed and "
-        f"checked: {why}. Nothing was reverted.",
-        BranchFailure.OTHER,
-    )
 
 
 def _abort_interrupted_merge(current: str, *, other: str, cwd: str) -> None:

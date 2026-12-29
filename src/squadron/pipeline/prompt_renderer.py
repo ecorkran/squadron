@@ -42,7 +42,7 @@ from squadron.pipeline.loop_commit import round_commit_params
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError
 from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.steps import StepTypeName, get_step_type
-from squadron.pipeline.steps.branch import WHEN_PARAM
+from squadron.pipeline.steps.branch import ACCEPT_PARAM, WHEN_PARAM
 from squadron.pr.tasks import block_reasons_sentence
 from squadron.providers.profiles import is_sdk_profile
 from squadron.recipes.model_ref import RecipeRef, ReviewModelError, resolve_review_model_ref
@@ -418,7 +418,7 @@ def _render_branch(
     config: dict[str, object],
     params: dict[str, object],
 ) -> ActionInstruction:
-    """Build instruction for a branch action: ``sq _branch enter|merge --slice N``."""
+    """Build instruction for a branch action: ``sq _branch enter|update|merge --slice N``."""
     op = config.get("op")
     if op is None:
         raise ValueError("branch action has no 'op'; cannot render it")
@@ -429,6 +429,9 @@ def _render_branch(
     when = config.get(WHEN_PARAM)
     if when is not None:
         args += ["--when", str(when).lower()]
+    accept = config.get(ACCEPT_PARAM)
+    if accept is not None:
+        args += ["--accept", str(accept)]
     return ActionInstruction(
         action_type=ActionType.BRANCH,
         instruction=f"{str(op).capitalize()} the slice branch",

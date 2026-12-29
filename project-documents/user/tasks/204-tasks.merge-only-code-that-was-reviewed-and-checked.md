@@ -442,28 +442,29 @@ config; `executor.py` calls them.
 
 `accept` is optional until Task 16, so the pipelines keep working: without it a merge runs as today.
 
-- [ ] **14.1 Carry `accept`**
-  - [ ] `steps/branch.py`: `accept` becomes an allowed key, a verdict threshold or a `{param}`, never
+- [x] **14.1 Carry `accept`**
+  - [x] `steps/branch.py`: `accept` becomes an allowed key, a verdict threshold or a `{param}`, never
         `action.success`, and refused on the other ops. `expand` forwards it
-  - [ ] `BranchAction.execute` reads it from the params as a `LoopCondition` before any git call, and passes it
+  - [x] `BranchAction.execute` reads it from the params as a `LoopCondition` before any git call, and passes it
         through `_run_op`. A value that is not a verdict threshold, such as an unresolved `{param}`, fails the
         action and names the value, as `parse_when` does. It never becomes `None`
-  - [ ] `sq _branch merge` gains `--accept`, and `_render_branch` renders it
-- [ ] **14.2 `merge_slice_branch(slice, cwd, cf_client, *, accept)`, when `accept` is given**
-  - [ ] The "already merged" return asks `merged_branch_problems` with `accept`, and fails with `OTHER` on a
+  - [x] `sq _branch merge` gains `--accept`, and `_render_branch` renders it
+- [x] **14.2 `merge_slice_branch(slice, cwd, cf_client, *, accept)`, when `accept` is given**
+  - [x] The "already merged" return asks `merged_branch_problems` with `accept`, and fails with `OTHER` on a
         problem
-  - [ ] On the slice branch: commit the review file through 13.2's helper; dirty code files fail with `GATE`;
+  - [x] On the slice branch: commit the review file through 13.2's helper; dirty code files fail with `GATE`;
         any other dirty path raises as today
-  - [ ] After `require_checked_tasks`, `merge_problems` runs before the target is checked out. Problems raise
+  - [x] After `require_checked_tasks`, `merge_problems` runs before the target is checked out. Problems raise
         `MergeFailedError` with `GATE`, all messages in the text
-  - [ ] `BranchAction` puts the gate kinds in the failed result's `GATE_PROBLEMS_OUTPUT`
-  - [ ] The merge message has the evidence lines below the subject, before any `Closes` lines
-- [ ] **14.3 Test** in `tests/pipeline/test_branch_merge.py` and the step, renderer and command tests
-  - [ ] Each gate kind refuses with the target unchanged and the checkout on the slice branch
-  - [ ] A FAIL review is refused through `BranchAction`; an unresolved `{param}` fails before any git call
-  - [ ] The exact merge message for PASS with four checks, an accepted FAIL and no commands
-  - [ ] A review file saved by the round is committed first; a hook that refuses it ends the run
-  - [ ] Dirty code files: `GATE`. A dirty planning document: `GitEnvironmentError`
+  - [x] `BranchAction` puts the gate kinds in the failed result's `GATE_PROBLEMS_OUTPUT`
+  - [x] The merge message has the evidence lines below the subject, before any `Closes` lines
+- [x] **14.3 Test** in `tests/pipeline/test_branch_merge.py` and the step, renderer and command tests
+  - [x] Each gate kind refuses with the target unchanged and the checkout on the slice branch
+  - [x] A FAIL review is refused through `BranchAction`; an unresolved `{param}` fails before any git call
+  - [x] The exact merge message for PASS with four checks, an accepted FAIL and no commands
+  - [x] A review file saved by the round is committed first; a hook that refuses it ends the run
+  - [x] Dirty code files: `GATE`. A dirty planning document: `GitEnvironmentError`
+- Decided: the gate's tests are in the new `tests/pipeline/test_gated_merge.py`, because `test_branch_merge.py` is already long. Uncommitted code is listed as a problem of kind checks beside the gate's own, so the next round still gets the review's findings.
 
 **Commit**: `feat: ask the merge gate when a merge names accept`
 

@@ -7,6 +7,7 @@ from enum import StrEnum
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.cf_op import CfOperation
 from squadron.pipeline.commit_plan import SLICE_PARAM
+from squadron.pipeline.loop_config import LoopCondition, parse_verdict_threshold
 from squadron.pipeline.models import StepConfig, ValidationError
 from squadron.pipeline.steps import StepTypeName, register_step_type
 
@@ -29,7 +30,10 @@ PLAN_PARAM = "plan"
 # Optional on/off switch, usually a pipeline param (``when: "{merge}"``): "true" or "false".
 # A ``loop:`` step takes it too.
 WHEN_PARAM = "when"
-_ALLOWED_KEYS = frozenset({OP_PARAM, SLICE_PARAM, PLAN_PARAM, WHEN_PARAM})
+# The lowest review verdict a merge accepts (204 D5): ``review.pass`` or
+# ``review.concerns_or_better``, usually through a pipeline param.
+ACCEPT_PARAM = "accept"
+_ALLOWED_KEYS = frozenset({OP_PARAM, SLICE_PARAM, PLAN_PARAM, WHEN_PARAM, ACCEPT_PARAM})
 _WHEN_VALUES = {"true": True, "false": False}
 
 
@@ -44,6 +48,20 @@ def parse_when(value: object) -> bool:
     if enabled is None:
         raise ValueError(f"'{WHEN_PARAM}' must be true or false, got {value!r}")
     return enabled
+
+
+def parse_accept(value: object) -> LoopCondition | None:
+    """A merge's ``accept``; ``None`` only when the step has none.
+
+    Raises ValueError for anything that is not a verdict threshold, including an
+    unresolved ``{param}``.
+    """
+    if value is None:
+        return None
+    try:
+        return parse_verdict_threshold(value)
+    except ValueError as exc:
+        raise ValueError(f"'{ACCEPT_PARAM}' {exc}") from exc
 
 
 def when_errors(config: StepConfig) -> list[ValidationError]:
@@ -84,6 +102,7 @@ class BranchStepType:
             # The implement step has aligned cf by the time these run.
             errors.append(self._error(PLAN_PARAM, f"'{PLAN_PARAM}' applies to enter only"))
 
+        errors.extend(self._accept_errors(cfg.get(ACCEPT_PARAM), op))
         errors.extend(when_errors(config))
 
         for key in sorted(set(cfg) - _ALLOWED_KEYS):
@@ -91,6 +110,19 @@ class BranchStepType:
                 self._error(key, f"unknown key '{key}'; branch accepts {sorted(_ALLOWED_KEYS)}")
             )
         return errors
+
+    def _accept_errors(self, accept: object, op: object) -> list[ValidationError]:
+        if accept is None:
+            return []
+        if op != BranchOp.MERGE:
+            return [self._error(ACCEPT_PARAM, f"'{ACCEPT_PARAM}' applies to merge only")]
+        if isinstance(accept, str) and "{" in accept:
+            return []  # the action checks it once it is resolved
+        try:
+            parse_accept(accept)
+        except ValueError as exc:
+            return [self._error(ACCEPT_PARAM, str(exc))]
+        return []
 
     def needs_context_forge(self, config: StepConfig) -> bool:
         """Treated as needing Context Forge: sq run checks it before the first step."""
@@ -102,8 +134,9 @@ class BranchStepType:
             OP_PARAM: BranchOp(str(cfg[OP_PARAM])),
             SLICE_PARAM: cfg.get(SLICE_PARAM, DEFAULT_SLICE_REF),
         }
-        if WHEN_PARAM in cfg:
-            params[WHEN_PARAM] = cfg[WHEN_PARAM]
+        for key in (WHEN_PARAM, ACCEPT_PARAM):
+            if key in cfg:
+                params[key] = cfg[key]
         actions: list[tuple[str, dict[str, object]]] = [(ActionType.BRANCH, params)]
         # Enter resolves the slice through cf's active plan, so align cf first, in the
         # order phase steps use (195 D2).

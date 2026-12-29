@@ -32,8 +32,17 @@ from squadron.pipeline.git_ops import (
     SliceNotInPlanError,
     parse_slice_index,
 )
+from squadron.pipeline.loop_config import LoopCondition
+from squadron.pipeline.merge_gate import GATE_PROBLEMS_OUTPUT
 from squadron.pipeline.models import SKIPPED_KEY, ActionContext, ActionResult, ValidationError
-from squadron.pipeline.steps.branch import OP_PARAM, WHEN_PARAM, BranchOp, parse_when
+from squadron.pipeline.steps.branch import (
+    ACCEPT_PARAM,
+    OP_PARAM,
+    WHEN_PARAM,
+    BranchOp,
+    parse_accept,
+    parse_when,
+)
 from squadron.pipeline.writer_trailer import writer_models
 
 _logger = logging.getLogger(__name__)
@@ -69,6 +78,8 @@ class BranchAction:
             op = BranchOp(str(context.params.get(OP_PARAM)))
             slice_index = parse_slice_index(context.params.get(SLICE_PARAM))
             enabled = parse_when(context.params.get(WHEN_PARAM))
+            # A merge that is switched off needs no threshold.
+            accept = parse_accept(context.params.get(ACCEPT_PARAM)) if enabled else None
         except ValueError as exc:
             return self._failure(str(exc))
         if not enabled:
@@ -77,9 +88,12 @@ class BranchAction:
 
         try:
             # git and cf run as subprocesses; keep them off the event loop.
-            outputs = await asyncio.to_thread(_run_op, op, slice_index, context)
+            outputs = await asyncio.to_thread(_run_op, op, slice_index, accept, context)
         except MergeFailedError as exc:
-            return self._failure(str(exc), exc.failure)
+            failed = self._failure(str(exc), exc.failure)
+            if exc.failure is BranchFailure.GATE:
+                failed.outputs[GATE_PROBLEMS_OUTPUT] = [p.kind.value for p in exc.problems]
+            return failed
         except (NoDesignFileError, SliceNotInPlanError) as exc:
             # This item failed, but the next one may succeed. Environment faults raise
             # past here and end the run.
@@ -98,7 +112,9 @@ class BranchAction:
         )
 
 
-def _run_op(op: BranchOp, slice_index: int, context: ActionContext) -> dict[str, object]:
+def _run_op(
+    op: BranchOp, slice_index: int, accept: LoopCondition | None, context: ActionContext
+) -> dict[str, object]:
     match op:
         case BranchOp.ENTER:
             entered = enter_slice_branch(slice_index, context.cwd, context.cf_client)
@@ -119,7 +135,7 @@ def _run_op(op: BranchOp, slice_index: int, context: ActionContext) -> dict[str,
                 outputs[MERGED_OUTPUT] = MergeOutcome.ALREADY
             return outputs
         case BranchOp.MERGE:
-            result = merge_slice_branch(slice_index, context.cwd, context.cf_client)
+            result = merge_slice_branch(slice_index, context.cwd, context.cf_client, accept=accept)
             return {
                 BRANCH_OUTPUT: result.branch,
                 TARGET_OUTPUT: result.target,

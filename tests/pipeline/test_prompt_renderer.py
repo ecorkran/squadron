@@ -350,6 +350,11 @@ class TestRenderBranch:
         assert enter.command == "sq _branch enter --slice 105"
         assert merge.command == "sq _branch merge --slice 105"
 
+    def test_a_merges_accept_is_rendered(self) -> None:
+        merge = _render_branch({"op": "merge", "slice": "105", "accept": "review.pass"}, {})
+
+        assert merge.command == "sq _branch merge --slice 105 --accept review.pass"
+
     def test_slice_falls_back_to_the_pipeline_param(self) -> None:
         result = _render_branch({"op": "enter"}, {"slice": "152"})
         assert result.command == "sq _branch enter --slice 152"

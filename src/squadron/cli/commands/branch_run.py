@@ -21,7 +21,7 @@ from squadron.pipeline.commit_plan import SLICE_PARAM
 from squadron.pipeline.git_ops import GitEnvironmentError
 from squadron.pipeline.models import SKIPPED_KEY, ActionContext
 from squadron.pipeline.resolver import ModelResolver
-from squadron.pipeline.steps.branch import OP_PARAM, WHEN_PARAM, BranchOp
+from squadron.pipeline.steps.branch import ACCEPT_PARAM, OP_PARAM, WHEN_PARAM, BranchOp
 
 _logger = logging.getLogger(__name__)
 
@@ -30,6 +30,9 @@ def branch_run(
     op: BranchOp = typer.Argument(..., help="enter, update or merge."),
     slice_index: int = typer.Option(..., "--slice", help="Slice index."),
     when: str | None = typer.Option(None, "--when", help="true or false; false skips the op."),
+    accept: str | None = typer.Option(
+        None, "--accept", help="Lowest review verdict a merge accepts, e.g. review.concerns_or_better."
+    ),
 ) -> None:
     """[hidden] Enter, update or merge the slice branch for ``--slice``."""
     context = ActionContext(
@@ -39,6 +42,7 @@ def branch_run(
             OP_PARAM: op.value,
             SLICE_PARAM: str(slice_index),
             **({WHEN_PARAM: when} if when is not None else {}),
+            **({ACCEPT_PARAM: accept} if accept is not None else {}),
         },
         step_name="_branch",
         step_index=0,
