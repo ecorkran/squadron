@@ -86,7 +86,7 @@ def parse_frontmatter(text: str) -> dict[str, object] | None:
     _, raw_block, _ = split
     try:
         loaded = yaml.safe_load(raw_block)
-    except yaml.YAMLError:
+    except (yaml.YAMLError, ValueError):  # ValueError: an impossible date such as 2026-02-30
         return None
     if not isinstance(loaded, dict):
         return None
@@ -108,7 +108,7 @@ def frontmatter_problem(text: str, name: str) -> str | None:
         loader = yaml.SafeLoader("\n" * leading.count("\n") + raw_block)
         loader.name = name
         loaded = loader.get_single_data()
-    except yaml.YAMLError as exc:
+    except (yaml.YAMLError, ValueError) as exc:
         return f"the block is not valid YAML: {exc}"
     if not isinstance(loaded, dict):
         return "the block must parse to a mapping of keys to values"

@@ -330,6 +330,7 @@ def test_update_frontmatter_failed_replace_leaves_document_byte_identical(tmp_pa
         ("# no block\n", "open and close"),
         ("---\nkey: value\n", "open and close"),
         ("---\n- a list\n---\n", "mapping"),
+        ("---\ndate: 2026-02-30\n---\n", "day"),
         ("---\na: b: c\n---\n", '"doc.md", line 2'),
         ("\n\n---\na: b: c\n---\n", '"doc.md", line 4'),
     ],

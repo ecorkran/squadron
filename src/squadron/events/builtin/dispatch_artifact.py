@@ -112,13 +112,15 @@ def _check_dispatch_artifact_written(
     cwd: str,
     run_started_at: datetime,
 ) -> _PostConditionFailure | None:
-    """Verify one of *paths* was written this run with frontmatter that still parses.
+    """Verify at least one of *paths* was written this run, and that the frontmatter of
+    each one written still parses.
 
     Returns None if the post-condition is satisfied, else the failure. Every failure
     mode fails closed and is logged at WARNING — never a silent pass.
     """
 
     base_dir = Path(cwd) if cwd else Path(".")
+    written = False
     for rel_path in paths:
         full_path = base_dir / rel_path
         try:
@@ -128,8 +130,12 @@ def _check_dispatch_artifact_written(
         except OSError as exc:
             return _fail(f"could not verify {kind.value} artifact at {rel_path}: {exc}")
         if mtime >= run_started_at:
-            return _frontmatter_failure(kind, rel_path, full_path)
+            written = True
+            if (failure := _frontmatter_failure(kind, rel_path, full_path)) is not None:
+                return failure
 
+    if written:
+        return None
     return _fail(
         f"phase dispatch completed but no {kind.value} artifact was written "
         f"for {scope} (expected one of: {', '.join(paths)})",

@@ -14,6 +14,7 @@ import pytest
 
 from squadron.events import EventType
 from squadron.events.builtin.dispatch_artifact import (
+    _check_dispatch_artifact_written,  # pyright: ignore[reportPrivateUsage]
     _dispatch_artifact_post_condition_error,  # pyright: ignore[reportPrivateUsage]
 )
 from squadron.events.contexts import PostActionContext
@@ -298,6 +299,25 @@ async def test_invalid_yaml_in_the_frontmatter_is_reported_with_the_parsers_erro
     error = outcome.result.error or ""
     assert "not valid YAML" in error
     assert f'"{_ARCH}", line 4' in error
+
+
+def test_every_file_written_this_run_is_checked(tmp_path: Path) -> None:
+    """A split task breakdown's second part is held to the same rule as its first (#442)."""
+    names = ["100-tasks.a-1.md", "100-tasks.a-2.md"]
+    (tmp_path / names[0]).write_text(_VALID_ARCH)
+    (tmp_path / names[1]).write_text(_UNCLOSED_ARCH)
+
+    failure = _check_dispatch_artifact_written(
+        kind=ArtifactKind.TASKS,
+        scope="slice 100",
+        paths=names,
+        cwd=str(tmp_path),
+        run_started_at=datetime.now(tz=UTC) - timedelta(minutes=1),
+    )
+
+    assert failure is not None
+    assert failure.kind is FailureKind.ARTIFACT_INVALID
+    assert names[1] in failure.message
 
 
 async def test_an_artifact_with_readable_frontmatter_passes(tmp_path: Path) -> None:
