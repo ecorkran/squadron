@@ -132,6 +132,8 @@ sq review code --diff main --output json > review.json
 
 **How the slice diff is resolved.** With a `SLICE_NUMBER`, squadron finds the slice's merge commit and diffs against a base ref — **`git.integration_branch` from Context Forge when that key is set, otherwise `main`**. If Context Forge is not installed or the key is unset, the base is `main` and everything behaves as before. This matters on repos that promote work through an integration branch: diffing against `main` there returns the whole accumulated band rather than the slice, and a reviewer handed dozens of already-reviewed files will return a confident, meaningless PASS.
 
+**File types left out of the diff.** The first review of a slice is not sent `*.toml`, `*.yaml`, `*.json`, `*.md` and some other file types. A repeated `sq review code 305` is sent every file except the project documents when such a file changed since the saved review, or when that review does not say which code it read.
+
 **Review files are overwritten in place, but the prior content is archived first.** A second `sq review code 305` replaces `project-documents/user/reviews/305-review.code.<slice>.md` with no revision suffix and no prompt — but before the write, the existing file is copied to `project-documents/user/reviews/archive/` under its original name, the copy is read back and compared byte-for-byte, and only then is the overwrite allowed. If the archive cannot be written or does not verify, the review is **not saved** and the command says so; the original is left untouched. Hand edits therefore survive as an archived copy, not in place.
 
 ### review pr

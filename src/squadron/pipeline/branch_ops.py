@@ -129,7 +129,10 @@ def enter_slice_branch(slice_index: int, cwd: str, cf_client: CfClientProtocol) 
         if parse_slice_branch(start) is None:
             raise GitEnvironmentError(f"on {start}, expected {target} or {branch}")
         restore_target(target, cwd)
-    require_clean_tree(cwd, slice_index)
+    require_clean_tree(
+        cwd,
+        f"rerun phase 6 for slice {slice_index}; design and tasks commits from this run are kept",
+    )
     entered = _switch_to(branch, target, cwd)
     if not entered.created:
         catch_up(slice_index, branch, target, cwd)
@@ -265,12 +268,16 @@ def commit_item_leftovers(indices: Collection[str], target: str, cwd: str) -> bo
     return True
 
 
-def require_clean_tree(cwd: str, slice_index: int) -> None:
+def require_clean_tree(cwd: str, recovery: str) -> None:
+    """Refuse uncommitted changes; ``recovery`` says what to do once they are dealt with.
+
+    Raises:
+        GitEnvironmentError: something is uncommitted. The message names it.
+    """
     paths = dirty_paths(cwd)
     if paths:
         raise GitEnvironmentError(
-            f"working tree not clean: {paths}. Commit or remove them, then rerun phase 6 for "
-            f"slice {slice_index}; design and tasks commits from this run are kept."
+            f"working tree not clean: {paths}. Commit or remove them, then {recovery}."
         )
 
 

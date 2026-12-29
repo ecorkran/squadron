@@ -23,6 +23,7 @@ from squadron.review.persistence import (
     save_review_result,
 )
 from squadron.review.saved_review import read_saved_review
+from squadron.review.templates import ReviewTemplate
 from tests.conftest import run_test_git
 
 
@@ -212,7 +213,9 @@ def slice_repo(temp_git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def _review_code(cli_runner: CliRunner, tmp_path: Path, *options: str) -> str | None:
     """Run ``sq review code 118`` and return the saved file's reviewed tree."""
-    done = cli_runner.invoke(app, ["review", "code", "118", "--no-rules", *options])
+    done = cli_runner.invoke(
+        app, ["review", "code", "118", "--no-rules", "--model", "sonnet", *options]
+    )
     saved = tmp_path / "cli-reviews" / "118-review.code.composed-workflows.md"
     assert saved.exists(), done.output
     return read_saved_review(saved)["reviewed_tree"]
@@ -242,6 +245,37 @@ def test_a_review_of_part_of_a_slice_records_no_tree(
     cli_runner: CliRunner, tmp_path: Path, slice_repo: Path, options: tuple[str, str]
 ) -> None:
     assert _review_code(cli_runner, tmp_path, *options) is None
+
+
+@pytest.mark.parametrize("changed", [True, False])
+def test_a_repeated_slice_review_shows_a_hidden_file_that_changed(
+    cli_runner: CliRunner,
+    tmp_path: Path,
+    slice_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    changed: bool,
+) -> None:
+    config = slice_repo / "settings.toml"
+    config.write_text("a = 1\n")
+    run_test_git(slice_repo, "add", "-A")
+    run_test_git(slice_repo, "commit", "-q", "-m", "add settings")
+    tree = run_test_git(slice_repo, "rev-parse", "HEAD^{tree}").strip()
+    reviews = slice_repo / "project-documents" / "user" / "reviews"
+    save_review_result(_make_result(), "code", SLICE_INFO, reviews_dir=reviews, reviewed_tree=tree)
+    if changed:
+        config.write_text("a = 2\n")
+    excluded: list[object] = []
+
+    async def reviewer(template: ReviewTemplate, *_args: object, **_kwargs: object) -> ReviewResult:
+        excluded.append(template.diff_exclude_patterns)
+        return _make_result()
+
+    monkeypatch.setattr("squadron.cli.commands.review.run_review_with_profile", reviewer)
+    _review_code(cli_runner, tmp_path)
+
+    [patterns] = excluded
+    assert isinstance(patterns, list)
+    assert ("*.toml" in patterns) is not changed
 
 
 def test_a_tree_git_cannot_give_is_left_out_with_a_warning(

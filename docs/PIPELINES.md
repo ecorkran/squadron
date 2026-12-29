@@ -321,7 +321,9 @@ With `unreviewed`, the review of a [merge loop](#the-merge-loop), the reviewer i
 - It compares the slice branch with the code the slice's saved review file read (`reviewedTree` in its frontmatter). Files under `project-documents/`, `DEVLOG.md` and files that came in with the target do not count. Every other file is shown, whatever its type.
 - When nothing is left, no reviewer is called, the step succeeds without a verdict, and the saved review stands.
 - Otherwise it is a later round, as under `changes`: open earlier findings are carried and checked, and the new file replaces the saved one. Findings of a review whose file carries `pmAccepted` are closed.
-- When it cannot tell what is new (no review file, a failed provider call, no `reviewedTree`, or code git no longer has) it reviews the whole slice and logs a WARNING saying why.
+- When it cannot tell what is new (no review file, a failed provider call, an `UNKNOWN` verdict, no `reviewedTree`, or code git no longer has) it reviews the whole slice and logs a WARNING saying why.
+
+A `code` review leaves some file types out of the diff it sends (`*.toml`, `*.yaml`, `*.json` and others). When a review of a whole slice replaces an earlier one and such a file changed since, the new review is sent every file except the project documents. That holds for a pipeline's review with any `round_scope` and for `sq review code <slice>`.
 
 It needs the `code` template and a `slice`, and takes no `diff` or `files`.
 
@@ -627,7 +629,7 @@ If an earlier item ended on its own unmerged slice branch, `enter` commits that 
 
 **Catch-up.** When the slice branch already exists and the target has moved on, `enter` brings the branch up to date before any work runs (#183): a branch with no commits of its own fast-forwards; otherwise the target is merged in (`merge: main into slice N`). It never rebases, resets or forces. A conflicting catch-up is aborted, the checkout stays on the clean slice branch, and the item is flagged `branch_conflict` with the conflicted paths — resolve it on the branch and retry. The code review still diffs the branch against its merge base, so the catch-up merge isn't reviewed as slice work.
 
-**`update`** gets the slice branch ready to be checked, reviewed and merged. It commits the code a round left uncommitted (`fix: update slice N before its merge`) and the slice's code review file (`review: re-review slice N code (VERDICT)`), then merges the target in when the target has moved on. Any other uncommitted file, a planning document included, stops the run and is named. A conflict is aborted and fails the step, with the checkout on the clean slice branch. It finishes what a killed merge of this slice left behind; a merge in progress that is not this slice's is refused and kept.
+**`update`** gets the slice branch ready to be checked, reviewed and merged. It commits the code a round left uncommitted (`fix: update slice N before its merge`) and the slice's code review file (`review: re-review slice N code (VERDICT)`), then merges the target in when the target has moved on. Any other uncommitted file, a planning document included, stops the run and is named. A conflict is aborted and fails the step, with the checkout on the clean slice branch. It finishes what a killed merge of this slice left behind; a merge in progress that is not this slice's, or in which you have started to resolve a conflict, is refused and kept. Commit it or abort it, then resume.
 
 **`merge`** merges the slice branch into the target with a merge commit (`merge: slice N — name`). The branch's own commits are kept; `git log --first-parent` shows one line per slice. A merge that fails (a conflict, or git refusing) is aborted so the target is never left mid-merge; the item is flagged and the branch stays unmerged for you. Branches are never deleted or pushed.
 

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Breaking for a custom pipeline that merges:** `branch: { op: merge }` needs `accept`, the lowest review verdict it takes, and the pipeline does not load without it. The merge is refused unless a `checks` step and a code review came before it. Copy the loop from [docs/PIPELINES.md](docs/PIPELINES.md#the-merge-loop).
 - `sq run --resume <id> --decision accept` on a loop that waits on `action.success` accepts its review and runs the round it stopped at. It ended the loop without doing the actions. An accepted review does not cover failed checks.
+- A repeated review of a slice's code shows the reviewer a config or data file (`*.toml`, `*.yaml`, `*.json` and others) that changed since the last review. Those types are still left out of a slice's first review.
 - When such a loop runs out of rounds, its error names the action that failed and why, not a review verdict.
 - **If you develop squadron:** this repository now commits its `.squadron.toml`. If your clone has its own untracked one, move it away before you pull, or git refuses the update.
 

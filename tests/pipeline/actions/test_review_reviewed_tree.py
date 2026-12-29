@@ -157,6 +157,17 @@ async def test_a_later_round_after_a_review_without_a_tree_has_none(repo: Path) 
 
 
 @pytest.mark.asyncio
+async def test_a_later_round_after_a_review_with_no_usable_verdict_has_none(repo: Path) -> None:
+    first, _ = await _review(repo)
+    first.verdict = "UNKNOWN"
+    commit(repo, {"slice.py": "one = 10\n"})
+
+    later, _ = await _review(repo, first)
+
+    assert _recorded(repo, later) is None
+
+
+@pytest.mark.asyncio
 async def test_a_tree_git_cannot_give_is_left_out_with_a_warning(
     repo: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -178,7 +189,7 @@ async def test_a_comparison_git_cannot_make_keeps_the_earlier_tree(
     first, _ = await _review(repo)
     first_tree = _recorded(repo, first)
     commit(repo, {"slice.py": "one = 10\n"})
-    monkeypatch.setattr(f"{_ROUNDS}.differing_code_files", lambda *_a, **_k: None)
+    monkeypatch.setattr("squadron.review.code_content.differing_code_files", lambda *_a, **_k: None)
 
     later, _ = await _review(repo, first)
 

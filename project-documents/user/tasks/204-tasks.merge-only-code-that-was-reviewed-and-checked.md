@@ -10,8 +10,8 @@ dependencies:
 projectState: 0.26.10 released on main. Slices 196, 197 and 954 are complete. Design
   204 is committed with every decision decided; no code of this slice exists yet.
 dateCreated: 20261228
-dateUpdated: 20261229
-status: in_progress
+dateUpdated: 20261228
+status: complete
 turns: 36
 promptTokens: 5374594
 cachedTokens: 5127893
@@ -573,10 +573,18 @@ One commit: a required `accept` breaks the five pipelines until they have the lo
 
 ## Task 19 — Validation
 
-- [ ] `ruff format --check`, `ruff check` and `pyright` are clean, and the full suite passes
-- [ ] Run the LLD's Verification Walkthrough steps 1 to 4 and 6. Correct the LLD where the real output differs
+- [x] `ruff format --check`, `ruff check` and `pyright` are clean, and the full suite passes
+- [x] Run the LLD's Verification Walkthrough steps 1 to 4 and 6. Correct the LLD where the real output differs
       from the text
-- [ ] Run walkthrough step 5 last, with the work committed. The review file it saves goes into the commit
-- [ ] Every line under the LLD's Test Cases has a test
+- [x] Run walkthrough step 5 last, with the work committed. The review file it saves goes into the commit
+- [x] Every line under the LLD's Test Cases has a test
+
+Decided: the code review of step 5 was FAIL with four findings, and all four are fixed in this commit, each with
+a test: a repeated whole-slice review shows hidden files that changed, an `UNKNOWN` review vouches for nothing,
+`update` keeps an unfinished conflict resolution, and a dirty tree's message fits its caller. The LLD says so in D1,
+D2, D5 and the failure table. The pipeline's own code review reads the fixes, so no second review was run here.
+
+Decided: `tests/cli/test_review_save.py` names a plain model, because the default recipe started a real SDK process
+and the scripted reviewer never ran.
 
 **Commit**: `docs: record slice 204's walkthrough results`

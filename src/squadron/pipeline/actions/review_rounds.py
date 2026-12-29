@@ -17,9 +17,9 @@ from squadron.pipeline.actions.review_outputs import latest_review
 from squadron.pipeline.models import ActionContext, ActionResult
 from squadron.recipes.model_ref import template_takes_diff
 from squadron.review.addressed.models import concern_plus, read_findings
-from squadron.review.code_content import differing_code_files, project_prefix, range_end_tree
+from squadron.review.code_content import hidden_code_changed, range_end_tree
 from squadron.review.git_utils import EmptyScopeCase, EmptyScopeError, changed_paths, run_git
-from squadron.review.models import ReviewResult
+from squadron.review.models import ReviewResult, Verdict
 from squadron.review.rounds.changed_lines import range_end, round_exclusions
 from squadron.review.rounds.earlier import EARLIER_FINDINGS_INPUT, render_earlier_findings
 from squadron.review.rounds.gating_scope import apply_gating_scope
@@ -237,7 +237,7 @@ def reviewed_tree(
 
     Taken before the reviewer runs. A review of the step's own ``diff`` or ``files`` did not
     read the whole slice. A later round vouches for its end only when the earlier review
-    vouched for something and nothing the round leaves out of its diff changed since;
+    had a usable verdict and a tree and nothing the round leaves out of its diff changed since;
     otherwise it keeps the earlier tree, so what it did not show counts as unreviewed. A
     round of ``unreviewed`` shows all of that, so it vouches for its end.
     """
@@ -249,7 +249,7 @@ def reviewed_tree(
     changes_only = round_scope_of(context.params) is RoundScope.CHANGES
     if changes_only and plan is not None and plan.earlier is not None:
         earlier = recorded_tree(plan.earlier)
-        if earlier is None:
+        if earlier is None or plan.earlier.verdict == Verdict.UNKNOWN:
             return None
     end = range_end_tree(whole_range, context.cwd)
     if end is None:
@@ -258,7 +258,9 @@ def reviewed_tree(
             whole_range,
         )
         return None
-    if earlier is not None and _hidden_code_changed(earlier, end, template, context.cwd):
+    if earlier is not None and hidden_code_changed(
+        earlier, end, context.cwd, template.diff_exclude_patterns or []
+    ):
         return earlier
     return end
 
@@ -267,18 +269,3 @@ def recorded_tree(review: ActionResult) -> str | None:
     """The tree a review result's metadata says it vouches for."""
     tree = review.metadata.get(REVIEWED_TREE_KEY)
     return tree if isinstance(tree, str) and tree else None
-
-
-def _hidden_code_changed(earlier: str, end: str, template: ReviewTemplate, cwd: str) -> bool:
-    """Whether code a later round does not show differs between two trees; unknown is yes.
-
-    A diff with exclusions also leaves out what lies outside ``cwd``.
-    """
-    changed = differing_code_files(earlier, end, cwd)
-    if not changed:
-        return changed is None
-    shown = differing_code_files(earlier, end, cwd, also_exclude=template.diff_exclude_patterns or [])
-    prefix = project_prefix(cwd)
-    if shown is None or prefix is None:
-        return True
-    return any(path not in shown or not path.startswith(prefix) for path in changed)

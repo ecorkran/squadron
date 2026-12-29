@@ -23,7 +23,7 @@ from squadron.pipeline.loop_accept import stamp_pm_acceptance
 from squadron.pipeline.models import SKIPPED_KEY, ActionResult
 from squadron.review.addressed.judge import JudgeLegResult
 from squadron.review.code_content import unreviewed_files
-from squadron.review.models import ReviewFinding, Severity
+from squadron.review.models import ReviewFinding, Severity, Verdict
 from squadron.review.rounds.earlier import EARLIER_FINDINGS_INPUT
 from squadron.review.rounds.scope import RoundScope
 from squadron.review.saved_review import read_saved_review
@@ -303,6 +303,63 @@ async def test_without_the_files_review_in_the_run(
     earlier = None if in_run == "nothing" else first
 
     await _assert_whole_review(repo, earlier, caplog, "this run has no 'code' review")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["pyproject.toml", "slice.py"])
+async def test_a_whole_review_shows_the_hidden_files_only_when_one_changed(
+    repo: Path, name: str
+) -> None:
+    commit(repo, {"settings.yaml": "a: 1\n"})
+    await _first_review(repo)
+    commit(repo, {name: "changed = 1\n"})
+
+    result, reviewer = await _difference(repo, None)
+
+    hidden = ["pyproject.toml", "settings.yaml"] if name == "pyproject.toml" else []
+    assert [path for path in _shown(repo, reviewer) if not path.endswith(".py")] == hidden
+    assert result.metadata[REVIEWED_TREE_KEY] == tree(repo)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scope", ["changes", "whole"])
+async def test_a_new_run_shows_the_hidden_files_that_changed(repo: Path, scope: str) -> None:
+    await _first_review(repo)
+    commit(repo, {"pyproject.toml": "changed = 1\n"})
+
+    _, reviewer = await _difference(repo, None, round_scope=scope)
+
+    assert "pyproject.toml" in _shown(repo, reviewer)
+
+
+@pytest.mark.asyncio
+async def test_a_first_review_leaves_the_hidden_files_out(repo: Path) -> None:
+    commit(repo, {"pyproject.toml": "a = 1\n"})
+
+    _, reviewer = await _difference(repo, None)
+
+    assert "pyproject.toml" not in _shown(repo, reviewer)
+
+
+@pytest.mark.asyncio
+async def test_after_a_review_with_no_usable_verdict(
+    repo: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    commit(repo, {"pyproject.toml": "a = 1\n"})
+    write_review(repo, reviewed_tree=tree(repo), verdict=Verdict.UNKNOWN)
+    commit(repo, {})
+
+    await _assert_whole_review(repo, None, caplog, "has no usable verdict")
+
+
+@pytest.mark.asyncio
+async def test_an_accepted_review_with_no_usable_verdict_stands(repo: Path) -> None:
+    write_review(repo, reviewed_tree=tree(repo), verdict=Verdict.UNKNOWN, pm_accepted="20260103")
+    commit(repo, {})
+
+    result, _ = await _difference(repo, None)
+
+    assert SKIPPED_KEY in result.outputs
 
 
 @pytest.mark.asyncio

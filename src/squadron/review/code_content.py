@@ -29,7 +29,7 @@ _logger = logging.getLogger(__name__)
 DEVLOG_FILE = "DEVLOG.md"
 
 #: What is not code: the documents tree and the development log, both below the project's prefix.
-_NOT_CODE = (DOCS_ROOT, DEVLOG_FILE)
+NOT_CODE = (DOCS_ROOT, DEVLOG_FILE)
 
 # A name-only diff that lists every changed path whatever the user's git config says: no
 # renames, paths from the repository root, moved submodule pointers included.
@@ -58,7 +58,7 @@ def is_code_path(repo_path: str, prefix: str) -> bool:
     """Whether ``repo_path`` (from the repository root) is a code file of the project at ``prefix``."""
     return not any(
         repo_path == f"{prefix}{excluded}" or repo_path.startswith(f"{prefix}{excluded}/")
-        for excluded in _NOT_CODE
+        for excluded in NOT_CODE
     )
 
 
@@ -82,7 +82,7 @@ def differing_code_files(
         return None
     pathspecs = [
         ":(top)",
-        *(f":(top,exclude,literal){prefix}{excluded}" for excluded in _NOT_CODE),
+        *(f":(top,exclude,literal){prefix}{excluded}" for excluded in NOT_CODE),
         *(f":(exclude){pattern}" for pattern in also_exclude),
     ]
     done = run_git([*_NAME_ONLY_DIFF, tree_a, tree_b, "--", *pathspecs], cwd=cwd)
@@ -95,6 +95,21 @@ def differing_code_files(
         )
         return None
     return [path for path in done.stdout.split("\0") if path]
+
+
+def hidden_code_changed(earlier: str, end: str, cwd: str, hidden: Sequence[str]) -> bool:
+    """Whether code a diff without the ``hidden`` patterns leaves out differs; unknown is yes.
+
+    A diff with exclusions also leaves out what lies outside ``cwd``.
+    """
+    changed = differing_code_files(earlier, end, cwd)
+    if not changed:
+        return changed is None
+    shown = differing_code_files(earlier, end, cwd, also_exclude=hidden)
+    prefix = project_prefix(cwd)
+    if shown is None or prefix is None:
+        return True
+    return any(path not in shown or not path.startswith(prefix) for path in changed)
 
 
 def missing_files(tree: str, files: Sequence[str], cwd: str) -> list[str] | None:

@@ -26,10 +26,12 @@ from squadron.pipeline.git_ops import (
     read_integration_target,
 )
 from squadron.pipeline.merge_gate import merged_branch_problems
-from squadron.review.git_utils import run_git
+from squadron.review.git_utils import DiffRangeUnresolvedError, run_git, snapshot_working_tree
 from squadron.review.persistence import CfClientProtocol
 
 _logger = logging.getLogger(__name__)
+
+_RERUN = "resume the run or repeat this command"
 
 
 @dataclass(frozen=True)
@@ -65,7 +67,7 @@ def update_slice_branch(
     _abort_interrupted_merge(current, other=target if current == branch else branch, cwd=cwd)
 
     if is_in_target(branch, target, cwd):
-        require_clean_tree(cwd, slice_index)
+        require_clean_tree(cwd, _RERUN)
         if problems := merged_branch_problems(slice_index, None, cwd, cf_client):
             raise merged_without_proof(slice_index, target, problems)
         if current != target:
@@ -74,7 +76,7 @@ def update_slice_branch(
 
     if current == target:
         # A run was cut off between the checkout of the target and the merge.
-        require_clean_tree(cwd, slice_index)
+        require_clean_tree(cwd, _RERUN)
         checkout(["checkout", branch], cwd, current)
     work = read_round_work(slice_index, cwd, cf_client)
     commit_round_work(work, slice_index, branch, cwd, writers)
@@ -84,7 +86,11 @@ def update_slice_branch(
 
 
 def _abort_interrupted_merge(current: str, *, other: str, cwd: str) -> None:
-    """Abort a merge of ``other`` into ``current`` that a kill cut off; refuse any other merge."""
+    """Abort a merge of ``other`` into ``current`` that a kill cut off; refuse any other merge.
+
+    A person who resolves a conflict leaves the same ``MERGE_HEAD``, so a merge is aborted only
+    while the files are as git's own merge left them: then nothing of anyone's is lost.
+    """
     merging = run_git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], cwd=cwd)
     if merging is None or merging.returncode not in (0, 1):
         detail = merging.stderr.strip() if merging is not None else "git timed out"
@@ -97,6 +103,11 @@ def _abort_interrupted_merge(current: str, *, other: str, cwd: str) -> None:
             f"another merge is in progress on {current}: {merging.stdout.strip()}. "
             "Finish or abort it, then rerun."
         )
+    if not _is_automatic_merge(other, cwd):
+        raise GitEnvironmentError(
+            f"an unfinished merge of {other} into {current} holds changes git did not make. "
+            f"Finish it with `git commit` or drop it with `git merge --abort`, then {_RERUN}."
+        )
     aborted = run_git(["merge", "--abort"], cwd=cwd)
     if aborted is None or aborted.returncode != 0:
         detail = aborted.stderr.strip() if aborted is not None else "git timed out"
@@ -104,3 +115,23 @@ def _abort_interrupted_merge(current: str, *, other: str, cwd: str) -> None:
         _logger.error(message)
         raise GitStateUnknownError(message)
     _logger.warning("aborted an interrupted merge of %s into %s", other, current)
+
+
+def _is_automatic_merge(other: str, cwd: str) -> bool:
+    """Whether the files are what git makes of merging ``other`` into ``HEAD``; unknown is no."""
+    try:
+        files = snapshot_working_tree(cwd)
+    except (DiffRangeUnresolvedError, OSError) as exc:
+        _logger.warning("cannot tell whether the unfinished merge was edited: %s", exc)
+        return False
+    return files == automatic_merge_tree(other, cwd)
+
+
+def automatic_merge_tree(other: str, cwd: str) -> str | None:
+    """The tree git's merge of ``other`` into ``HEAD`` gives, conflict markers included."""
+    done = run_git(["merge-tree", "--write-tree", "HEAD", other], cwd=cwd)
+    if done is None or done.returncode not in (0, 1):  # 1: there are conflicts
+        detail = done.stderr.strip() if done is not None else "git timed out"
+        _logger.warning("git cannot repeat the merge of %s: %s", other, detail)
+        return None
+    return done.stdout.partition("\n")[0].strip() or None

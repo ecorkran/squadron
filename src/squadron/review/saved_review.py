@@ -13,6 +13,7 @@ from typing import TypedDict, cast
 from squadron.documents.frontmatter import parse_frontmatter, split_document
 from squadron.documents.schema import DocType
 from squadron.review.frontmatter_usage import frontmatter_text
+from squadron.review.models import Verdict
 from squadron.review.persistence import REVIEWED_TREE_FIELD, REVIEWS_DIR, SliceInfo
 from squadron.review.template_inputs import review_artifact_stems
 from squadron.review.templates import BuiltinReviewTemplate
@@ -95,6 +96,17 @@ def read_saved_review(path: Path) -> SavedReview:
         outcomes_error=None,
         untrusted_text=list(UNTRUSTED_TEXT_KEYS),
     )
+
+
+def vouched_tree(review: SavedReview) -> str | None:
+    """The tree ``review`` vouches for, or ``None``.
+
+    A review with no usable verdict read nothing anyone can rely on, unless the Project
+    Manager accepted it.
+    """
+    if review["verdict"] == Verdict.UNKNOWN and review["pm_accepted"] is None:
+        return None
+    return review["reviewed_tree"]
 
 
 def _file_text(path: Path) -> str:

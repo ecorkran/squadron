@@ -4,7 +4,7 @@ project: squadron
 initiative: 380
 dateCreated: 20260912
 dateUpdated: 20261228
-status: in_progress
+status: complete
 archIndex: 380
 component: pull-request-workflow
 ---

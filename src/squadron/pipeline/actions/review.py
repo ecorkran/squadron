@@ -51,6 +51,7 @@ from squadron.pipeline.actions.review_unreviewed import (
     plan_unreviewed,
     showing_every_file,
     skipped_review,
+    whole_slice_template,
 )
 from squadron.pipeline.actions.tool_support import (
     RULES_CONTENT_KEY,
@@ -376,6 +377,10 @@ class ReviewAction:
                 return skipped_review(context, NOTHING_UNREVIEWED)
             if round_plan.is_later:
                 template = showing_every_file(template)
+        if whole_range and slice_info is not None and not (round_plan and round_plan.is_later):
+            template = await asyncio.to_thread(
+                whole_slice_template, context, template, slice_info, whole_range
+            )
         if round_plan is not None and round_plan.is_later:
             part_inputs = [later_round_inputs(part, round_plan) for part in part_inputs]
         # Before any reviewer runs, so it names what the reviewer is sent.

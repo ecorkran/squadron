@@ -23,12 +23,14 @@ from squadron.pipeline.git_ops import read_integration_target
 from squadron.pipeline.models import SKIPPED_KEY, ActionContext, ActionResult
 from squadron.review.code_content import difference_base_tree, range_end_tree, unreviewed_files
 from squadron.review.persistence import SliceInfo
+from squadron.review.repeat_review import template_for_whole_slice
 from squadron.review.rounds.scope import ROUND_SCOPE_KEY, RoundScope
 from squadron.review.saved_review import (
     SavedReview,
     SavedReviewError,
     code_review_path,
     read_saved_review,
+    vouched_tree,
 )
 from squadron.review.templates import BuiltinReviewTemplate, ReviewTemplate
 
@@ -58,9 +60,10 @@ def plan_unreviewed(
         saved = read_saved_review(code_review_path(info, cwd))
     except SavedReviewError as exc:
         return first_round(whole_range, context, str(exc))
-    reviewed = saved["reviewed_tree"]
+    reviewed = vouched_tree(saved)
     if reviewed is None:
-        return first_round(whole_range, context, f"{saved['review_file']} names no reviewed tree")
+        lack = "names no reviewed tree" if saved["reviewed_tree"] is None else "has no usable verdict"
+        return first_round(whole_range, context, f"{saved['review_file']} {lack}")
     branch = range_end_tree(whole_range, cwd)
     if branch is None:
         return first_round(whole_range, context, f"the range {whole_range!r} has no tree at its end")
@@ -123,6 +126,18 @@ def _matching_review(
 def showing_every_file(template: ReviewTemplate) -> ReviewTemplate:
     """``template`` without its hidden file types: the difference is shown whole (D2)."""
     return dataclasses.replace(template, diff_exclude_patterns=None)
+
+
+def whole_slice_template(
+    context: ActionContext, template: ReviewTemplate, info: SliceInfo, whole_range: str
+) -> ReviewTemplate:
+    """``template`` for a round that reviews the whole slice, in place of any earlier review."""
+    if template.name != BuiltinReviewTemplate.CODE:
+        return template
+    if any(context.params.get(key) is not None for key in OWN_SUBJECT_PARAMS):
+        return template
+    end = range_end_tree(whole_range, context.cwd)
+    return template_for_whole_slice(template, code_review_path(info, context.cwd), end, context.cwd)
 
 
 def skipped_review(context: ActionContext, reason: str) -> ActionResult:

@@ -258,6 +258,45 @@ class TestInterruptedRuns:
         self._assert_aborted(repo, caplog)
         assert subjects(repo, BRANCH).count(CATCH_UP) == 1
 
+    def test_a_conflict_nobody_touched_is_aborted(
+        self, repo: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        commit(repo, {"shared.py": "shared = 2\n"})
+        commit_on_main(repo, {"shared.py": "shared = 3\n"})
+        _merge(repo, "main")
+
+        result = _update(repo)  # the catch-up then meets the same conflict
+
+        assert result.outputs[FAILURE_OUTPUT] == BranchFailure.CONFLICT
+        self._assert_aborted(repo, caplog)
+
+    @pytest.mark.parametrize("staged", [False, True])
+    def test_a_resolution_in_progress_is_refused_and_kept(self, repo: Path, staged: bool) -> None:
+        commit(repo, {"shared.py": "shared = 2\n"})
+        commit_on_main(repo, {"shared.py": "shared = 3\n"})
+        _merge(repo, "main")
+        write(repo, {"shared.py": "shared = 23\n"})
+        if staged:
+            run_test_git(repo, "add", "shared.py")
+
+        with pytest.raises(GitEnvironmentError, match="git commit.*git merge --abort"):
+            _update(repo)
+
+        assert (repo / "shared.py").read_text() == "shared = 23\n"
+        assert (repo / ".git" / "MERGE_HEAD").exists()
+
+    def test_a_merge_git_cannot_repeat_is_refused_and_kept(
+        self, repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        commit_on_main(repo, {"other.py": "x = 1\n"})
+        _merge(repo, "--no-ff", "--no-commit", "main")
+        monkeypatch.setattr("squadron.pipeline.branch_update.automatic_merge_tree", lambda *_args: None)
+
+        with pytest.raises(GitEnvironmentError, match="git merge --abort"):
+            _update(repo)
+
+        assert (repo / ".git" / "MERGE_HEAD").exists()
+
     def test_another_merge_is_refused_and_kept(self, repo: Path) -> None:
         run_test_git(repo, "checkout", "-q", "-b", "elsewhere", "main")
         commit(repo, {"else.py": "x = 1\n"})
@@ -295,8 +334,10 @@ class TestInterruptedRuns:
         run_test_git(repo, "checkout", "-q", "main")
         write(repo, {"shared.py": "shared = 2\n"})
 
-        with pytest.raises(GitEnvironmentError, match="shared.py"):
+        with pytest.raises(GitEnvironmentError, match="shared.py") as raised:
             _update(repo)
+
+        assert "phase 6" not in str(raised.value)
 
 
 class TestAlreadyMerged:
