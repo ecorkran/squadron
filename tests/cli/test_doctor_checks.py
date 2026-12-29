@@ -33,6 +33,7 @@ from squadron.cli.commands.doctor_checks import (
     check_github_cli,
     check_github_cli_hosts_file,
     check_models_toml,
+    check_project_checks,
     check_project_env,
     check_provider_profiles,
     check_providers_toml,
@@ -830,3 +831,26 @@ def test_codex_provider_missing_distribution_warns_actionably(
 def test_run_all_checks_includes_codex_provider_row() -> None:
     (row,) = [r for r in run_all_checks() if r.name == "codex provider"]
     assert "check failed" not in row.detail
+
+
+# --- the project's checks (slice 204) ---
+
+
+@pytest.mark.parametrize(
+    ("commands", "status", "detail"),
+    [
+        (["a", "b"], CheckStatus.OK, "2 command(s)"),
+        ([], CheckStatus.WARN, "none configured (checks.commands)"),
+        ("checks.commands is in a file git ignores", CheckStatus.WARN, "git ignores"),
+    ],
+)
+def test_project_checks_row(commands: list[str] | str, status: CheckStatus, detail: str) -> None:
+    row = check_project_checks(commands)
+    assert (row.status, row.required) == (status, False)
+    assert detail in row.detail
+    assert (row.fix_hint is None) is (status is CheckStatus.OK)
+
+
+def test_setup_has_no_project_checks_row() -> None:
+    assert "project checks" not in {row.name for row in run_all_checks()}
+    assert "project checks" in {row.name for row in run_all_checks(check_commands=[])}

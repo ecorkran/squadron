@@ -10,9 +10,11 @@ from pathlib import Path
 import pytest
 
 from squadron.pipeline.batch_report import BatchReport
+from squadron.pipeline.checks import CommandResult
 from squadron.pipeline.control_params import RUN_UNTIL
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.loader import project_pipelines_dir
+from squadron.pipeline.models import SKIPPED_KEY
 from squadron.pipeline.owned_record import RUNNING_STATUS
 from squadron.pipeline.pause_kind import CheckpointKind
 from squadron.pipeline.resume_options import resume_options
@@ -195,10 +197,117 @@ def test_every_untrusted_path_is_a_key_a_document_can_have(sm: StateManager) -> 
         "checkpoint": _document(sm, paused),
         "unfinished_pause": _document(sm, _orphaned(paused), RunLiveness.ORPHANED),
         "failure": _document(sm, sm.load(failed_id)),
+        "checks": _document(sm, _with_checks(paused, _FAILED_CHECKS)),
     }
 
-    assert len(UNTRUSTED_TEXT) == len(set(UNTRUSTED_TEXT)) == 10
+    assert len(UNTRUSTED_TEXT) == len(set(UNTRUSTED_TEXT)) == 12
     for path in UNTRUSTED_TEXT:
         parent, key = path.split(".")
         assert documents[parent]["untrusted_text"] == list(UNTRUSTED_TEXT)
         assert key in _object(documents[parent], parent)
+
+
+# --- the project's checks (slice 204) ---
+
+_FAILED_CHECKS: dict[str, object] = {
+    "action_type": "checks",
+    "success": False,
+    "error": "checks failed: `unit` (exit code 1)",
+    "outputs": {
+        "status": "failed",
+        "commands": [
+            CommandResult(
+                command=command, exit_code=code, started=True, error=None, output_tail=f"{command}!"
+            ).model_dump(mode="json")
+            for command, code in (("lint", 0), ("unit", 1))
+        ],
+    },
+}
+
+
+def _with_checks(state: RunState, *rounds: dict[str, object]) -> RunState:
+    """*state* with one more loop round for each checks action of *rounds*."""
+    step = state.completed_steps[-1]
+    actions = [[action] for action in rounds]
+    earlier = [*step.prior_round_results, step.action_results, *actions[:-1]]
+    changed = step.model_copy(
+        update={
+            "prior_round_results": earlier,
+            "action_results": actions[-1],
+            "iteration": step.iteration + len(actions),
+        }
+    )
+    return state.model_copy(update={"completed_steps": [*state.completed_steps[:-1], changed]})
+
+
+@pytest.fixture
+def exhausted(sm: StateManager) -> RunState:
+    return sm.load(paused_run(sm, CheckpointKind.LOOP_EXHAUSTED)[0])
+
+
+def test_failed_checks_come_with_the_output_of_what_failed(
+    sm: StateManager, exhausted: RunState
+) -> None:
+    state = _with_checks(exhausted, _FAILED_CHECKS)
+
+    document = _document(sm, state)
+
+    assert document["checks"] == {
+        "status": "failed",
+        "step": exhausted.completed_steps[-1].step_name,
+        "round": state.completed_steps[-1].iteration,
+        "error": "checks failed: `unit` (exit code 1)",
+        "commands": [
+            {"command": "lint", "passed": True, "reason": None, "output_tail": None},
+            {
+                "command": "unit",
+                "passed": False,
+                "reason": "exit code 1",
+                "output_tail": "unit!",
+            },
+        ],
+    }
+    assert {"checks.error", "checks.commands"} <= set(UNTRUSTED_TEXT)
+
+
+def test_a_loop_held_by_its_checks_says_that_accepting_does_not_cover_them(
+    sm: StateManager, exhausted: RunState
+) -> None:
+    options = _document(sm, _with_checks(exhausted, _FAILED_CHECKS))["resume_options"]
+
+    assert isinstance(options, list)
+    assert [option["action"] for option in options] == ["resume", "accept"]
+    assert "checks must still pass" in options[1]["description"]
+
+
+def test_checks_that_could_not_run_say_why(sm: StateManager, exhausted: RunState) -> None:
+    failed: dict[str, object] = {
+        "action_type": "checks",
+        "success": False,
+        "error": "checks did not run: git ignores the file",
+        "outputs": {},
+    }
+
+    checks = _object(_document(sm, _with_checks(exhausted, failed)), "checks")
+
+    assert (checks["status"], checks["commands"]) == ("not_run", [])
+    assert checks["error"] == "checks did not run: git ignores the file"
+
+
+def test_a_skipped_check_does_not_hide_the_last_one_that_ran(
+    sm: StateManager, exhausted: RunState
+) -> None:
+    skipped: dict[str, object] = {
+        "action_type": "checks",
+        "success": True,
+        "outputs": {SKIPPED_KEY: "already merged"},
+    }
+    state = _with_checks(exhausted, _FAILED_CHECKS, skipped)
+
+    checks = _object(_document(sm, state), "checks")
+
+    assert (checks["status"], checks["round"]) == ("failed", state.completed_steps[-1].iteration - 1)
+
+
+def test_a_run_that_had_no_checks_has_none(sm: StateManager, exhausted: RunState) -> None:
+    assert _document(sm, exhausted)["checks"] is None

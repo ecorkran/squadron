@@ -182,7 +182,9 @@ CHECK_RUN = ToolSpec(
         f"{MAX_WAIT_S}) for it to end. The outcome timed_out means that it is still running; "
         "liveness then says whether its process is there. When a run is paused, checkpoint has "
         "the reason and resume_options the ways to go on. Each entry of reviews names its file in "
-        "path, for read_review. If the call fails with directory_unknown, the run is an old one "
+        "path, for read_review. checks says how the project's own commands, which a merge needs, "
+        "last went, with a failed one's output: fix the cause and resume; accepting a review does "
+        "not cover them. If the call fails with directory_unknown, the run is an old one "
         f"that did not record its directory: give it as directory. {JUDGE_MODEL_TEXT}"
     ),
     arguments=CheckRunArguments,
@@ -202,6 +204,7 @@ CHECK_RUN = ToolSpec(
         "resume_options",
         "unfinished_pause",
         "reviews",
+        "checks",
         "untrusted_text",
     ),
     hints=READ_ONLY,

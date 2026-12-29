@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 
+from squadron.pipeline.actions import ActionType
 from squadron.pipeline.batch_report import ItemDecision
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.failure_kind import FailureKind
@@ -23,7 +24,7 @@ from squadron.pipeline.pause_kind import (
 )
 from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.run_resume import ResumeKind, ResumePoint
-from squadron.pipeline.state import CheckpointState, RunState
+from squadron.pipeline.state import CheckpointState, RunState, StepState
 from squadron.pipeline.steps import StepTypeName
 
 _INSTRUCTIONS = "--instructions"
@@ -76,6 +77,11 @@ _ARGUMENTS: dict[ResumeAction, tuple[str | None, str | None]] = {
 
 _RESUME, _ANSWER, _ACCEPT = ResumeAction.RESUME, ResumeAction.ANSWER, ResumeAction.ACCEPT
 _PLAIN_RESUME = (_Offer(_RESUME, "Resume the run"),)
+#: A paused merge loop: accepting its review never covers its failed checks.
+_MERGE_LOOP = (
+    _Offer(_RESUME, "Run the round again, once the cause is fixed"),
+    _Offer(_ACCEPT, "Accept the review and run the round again; the checks must still pass"),
+)
 _COST_CAP = (_Offer(_RESUME, "Resume and spend up to the cost cap again"),)
 _OPEN_ITEMS = (_Offer(ResumeAction.RETRY_FLAGGED, "Retry the flagged and unfinished items"),)
 
@@ -131,9 +137,15 @@ def _offers(state: RunState, resume: ResumePoint) -> tuple[_Offer, ...]:
         return _COST_CAP if _hit_cost_cap(state) else _PLAIN_RESUME
     if kind is CheckpointKind.NOT_CONVERGING and _split_advised(recorded):
         return ()
+    if kind is CheckpointKind.LOOP_EXHAUSTED and step is not None and _runs_checks(step):
+        return _MERGE_LOOP
     # `sq run` refuses `--decision accept` for a step that is not a loop.
     is_loop = step is not None and step.step_type == StepTypeName.LOOP
     return tuple(o for o in PAUSE_OFFERS[kind] if is_loop or o.action is not _ACCEPT)
+
+
+def _runs_checks(step: StepState) -> bool:
+    return any(action.get("action_type") == ActionType.CHECKS for action in step.action_results)
 
 
 def _hit_cost_cap(state: RunState) -> bool:

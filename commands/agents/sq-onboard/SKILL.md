@@ -25,6 +25,8 @@ name.
 
 ### Step: handoff
 
+First, for a project with code, look for `checks.commands` in `<dir>/.squadron.toml`. Without it, pipelines merge slices whose tests nobody ran. If it is missing, propose the project's own format, lint, type and test commands and, when the user agrees, set them up as `docs/PIPELINES.md`, "Setting up the checks", says: https://github.com/ecorkran/squadron/blob/main/docs/PIPELINES.md#setting-up-the-checks
+
 Print the `notices` from the JSON exactly as given. Then run the command that `next.handoff`
 names: `cf-onboard` means run `/cf:onboard`, and `cf-next` means run `cf next`. That command takes
 over from here: do not run `sq onboard` again.

@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import cast
 
 from squadron.config.keys import CHECKS_COMMANDS_KEY, CHECKS_TIMEOUT_KEY
 from squadron.config.manager import get_positive_int_config, read_check_commands
@@ -16,6 +18,7 @@ from squadron.core.process_runner import SubprocessRunner
 from squadron.pipeline.actions import ActionType, register_action
 from squadron.pipeline.checks import (
     ChecksRecord,
+    CommandResult,
     read_record,
     record_path,
     reusable,
@@ -112,6 +115,12 @@ def _path_text(cwd: str) -> str:
         return str(record_path(cwd))
     except OSError:
         return "(no git directory)"  # the write's own error already says why
+
+
+def command_results(outputs: Mapping[str, object]) -> list[CommandResult]:
+    """The commands a checks action's *outputs* report; empty when it ran none."""
+    raw = cast("list[object]", outputs.get(COMMANDS_OUTPUT, []))
+    return [CommandResult.model_validate(item) for item in raw]
 
 
 def _outputs(outcome: _Outcome) -> dict[str, object]:
