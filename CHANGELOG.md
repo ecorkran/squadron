@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- `sq run fix` no longer gives its agent issue text written by people outside the project. It refuses an issue opened by someone who is not an owner, member or collaborator, and leaves such people's comments out. Add `-p outside-text=use` to include them after you have read them. The run also lists the paths a fix committed. See [docs/PIPELINES.md](docs/PIPELINES.md#fix) (#328).
+
 ### Fixed
 - A design, task or architecture file written with frontmatter that does not parse no longer fails the run straight away: the agent is sent the parser's error once to correct it. If the run still fails, the message says what is wrong and on which line (#442).
 

@@ -18,7 +18,7 @@ typecheck and test the code, and what a change must satisfy before it is done.
 - Do not commit. The pipeline makes the one commit from your report.
 - Do not push the branch the fix is made on or the project's target branch, and do not
   switch or create branches.
-- Do not fetch or look up the issue anywhere. Its full text is given below.
+- Do not fetch or look up the issue anywhere. What you are to work from is given below.
 - Leave the working tree with exactly the changes the fix needs, and nothing else.
 - Report `blocked` only when the fix needs one of: spending money beyond what is
   authorized; credentials or access you do not have; a deploy, a release, or a merge or

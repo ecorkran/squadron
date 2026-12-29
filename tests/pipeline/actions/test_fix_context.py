@@ -22,6 +22,7 @@ from squadron.pipeline.fix_keys import (
     ISSUE_NUMBER_KEY,
     ISSUE_SOURCE_KEY,
     ISSUE_TEXT_SHA256_KEY,
+    LEFT_OUT_COMMENTERS_KEY,
     START_BRANCH_KEY,
     START_HEAD_KEY,
     CommitTo,
@@ -285,3 +286,38 @@ async def test_no_served_remote_fails_the_action(
     assert not result.success
     assert "cannot fetch issue #301" in (result.error or "")
     assert logging.ERROR in [record.levelno for record in caplog.records]
+
+
+# --- text by people outside the project (#328) ---
+
+
+async def _run_fetched(repo: Path, tmp_path: Path, **params: object) -> ActionResult:
+    add_github_remote(repo)
+    host = FakeHost(issue=snapshot(bob_by_insider=False))
+    context = _context(repo, tmp_path, **{"issue-file": "", **params})
+    return await FixContextAction(loader=loader_for(host)).execute(context)
+
+
+async def test_an_outsiders_comment_stays_out_when_the_param_is_not_given(
+    temp_git_repo: Path, tmp_path: Path
+) -> None:
+    result = await _run_fetched(temp_git_repo, tmp_path)
+
+    assert result.success, result.error
+    assert "early" in str(result.outputs["stdout"])
+    assert "## Comment by bob" not in str(result.outputs["stdout"])
+    assert result.outputs[LEFT_OUT_COMMENTERS_KEY] == ["bob"]
+
+
+async def test_outside_text_use_reaches_the_loader(temp_git_repo: Path, tmp_path: Path) -> None:
+    result = await _run_fetched(temp_git_repo, tmp_path, **{"outside-text": "use"})
+
+    assert "## Comment by bob" in str(result.outputs["stdout"])
+    assert result.outputs[LEFT_OUT_COMMENTERS_KEY] == []
+
+
+async def test_an_unknown_outside_text_value_is_refused(temp_git_repo: Path, tmp_path: Path) -> None:
+    result = await _run_fetched(temp_git_repo, tmp_path, **{"outside-text": "yes"})
+
+    assert result.success is False
+    assert "outside-text must be one of refuse, use" in (result.error or "")

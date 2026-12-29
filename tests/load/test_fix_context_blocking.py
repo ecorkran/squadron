@@ -22,7 +22,7 @@ from squadron.codehost.protocol import CodeHost
 from squadron.core.process_runner import SubprocessRunner
 from squadron.pipeline.actions.fix_context import FixContextAction
 from squadron.pipeline.fix_issue import IssueText, IssueTextLoader
-from squadron.pipeline.fix_keys import CommitTo, IssueSource
+from squadron.pipeline.fix_keys import CommitTo, IssueSource, OutsideText
 from squadron.pipeline.models import ActionContext
 from tests.pipeline.fix_fetch_helpers import add_github_remote, snapshot
 
@@ -40,7 +40,14 @@ MAX_CONCURRENT_SECONDS = BLOCK_SECONDS * 2
 class _BlockingLoader:
     """An issue loader that blocks its calling thread, as a slow disk or host would."""
 
-    def load(self, issue_number: int, issue_file: str, io_dir: Path | None, cwd: str) -> IssueText:
+    def load(
+        self,
+        issue_number: int,
+        issue_file: str,
+        io_dir: Path | None,
+        cwd: str,
+        outside_text: OutsideText,
+    ) -> IssueText:
         time.sleep(BLOCK_SECONDS)
         return IssueText("issue text", IssueSource.FILE, "0" * 64)
 

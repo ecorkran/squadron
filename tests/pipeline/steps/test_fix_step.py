@@ -32,7 +32,8 @@ def test_step_type_is_registered_under_its_name() -> None:
 
 def test_known_keys() -> None:
     # "review" joined the keys in slice 429 D4.
-    assert FixStepType().known_keys == {"issue", "model", "issue-file", "commit-to", "review"}
+    keys = {"issue", "model", "issue-file", "commit-to", "outside-text", "review"}
+    assert FixStepType().known_keys == keys
 
 
 @pytest.mark.parametrize("issue", ["301", "#301", 301, " #7 "])
@@ -54,6 +55,7 @@ def test_placeholders_are_accepted_for_every_param() -> None:
             "model": "{model}",
             "issue-file": "{issue-file}",
             "commit-to": "{commit-to}",
+            "outside-text": "{outside-text}",
         }
     )
     assert FixStepType().validate(config) == []
@@ -67,6 +69,14 @@ def test_malformed_commit_to_and_issue_file_are_checked_now() -> None:
 @pytest.mark.parametrize("commit_to", ["target", "current"])
 def test_valid_commit_to(commit_to: str) -> None:
     assert FixStepType().validate(_valid(**{"commit-to": commit_to})) == []
+
+
+def test_outside_text_is_checked_and_reaches_the_context_action() -> None:
+    errors = FixStepType().validate(_valid(**{"outside-text": "yes"}))
+    assert [e.field for e in errors] == ["outside-text"]
+
+    actions = FixStepType().expand(_valid(**{"outside-text": "use"}))
+    assert actions[0][1]["outside-text"] == "use"
 
 
 def test_invalid_commit_to_is_an_error() -> None:
@@ -136,6 +146,7 @@ def test_builtin_fix_pipeline_loads_and_passes_strict_validation() -> None:
         "model": "sonnet",
         "issue-file": "",
         "commit-to": "target",
+        "outside-text": "refuse",
     }
     assert [step.step_type for step in definition.steps] == ["fix"]
     assert validate_pipeline(definition, strict=True, cwd=".") == []

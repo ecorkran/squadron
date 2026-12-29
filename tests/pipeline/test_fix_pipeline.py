@@ -198,6 +198,8 @@ async def test_a_valid_fix_makes_one_commit_and_records_the_run(
     assert context_result.outputs[COMMIT_TO_KEY] == "current"
     assert dispatch_result.success
     assert commit_result.outputs["committed"] is True
+    committed = run_test_git(temp_git_repo, "show", "--name-only", "--format=", "HEAD").split()
+    assert commit_result.outputs["committed_paths"] == committed
     assert agent.received_prompt == context_result.outputs["stdout"]
     persisted = _persisted_actions(tmp_path, run_id)
     assert persisted[0]["outputs"] == context_result.outputs

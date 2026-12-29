@@ -56,6 +56,8 @@ _logger = logging.getLogger(__name__)
 
 # The ``sha`` output of a commit that landed but whose new HEAD could not be read.
 UNKNOWN_SHA = "unknown"
+# The output naming the paths a fix commit holds.
+COMMITTED_PATHS_KEY = "committed_paths"
 
 # Commits that belong on the integration target; code and DEVLOG commits go on the slice branch.
 _PLANNING_SUBJECTS = frozenset({CommitSubject.DESIGN, CommitSubject.TASKS, CommitSubject.ARCHITECTURE})
@@ -227,16 +229,17 @@ class CommitAction:
             sha = UNKNOWN_SHA
         else:
             sha = sha_result.stdout.strip()
-        return ActionResult(
-            success=True,
-            action_type=self.action_type,
-            outputs={
-                "committed": True,
-                "sha": sha,
-                "message": message,
-                **commit_target_outputs(target),
-            },
-        )
+        outputs: dict[str, object] = {
+            "committed": True,
+            "sha": sha,
+            "message": message,
+            **commit_target_outputs(target),
+        }
+        if literal_paths:
+            # A fix: whoever reads the run sees what the issue's text led to (#328).
+            outputs[COMMITTED_PATHS_KEY] = list(plan.paths)
+            _logger.warning("commit: %d path(s) in the fix: %s", len(plan.paths), ", ".join(plan.paths))
+        return ActionResult(success=True, action_type=self.action_type, outputs=outputs)
 
     def _warn_left_out(self, context: ActionContext, plan: CommitPlan) -> None:
         if plan.left_out:

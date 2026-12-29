@@ -184,12 +184,23 @@ def to_optional_timestamp(payload: Mapping[str, Any], key: str, argv: Sequence[s
     return to_timestamp(payload, key, argv)
 
 
+#: GitHub's ``authorAssociation`` values for people a repository's owner let in. The
+#: others (``CONTRIBUTOR``, ``NONE`` and so on) are open to anyone.
+_INSIDER_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+
+
+def _by_insider(node: Mapping[str, Any]) -> bool:
+    """Whether an insider wrote *node*; a node that does not say counts as an outsider's."""
+    return node.get("viewerDidAuthor") is True or node.get("authorAssociation") in _INSIDER_ASSOCIATIONS
+
+
 def to_issue_comment(node: Mapping[str, Any]) -> IssueComment:
     """Build an issue comment from a GraphQL comment node."""
     argv = ("gh", "graphql")
     return IssueComment(
         # A deleted account's comments carry a null author.
         author_login=_nested_str(node, "author", "login") or DELETED_AUTHOR_LOGIN,
+        by_insider=_by_insider(node),
         body=str(node.get("body") or ""),
         created_at=to_timestamp(node, "createdAt", argv),
         last_edited_at=to_optional_timestamp(node, "lastEditedAt", argv),
@@ -207,6 +218,8 @@ def to_issue_snapshot(
     return IssueSnapshot(
         locator=locator,
         number=require_int(issue, "number", argv),
+        author_login=_nested_str(issue, "author", "login") or DELETED_AUTHOR_LOGIN,
+        by_insider=_by_insider(issue),
         title=require_str(issue, "title", argv),
         body=require_str(issue, "body", argv),
         created_at=to_timestamp(issue, "createdAt", argv),

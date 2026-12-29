@@ -9,7 +9,13 @@ from __future__ import annotations
 from squadron.pipeline.commit_plan import CommitSubject
 from squadron.pipeline.fix_branch import DETACHED_MESSAGE
 from squadron.pipeline.fix_git import SUBPROCESS_GIT, FixGit
-from squadron.pipeline.fix_keys import COMMIT_TO_PARAM, ISSUE_FILE_PARAM, ISSUE_PARAM
+from squadron.pipeline.fix_keys import (
+    COMMIT_TO_PARAM,
+    ISSUE_FILE_PARAM,
+    ISSUE_PARAM,
+    OUTSIDE_TEXT_PARAM,
+    OutsideText,
+)
 from squadron.pipeline.git_ops import DETACHED_HEAD
 
 # The harness replaces this with the temp file the session writes its final report to.
@@ -36,6 +42,9 @@ def fix_context_args(config: dict[str, object]) -> list[str]:
     issue_file = config.get(ISSUE_FILE_PARAM)
     if issue_file:
         args += ["--issue-file", str(issue_file)]
+    outside_text = config.get(OUTSIDE_TEXT_PARAM)
+    if outside_text and outside_text != OutsideText.REFUSE:
+        args += ["--outside-text", str(outside_text)]
     return [*args, "--commit-to", _required(config, COMMIT_TO_PARAM)]
 
 
