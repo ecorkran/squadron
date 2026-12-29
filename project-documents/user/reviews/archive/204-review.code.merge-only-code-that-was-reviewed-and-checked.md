@@ -3,11 +3,9 @@ docType: review
 layer: project
 reviewType: code
 slice: merge-only-code-that-was-reviewed-and-checked
-targetKind: slice
-rulesSource: project
 projectRules: [general.md, python.md, sql.md, testing.md]
 project: squadron
-verdict: FAIL
+verdict: CONCERNS
 verdictSource: derived
 sourceDocument: project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md
 aiModel: sonnet-high-behavior
@@ -16,100 +14,118 @@ recipeComplete: true
 status: complete
 dateCreated: 20261228
 dateUpdated: 20261228
-reviewedSha: 6b7cf6769bfef8d85e46752a1097321ade59e8d5
-reviewedTree: 6bb94c02d43c46101e98d8993180cc081594692e
-reviewedBlob: ad60b68d147acbd35c6d200c422d8f067f63907f
+reviewedSha: 2d4f496df8c8a79010a2376fe898a59f26cfe3a0
+reviewedBlob: 5afc4505af1bbadd46ebe503af86e9f7d8f4fb91
 reviewedBlobCurrent: true
-parentBlob: 285f3cba06d8c07ce615ead98158f5748f8bda01
+parentBlob: 7e29832e264483ec7ff3714bae45c370542a9433
 parentBlobCurrent: true
 injected: []
 filesRead:
-  - "src/squadron/pipeline/branch_commits.py"
   - "src/squadron/pipeline/merge_gate.py"
+  - "src/squadron/pipeline/branch_update.py"
+  - "src/squadron/pipeline/branch_commits.py"
   - "src/squadron/pipeline/branch_ops.py"
   - "src/squadron/review/code_content.py"
   - "src/squadron/pipeline/checks.py"
-  - "src/squadron/pipeline/commit_plan.py"
-  - "src/squadron/pipeline/guarded_commit.py"
-  - "src/squadron/pipeline/branch_update.py"
-  - "src/squadron/pipeline/git_ops.py"
-  - "src/squadron/review/git_utils.py"
-  - "src/squadron/core/process_runner.py"
-  - "src/squadron/data/templates/code.yaml"
-  - "src/squadron/review/review_client.py"
-  - "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md"
-  - "src/squadron/pipeline/actions/review_rounds.py"
-  - "src/squadron/pipeline/actions/review.py"
-  - "src/squadron/pipeline/executor.py"
-  - "src/squadron/pipeline/loop_config.py"
-  - "src/squadron/pipeline/loop_accept.py"
-  - "src/squadron/pipeline/item_resume.py"
-  - "tests/pipeline/test_item_resume_body.py"
-  - "src/squadron/pipeline/writer_trailer.py"
+  - "src/squadron/pipeline/loop_rules.py"
   - "src/squadron/pipeline/actions/review_unreviewed.py"
+  - "src/squadron/pipeline/actions/review_rounds.py"
+  - "src/squadron/review/repeat_review.py"
+  - "src/squadron/review/saved_review.py"
+  - "src/squadron/pipeline/actions/review.py"
+  - "src/squadron/review/review_client.py"
+  - "src/squadron/review/builders/code.py"
+  - "src/squadron/data/templates/code.yaml"
+  - "src/squadron/cli/commands/review.py"
+  - ".squadron.toml"
+  - "commands/sq/run.md"
+  - "src/squadron/pipeline/executor.py"
+  - "src/squadron/review/command_review/run.py"
+  - "src/squadron/core/process_runner.py"
+  - "src/squadron/core/file_write.py"
+  - "src/squadron/pipeline/commit_plan.py"
+  - "project-documents/user/reviews/204-review.code.merge-only-code-that-was-reviewed-and-checked.md"
+  - "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md"
+  - "src/squadron/data/pipelines/P6.yaml"
+  - "src/squadron/data/pipelines/implement-plan.yaml"
+  - "src/squadron/data/pipelines/implement.yaml"
+  - "src/squadron/data/pipelines/P56.yaml"
 searches:
-  - "grep def changed_paths|def subject_paths|def staged_verdict|class SubjectPaths|def contains|def is_archived_review in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def run_git_write|def run_git\\b|def run_git\\(|def verify_git_state|def branch_behind_count|def merge_commit_of|def read_integration_target|def slice_branch_name|class GitStateUnknownError|class GitEnvironmentError|class NoDesignFileError|class SliceNotInPlanError|GIT_COMMAND_TIMEOUT|def _checked_git in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def write_new_file in /Users/manta/source/repos/manta/squadron/src/squadron/core/file_write.py"
-  - "list_files project-documents/user/{slices,tasks}/204* in ."
+  - "grep template_name|template\\.name|get_template|_load_template in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
   - "grep diff_exclude_patterns in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep exclude|hidden|never shown|vouch|reviewedTree|reviewed tree|round_scope|timeout|cancel|\\*\\.toml|unreviewed in /Users/manta/source/repos/manta/squadron/project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md"
-  - "grep def _candidates|def _candidate\\b|def _candidate\\( in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/commit_plan.py"
-  - "grep awaits_human|round_ending_error|_loop_when_result|_loop_accept_decision_result|record_decision_accept|is_merge_loop|accept_completes_loop|loop_is_on|ACCEPT_DECISION in /Users/manta/source/repos/manta/squadron/src/squadron"
   - "grep def project_config_path|def user_config_path|def _read_toml|PROJECT_CONFIG_FILE = in /Users/manta/source/repos/manta/squadron/src/squadron/config/manager.py"
-  - "grep ACCEPT_DECISION|accept in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
-  - "grep def _paused_unfinished|def _resume_start_iteration|def resume_iteration_for|def first_unfinished_step in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
-  - "grep item_rerun\\b|class ItemRerun|prior_reviews|restored|accept in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
-  - "grep accept|ItemRerun in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_item_resume_body.py"
-  - "list_files tests/pipeline/*item*resume* in ."
+  - "grep squadron\\.toml in /Users/manta/source/repos/manta/squadron"
+  - "list_files .squadron.toml in /Users/manta/source/repos/manta/squadron"
+  - "grep merge_loop_actions|is_merge_loop|_single_revise_loop|skip|def render_pipeline|render_step_instructions in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/prompt_renderer.py"
+  - "grep _execute_loop_step|_execute_loop_body|_run_loop_rounds|_loop_when_result|_loop_accept_decision_result|record_decision_accept|parse_loop_config|ACCEPT_DECISION in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
+  - "grep FEEDBACK_KEY|DispatchFeedback|\\[\"feedback\"\\]|get\\(\"feedback\"\\) in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep _branch_run|branch merge|_branch merge|_branch enter|when: \"\\{merge\\}\"|op: merge|op: \\{op: merge\\}|branch: \\{ ?op in /Users/manta/source/repos/manta/squadron"
   - "grep RoundScope\\.|round_scope is|round_scope ==|round_scope != in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep UNREVIEWED_tree|_unreviewed_round|round_scope= in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
   - "grep round_scope in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions"
-  - "grep \\.round_scope|apply_scope_to_result|finish_later_round in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def _render_review in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/prompt_renderer.py"
-  - "grep checks|sq _checks|_branch|action_type in /Users/manta/source/repos/manta/squadron/commands/sq/run.md"
-  - "list_files .squadron.toml in ."
-  - "grep . in /Users/manta/source/repos/manta/squadron/.squadron.toml"
-  - "grep def snapshot_working_tree in /Users/manta/source/repos/manta/squadron/src/squadron/review/git_utils.py"
-  - "grep save_review_result\\(|format_review_markdown\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep sq _branch|_branch merge|branch: \\{ ?op: merge|op: merge in /Users/manta/source/repos/manta/squadron/src/squadron/data"
-  - "grep UNKNOWN in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
-  - "grep Verdict\\.UNKNOWN in /Users/manta/source/repos/manta/squadron/src/squadron/review"
-  - "grep reviewed_tree = range_end_tree|if not files:|if not diff: in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/review.py"
-turns: 56
-promptTokens: 6598970
-cachedTokens: 6262054
-cacheWriteTokens: 336870
-completionTokens: 35825
-durationSeconds: 257.5
-costUsd: 2.411769
+  - "grep round_scope|ROUND_SCOPE_KEY in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps"
+  - "grep \\.\\.\\.|TREE|tree\\b|rev-parse|commit_range|resolve_range in /Users/manta/source/repos/manta/squadron/src/squadron/review/command_review"
+  - "grep def get_positive_int_config in /Users/manta/source/repos/manta/squadron/src/squadron/config/manager.py"
+  - "grep def changed_paths in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/guarded_commit.py"
+  - "grep class SubjectPaths|def subject_paths|def contains|def is_archived_review|def staged_verdict in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/commit_plan.py"
+  - "list_files project-documents/user/{slices,tasks,reviews}/204* in /Users/manta/source/repos/manta/squadron"
+  - "grep def writer_models|def with_writer_trailers in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/writer_trailer.py"
+  - "grep def _candidates in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/commit_plan.py"
+  - "grep D1|D2|D3|D4|D5|D6|D7|D8|D9|hidden|vouch|DEVLOG|toml|Ctrl|timeout|devlog in /Users/manta/source/repos/manta/squadron/project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md"
+  - "grep def _slice_place in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/review.py"
+  - "grep def review_artifact_stems in /Users/manta/source/repos/manta/squadron/src/squadron/review/template_inputs.py"
+  - "grep def branch_work_count|def merged_slice_branches|def branch_behind_count in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/git_ops.py"
+  - "grep merged|def |branch_work|skip in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/item_resume.py"
+  - "grep merged|slices_ready_to_implement in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/sources"
+  - "grep commit|def execute in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/devlog.py"
+  - "grep DEVLOG|commit in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/devlog.py"
+  - "grep def _default_diff_to_first_head in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
+  - "grep RUN_FIRST_HEAD in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep resolve_slice_diff_range|\"diff\" not in|resolve_template_input_parts in /Users/manta/source/repos/manta/squadron/src/squadron/review/template_inputs.py"
+turns: 63
+promptTokens: 5534929
+cachedTokens: 5190793
+cacheWriteTokens: 344098
+completionTokens: 40423
+durationSeconds: 274.0
+costUsd: 2.382151
+runId: run-20261229-p456-c3b3eb54
 squadronVersion: 0.26.10
 findings:
   - id: F001
-    severity: fail
+    severity: concern
     category: correctness
-    summary: "A repeat whole-slice review records a tree that includes files the reviewer never saw"
-    location: "src/squadron/pipeline/actions/review.py:377-378"
+    summary: "Proof for an already-merged branch is lost when any later check run overwrites the record"
+    location: "src/squadron/pipeline/merge_gate.py:95-112"
   - id: F002
-    severity: concern
-    category: correctness
-    summary: "An `UNKNOWN` review still vouches for the code, so the merge loop never reviews it again"
-    location: "src/squadron/pipeline/actions/review_unreviewed.py:70-71"
+    severity: note
+    category: security-hygiene
+    summary: "A slice can change its own check commands without any reviewer seeing it"
+    location: "src/squadron/review/repeat_review.py:27-28"
   - id: F003
-    severity: concern
+    severity: note
     category: correctness
-    summary: "`branch: update` can discard an operator's uncommitted conflict resolution"
-    location: "src/squadron/pipeline/branch_update.py:92-106"
+    summary: "The already-merged check in `update` accepts an `UNKNOWN` review as proof"
+    location: "src/squadron/pipeline/merge_gate.py:128-146"
   - id: F004
     severity: note
-    category: consistency-rot
-    summary: "`require_clean_tree` gives phase 6 advice from the merge loop"
-    location: "src/squadron/pipeline/branch_ops.py:268-274"
+    category: performance-resource
+    summary: "Ctrl-C may not stop a running check command"
+    location: "src/squadron/pipeline/actions/checks.py#ChecksAction.execute"
+  - id: F005
+    severity: note
+    category: architectural-decay
+    summary: "`_review` and `branch_ops.py` have grown well past the size guideline"
+    location: "src/squadron/pipeline/actions/review.py#ReviewAction._review"
+  - id: F006
+    severity: pass
+    category: correctness
+    summary: "The four findings in the saved slice 204 code review are addressed"
+    location: "src/squadron/review/repeat_review.py:18-41"
 ---
 
 # Review: code — slice 204
 
-**Verdict:** FAIL
+**Verdict:** CONCERNS
 **Model:** sonnet-high-behavior
 
 ## Recipe
@@ -118,65 +134,69 @@ Recipe `sonnet-high-behavior`; complete: yes.
 
 | Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
 |---|---|---|---|---|---|---|
-| review sonnet-high | review | sonnet-high | claude-sonnet-5-6 | ok | 4 findings | $2.4118 |
+| review sonnet-high | review | sonnet-high | claude-sonnet-5-6 | ok | 6 findings | $2.3822 |
 
 ## Findings
 
-### [FAIL] A repeat whole-slice review records a tree that includes files the reviewer never saw
+### [CONCERN] Proof for an already-merged branch is lost when any later check run overwrites the record
 
-The design (D1, D2) says any change to a hidden file type after the first review is shown to a reviewer. Hidden types include `*.toml`, `*.yaml` and `*.json`. That only holds when the difference review can be built.
+`merged_branch_problems` re-runs the whole gate for a branch that is already merged. That includes `_checks_problems` (`merge_gate.py:150-158`), which reads the worktree's only check record. `write_record` (`checks.py:159-166`) overwrites that file on every run.
 
-- `showing_every_file` is applied only when `round_plan.is_later`.
-- `plan_unreviewed` falls back to a first round at `review_unreviewed.py:60, 63, 66, 69, 75, 78`. Those reviews keep the template's `diff_exclude_patterns`.
-- `reviewed_tree` (`review_rounds.py:249-263`) still records the range's end tree. Its `changes_only` guard is false for `unreviewed`.
-- The gate then finds no unreviewed files and merges.
+So a slice that was reviewed, checked and merged correctly fails with "merged into main without proof" once checks have run on different code. Both `sq _branch update` (`branch_update.py:71`) and `sq _branch merge` (`branch_ops.py:373`) take this path. Two ways to get there:
 
-For example, a late edit to `pyproject.toml`, or to `.squadron.toml` that drops a check command, is followed by a provider failure in the difference review. The next round reviews the whole slice with that file hidden, records its tree and merges. A resumed run with no matching earlier review does the same.
+- **Resume after a kill.** A run is killed just after its merge. Another slice's checks run in the same worktree before the run is resumed.
+- **Prompt-only mode.** `update` reports "already merged" and leaves the checkout on the target. The harness still runs `sq _checks` (`commands/sq/run.md:125-127`), because `checks_run.py` has no already-merged skip. That records the target's tree. If the target has gained other code since the merge, `merge` then fails. The pipeline's `checks` action avoids this through `branch_already_merged`.
 
-The same defect occurs in:
-- `cli/commands/review.py:1726-1727`: `sq review code <slice>` hides these files but records the tree. This is the command the gate's error message and `commands/sq/run.md` tell the user to run.
-- `review_rounds.py:249-263`: a `changes` round that fell back to a first round (`earlier is None`) records the end tree too.
+The error says to run `sq _checks`. Running it on the target, where the command leaves you, records the wrong tree again.
 
-**Fix:** when a review replaces an earlier one and is not the first review of the slice, either show every file or record no tree. The `unreviewed` fallbacks should use `showing_every_file(template)`, and the CLI needs the same rule.
+**Fix:** keep check records per tree, so a later run does not erase earlier proof. Also tell `run.md` to skip `sq _checks` when `update` says the branch is already merged.
 
-**Test gap:** `_assert_whole_review` in `test_review_unreviewed.py` only checks that `slice.py` is shown. Add a case where a `*.toml` file changed after the first review.
+**Test gap:** `test_with_proof_it_ends_on_the_target` moves the target on but never runs checks again. Add a case that does.
 
 Reviewer: sonnet-high
 
-### [CONCERN] An `UNKNOWN` review still vouches for the code, so the merge loop never reviews it again
+### [NOTE] A slice can change its own check commands without any reviewer seeing it
 
-`reviewedTree` is written whatever the verdict is (`review.py:382-386`, `cli/commands/review.py:1727`). The parser returns `UNKNOWN` for a reply with no usable verdict or findings, and for a truncated reply that would otherwise pass.
+The first whole-slice review hides `*.toml` (`code.yaml`) but still records a tree that vouches for those files. The gate reads `checks.commands` from the slice branch's `.squadron.toml`. So an implement step that removes or weakens a command before the first review merges with that change unreviewed. The same applies to lint and test settings in `pyproject.toml`.
 
-When such a review is saved:
-1. `plan_unreviewed` finds no unreviewed files and skips the review.
-2. The gate refuses on the verdict.
-3. `merge_prompt` has no findings, so the fix dispatch is skipped.
-
-Every round then does nothing until the attempts run out. A resume repeats this until someone re-runs the review by hand or accepts it.
-
-**Fix:** treat a saved `UNKNOWN` verdict like a missing tree (review the whole slice), or do not record a tree for it. The first finding's rule about hidden files applies to that re-review too. Add a test for it.
+Design D1 chooses this for hidden files in general. D3's assurance that changes to `.squadron.toml` are reviewed only covers changes made after a review. If that is not what you intend, show `.squadron.toml` in every review.
 
 Reviewer: sonnet-high
 
-### [CONCERN] `branch: update` can discard an operator's uncommitted conflict resolution
+### [NOTE] The already-merged check in `update` accepts an `UNKNOWN` review as proof
 
-A catch-up conflict pauses the run and tells the operator to "resolve on the branch and retry" (`branch_ops.py:308`). Suppose they run `git merge main`, resolve and `git add` the files, then resume before committing. `MERGE_HEAD` then equals the target's tip, so `_abort_interrupted_merge` treats it as a killed run and runs `git merge --abort`. The resolution is lost, and only a WARNING is logged.
-
-The design asks for the abort after a kill, but the code cannot tell a kill from a person's work in progress.
-
-**Fix:** abort only when the index and worktree still match git's automatic merge result. Otherwise raise `GitEnvironmentError` asking the operator to commit or abort. At minimum, the conflict message should say to commit the merge before resuming.
+`_review_problems` reads `reviewed_tree` directly instead of using `vouched_tree`. With `accept=None`, an unaccepted `UNKNOWN` review therefore raises no problem, although `vouched_tree` says such a review vouches for nothing. In a pipeline, the later `merge` step still refuses on the verdict. A lone `sq _branch update` reports the branch as merged without complaint. Using `vouched_tree` here would make the two agree.
 
 Reviewer: sonnet-high
 
-### [NOTE] `require_clean_tree` gives phase 6 advice from the merge loop
+### [NOTE] Ctrl-C may not stop a running check command
 
-The function is now public and also called by `update_slice_branch` (`branch_update.py:68, 77`). Its message still says to "rerun phase 6" and that "design and tasks commits from this run are kept", which is misleading for a dirty tree found during a merge. It also has no docstring. Let the caller supply the recovery text.
+The commands run in a worker thread, and `SubprocessRunner` starts each child in its own session (`process_runner.py:143`). A terminal SIGINT should therefore not reach the test suite. The run would wait for the thread, up to `checks.timeout_s` (1800 s) per command, and a forced exit could leave the suite running. I inferred this and did not reproduce it. It is worth one manual try with a long `sleep` as a check command.
+
+Reviewer: sonnet-high
+
+### [NOTE] `_review` and `branch_ops.py` have grown well past the size guideline
+
+`_review` is now about 160 lines, against a guideline of about 50, with interleaved branches for round scope, template swapping and tree recording. `branch_ops.py` is 564 lines, against about 300.
+
+The test for "this review covers the whole slice" (code template, no `diff` or `files` of its own) is also written twice: `review_rounds.py:244-247` and `review_unreviewed.py:135-138`. Those two must stay in step, so one shared predicate would help. Moving the round planning and template choice out of `_review` would shorten it.
+
+Reviewer: sonnet-high
+
+### [PASS] The four findings in the saved slice 204 code review are addressed
+
+The saved review file records `FAIL`, and the current code handles each of its findings:
+
+- **F001, hidden files in repeat reviews:** `template_for_whole_slice` now covers this, in both the pipeline action and `sq review code`.
+- **F002, `UNKNOWN` reviews:** `vouched_tree` now rejects them when planning the next review.
+- **F003, discarding a conflict resolution:** `_is_automatic_merge` now guards the abort.
+- **F004, wrong recovery advice:** `require_clean_tree` now takes the recovery text from its caller.
 
 Reviewer: sonnet-high
 
 ### Run Digest
 
-- Response length: 4314 chars
+- Response length: 4907 chars
 - Response is newline-free: no
 - Tool calls made: not offered
 - Tool calls failed: not computed
@@ -186,10 +206,10 @@ Reviewer: sonnet-high
 - Settings sources: not computed
 - Reasoning characters: not computed
 - Effort: backend default
-- Turns: 56
-- Tokens — prompt / cached / cache write / completion / reasoning: 6598970 / 6262054 / 336870 / 35825 / not computed
-- Duration: 257.5 s
-- Cost: $2.41
+- Turns: 63
+- Tokens — prompt / cached / cache write / completion / reasoning: 5534929 / 5190793 / 344098 / 40423 / not computed
+- Duration: 274.0 s
+- Cost: $2.38
 - `## Summary` located: not computed
 - `## Findings` located: not computed
 - Finding-shaped matches — whole response: not computed

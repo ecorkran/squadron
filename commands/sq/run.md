@@ -123,7 +123,8 @@ Run the `command` field via Bash (`sq _branch enter|update|merge …`). On exit 
 If the command exits 1, show its error output and stop. One exception: when `sq _branch merge` says that no review has read some files, or that there is no usable code review, run the `sq review code` command its error names, then run the merge command again.
 
 ### checks
-Run the `command` field via Bash (`sq _checks`). It runs the commands the project configured under `checks.commands` and prints one summary; allow as much time as the project's test suite needs.
+If the `sq _branch update` just before this said that the slice's branch `is already merged into` the target, skip this action and continue: the checkout is on the target, and checks there would replace the record that proves the merge.
+Otherwise run the `command` field via Bash (`sq _checks`). It runs the commands the project configured under `checks.commands` and prints one summary; allow as much time as the project's test suite needs.
 If the command exits 1, show the failed commands with the output it printed and stop; do not run the merge. After the failure is fixed, run this step's commands again from the first: `sq _branch update`, `sq _checks`, `sq _branch merge`.
 
 ### summary
