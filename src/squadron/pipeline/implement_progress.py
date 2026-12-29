@@ -15,9 +15,9 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
-from squadron.pipeline.branch_ops import slice_task_paths
+from squadron.pipeline.branch_ops import dirty_paths, slice_task_paths
 from squadron.pipeline.commit_plan import SLICE_PARAM
-from squadron.pipeline.git_ops import parse_slice_index
+from squadron.pipeline.git_ops import GitEnvironmentError, parse_slice_index
 from squadron.pipeline.sdk_turns import SessionReply
 from squadron.pipeline.steps import StepTypeName
 from squadron.pipeline.steps.phase import RULES_STEP_PARAM
@@ -101,6 +101,34 @@ BLOCKED_RULES: Final = (
     f"what you decided, and keep going. A `{BLOCKED_MARKER}:` line that names none of "
     "those reasons does not pause the run; you will be sent back to the task."
 )
+
+
+#: Opens an implement prompt whose working tree is already dirty (#399). It says "may":
+#: a pipeline without a branch step can start on somebody else's changes.
+UNCOMMITTED_WORK_NOTICE: Final = (
+    "The working tree already has uncommitted changes. An earlier attempt at this step may "
+    "have stopped partway and left them. Before you change anything, run `git status` and "
+    "`git diff` and compare what you find with the task file. Continue from the work that "
+    "belongs to this slice: do not redo it or discard it. Leave alone any change you cannot "
+    "account for. Task items already checked are done."
+)
+
+
+def uncommitted_work_notice(cwd: str) -> str | None:
+    """``UNCOMMITTED_WORK_NOTICE`` when the tree at *cwd* is dirty, else ``None``.
+
+    When git cannot say, the step still runs without the notice, with a WARNING: the
+    notice only helps the agent, and the step's commit reports a broken checkout.
+    """
+    try:
+        paths = dirty_paths(cwd)
+    except GitEnvironmentError as exc:
+        _logger.warning("implement: cannot tell whether the working tree is clean: %s", exc)
+        return None
+    if not paths:
+        return None
+    _logger.info("implement: telling the agent about uncommitted changes: %s", paths)
+    return UNCOMMITTED_WORK_NOTICE
 
 
 #: What a stopped implementer must do. It follows the count of unchecked items in a
