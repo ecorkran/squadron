@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from squadron.cli.commands.auth import auth_app
 from squadron.cli.commands.benchmark import benchmark_app
 from squadron.cli.commands.branch_run import branch_run
+from squadron.cli.commands.checks_run import checks_run
 from squadron.cli.commands.commit_run import commit_run
 from squadron.cli.commands.config import config_app
 from squadron.cli.commands.dispatch_run import dispatch_run
@@ -88,6 +89,7 @@ app.command("_dispatch-run", hidden=True)(dispatch_run)
 app.command("_commit", hidden=True)(commit_run)
 app.command("_fix-prompt", hidden=True)(fix_prompt_run)
 app.command("_branch", hidden=True)(branch_run)
+app.command("_checks", hidden=True)(checks_run)
 
 
 def _load_env_file() -> None:

@@ -61,6 +61,11 @@ class CommandResult(BaseModel):
     def passed(self) -> bool:
         return self.exit_code == 0
 
+    @property
+    def reason(self) -> str:
+        """Why a command that did not pass failed."""
+        return self.error if self.error is not None else f"exit code {self.exit_code}"
+
 
 class ChecksRecord(BaseModel):
     """One run of all the commands on one state of the code."""
@@ -90,7 +95,7 @@ def run_checks(
     changed = differing_code_files(before, working_code_tree(cwd), cwd) if commands else []
     created = missing_files(before, changed, cwd) if changed else []
 
-    problems = [_failure_text(result) for result in results if not result.passed]
+    problems = [f"`{r.command}` ({r.reason})" for r in results if not r.passed]
     if changed is None or created is None:
         problems.append("git cannot say whether the commands changed the code")
     elif changed:
@@ -102,11 +107,6 @@ def run_checks(
         created_files=created or [],
     )
     return record, f"checks failed: {'; '.join(problems)}" if problems else None
-
-
-def _failure_text(result: CommandResult) -> str:
-    reason = result.error if result.error is not None else f"exit code {result.exit_code}"
-    return f"`{result.command}` ({reason})"
 
 
 def _run_command(command: str, cwd: str, runner: ProcessRunner, timeout_s: float) -> CommandResult:

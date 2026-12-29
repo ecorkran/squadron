@@ -572,6 +572,7 @@ async def execute_pipeline(
     import squadron.pipeline.actions.branch as _a_branch  # noqa: F401
     import squadron.pipeline.actions.cf_op as _a_cf_op  # noqa: F401
     import squadron.pipeline.actions.checkpoint as _a_ckpt  # noqa: F401
+    import squadron.pipeline.actions.checks as _a_checks  # noqa: F401
     import squadron.pipeline.actions.commit as _a_commit  # noqa: F401
     import squadron.pipeline.actions.compact as _a_compact  # noqa: F401
     import squadron.pipeline.actions.devlog as _a_devlog  # noqa: F401
@@ -585,6 +586,7 @@ async def execute_pipeline(
         _a_branch,
         _a_cf_op,
         _a_ckpt,
+        _a_checks,
         _a_commit,
         _a_compact,
         _a_devlog,

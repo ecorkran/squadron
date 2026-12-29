@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import sys
 from pathlib import Path
 
 import pytest
@@ -22,14 +21,9 @@ from squadron.pipeline.checks import (
 )
 from squadron.review.git_utils import DiffRangeUnresolvedError
 from tests.conftest import run_test_git
-from tests.pipeline.merge_support import commit, slice_repo, tree, write
+from tests.pipeline.merge_support import commit, python_check, slice_repo, tree, write
 
 _LOGGER = "squadron.pipeline.checks"
-
-
-def python_check(code: str) -> str:
-    """A check command that runs *code*; it must hold no double quote."""
-    return f'{sys.executable} -c "{code}"'
 
 
 PASSING = python_check("print('fine')")

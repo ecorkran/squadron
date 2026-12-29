@@ -6,11 +6,15 @@ code, one commit ahead of ``main``.
 
 from __future__ import annotations
 
+import json
+import sys
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
+from squadron.config.keys import CHECKS_COMMANDS_KEY
+from squadron.config.manager import PROJECT_CONFIG_FILE
 from squadron.documents.frontmatter import update_frontmatter
 from squadron.integrations.context_forge import ProjectInfo, SliceEntry, TaskEntry
 from squadron.review.models import ReviewFinding, ReviewResult, Verdict
@@ -138,3 +142,13 @@ def write_review(
     if pm_accepted is not None:
         update_frontmatter(path, {PM_ACCEPTED_KEY: int(pm_accepted)}, today=pm_accepted)
     return path
+
+
+def python_check(code: str) -> str:
+    """A check command that runs *code*; it must hold no double quote."""
+    return f'{sys.executable} -c "{code}"'
+
+
+def configure_checks(repo: Path, *commands: str) -> None:
+    """Set the project's check commands, uncommitted."""
+    write(repo, {PROJECT_CONFIG_FILE: f"{json.dumps(CHECKS_COMMANDS_KEY)} = {json.dumps(commands)}\n"})

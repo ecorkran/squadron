@@ -70,6 +70,7 @@ def test_every_built_in_step_type_declares_its_answer() -> None:
         (_step(StepTypeName.DISPATCH, prompt="hi", artifact="tasks"), True),
         (_step(StepTypeName.COMPACT), False),
         (_step(StepTypeName.BRANCH, op="enter"), True),
+        (_step(StepTypeName.CHECKS), False),
         (_step(StepTypeName.DEVLOG), True),
         # Only a review of a slice reads cf (slice 429 D4); a slice-less one reviews a diff.
         (_step(StepTypeName.REVIEW, template="code"), False),

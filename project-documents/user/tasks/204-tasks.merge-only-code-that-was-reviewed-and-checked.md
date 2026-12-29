@@ -243,25 +243,26 @@ usageByModel:
 
 ## Task 8 — The `checks` action, step and command (D4, D9)
 
-- [ ] **8.1 `actions/checks.py`:** `ActionType.CHECKS = "checks"`, registered in the executor's import list
-  - [ ] It returns a skipped result when the latest `branch` result in `prior_outputs` carries `MERGED_OUTPUT`;
+- [x] **8.1 `actions/checks.py`:** `ActionType.CHECKS = "checks"`, registered in the executor's import list
+  - [x] It returns a skipped result when the latest `branch` result in `prior_outputs` carries `MERGED_OUTPUT`;
         reuses a reusable record; else runs the commands and writes the record
-  - [ ] Outputs: status, tree, the command results as plain dicts, the created files, and whether the record was
+  - [x] Outputs: status, tree, the command results as plain dicts, the created files, and whether the record was
         reused
-  - [ ] It fails, with the error in the result, on status `failed`, an invalid config, a snapshot failure
+  - [x] It fails, with the error in the result, on status `failed`, an invalid config, a snapshot failure
         (`DiffRangeUnresolvedError`, `OSError`) and a record that cannot be written, each logged at ERROR. On a
         snapshot failure it writes no record
-  - [ ] With no commands: success, and the WARNING `no checks configured (checks.commands)`
-- [ ] **8.2 `steps/checks.py`:** `StepTypeName.CHECKS = "checks"`, added to `bootstrap_step_types`. One `checks`
+  - [x] With no commands: success, and the WARNING `no checks configured (checks.commands)`
+- [x] **8.2 `steps/checks.py`:** `StepTypeName.CHECKS = "checks"`, added to `bootstrap_step_types`. One `checks`
       action, no config keys, no Context Forge
-- [ ] **8.3 `cli/commands/checks_run.py`:** the hidden `sq _checks`, registered in `cli/app.py`. It runs the
+- [x] **8.3 `cli/commands/checks_run.py`:** the hidden `sq _checks`, registered in `cli/app.py`. It runs the
       action as `branch_run.py` does. Prints `4 passed`, says when the record was reused, or prints `no checks
       configured (checks.commands)`; exits 1 with each failed command and its tail
-- [ ] **8.4 Test**
-  - [ ] `tests/pipeline/actions/test_checks_action.py`: each outcome of 8.1 with its log line
-  - [ ] `tests/pipeline/steps/test_checks.py`: `- checks:` in a loop body validates and expands; an unknown key
+- [x] **8.4 Test**
+  - [x] `tests/pipeline/actions/test_checks_action.py`: each outcome of 8.1 with its log line
+  - [x] `tests/pipeline/steps/test_checks.py`: `- checks:` in a loop body validates and expands; an unknown key
         is rejected. `test_known_keys.py` and the registry pins gain the type
-  - [ ] `tests/cli/test_checks_run.py`: passed, reused, not configured, failed
+  - [x] `tests/cli/test_checks_run.py`: passed, reused, not configured, failed
+- Decided: `checks` is not in `run_lock.py`'s mutating steps, because it neither commits nor moves cf; a record a parallel run overwrites is only ever a repeated check. The failure reason is one property, `CommandResult.reason`.
 
 **Commit**: `feat: add the checks step and sq _checks`
 
