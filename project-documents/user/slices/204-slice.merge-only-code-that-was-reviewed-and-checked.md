@@ -7,25 +7,27 @@ dependencies:
 - 196
 - 197
 - 954
-interfaces: [checks.commands, reviewedTree]
+interfaces:
+- checks.commands
+- reviewedTree
 dateCreated: 20261228
 dateUpdated: 20261229
 status: not_started
-turns: 79
-promptTokens: 6558650
-cachedTokens: 6069959
-cacheWriteTokens: 488613
-completionTokens: 90265
-durationSeconds: 759.8
-costUsd: 6.929457
-usageRounds: 3
-pricedRounds: 3
+turns: 94
+promptTokens: 7303811
+cachedTokens: 6703953
+cacheWriteTokens: 599762
+completionTokens: 98363
+durationSeconds: 827.5
+costUsd: 8.107879
+usageRounds: 4
+pricedRounds: 4
 usageByModel:
   claude-opus-5-6:
-    rounds: 3
-    costUsd: 6.9294574
-    completionTokens: 90265
-revision_number: 2
+    rounds: 4
+    costUsd: 8.1078797
+    completionTokens: 98363
+revision_number: 3
 ---
 
 # Slice Design: merge-only-code-that-was-reviewed-and-checked
@@ -90,7 +92,8 @@ review/
                                      the base tree of a difference review (D1, D2)
   git_utils.py               CHANGED snapshot_working_tree is public
   models.py, persistence.py, saved_review.py
-                             CHANGED reviewedTree on the result, in the file and in the reader (D1)
+                             CHANGED reviewedTree on the result, in the file and in the reader (D1);
+                                     the reader also gains pmAccepted (D5)
   rounds/scope.py            CHANGED RoundScope.UNREVIEWED (D2)
 pipeline/
   checks.py                  NEW     run the configured commands; read and write the record (D3, D4)
@@ -157,7 +160,7 @@ Status: decided
 - **Excluded paths** (every other file is a *code file* below): everything under `project-documents/` (`DOCS_ROOT`) and the root `DEVLOG.md` (`DEVLOG_FILE`). The devlog step commits `DEVLOG.md` at the repository root after the review, so without it no merge would ever match. The set is defined in `code_content.py`. `DEVLOG_FILE` moves there and `commit_plan.py` imports it, so `review/` does not import from `pipeline/`. Two other lists stay separate because they answer other questions: `round_exclusions()` (what a round measures) and the template's `diff_exclude_patterns` (what a review is not shown, and what a later round does not measure).
 - The comparison is a new function in `code_content.py`. Its pathspecs are anchored at the repository root, so a project in a subdirectory compares the whole repository.
 - **A tree that git no longer has** (an uncommitted snapshot can be pruned by `git gc`), or a diff git cannot compute, counts as different and logs a WARNING. The cost is a repeated review or check, never a wrong merge.
-- **How the tree is taken:** `git rev-parse <end>^{tree}`, where `<end>` is `range_end()` (`review/rounds/changed_lines.py`) of the review's range; it reads both `a..b` and `a...b`. One helper in `code_content.py` does this for both callers. The `review_range_end` stamp of 954 is not used, because it is written after the review. That works for a commit, a branch and a snapshot tree. It is taken when the range is resolved, not when the file is saved, so it is what the reviewer was sent: in `ReviewAction._review`, before the reviewer is called, for every slice code review, whatever its `round_scope`, and in `sq review code` where it calls `resolve_slice_diff_range`. It travels on the review result and in the action result's metadata. `reviewedSha` is unchanged.
+- **How the tree is taken:** `git rev-parse <end>^{tree}`, where `<end>` is `range_end()` (`review/rounds/changed_lines.py`) of the review's range; it reads both `a..b` and `a...b`. That works for a commit, a branch and a snapshot tree. One helper in `code_content.py` does this for both callers. The `review_range_end` stamp of 954 is not used, because it is written after the review. The tree is taken when the range is resolved, not when the file is saved, so it is what the reviewer was sent: in `ReviewAction._review`, before the reviewer is called, for every slice code review, whatever its `round_scope`, and in `sq review code` where it calls `resolve_slice_diff_range`. It travels on the review result and in the action result's metadata. `reviewedSha` is unchanged.
 - **It is written only when the review covered the whole slice:** the range came from `resolve_slice_diff_range`, or the review is a later round and the earlier result's metadata has a reviewed tree. `_review` sees only a ready `diff` input, so the action tells the cases apart by its params: the slice was resolved and the step has no `diff` or `files` of its own. A review of an explicit `--diff` or of listed files does not get the key. Otherwise `sq review code 105 --diff HEAD~1` would mark the whole slice as reviewed.
 - **A revise round that changed a hidden file does not vouch for it.** A `round_scope: changes` round leaves out the template's hidden file types. When such a code file differs between the earlier reviewed tree and the round's end, the round keeps the earlier `reviewedTree` instead of writing its own, so the merge loop's difference review reads everything since. That costs one more review and only then.
 - **The first, whole-slice review is unchanged**, including the file types its template leaves out of the diff (`diff_exclude_patterns`). Its tree covers those files too: the gate proves that nothing changed since the review, not what a template shows.
@@ -307,7 +310,7 @@ Status: decided
 Status: decided
 
 - `--decision accept` already stamps `pmAccepted` and `dateUpdated` on the review file (`loop_accept.py`) and commits it. This slice reuses that unchanged. The file already has the `reviewedTree` its review wrote, so the acceptance covers **that review of that code**.
-- Code that changes afterwards is unreviewed and gets a difference review. The accepted findings are closed: when the earlier review's file has `pmAccepted`, the difference review's `RoundPlan` carries no earlier findings, neither into the prompt (`later_round_inputs`) nor into the verdict (`finish_later_round`). The file is read, not run state, because only the file records the acceptance.
+- Code that changes afterwards is unreviewed and gets a difference review. The accepted findings are closed: when the earlier review's file has `pmAccepted`, the difference review's `RoundPlan` holds a copy of the earlier result with empty `findings`. That is the field both the prompt (`later_round_inputs`) and the verdict (`finish_later_round`) carry findings from, so neither gets any. The file is read, not run state, because only the file records the acceptance.
 - **An acceptance never covers checks.** Failed checks have no `accept`. The PM can fix the code, change `checks.commands`, or merge by hand.
 - `--decision accept` on the paused merge loop stamps the review, then runs the resumed round. Today's rule would mark the loop complete, and the run would end as successful with nothing merged. The CLI already allows accept on any `loop:` step.
 
