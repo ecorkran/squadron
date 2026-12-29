@@ -24,7 +24,7 @@ from squadron.pipeline.fix_issue import (
     IssueTextLoader,
     parse_issue_ref,
 )
-from squadron.pipeline.fix_keys import IssueSource
+from squadron.pipeline.fix_keys import IssueSource, OutsideText
 from tests.pipeline.fix_fetch_helpers import (
     LOCATOR,
     FakeHost,
@@ -59,7 +59,7 @@ def test_parse_issue_ref_rejects_naming_the_value(value: str) -> None:
 def test_file_is_read_verbatim_with_sha256(tmp_path: Path) -> None:
     content = "Titre — résumé\n\nbody with trailing newline\n"
     (tmp_path / "issue.md").write_bytes(content.encode("utf-8"))
-    loaded = _loader().load(5, "issue.md", tmp_path, str(tmp_path))
+    loaded = _loader().load(5, "issue.md", tmp_path, str(tmp_path), OutsideText.REFUSE)
     assert loaded.text == content
     assert loaded.source is IssueSource.FILE
     assert loaded.sha256 == hashlib.sha256(content.encode("utf-8")).hexdigest()
@@ -75,7 +75,10 @@ def test_relative_path_resolves_under_the_cwd_argument_without_io_dir(
     (checkout / "issue.md").write_text("from the checkout", encoding="utf-8")
     (elsewhere / "issue.md").write_text("from the process cwd", encoding="utf-8")
     monkeypatch.chdir(elsewhere)  # the process cwd is not the checkout
-    assert _loader().load(5, "issue.md", None, str(checkout)).text == "from the checkout"
+    assert (
+        _loader().load(5, "issue.md", None, str(checkout), OutsideText.REFUSE).text
+        == "from the checkout"
+    )
 
 
 def test_io_dir_wins_over_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -86,13 +89,15 @@ def test_io_dir_wins_over_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     (cwd / "issue.md").write_text("from cwd", encoding="utf-8")
     (io_dir / "issue.md").write_text("from io-dir", encoding="utf-8")
     monkeypatch.chdir(cwd)
-    assert _loader().load(5, "issue.md", io_dir, str(tmp_path)).text == "from io-dir"
+    assert (
+        _loader().load(5, "issue.md", io_dir, str(tmp_path), OutsideText.REFUSE).text == "from io-dir"
+    )
 
 
 def test_parent_path_is_refused(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     (tmp_path / "issue.md").write_text("text", encoding="utf-8")
     with caplog.at_level(logging.WARNING), pytest.raises(IssueTextError, match=r"\.\."):
-        _loader().load(5, "../issue.md", tmp_path / "sub", str(tmp_path))
+        _loader().load(5, "../issue.md", tmp_path / "sub", str(tmp_path), OutsideText.REFUSE)
     assert [r.levelno for r in caplog.records] == [logging.WARNING]
 
 
@@ -126,7 +131,7 @@ def test_checked_refusals_raise_and_log_a_warning(
 ) -> None:
     prepare(tmp_path)
     with caplog.at_level(logging.WARNING), pytest.raises(IssueTextError, match=fragment) as info:
-        _loader().load(5, "issue.md", tmp_path, str(tmp_path))
+        _loader().load(5, "issue.md", tmp_path, str(tmp_path), OutsideText.REFUSE)
     assert str(tmp_path / "issue.md") in str(info.value)
     assert [r.levelno for r in caplog.records] == [logging.WARNING]
 
@@ -134,7 +139,7 @@ def test_checked_refusals_raise_and_log_a_warning(
 def test_non_utf8_raises_with_an_error_record(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     (tmp_path / "issue.md").write_bytes(b"\xff\xfe\x00bad")
     with caplog.at_level(logging.WARNING), pytest.raises(IssueTextError) as info:
-        _loader().load(5, "issue.md", tmp_path, str(tmp_path))
+        _loader().load(5, "issue.md", tmp_path, str(tmp_path), OutsideText.REFUSE)
     assert isinstance(info.value.__cause__, UnicodeDecodeError)
     assert [r.levelno for r in caplog.records] == [logging.ERROR]
     assert caplog.records[0].exc_info is not None
@@ -150,7 +155,7 @@ def test_unreadable_file_raises_with_an_error_record(
 
     monkeypatch.setattr(Path, "read_bytes", deny)
     with caplog.at_level(logging.WARNING), pytest.raises(IssueTextError, match="denied") as info:
-        _loader().load(5, "issue.md", tmp_path, str(tmp_path))
+        _loader().load(5, "issue.md", tmp_path, str(tmp_path), OutsideText.REFUSE)
     assert isinstance(info.value.__cause__, PermissionError)
     assert [r.levelno for r in caplog.records] == [logging.ERROR]
 
@@ -167,7 +172,7 @@ def github_repo(temp_git_repo: Path) -> Path:
 def test_fetch_renders_title_body_and_every_comment_without_a_cutoff(github_repo: Path) -> None:
     host = FakeHost()
 
-    loaded = loader_for(host).load(301, "", None, str(github_repo))
+    loaded = loader_for(host).load(301, "", None, str(github_repo), OutsideText.REFUSE)
 
     assert loaded.text == render_issue(snapshot(), None)
     assert "early" in loaded.text
@@ -191,7 +196,7 @@ def test_host_errors_become_refusals_with_the_hosts_message(
     github_repo: Path, caplog: pytest.LogCaptureFixture, error: CodeHostError
 ) -> None:
     with caplog.at_level(logging.WARNING), pytest.raises(IssueTextError) as info:
-        loader_for(FakeHost(error)).load(301, "", None, str(github_repo))
+        loader_for(FakeHost(error)).load(301, "", None, str(github_repo), OutsideText.REFUSE)
 
     assert str(error) in str(info.value)
     if error.fix_hint:
@@ -206,7 +211,9 @@ def test_a_repository_with_no_served_remote_is_a_refusal(
 ) -> None:
     host = FakeHost()
     with caplog.at_level(logging.WARNING), pytest.raises(IssueTextError) as info:
-        loader_for(host).load(301, "", None, str(temp_git_repo))  # no remotes at all
+        loader_for(host).load(
+            301, "", None, str(temp_git_repo), OutsideText.REFUSE
+        )  # no remotes at all
 
     assert isinstance(info.value.__cause__, NoHostRemoteError)
     assert host.fetched == []
@@ -215,3 +222,41 @@ def test_a_repository_with_no_served_remote_is_a_refusal(
     assert "owner/repo" not in str(info.value)
     assert "by URL" not in str(info.value)
     assert [record.levelno for record in caplog.records] == [logging.ERROR]
+
+
+# --- text by people outside the project (#328) ---
+
+
+def test_an_outsiders_issue_is_refused_and_the_message_names_the_way_on(github_repo: Path) -> None:
+    host = FakeHost(issue=snapshot(by_insider=False))
+
+    with pytest.raises(IssueTextError) as info:
+        loader_for(host).load(301, "", None, str(github_repo), OutsideText.REFUSE)
+
+    assert "written by ann" in str(info.value)
+    assert "-p outside-text=use" in str(info.value)
+
+
+def test_an_outsiders_comment_is_left_out_and_named(
+    github_repo: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    host = FakeHost(issue=snapshot(bob_by_insider=False))
+
+    with caplog.at_level(logging.WARNING):
+        loaded = loader_for(host).load(301, "", None, str(github_repo), OutsideText.REFUSE)
+
+    assert "early" in loaded.text
+    assert "late" not in loaded.text
+    assert "bob" not in loaded.text
+    assert loaded.left_out_commenters == ("bob",)
+    assert loaded.sha256 == hashlib.sha256(loaded.text.encode("utf-8")).hexdigest()
+    assert any("left out 1 comment(s)" in r.getMessage() for r in caplog.records)
+
+
+def test_outside_text_use_gives_the_agent_everything(github_repo: Path) -> None:
+    host = FakeHost(issue=snapshot(by_insider=False, bob_by_insider=False))
+
+    loaded = loader_for(host).load(301, "", None, str(github_repo), OutsideText.USE)
+
+    assert loaded.text == render_issue(snapshot(), None)
+    assert loaded.left_out_commenters == ()

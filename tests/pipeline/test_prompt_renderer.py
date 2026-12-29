@@ -846,7 +846,11 @@ def test_other_empty_step_does_not_warn(caplog: pytest.LogCaptureFixture) -> Non
 
 
 def _render_fix(
-    cwd: str | None, *, issue_file: str = "", commit_to: str = "target"
+    cwd: str | None,
+    *,
+    issue_file: str = "",
+    commit_to: str = "target",
+    outside_text: str = "refuse",
 ) -> list[ActionInstruction]:
     step = StepConfig(
         step_type="fix",
@@ -856,6 +860,7 @@ def _render_fix(
             "model": "{model}",
             "issue-file": "{issue-file}",
             "commit-to": "{commit-to}",
+            "outside-text": "{outside-text}",
         },
     )
     return render_step_instructions(
@@ -867,6 +872,7 @@ def _render_fix(
             "model": "sonnet",
             "issue-file": issue_file,
             "commit-to": commit_to,
+            "outside-text": outside_text,
         },
         resolver=_make_resolver(),
         run_id="run-test",
@@ -899,6 +905,13 @@ class TestRenderFix:
             "sq _fix-prompt --issue '#301' --issue-file issue.md --commit-to current"
         )
         assert "--io-dir" not in (context.command or "")
+
+    def test_outside_text_is_passed_when_it_is_not_the_default(self, temp_git_repo: Path) -> None:
+        context, _, _ = _render_fix(str(temp_git_repo), outside_text="use")
+
+        assert context.command == (
+            "sq _fix-prompt --issue '#301' --outside-text use --commit-to target"
+        )
 
     def test_head_and_branch_are_the_repos_at_render_time(self, temp_git_repo: Path) -> None:
         run_test_git(temp_git_repo, "checkout", "-q", "-b", "work")

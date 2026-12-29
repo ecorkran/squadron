@@ -879,7 +879,8 @@ class DispatchAction:
         reply: SessionReply,
         dispatch_began: datetime,
     ) -> SessionReply:
-        """Send a phase step that wrote no artifact back to write it; other steps pass through.
+        """Send a phase step back to write a missing artifact or to correct frontmatter
+        that does not parse (#442), once for each; other steps pass through.
 
         Without this, any text from a step that wrote nothing pauses the run for the
         Project Manager (audit 2026-12-22 F12). A step still without its artifact after
@@ -887,6 +888,7 @@ class DispatchAction:
         """
         from squadron.events.builtin.dispatch_artifact import (
             MAX_ARTIFACT_REPROMPTS,
+            ArtifactDefect,
             artifact_reprompt,
         )
         from squadron.pipeline.commit_plan import PLAN_PARAM, SLICE_PARAM
@@ -897,9 +899,8 @@ class DispatchAction:
         if kind_param is None:
             return reply
         kind = ArtifactKind(str(kind_param))
-        for _ in range(MAX_ARTIFACT_REPROMPTS):
-            if not reply.text.strip():
-                break
+        sent: list[ArtifactDefect] = []
+        while reply.text.strip():
             follow_up = await asyncio.to_thread(
                 artifact_reprompt,
                 kind=kind,
@@ -910,15 +911,17 @@ class DispatchAction:
                 dispatch_began=dispatch_began,
                 in_loop=context.iteration > 0,
             )
-            if follow_up is None:
+            if follow_up is None or sent.count(follow_up.defect) >= MAX_ARTIFACT_REPROMPTS:
                 break
+            sent.append(follow_up.defect)
             _logger.warning(
-                "dispatch: step %s wrote no %s artifact; sending it back to write the file",
+                "dispatch: step %s, %s artifact: the agent %s; sending it back",
                 context.step_name,
                 kind.value,
+                follow_up.defect.value,
             )
-            resume = functools.partial(dispatch, after_rotation=follow_up)
-            reply = await send_follow_up(resume, reply, follow_up)
+            resume = functools.partial(dispatch, after_rotation=follow_up.prompt)
+            reply = await send_follow_up(resume, reply, follow_up.prompt)
         return reply
 
     def _unfinished_failure(

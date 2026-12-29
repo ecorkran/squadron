@@ -9,19 +9,19 @@ from __future__ import annotations
 import hashlib
 import logging
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol
 
 from squadron.codehost.errors import CodeHostError
 from squadron.codehost.issue_text import render_issue
-from squadron.codehost.models import RepositoryLocator
+from squadron.codehost.models import IssueSnapshot, RepositoryLocator
 from squadron.codehost.protocol import CodeHost
 from squadron.codehost.remotes import LocalRemote, list_remotes, select_remote
 from squadron.codehost.targets import PullRequestTarget, TargetForm
 from squadron.data import data_dir
 from squadron.pipeline.dispatch_keys import path_error
-from squadron.pipeline.fix_keys import IssueSource
+from squadron.pipeline.fix_keys import OUTSIDE_TEXT_PARAM, IssueSource, OutsideText
 
 _logger = logging.getLogger(__name__)
 
@@ -37,18 +37,32 @@ class IssueTextError(Exception):
 
 @dataclass(frozen=True)
 class IssueText:
-    """An issue's text, where it came from, and the hash of its UTF-8 bytes."""
+    """An issue's text, where it came from, and the hash of its UTF-8 bytes.
+
+    ``left_out_commenters`` names the outsiders whose comments are not in the text.
+    """
 
     text: str
     source: IssueSource
     sha256: str
+    left_out_commenters: tuple[str, ...] = ()
 
 
 class IssueLoader(Protocol):
     """Supplies the issue text for ``fix-context``."""
 
-    def load(self, issue_number: int, issue_file: str, io_dir: Path | None, cwd: str) -> IssueText:
-        """Read ``issue_file`` when non-empty, else fetch ``issue_number`` for the repo at ``cwd``."""
+    def load(
+        self,
+        issue_number: int,
+        issue_file: str,
+        io_dir: Path | None,
+        cwd: str,
+        outside_text: OutsideText,
+    ) -> IssueText:
+        """Read ``issue_file`` when non-empty, else fetch ``issue_number`` for the repo at ``cwd``.
+
+        ``outside_text`` applies to a fetched issue; a file is what its user chose to give.
+        """
         ...
 
 
@@ -66,6 +80,35 @@ def _refusal(message: str) -> IssueTextError:
     return IssueTextError(message)
 
 
+def _insiders_only(snapshot: IssueSnapshot) -> tuple[IssueSnapshot, tuple[str, ...]]:
+    """*snapshot* without outsiders' comments, and who wrote those.
+
+    Raises:
+        IssueTextError: an outsider wrote the issue itself.
+    """
+    allow = f"-p {OUTSIDE_TEXT_PARAM}={OutsideText.USE.value}"
+    if not snapshot.by_insider:
+        raise _refusal(
+            f"issue #{snapshot.number} was written by {snapshot.author_login}, who is not an "
+            "owner, member or collaborator of the repository. A fix hands the issue's text to "
+            "an agent and commits what it changes. Read the issue and its comments; to fix it "
+            f"anyway, add {allow}"
+        )
+    outside = [comment for comment in snapshot.comments if not comment.by_insider]
+    if not outside:
+        return snapshot, ()
+    authors = tuple(dict.fromkeys(comment.author_login for comment in outside))
+    _logger.warning(
+        "issue #%d: left out %d comment(s) by people outside the project (%s); %s includes them",
+        snapshot.number,
+        len(outside),
+        ", ".join(authors),
+        allow,
+    )
+    kept = tuple(comment for comment in snapshot.comments if comment.by_insider)
+    return replace(snapshot, comments=kept), authors
+
+
 class IssueTextLoader:
     """Loads issue text from a frozen file, or through the code host (slice 423 D2, D3)."""
 
@@ -73,13 +116,23 @@ class IssueTextLoader:
         # Called only in fetch mode, so file mode never builds a host.
         self._host_factory = host_factory
 
-    def load(self, issue_number: int, issue_file: str, io_dir: Path | None, cwd: str) -> IssueText:
+    def load(
+        self,
+        issue_number: int,
+        issue_file: str,
+        io_dir: Path | None,
+        cwd: str,
+        outside_text: OutsideText,
+    ) -> IssueText:
         if issue_file:
             return self._read_file(issue_file, io_dir, cwd)
-        return self._fetch(issue_number, cwd)
+        return self._fetch(issue_number, cwd, outside_text)
 
-    def _fetch(self, issue_number: int, cwd: str) -> IssueText:
-        """The issue and every comment, no cutoff (D3): a live fix has no answer to hide."""
+    def _fetch(self, issue_number: int, cwd: str, outside_text: OutsideText) -> IssueText:
+        """The issue and its comments, no cutoff (D3): a live fix has no answer to hide.
+
+        Under ``OutsideText.REFUSE`` only what insiders wrote (#328).
+        """
         target = PullRequestTarget(form=TargetForm.NUMBER, number=issue_number)
         try:
             host = self._host_factory()
@@ -91,8 +144,12 @@ class IssueTextLoader:
             _logger.exception("cannot fetch issue #%d", issue_number)
             hint = f" ({exc.fix_hint})" if exc.fix_hint else ""
             raise IssueTextError(f"cannot fetch issue #{issue_number}: {exc}{hint}") from exc
+        left_out: tuple[str, ...] = ()
+        if outside_text is OutsideText.REFUSE:
+            snapshot, left_out = _insiders_only(snapshot)
         text = render_issue(snapshot, None)
-        return IssueText(text, IssueSource.GITHUB, hashlib.sha256(text.encode("utf-8")).hexdigest())
+        sha256 = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        return IssueText(text, IssueSource.GITHUB, sha256, left_out)
 
     @staticmethod
     def _select(

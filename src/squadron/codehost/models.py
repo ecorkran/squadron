@@ -229,9 +229,15 @@ class OperatorIdentity:
 
 @dataclass(frozen=True)
 class IssueComment:
-    """One comment on an issue. Timestamps are timezone-aware."""
+    """One comment on an issue. Timestamps are timezone-aware.
+
+    ``by_insider``: its author owns the repository, is a member of its organization or an
+    invited collaborator (either may have read access only), or is the signed-in user.
+    Anyone else is an outsider.
+    """
 
     author_login: str
+    by_insider: bool
     body: str
     created_at: datetime
     last_edited_at: datetime | None
@@ -243,10 +249,13 @@ class IssueSnapshot:
 
     ``title_renamed_at`` holds the time of each title rename event: an issue title
     carries no ``lastEditedAt``, so the events are the only record of title edits.
+    ``by_insider`` is as for ``IssueComment``.
     """
 
     locator: RepositoryLocator
     number: int
+    author_login: str
+    by_insider: bool
     title: str
     body: str
     created_at: datetime

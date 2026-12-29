@@ -86,11 +86,33 @@ def parse_frontmatter(text: str) -> dict[str, object] | None:
     _, raw_block, _ = split
     try:
         loaded = yaml.safe_load(raw_block)
-    except yaml.YAMLError:
+    except (yaml.YAMLError, ValueError):  # ValueError: an impossible date such as 2026-02-30
         return None
     if not isinstance(loaded, dict):
         return None
     return {str(key): value for key, value in cast("dict[object, object]", loaded).items()}
+
+
+def frontmatter_problem(text: str, name: str) -> str | None:
+    """Why ``parse_frontmatter`` finds nothing in *text*, or ``None`` when it reads.
+
+    For invalid YAML it is the parser's own error, with *name* and the line numbers of
+    the document, not of the block.
+    """
+    split = split_document(text)
+    if split is None:
+        return "the block must open and close with a `---` line"
+    leading, raw_block, _ = split
+    try:
+        # The lines before the block are kept as blank ones, so the parser counts them.
+        loader = yaml.SafeLoader("\n" * leading.count("\n") + raw_block)
+        loader.name = name
+        loaded = loader.get_single_data()
+    except (yaml.YAMLError, ValueError) as exc:
+        return f"the block is not valid YAML: {exc}"
+    if not isinstance(loaded, dict):
+        return "the block must parse to a mapping of keys to values"
+    return None
 
 
 #: Wide enough that safe_dump never folds a long value across lines. Folding is

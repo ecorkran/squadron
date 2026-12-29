@@ -501,6 +501,7 @@ Give each model role its own named `params` entry (as above) rather than leaving
 - **A resumed round has no memory of the round before it.** `prior_iteration_step_outputs` — the prior round's inner-step results, used by e.g. a `dispatch` step's findings feedback — is empty on the first round after a resume. Only the persisted round number survives a pause; the in-memory results of round *N-1* do not. A pipeline author relying on round-to-round feedback should treat a resumed round the same as round 1: no prior-round context.
 - **Every pause is logged.** When a loop's body pauses on an inner checkpoint, this is logged at WARNING — naming the pipeline, the step, the paused round, and how many rounds were not run — so an abandoned loop is never silent. Re-entering a loop above round 1 on resume is logged at INFO.
 - **A used-up usage limit pauses the run.** When the account's session, weekly or overage limit is hit (a rejected rate limit that resets more than 5 minutes out, or an error result after a rejection), the step pauses instead of failing, with no retries. In a batch the item is flagged `paused` and later items wait. After the reset, `sq run --resume <id>` reruns the step, or the loop at its round. `sq runs wait --json` reports `checkpoint.kind: usage_limit` with `resets_at`. A short throttle still backs off and retries as before. A Codex step (`openai-oauth` profile), a review included, pauses the same way when Codex reports a used-up usage or spend limit, such as a workspace out of credits; Codex gives no reset time, so `resets_at` is empty and you resume once credit is back. Other OpenAI-compatible profiles do not pause on a limit yet.
+- **Frontmatter that does not parse is sent back once.** When a phase dispatch writes its document with broken YAML frontmatter (an unquoted ` #` in a value, say), a session step gets the parser's error and one chance to correct it. If it still does not parse, or the step ran one-shot, the run fails with that error (`artifact_invalid`).
 - **An agent that stops short pauses the run.** When a phase dispatch writes no artifact but the agent said something, the step pauses instead of failing, whatever the text's punctuation: the agent is waiting on you. A dispatch that wrote no artifact and no text fails, as does one whose check could not run (a Context Forge error). An implement step has no artifact to miss; it is held to its task file instead. On the SDK path, an implementer that ends its turn with task items unchecked is sent back to them, and if two continuations in a row check nothing off, the step pauses the same way. An implementer on any other provider runs one-shot, with no session to send back, so unchecked items pause the step straight away. An implement step whose items are all checked is finished, even if its last line is a question. The end of the run prints the agent's final text (its last 400 characters) and both ways on: answer it with `sq run --resume <id> --instructions "<answer>"`, or resume without instructions to send the agent back as it was. `sq runs wait --json` reports `checkpoint.kind: agent_question` with that text in `checkpoint.question`.
 - **A `FAILED` step resumes the same way a `PAUSED` one does** — no checkpoint required. Resume returns to a failed step rather than treating it as done.
 - **The end of a run prints every way to continue it.** One line each, as `description: command`, for a paused or failed run and for a batch with open items. `sq runs wait --json` and `sq runs list --json` give the same ones as [`resume_options`](COMMANDS.md#runs-wait). If they cannot be determined, for example because the pipeline file no longer loads, an error says so and no command is printed.
@@ -736,6 +737,7 @@ With no commands configured the step passes with a WARNING, and the merge commit
     model: "{model}"
     issue-file: "{issue-file}"
     commit-to: "{commit-to}"
+    outside-text: "{outside-text}"
 ```
 
 | Field | Type | Required | Description |
@@ -743,6 +745,7 @@ With no commands configured the step passes with a WARNING, and the merge commit
 | `issue` | string or int | yes | Issue number, `301` or `#301` |
 | `commit-to` | string | yes | `target`: the integration target (`git.integration_branch`, else `main`), which must be checked out. `current`: the branch checked out when the step starts; Context Forge is not read |
 | `issue-file` | string | no | Frozen issue text, read verbatim as UTF-8; relative to `--io-dir` when one is given, else the working directory; `..` paths are refused. Empty (the default) fetches the issue instead |
+| `outside-text` | string | no | Issue text by people outside the project, meaning anyone who is not an owner, member or collaborator of the repository or the signed-in user. `refuse` (the default): an outsider's issue stops the fix, and an outsider's comment is left out of the prompt and its author named in the log and in `left_out_commenters`. `use`: the agent gets everything. An `issue-file` is not checked |
 | `model` | string | no | Model alias for the dispatch |
 | `review` | string or dict | no | A review of the fix commit: a template name, or `{ template, model }` as `implement`'s `review` is. Adds a fourth action, `review`, after the commit. The review has no slice (so it needs no Context Forge) and, with no `diff`, `files` or `input` of its own, reads every commit since the run's first head (`<first head>...HEAD`). `--producer-only` removes the key |
 
@@ -750,9 +753,9 @@ Any other key is rejected under `--strict`. `sq run fix 301 -p issue-file=PATH` 
 
 The step expands to three actions:
 
-1. **`fix-context`** checks the fix may start, reads the issue and assembles the prompt (`src/squadron/data/prompts/fix.md`, with the issue text between explicit markers). It records `issue_number`, `issue_source` (`file` or `github`), `issue_text_sha256`, `start_head`, `start_branch` and `commit_to` in the run state. With an empty `issue-file` it fetches the issue through the code host: the repository comes from the checkout's remotes (as for a bare `#n` pull-request target), and the text is the title, body and every comment as they stand, with no cutoff. A host error (not found, a pull request, authentication, unreachable, timeout, no or ambiguous remote) fails the step here, before any dispatch, with the host's message; there is no retry and no fallback to a file.
+1. **`fix-context`** checks the fix may start, reads the issue and assembles the prompt (`src/squadron/data/prompts/fix.md`, with the issue text between explicit markers). It records `issue_number`, `issue_source` (`file` or `github`), `issue_text_sha256`, `start_head`, `start_branch` and `commit_to` in the run state. With an empty `issue-file` it fetches the issue through the code host: the repository comes from the checkout's remotes (as for a bare `#n` pull-request target), and the text is the title, body and comments as they stand, with no cutoff, less what `outside-text` leaves out. A host error (not found, a pull request, authentication, unreachable, timeout, no or ambiguous remote) fails the step here, before any dispatch, with the host's message; there is no retry and no fallback to a file.
 2. **`dispatch`** runs the agent, which writes a failing test, runs it and sees it fail, makes the change, runs the project's format, lint, typecheck and touched-area test commands, and ends its reply with a JSON report. It is told not to commit, not to push the fix branch or the target, and not to switch branches or fetch the issue.
-3. **`commit`** (subject `fix`) checks the report and makes one commit: `fix: {summary}`, a blank line, `Fixes #{issue}`. It stages every changed and untracked path (ignored files excluded). A summary over 72 characters is kept as written and logged at WARNING.
+3. **`commit`** (subject `fix`) checks the report and makes one commit: `fix: {summary}`, a blank line, `Fixes #{issue}`. It stages every changed and untracked path (ignored files excluded). A summary over 72 characters is kept as written and logged at WARNING. The committed paths are logged and recorded as `committed_paths`.
 
 **The report.** The first JSON object found in the agent's reply (the prompt tells the agent to end with it, and to put no other JSON object before it), with these fields (others are ignored):
 
@@ -770,7 +773,7 @@ Gates are run and reported by the agent; squadron checks the report's shape and 
 
 | Where | Refusal |
 |---|---|
-| `fix-context`, before any dispatch | invalid issue ref or `commit-to`; a dirty working tree (the paths are listed, because the commit stages everything); a detached HEAD; under `target`, a branch that is not the target, or cf cannot be read; a missing, empty or unreadable `issue-file`, or a host error fetching the issue; HEAD unreadable |
+| `fix-context`, before any dispatch | invalid issue ref or `commit-to`; a dirty working tree (the paths are listed, because the commit stages everything); a detached HEAD; under `target`, a branch that is not the target, or cf cannot be read; a missing, empty or unreadable `issue-file`, or a host error fetching the issue; an issue written by someone outside the project, without `outside-text: use`; HEAD unreadable |
 | `commit` | a report defect, named by field (kind `fix_report`); a valid report with no changes in the tree (kind `fix_report`); a `blocked` report (`fix blocked: …` and the reason, kind `fix_report`); a branch different from where the step started, or not the target under `target`; HEAD not the start HEAD, because the agent committed |
 
 A refused fix leaves the agent's changes in the tree for inspection. `blocked` does not pause the run and has no resume path: `--resume` would re-run `fix-context`, which refuses the dirty tree. Resolve the block, commit or discard the changes, and run `fix` again. Under `/sq:run`, a session whose own report has a defect it can correct truthfully (a field it left out) corrects the report and runs the commit once more; any other refusal stops it. A git state that cannot be read (for example cf failing under `commit-to: target`) ends the run with an error rather than failing one action.
@@ -783,6 +786,7 @@ A refused fix leaves the agent's changes in the tree for inspection. `blocked` d
 | `model` | `sonnet` | The writer's alias |
 | `issue-file` | empty | As for `fix` |
 | `commit-to` | `target` | As for `fix` |
+| `outside-text` | `refuse` | As for `fix` |
 | `review-model` | `sonnet-high-behavior` | The reviewer's alias |
 | `max-revisions` | `2` | The loop's bound |
 | `pass-threshold` | `review.pass` | The loop's exit condition |
@@ -1243,8 +1247,8 @@ sq pipelines list    # shows all available pipelines with descriptions
 | `judge-cycle` | Judge-gated review-fix-review cycle — reference implementation of the [judge-gated cycle convention](#judge-gated-cycles) | `slice`, `model`, `review-model`, `max-revisions` |
 | `compose-gate-example` | Reduces a judge result and a review result into one checkpoint gate — reference implementation of [gate composition](#composing-a-judge-and-a-review-at-one-gate) | `slice`, `model`, `review-model` |
 | `findings-addressed-cycle` | Fix-review cycle that exits only when fresh eyes pass *and* the prior round's findings were accounted for — see [Requiring that findings were addressed](#requiring-that-findings-were-addressed) | `slice`, `model`, `review-model`, `judge-model`, `max-revisions` |
-| `fix` | Fix an issue: failing test, change, gates, one `fix:` commit — see [`fix`](#fix) | `issue`, `model`, `issue-file`, `commit-to` |
-| `fix-reviewed` | `fix` plus a review of the fix and a `revise-code` loop, committing each revision — see [`fix`](#fix) | `issue`, `model`, `issue-file`, `commit-to`, `review-model`, `max-revisions`, `pass-threshold`, `accept-threshold` |
+| `fix` | Fix an issue: failing test, change, gates, one `fix:` commit — see [`fix`](#fix) | `issue`, `model`, `issue-file`, `commit-to`, `outside-text` |
+| `fix-reviewed` | `fix` plus a review of the fix and a `revise-code` loop, committing each revision — see [`fix`](#fix) | `issue`, `model`, `issue-file`, `commit-to`, `outside-text`, `review-model`, `max-revisions`, `pass-threshold`, `accept-threshold` |
 | `example` | Annotated reference — all available options | `slice` |
 
 The `example` pipeline (`src/squadron/data/pipelines/example.yaml`) is the primary authoring reference. It includes inline comments explaining every field and option. Read it before writing a custom pipeline.
