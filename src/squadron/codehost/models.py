@@ -231,8 +231,9 @@ class OperatorIdentity:
 class IssueComment:
     """One comment on an issue. Timestamps are timezone-aware.
 
-    ``by_insider``: its author can write to the repository, belongs to its organization,
-    or is the signed-in user. Anyone else is an outsider.
+    ``by_insider``: its author owns the repository, is a member of its organization or an
+    invited collaborator (either may have read access only), or is the signed-in user.
+    Anyone else is an outsider.
     """
 
     author_login: str
