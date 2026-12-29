@@ -93,6 +93,28 @@ def parse_frontmatter(text: str) -> dict[str, object] | None:
     return {str(key): value for key, value in cast("dict[object, object]", loaded).items()}
 
 
+def frontmatter_problem(text: str, name: str) -> str | None:
+    """Why ``parse_frontmatter`` finds nothing in *text*, or ``None`` when it reads.
+
+    For invalid YAML it is the parser's own error, with *name* and the line numbers of
+    the document, not of the block.
+    """
+    split = split_document(text)
+    if split is None:
+        return "the block must open and close with a `---` line"
+    leading, raw_block, _ = split
+    try:
+        # The lines before the block are kept as blank ones, so the parser counts them.
+        loader = yaml.SafeLoader("\n" * leading.count("\n") + raw_block)
+        loader.name = name
+        loaded = loader.get_single_data()
+    except yaml.YAMLError as exc:
+        return f"the block is not valid YAML: {exc}"
+    if not isinstance(loaded, dict):
+        return "the block must parse to a mapping of keys to values"
+    return None
+
+
 #: Wide enough that safe_dump never folds a long value across lines. Folding is
 #: valid YAML but makes an artifact harder to read and to grep.
 FRONTMATTER_LINE_WIDTH = 4096
