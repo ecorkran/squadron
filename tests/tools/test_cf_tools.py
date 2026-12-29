@@ -121,6 +121,16 @@ def test_schemas_expose_no_project_identity() -> None:
                 cf_tools.CF_ARG_INSTRUCTION: "custom-instruction",
             },
         ),
+        # A model may send an optional parameter blank or null; that is the same as leaving it out.
+        (
+            cf_tools.CF_BUILD_CONTEXT_NAME,
+            {"phase": "Phase 5: Task Breakdown", "slice": None, "instruction": " "},
+            cf_tools.CF_MCP_CONTEXT_BUILD,
+            {
+                cf_tools.CF_ARG_PHASE: "Phase 5: Task Breakdown",
+                cf_tools.CF_ARG_INSTRUCTION: "Phase 5: Task Breakdown",
+            },
+        ),
         # The instruction selects the prompt, so a phase alone must bring its own.
         (
             cf_tools.CF_BUILD_CONTEXT_NAME,

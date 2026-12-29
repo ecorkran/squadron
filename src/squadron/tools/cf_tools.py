@@ -184,11 +184,15 @@ def _missing_required(spec: CfToolSpec, args: dict[str, object]) -> str | None:
 def _map_arguments(spec: CfToolSpec, args: dict[str, object]) -> dict[str, object]:
     """Translate supplied squadron arguments into context-forge argument names.
 
-    Absent optional parameters are omitted entirely rather than sent as ``None``, so an
-    unspecified override never reads as an explicit blank to context-forge. A parameter in
+    Absent, null and blank optional parameters are omitted entirely, so an unspecified
+    override never reads as an explicit blank to context-forge. A parameter in
     ``defaults_from`` takes its source's value when only the source is supplied.
     """
-    supplied = dict(args)
+    supplied = {
+        param: value
+        for param, value in args.items()
+        if value is not None and not (isinstance(value, str) and not value.strip())
+    }
     for param, source in spec.defaults_from.items():
         if param not in supplied and source in supplied:
             supplied[param] = supplied[source]
