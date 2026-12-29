@@ -118,7 +118,7 @@ async def test_a_step_that_wrote_no_artifact_is_sent_back_and_writes_it(
     assert "Decide the open point yourself and write the file." in follow_up
     assert f"End on a question only when going on needs {block_reasons_sentence()}" in follow_up
     assert result.outputs["response"] == "which name should I use\n\nwhich name should I use"
-    assert any("wrote no design artifact" in r.getMessage() for r in caplog.records)
+    assert any("design artifact: the agent wrote no artifact" in r.getMessage() for r in caplog.records)
 
 
 @pytest.mark.asyncio
@@ -178,3 +178,63 @@ async def test_a_first_write_step_with_only_a_stale_document_is_sent_back(tmp_pa
     await DispatchAction().execute(_context(session, tmp_path))
 
     assert session.dispatch.await_count == 2
+
+
+# --- frontmatter that does not parse (#442) ---
+
+# The shape that failed run-20261227-p5-c631a240: an unquoted ` #` in a folded value.
+_BROKEN = (
+    "---\ndocType: slice\nprojectState: 0.26.6 released; #424 fixed (PR 440). 389 shipped the\n"
+    "  keep-or-drop judge\n---\n# design\n"
+)
+
+
+def _write_broken(cwd: Path) -> None:
+    _write_design(cwd)
+    (cwd / DESIGN).write_text(_BROKEN)
+
+
+@pytest.mark.asyncio
+async def test_unreadable_frontmatter_is_sent_back_with_the_parsers_error(tmp_path: Path) -> None:
+    def on_dispatch(call: int) -> None:
+        if call == 1:
+            _write_broken(tmp_path)
+        else:
+            _write_design(tmp_path)
+
+    session = _session(on_dispatch, text="done")
+
+    result = await DispatchAction().execute(_context(session, tmp_path))
+
+    assert result.success is True
+    assert session.dispatch.await_count == 2
+    follow_up = session.dispatch.await_args_list[1].args[0]
+    assert DESIGN in follow_up
+    assert "line 4" in follow_up  # the document's line
+    assert "change nothing else" in follow_up
+
+
+@pytest.mark.asyncio
+async def test_unreadable_frontmatter_is_sent_back_only_once(tmp_path: Path) -> None:
+    session = _session(lambda call: _write_broken(tmp_path), text="done")
+
+    await DispatchAction().execute(_context(session, tmp_path))
+
+    assert session.dispatch.await_count == 1 + MAX_ARTIFACT_REPROMPTS
+
+
+@pytest.mark.asyncio
+async def test_a_missing_artifact_then_written_with_bad_frontmatter_gets_both_follow_ups(
+    tmp_path: Path,
+) -> None:
+    def on_dispatch(call: int) -> None:
+        if call == 2:
+            _write_broken(tmp_path)
+        elif call == 3:
+            _write_design(tmp_path)
+
+    session = _session(on_dispatch)
+
+    await DispatchAction().execute(_context(session, tmp_path))
+
+    assert session.dispatch.await_count == 3

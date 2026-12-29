@@ -11,6 +11,7 @@ import yaml
 
 from squadron.documents.frontmatter import (
     FrontmatterError,
+    frontmatter_problem,
     parse_frontmatter,
     read_frontmatter,
     render_frontmatter_block,
@@ -316,3 +317,28 @@ def test_update_frontmatter_failed_replace_leaves_document_byte_identical(tmp_pa
 
     assert doc.read_bytes() == original
     assert [p.name for p in tmp_path.iterdir()] == ["doc.md"]
+
+
+# ---------------------------------------------------------------------------
+# frontmatter_problem
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("# no block\n", "open and close"),
+        ("---\nkey: value\n", "open and close"),
+        ("---\n- a list\n---\n", "mapping"),
+        ("---\ndate: 2026-02-30\n---\n", "day"),
+        ("---\na: b: c\n---\n", '"doc.md", line 2'),
+        ("\n\n---\na: b: c\n---\n", '"doc.md", line 4'),
+    ],
+)
+def test_frontmatter_problem_says_what_is_wrong(text: str, expected: str) -> None:
+    assert parse_frontmatter(text) is None
+    assert expected in (frontmatter_problem(text, "doc.md") or "")
+
+
+def test_frontmatter_problem_is_none_for_a_block_that_reads() -> None:
+    assert frontmatter_problem("---\nkey: value\n---\nbody\n", "doc.md") is None
