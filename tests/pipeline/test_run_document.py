@@ -255,6 +255,7 @@ def test_failed_checks_come_with_the_output_of_what_failed(
     assert document["checks"] == {
         "status": "failed",
         "step": exhausted.completed_steps[-1].step_name,
+        "branch": None,
         "round": state.completed_steps[-1].iteration,
         "error": "checks failed: `unit` (exit code 1)",
         "commands": [
@@ -273,7 +274,11 @@ def test_failed_checks_come_with_the_output_of_what_failed(
 def test_a_loop_held_by_its_checks_says_that_accepting_does_not_cover_them(
     sm: StateManager, exhausted: RunState
 ) -> None:
-    options = _document(sm, _with_checks(exhausted, _FAILED_CHECKS))["resume_options"]
+    state = _with_checks(exhausted, _FAILED_CHECKS)
+    refused: dict[str, object] = {"action_type": "branch", "success": False, "outputs": {}}
+    state.completed_steps[-1].action_results.append(refused)
+
+    options = _document(sm, state)["resume_options"]
 
     assert isinstance(options, list)
     assert [option["action"] for option in options] == ["resume", "accept"]
@@ -311,3 +316,59 @@ def test_a_skipped_check_does_not_hide_the_last_one_that_ran(
 
 def test_a_run_that_had_no_checks_has_none(sm: StateManager, exhausted: RunState) -> None:
     assert _document(sm, exhausted)["checks"] is None
+
+
+def _checked(branch: str, **checks: object) -> list[dict[str, object]]:
+    """The actions of one batch item: its branch step and its checks."""
+    entered: dict[str, object] = {
+        "action_type": "branch",
+        "success": True,
+        "outputs": {"branch": branch},
+    }
+    return [entered, {**_FAILED_CHECKS, **checks}]
+
+
+_PASSED: dict[str, object] = {
+    "success": True,
+    "error": None,
+    "outputs": {"status": "passed", "commands": []},
+}
+
+
+@pytest.mark.parametrize(
+    ("items", "expected"),
+    [
+        # One item is held, a later one passes.
+        ([_checked("1-a"), _checked("2-b", **_PASSED)], ("failed", "1-a")),
+        # The first round failed and the next one passed.
+        ([_checked("1-a"), _checked("1-a", **_PASSED), _checked("2-b", **_PASSED)], ("passed", "2-b")),
+    ],
+)
+def test_a_batch_shows_the_slice_its_checks_hold(
+    sm: StateManager,
+    exhausted: RunState,
+    items: list[list[dict[str, object]]],
+    expected: tuple[str, str],
+) -> None:
+    each = exhausted.completed_steps[-1].model_copy(
+        update={
+            "step_type": "each",
+            "prior_round_results": [],
+            "action_results": [action for item in items for action in item],
+        }
+    )
+    state = exhausted.model_copy(update={"completed_steps": [each]})
+
+    checks = _object(_document(sm, state), "checks")
+
+    assert ((checks["status"], checks["branch"]), checks["round"]) == (expected, None)
+
+
+def test_passing_commands_whose_record_was_not_saved_count_as_failed(
+    sm: StateManager, exhausted: RunState
+) -> None:
+    unsaved = {**_FAILED_CHECKS, **_PASSED, "success": False, "error": "cannot be written"}
+
+    checks = _object(_document(sm, _with_checks(exhausted, unsaved)), "checks")
+
+    assert (checks["status"], checks["error"]) == ("failed", "cannot be written")

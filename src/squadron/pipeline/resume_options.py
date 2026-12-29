@@ -137,15 +137,17 @@ def _offers(state: RunState, resume: ResumePoint) -> tuple[_Offer, ...]:
         return _COST_CAP if _hit_cost_cap(state) else _PLAIN_RESUME
     if kind is CheckpointKind.NOT_CONVERGING and _split_advised(recorded):
         return ()
-    if kind is CheckpointKind.LOOP_EXHAUSTED and step is not None and _runs_checks(step):
+    if kind is CheckpointKind.LOOP_EXHAUSTED and step is not None and _is_merge_loop(step):
         return _MERGE_LOOP
     # `sq run` refuses `--decision accept` for a step that is not a loop.
     is_loop = step is not None and step.step_type == StepTypeName.LOOP
     return tuple(o for o in PAUSE_OFFERS[kind] if is_loop or o.action is not _ACCEPT)
 
 
-def _runs_checks(step: StepState) -> bool:
-    return any(action.get("action_type") == ActionType.CHECKS for action in step.action_results)
+def _is_merge_loop(step: StepState) -> bool:
+    """Whether *step*'s last round ran checks and a branch step, as only a merge loop does."""
+    types = {action.get("action_type") for action in step.action_results}
+    return {ActionType.CHECKS, ActionType.BRANCH} <= types
 
 
 def _hit_cost_cap(state: RunState) -> bool:

@@ -16,7 +16,8 @@ from squadron.pipeline.actions.checks import STATUS_OUTPUT, command_results
 from squadron.pipeline.actions.review_outputs import ReviewOutputKey
 from squadron.pipeline.background_review import BackgroundReview, SavedReview
 from squadron.pipeline.batch_report import BatchReport
-from squadron.pipeline.checks import CommandResult
+from squadron.pipeline.branch_ops import BRANCH_OUTPUT
+from squadron.pipeline.checks import ChecksStatus, CommandResult
 from squadron.pipeline.convergence import severity_counts
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.failure_kind import (
@@ -193,16 +194,25 @@ def _checks(state: RunState) -> dict[str, object] | None:
     """What the project's check commands last did in the run; ``None`` when none were due.
 
     A caller without a shell sees here why a merge was held, so a command that failed
-    comes with the end of its output.
+    comes with the end of its output. A batch checks several slices: the last one whose
+    latest checks did not pass comes ahead of any that passed.
     """
-    for step in reversed(state.completed_steps):
+    latest: dict[str | None, dict[str, object]] = {}
+    branch: str | None = None  # of the slice in hand; its branch steps come before its checks
+    for step in state.completed_steps:
         rounds = [*step.prior_round_results, step.action_results]
-        for offset, actions in enumerate(reversed(rounds)):
-            for action in reversed(actions):
-                if action.get("action_type") == ActionType.CHECKS and not _was_skipped(action):
-                    is_loop = step.step_type == StepTypeName.LOOP
-                    return _checks_entry(step, action, step.iteration - offset if is_loop else None)
-    return None
+        first_round = step.iteration - len(rounds) + 1
+        for offset, action in ((n, a) for n, actions in enumerate(rounds) for a in actions):
+            if action.get("action_type") == ActionType.BRANCH:
+                named = action_outputs(action).get(BRANCH_OUTPUT)
+                branch = named if isinstance(named, str) else branch
+            elif action.get("action_type") == ActionType.CHECKS and not _was_skipped(action):
+                round_number = first_round + offset if step.step_type == StepTypeName.LOOP else None
+                latest.pop(branch, None)  # so that the order is that of the latest checks
+                latest[branch] = _checks_entry(step, action, branch, round_number)
+    entries = list(latest.values())
+    held = [entry for entry in entries if entry["status"] != ChecksStatus.PASSED.value]
+    return next(reversed(held or entries), None)
 
 
 def _was_skipped(action: dict[str, object]) -> bool:
@@ -210,15 +220,19 @@ def _was_skipped(action: dict[str, object]) -> bool:
 
 
 def _checks_entry(
-    step: StepState, action: dict[str, object], round_number: int | None
+    step: StepState, action: dict[str, object], branch: str | None, round_number: int | None
 ) -> dict[str, object]:
     outputs = action_outputs(action)
     status = outputs.get(STATUS_OUTPUT)
+    if not isinstance(status, str):
+        status = CHECKS_NOT_RUN  # the error says why
+    elif action.get("success") is not True:
+        status = ChecksStatus.FAILED.value  # also when all passed but the record was not saved
     error = action.get("error")
     return {
-        # No status: the commands did not run, and the error says why.
-        "status": status if isinstance(status, str) else CHECKS_NOT_RUN,
+        "status": status,
         "step": step.step_name,
+        "branch": branch,
         "round": round_number,
         "error": error if isinstance(error, str) else None,
         "commands": [_command_entry(result) for result in command_results(outputs)],

@@ -841,7 +841,7 @@ def test_run_all_checks_includes_codex_provider_row() -> None:
     [
         (["a", "b"], CheckStatus.OK, "2 command(s)"),
         ([], CheckStatus.WARN, "none configured (checks.commands)"),
-        ("checks.commands is in a file git ignores", CheckStatus.WARN, "git ignores"),
+        ("checks.commands is in a file git ignores", CheckStatus.MISSING, "git ignores"),
     ],
 )
 def test_project_checks_row(commands: list[str] | str, status: CheckStatus, detail: str) -> None:

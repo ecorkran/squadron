@@ -663,9 +663,12 @@ def check_project_env() -> CheckResult:
 
 
 def check_project_checks(commands: list[str] | str) -> CheckResult:
-    """Whether the project lists the commands a merge needs; a string is why it cannot be read."""
+    """Whether the project lists the commands a merge needs; a string is why it cannot be read.
+
+    An unusable list holds every merge, so it is a problem to fix; no list is a choice.
+    """
     if isinstance(commands, str):
-        status, detail = CheckStatus.WARN, commands
+        status, detail = CheckStatus.MISSING, commands
     elif commands:
         status, detail = CheckStatus.OK, f"{len(commands)} command(s) must pass before a merge"
     else:
