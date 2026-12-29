@@ -726,7 +726,7 @@ All commands run even after one fails, so one fix round sees every failure. The 
 Do this once in each project whose slices a pipeline merges. An agent can do all of it.
 
 1. **Find the commands.** Use what the project's CI, its contributor docs or its `package.json`, `Makefile` or `pyproject.toml` already run for format, lint, types and tests. Take the forms that only check: `ruff format --check`, not `ruff format`. A command that rewrites a tracked file fails the checks.
-2. **Leave out what cannot pass on any machine that runs pipelines**, such as tests that need a live service or a secret.
+2. **Leave out what cannot pass on any machine that runs pipelines**, such as tests that need a live service or a secret. **Check what `.env` holds:** `sq` loads the `.env` of the directory it starts in and the commands inherit it, a production database URL included. If any test would use such a variable, do not list that test, or list a script that clears the variable first.
 3. **Write them** as `"checks.commands"` in `.squadron.toml` at the project's root, with the key in quotes. The commands run in the order given and all of them run, so the order only decides what is reported first.
 4. **Make sure git tracks the file.** Some projects ignore `.squadron.toml`: remove that line from `.gitignore`. A personal setting belongs in the user config (`sq config set KEY VALUE` without `--project`), because everyone gets this file.
 5. **Try them** with `sq _checks` in the project. It prints how many passed, or each failure with its output. `sq doctor -v` has a `project checks` row.
