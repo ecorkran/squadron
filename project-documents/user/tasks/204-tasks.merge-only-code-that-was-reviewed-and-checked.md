@@ -390,50 +390,51 @@ config; `executor.py` calls them.
 
 ## Task 13 — `branch: { op: update }` (D5, D6)
 
-- [ ] **13.1 Prepare**
-  - [ ] In `branch_ops.py`, make `_catch_up` and `_require_checked_tasks` public (no underscore)
-  - [ ] In `git_ops.py`, add `merge_commit_of(tip, target, cwd)`: from `git rev-list --merges --parents
+- [x] **13.1 Prepare**
+  - [x] In `branch_ops.py`, make `_catch_up` and `_require_checked_tasks` public (no underscore)
+  - [x] In `git_ops.py`, add `merge_commit_of(tip, target, cwd)`: from `git rev-list --merges --parents
         --ancestry-path {tip}..{target}`, the commit whose second parent is the tip, else `None`
-  - [ ] In `merge_gate.py`, add `merged_branch_problems(slice, accept, cwd, cf_client)`: `merge_problems` with
+  - [x] In `merge_gate.py`, add `merged_branch_problems(slice, accept, cwd, cf_client)`: `merge_problems` with
         that commit's first parent as `target`. No merge commit is a problem of kind review
-- [ ] **13.2 Implement the commits in `pipeline/branch_commits.py`.** It does not import `branch_ops`
-  - [ ] Sort the paths of `guarded_commit.changed_paths` into code files (`is_code_path`), the slice's code
+- [x] **13.2 Implement the commits in `pipeline/branch_commits.py`.** It does not import `branch_ops`
+  - [x] Sort the paths of `guarded_commit.changed_paths` into code files (`is_code_path`), the slice's code
         review with its archived copies (`subject_paths` for `CommitSubject.CODE`), and the rest. Any path in
         the rest raises `GitEnvironmentError` naming the paths, before anything is staged
-  - [ ] `changed_paths` returns git's error as a string when `git status` fails: raise `GitEnvironmentError`
+  - [x] `changed_paths` returns git's error as a string when `git status` fails: raise `GitEnvironmentError`
         with that text
-  - [ ] Stage with `--literal-pathspecs`. Message with code files: `fix: update slice N before its merge`, with
+  - [x] Stage with `--literal-pathspecs`. Message with code files: `fix: update slice N before its merge`, with
         writer trailers. Review files only: `review: re-review slice N code (VERDICT)`
-  - [ ] A refused commit logs git's output at ERROR and raises `GitEnvironmentError` with it. Do not use
+  - [x] A refused commit logs git's output at ERROR and raises `GitEnvironmentError` with it. Do not use
         `_write_or_unknown` (see Facts). A git timeout goes through `verify_git_state`
-- [ ] **13.3 Implement `update_slice_branch(slice, cwd, cf_client, writers)` in `pipeline/branch_update.py`,**
+- [x] **13.3 Implement `update_slice_branch(slice, cwd, cf_client, writers)` in `pipeline/branch_update.py`,**
       in this order
-  - [ ] `MERGE_HEAD` joins the slice branch and the target, in either direction: `git merge --abort` with a
+  - [x] `MERGE_HEAD` joins the slice branch and the target, in either direction: `git merge --abort` with a
         WARNING. Another merge: `GitEnvironmentError`. A failed abort: `GitStateUnknownError`, logged at ERROR
-  - [ ] Already merged: a dirty tree raises `GitEnvironmentError`. Otherwise ask `merged_branch_problems` with
+  - [x] Already merged: a dirty tree raises `GitEnvironmentError`. Otherwise ask `merged_branch_problems` with
         `accept=None`. No problem: check out the target, and the outputs carry `MERGED_OUTPUT` with `ALREADY`. A
         problem: `MergeFailedError` with `OTHER`
-  - [ ] The checkout is on the target, which lacks the slice's work: check out the slice branch, when the tree
+  - [x] The checkout is on the target, which lacks the slice's work: check out the slice branch, when the tree
         is clean. On any other branch: `GitEnvironmentError`
-  - [ ] Commit as in 13.2, then `require_checked_tasks`, then `catch_up`
-- [ ] **13.4 Wire the op**
-  - [ ] `BranchOp.UPDATE`, run by `actions/branch.py`, which passes `writer_models(context.prior_outputs)`
-  - [ ] `sq _branch update --slice N`, with its case in `_describe`. It has no earlier results, so its commits
+  - [x] Commit as in 13.2, then `require_checked_tasks`, then `catch_up`
+- [x] **13.4 Wire the op**
+  - [x] `BranchOp.UPDATE`, run by `actions/branch.py`, which passes `writer_models(context.prior_outputs)`
+  - [x] `sq _branch update --slice N`, with its case in `_describe`. It has no earlier results, so its commits
         have no writer trailers: in prompt-only mode squadron does not know which model wrote the code
-- [ ] **13.5 Test in `tests/pipeline/test_branch_update.py`** and the step and command tests
-  - [ ] Leftover code and a saved review are committed, with trailers; a clean tree makes no commit
-  - [ ] A stray planning document is dirty: the run stops and names it, and nothing is staged
-  - [ ] The commit is refused by a hook: `GitEnvironmentError` and an ERROR, both with the hook's output, target
+- [x] **13.5 Test in `tests/pipeline/test_branch_update.py`** and the step and command tests
+  - [x] Leftover code and a saved review are committed, with trailers; a clean tree makes no commit
+  - [x] A stray planning document is dirty: the run stops and names it, and nothing is staged
+  - [x] The commit is refused by a hook: `GitEnvironmentError` and an ERROR, both with the hook's output, target
         unchanged. `git status` fails: `GitEnvironmentError` with git's text
-  - [ ] Unchecked tasks: `awaits_human`, before the catch-up
-  - [ ] The target moved: merged in. A conflict: aborted, on the clean slice branch, `CONFLICT`
-  - [ ] Fixture killed during `git merge` on the target, and during the catch-up: aborted, back on the slice
+  - [x] Unchecked tasks: `awaits_human`, before the catch-up
+  - [x] The target moved: merged in. A conflict: aborted, on the clean slice branch, `CONFLICT`
+  - [x] Fixture killed during `git merge` on the target, and during the catch-up: aborted, back on the slice
         branch. A foreign merge is refused; a failed abort is `GitStateUnknownError` and an ERROR
-  - [ ] Fixture killed between the checkout of the target and the merge: back on the slice branch
-  - [ ] Merged with both facts, from the target and from the slice branch: success, on the target, no new
+  - [x] Fixture killed between the checkout of the target and the merge: back on the slice branch
+  - [x] Merged with both facts, from the target and from the slice branch: success, on the target, no new
         commit, also when the target has moved on since
-  - [ ] Fixture where the agent merged the slice branch before the review: fails and says so. An agent's
+  - [x] Fixture where the agent merged the slice branch before the review: fails and says so. An agent's
         fast-forward of a branch with a catch-up merge: the same
+- Decided: `checkout`, `is_in_target` and `require_clean_tree` in `branch_ops.py` are public too, because `branch_update.py` uses them. An interrupted merge is this slice's only when `MERGE_HEAD` is exactly the tip of the other branch; anything else is refused and kept.
 
 **Commit**: `feat: add branch update`
 

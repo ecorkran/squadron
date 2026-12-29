@@ -1,4 +1,4 @@
-"""Branch step type — enter or merge a slice's branch (slice 196 D4)."""
+"""Branch step type — enter, update or merge a slice's branch (slices 196 D4, 204 D6)."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ class BranchOp(StrEnum):
     """What a branch step does."""
 
     ENTER = "enter"
+    UPDATE = "update"  # commit the round's work and merge the target in
     MERGE = "merge"
 
 
@@ -79,8 +80,8 @@ class BranchStepType:
         plan = cfg.get(PLAN_PARAM)
         if plan is not None and not isinstance(plan, str | int):
             errors.append(self._error(PLAN_PARAM, f"'{PLAN_PARAM}' must be an architecture index"))
-        if plan is not None and op == BranchOp.MERGE:
-            # The implement step has aligned cf by the time a merge runs.
+        if plan is not None and op in (BranchOp.UPDATE, BranchOp.MERGE):
+            # The implement step has aligned cf by the time these run.
             errors.append(self._error(PLAN_PARAM, f"'{PLAN_PARAM}' applies to enter only"))
 
         errors.extend(when_errors(config))

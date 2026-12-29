@@ -1,6 +1,7 @@
-"""Branch action — enter or merge a slice's branch (slice 196 D4, D5, D6).
+"""Branch action — enter, update or merge a slice's branch (slices 196 D4-D6, 204 D6).
 
-A thin wrapper: the git logic lives in ``pipeline/branch_ops.py``, which the hidden
+A thin wrapper: the git logic lives in ``pipeline/branch_ops.py`` and
+``pipeline/branch_update.py``, which the hidden
 ``sq _branch`` command calls too, so SDK and prompt-only runs do the same thing.
 """
 
@@ -18,10 +19,12 @@ from squadron.pipeline.branch_ops import (
     TARGET_OUTPUT,
     BranchFailure,
     MergeFailedError,
+    MergeOutcome,
     dirty_paths,
     enter_slice_branch,
     merge_slice_branch,
 )
+from squadron.pipeline.branch_update import update_slice_branch
 from squadron.pipeline.commit_plan import SLICE_PARAM
 from squadron.pipeline.git_ops import (
     ConfigReader,
@@ -31,6 +34,7 @@ from squadron.pipeline.git_ops import (
 )
 from squadron.pipeline.models import SKIPPED_KEY, ActionContext, ActionResult, ValidationError
 from squadron.pipeline.steps.branch import OP_PARAM, WHEN_PARAM, BranchOp, parse_when
+from squadron.pipeline.writer_trailer import writer_models
 
 _logger = logging.getLogger(__name__)
 
@@ -103,6 +107,17 @@ def _run_op(op: BranchOp, slice_index: int, context: ActionContext) -> dict[str,
                 TARGET_OUTPUT: entered.target,
                 "created": entered.created,
             }
+        case BranchOp.UPDATE:
+            updated = update_slice_branch(
+                slice_index, context.cwd, context.cf_client, writer_models(context.prior_outputs)
+            )
+            outputs: dict[str, object] = {
+                BRANCH_OUTPUT: updated.branch,
+                TARGET_OUTPUT: updated.target,
+            }
+            if updated.already_merged:
+                outputs[MERGED_OUTPUT] = MergeOutcome.ALREADY
+            return outputs
         case BranchOp.MERGE:
             result = merge_slice_branch(slice_index, context.cwd, context.cf_client)
             return {

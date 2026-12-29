@@ -14,6 +14,14 @@ from squadron.integrations.context_forge import ProjectInfo, SliceEntry, TaskEnt
 from squadron.pipeline.actions.branch import BranchAction
 from squadron.pipeline.models import ActionContext
 from tests.conftest import run_test_git
+from tests.pipeline.merge_support import (
+    commit,
+    commit_on_main,
+    slice_repo,
+    tree,
+    write_checks,
+    write_review,
+)
 
 runner = CliRunner()
 
@@ -85,6 +93,31 @@ def test_merge_reports_the_merge_and_ends_on_the_target(in_repo: Path) -> None:
     assert result.exit_code == 0, result.output
     assert result.output.strip() == f"merged {BRANCH} into main"
     assert _branch(in_repo) == "main"
+
+
+def test_update_reports_the_branch_and_its_target(in_repo: Path) -> None:
+    slice_repo(in_repo)
+    commit_on_main(in_repo, {"other.py": "x = 1\n"})
+
+    result = runner.invoke(app, ["_branch", "update", "--slice", "105"])
+
+    assert result.exit_code == 0, result.output
+    assert result.output.strip() == f"on {BRANCH}, up to date with main"
+    assert (in_repo / "other.py").exists()
+
+
+def test_update_of_a_merged_branch_says_so(in_repo: Path) -> None:
+    slice_repo(in_repo)
+    write_review(in_repo, reviewed_tree=tree(in_repo))
+    write_checks(in_repo)
+    commit(in_repo, {}, "the review")
+    run_test_git(in_repo, "checkout", "-q", "main")
+    run_test_git(in_repo, "merge", "-q", "--no-ff", "-m", "merge: the slice", BRANCH)
+
+    result = runner.invoke(app, ["_branch", "update", "--slice", "105"])
+
+    assert result.exit_code == 0, result.output
+    assert result.output.strip() == f"{BRANCH} is already merged into main"
 
 
 def test_environment_fault_exits_one_with_the_actions_text(in_repo: Path) -> None:

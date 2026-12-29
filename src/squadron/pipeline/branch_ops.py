@@ -1,4 +1,4 @@
-"""Enter and merge a slice's branch (slice 196 D5, D6).
+"""Enter and merge a slice's branch (slice 196 D5, D6); ``branch_update`` brings it up to date.
 
 The logic lives here, not in the action, so ``BranchAction`` and the hidden
 ``sq _branch`` command run the same code. Environment failures raise
@@ -116,10 +116,10 @@ def enter_slice_branch(slice_index: int, cwd: str, cf_client: CfClientProtocol) 
         if parse_slice_branch(start) is None:
             raise GitEnvironmentError(f"on {start}, expected {target} or {branch}")
         restore_target(target, cwd)
-    _require_clean_tree(cwd, slice_index)
+    require_clean_tree(cwd, slice_index)
     entered = _switch_to(branch, target, cwd)
     if not entered.created:
-        _catch_up(slice_index, branch, target, cwd)
+        catch_up(slice_index, branch, target, cwd)
     return entered
 
 
@@ -201,7 +201,7 @@ def restore_target(target: str, cwd: str) -> None:
                 start,
                 "git commit",
             )
-        _checkout(["checkout", target], cwd, start)
+        checkout(["checkout", target], cwd, start)
     except GitStateUnknownError:
         raise
     except GitEnvironmentError as exc:
@@ -245,7 +245,7 @@ def commit_item_leftovers(indices: Collection[str], target: str, cwd: str) -> bo
     return True
 
 
-def _require_clean_tree(cwd: str, slice_index: int) -> None:
+def require_clean_tree(cwd: str, slice_index: int) -> None:
     paths = dirty_paths(cwd)
     if paths:
         raise GitEnvironmentError(
@@ -261,11 +261,11 @@ def _switch_to(branch: str, target: str, cwd: str) -> EnterResult:
         raise GitStateUnknownError(f"cannot tell whether {branch} exists: git timed out")
     created = exists.returncode != 0
     args = ["checkout", "-b", branch, target] if created else ["checkout", branch]
-    _checkout(args, cwd, start)
+    checkout(args, cwd, start)
     return EnterResult(branch=branch, target=target, created=created)
 
 
-def _catch_up(slice_index: int, branch: str, target: str, cwd: str) -> None:
+def catch_up(slice_index: int, branch: str, target: str, cwd: str) -> None:
     """Bring an existing slice branch up to the target, never rewriting it (197 D5).
 
     A branch with no work of its own fast-forwards; otherwise the target is merged in.
@@ -290,7 +290,7 @@ def _catch_up(slice_index: int, branch: str, target: str, cwd: str) -> None:
     )
 
 
-def _checkout(args: list[str], cwd: str, expected_branch: str) -> None:
+def checkout(args: list[str], cwd: str, expected_branch: str) -> None:
     """Run a checkout; failure is classified, never forced.
 
     A branch held by another worktree is an environment fault. Any other failure, or a
@@ -336,7 +336,7 @@ def merge_slice_branch(slice_index: int, cwd: str, cf_client: CfClientProtocol) 
     branch = slice_branch_name(slice_index, info["design_file"])
     current = current_branch(cwd)
 
-    if current == target and _is_ancestor(branch, target, cwd):
+    if current == target and is_in_target(branch, target, cwd):
         return MergeResult(branch, target, MergeOutcome.ALREADY)
     if current != branch:
         raise GitEnvironmentError(f"on {current}, expected {branch} to merge it into {target}")
@@ -347,11 +347,11 @@ def merge_slice_branch(slice_index: int, cwd: str, cf_client: CfClientProtocol) 
             f"them, then rerun the merge for slice {slice_index}."
         )
 
-    _require_checked_tasks(slice_index, cwd, cf_client)
+    require_checked_tasks(slice_index, cwd, cf_client)
 
     # Read on the slice branch, where the design is sure to exist in its final form.
     message = _merge_message(slice_index, info["name"], info["design_file"], cwd)
-    _checkout(["checkout", target], cwd, branch)
+    checkout(["checkout", target], cwd, branch)
     merged = run_git_write(["merge", "--no-ff", "-m", message, branch], cwd=cwd)
     if merged is None or merged.returncode != 0:
         raise _abort_merge(
@@ -376,7 +376,7 @@ def slice_task_paths(cf_client: CfClientProtocol, slice_index: int, cwd: str) ->
     return [Path(cwd) / TASKS_DIR / task_file for task_file in info["task_files"]]
 
 
-def _require_checked_tasks(slice_index: int, cwd: str, cf_client: CfClientProtocol) -> None:
+def require_checked_tasks(slice_index: int, cwd: str, cf_client: CfClientProtocol) -> None:
     """Refuse the merge while any of the slice's task files has an unchecked box (issue 189).
 
     A task file cf lists but that cannot be read also refuses: the gate cannot say the
@@ -413,7 +413,8 @@ def _require_checked_tasks(slice_index: int, cwd: str, cf_client: CfClientProtoc
         )
 
 
-def _is_ancestor(branch: str, target: str, cwd: str) -> bool:
+def is_in_target(branch: str, target: str, cwd: str) -> bool:
+    """Whether the target already has everything on ``branch``."""
     try:
         return is_ancestor(branch, target, cwd=cwd)
     except AncestryUnknownError:

@@ -13,7 +13,12 @@ from enum import StrEnum
 
 from squadron.config.manager import read_check_commands
 from squadron.pipeline.checks import ChecksRecord, ChecksStatus, read_record, reusable
-from squadron.pipeline.git_ops import branch_behind_count, slice_branch_name
+from squadron.pipeline.git_ops import (
+    branch_behind_count,
+    merge_commit_of,
+    read_integration_target,
+    slice_branch_name,
+)
 from squadron.pipeline.loop_config import LoopCondition
 from squadron.review.code_content import tree_of, unreviewed_files
 from squadron.review.persistence import CfClientProtocol, resolve_slice_info
@@ -85,6 +90,26 @@ def merge_problems(
         )
         problems.append(GateProblem(GateProblemKind.BEHIND, message))
     return problems
+
+
+def merged_branch_problems(
+    slice_index: int, accept: LoopCondition | None, cwd: str, cf_client: CfClientProtocol
+) -> list[GateProblem]:
+    """What was missing when slice ``slice_index``'s branch, which is merged, was merged.
+
+    ``merge_problems`` against the target as it was just before the merge commit. Without
+    such a commit nobody can tell what was merged, which is a problem of its own.
+
+    Raises:
+        ValueError, ContextForgeError, GitEnvironmentError: as ``merge_problems``.
+    """
+    target = read_integration_target(cf_client)
+    branch = slice_branch_name(slice_index, resolve_slice_info(cf_client, slice_index)["design_file"])
+    merge = merge_commit_of(branch, target, cwd=cwd)
+    if merge is None:
+        message = f"{target} has no merge commit for {branch}, so what was merged is unknown"
+        return [GateProblem(GateProblemKind.REVIEW, message)]
+    return merge_problems(slice_index, f"{merge}^1", accept, cwd, cf_client)
 
 
 def _review_problem(slice_index: int, why: str) -> GateProblem:

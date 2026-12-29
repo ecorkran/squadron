@@ -19,7 +19,7 @@ def test_step_type() -> None:
     assert BranchStepType().step_type == "branch"
 
 
-@pytest.mark.parametrize("op", ["enter", "merge"])
+@pytest.mark.parametrize("op", ["enter", "update", "merge"])
 def test_valid_ops_pass_validation(op: str) -> None:
     assert BranchStepType().validate(_config({"op": op})) == []
 
@@ -63,8 +63,9 @@ def test_plan_is_accepted_on_enter() -> None:
     assert BranchStepType().validate(_config({"op": "enter", "plan": "{plan}"})) == []
 
 
-def test_plan_is_rejected_on_merge() -> None:
-    errors = BranchStepType().validate(_config({"op": "merge", "plan": "180"}))
+@pytest.mark.parametrize("op", ["update", "merge"])
+def test_plan_is_rejected_on_the_other_ops(op: str) -> None:
+    errors = BranchStepType().validate(_config({"op": op, "plan": "180"}))
     assert [e.field for e in errors] == ["plan"]
     assert "applies to enter only" in errors[0].message
 
