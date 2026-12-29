@@ -360,30 +360,31 @@ config; `executor.py` calls them.
 
 ## Task 12 — `feedback: merge` (D6)
 
-- [ ] **12.1 Implement `actions/merge_feedback.py`:** `merge_prompt(context)`, the prompt or `None`
-  - [ ] It opens with one constant: the slice design and task file are binding, as the revise steps say
-  - [ ] Each failed command of the latest `checks` result, with exit code or timeout and its tail. A command
+- [x] **12.1 Implement `actions/merge_feedback.py`:** `merge_prompt(context)`, the prompt or `None`
+  - [x] It opens with one constant: the slice design and task file are binding, as the revise steps say
+  - [x] Each failed command of the latest `checks` result, with exit code or timeout and its tail. A command
         that did not start is left out
-  - [ ] The files a check command created (`created_files`): ignore, remove or keep each one
-  - [ ] The latest review's findings when `GATE_PROBLEMS_OUTPUT` of the latest `branch` result includes the
+  - [x] The files a check command created (`created_files`): ignore, remove or keep each one
+  - [x] The latest review's findings when `GATE_PROBLEMS_OUTPUT` of the latest `branch` result includes the
         verdict, the review has findings, and its file has no `pmAccepted`
-- [ ] **12.2 Wire it in `actions/dispatch.py`**
-  - [ ] `DispatchFeedback.MERGE = "merge"`. With no prompt the action returns `SKIPPED_KEY` before it resolves a
+- [x] **12.2 Wire it in `actions/dispatch.py`**
+  - [x] `DispatchFeedback.MERGE = "merge"`. With no prompt the action returns `SKIPPED_KEY` before it resolves a
         model or needs a session
-  - [ ] `_resolve_prompt` takes `merge_prompt` for `MERGE`. `_resolve_feedback_prompt`, which builds the
+  - [x] `_resolve_prompt` takes `merge_prompt` for `MERGE`. `_resolve_feedback_prompt`, which builds the
         review-revise prompt, stays for `REVIEW` only
-  - [ ] Two calls run only for `feedback: review`: `start_answer` in `DispatchAction._dispatch`
+  - [x] Two calls run only for `feedback: review`: `start_answer` in `DispatchAction._dispatch`
         (`actions/dispatch.py`), and `record_answers` in `executor.py`
-  - [ ] An explicit `prompt` comes first, as for `feedback: review`
-- [ ] **12.3 Test in `tests/pipeline/actions/test_merge_feedback.py`**
-  - [ ] No checks and no merge result: skipped, no model resolved
-  - [ ] Failed commands only, findings only, both; a command that did not start only: skipped
-  - [ ] A created file only: the prompt names it. An edited tracked file only: skipped
-  - [ ] The prompt has no "Revise … in place" line, and no earlier review is needed
-  - [ ] A FAIL whose file has `pmAccepted`: its findings are not sent, failed commands still are
-  - [ ] A provider failure as the latest review: nothing from it
-  - [ ] Results rebuilt from saved run state (plain dicts) give the same prompt
-  - [ ] No outcome record is written or changed for the reply
+  - [x] An explicit `prompt` comes first, as for `feedback: review`
+- [x] **12.3 Test in `tests/pipeline/actions/test_merge_feedback.py`**
+  - [x] No checks and no merge result: skipped, no model resolved
+  - [x] Failed commands only, findings only, both; a command that did not start only: skipped
+  - [x] A created file only: the prompt names it. An edited tracked file only: skipped
+  - [x] The prompt has no "Revise … in place" line, and no earlier review is needed
+  - [x] A FAIL whose file has `pmAccepted`: its findings are not sent, failed commands still are
+  - [x] A provider failure as the latest review: nothing from it
+  - [x] Results rebuilt from saved run state (plain dicts) give the same prompt
+  - [x] No outcome record is written or changed for the reply
+- Decided: the findings list moved from `actions/dispatch.py` to `actions/findings_block.py`, because both prompts use it. When the review file cannot be read, its findings are sent, with a WARNING.
 
 **Commit**: `feat: send failed checks and findings to the fix dispatch`
 

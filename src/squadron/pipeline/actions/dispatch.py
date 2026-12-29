@@ -47,6 +47,8 @@ from squadron.pipeline.actions.dispatch_rules import (
     rule_step_from_params,
     sdk_native_record,
 )
+from squadron.pipeline.actions.findings_block import findings_block
+from squadron.pipeline.actions.merge_feedback import NOTHING_TO_FIX, merge_prompt
 from squadron.pipeline.actions.prompt_identity import (
     PROMPT_METADATA_KEY,
     PromptSource,
@@ -54,7 +56,6 @@ from squadron.pipeline.actions.prompt_identity import (
 )
 from squadron.pipeline.actions.review_outcomes import start_answer
 from squadron.pipeline.actions.review_outputs import (
-    finding_input_file,
     latest_review,
     review_context_files,
     review_input_files,
@@ -123,12 +124,7 @@ from squadron.providers.loader import ensure_provider_loaded
 from squadron.providers.profiles import get_profile, is_sdk_profile, profile_credentials
 from squadron.providers.registry import get_provider
 from squadron.providers.sdk.settings import pipeline_setting_sources
-from squadron.review.outcomes.answers import (
-    answerable,
-    finding_label,
-    numbered,
-    outcome_instruction,
-)
+from squadron.review.outcomes.answers import answerable, numbered
 from squadron.tools import resolve_effective_tools
 from squadron.tools.builtin import DEFAULT_WRITE_STEP_TOOLS
 
@@ -388,6 +384,7 @@ class DispatchFeedback(StrEnum):
     """What a dispatch revises against (slice 195 D8)."""
 
     REVIEW = "review"
+    MERGE = "merge"  # what kept the last round from merging (slice 204 D6)
 
 
 # ``SKIPPED_KEY`` values of a dispatch that kept its existing artifact. The artifact post-condition
@@ -486,32 +483,6 @@ def _kept_outputs(context: ActionContext) -> dict[str, object] | None:
 
 class DispatchFeedbackError(ValueError):
     """A ``feedback:`` dispatch has nothing in scope to revise against."""
-
-
-# Marks a finding a later review round carried forward from an earlier one (slice 954 D7).
-CARRIED_FINDING_LABEL = "(carried: still open after the last round)"
-
-# Appended to every findings list so revise rounds can cut, not only add (slice 943).
-REVISE_GUIDANCE = (
-    "Resolve each finding in one of three ways, with the smallest change that "
-    "satisfies it.\n"
-    "- Decide: the finding shows a design choice the artifact gets wrong or leaves "
-    "open. Change the design. Removing or simplifying is as valid as adding.\n"
-    "- Test: the finding is an edge case of behavior the artifact already decides "
-    "(an input form, a missing or damaged file, a step that fails partway). In a "
-    "design, add one line to its Test Cases section: the case and the expected "
-    "result, which the task breakdown turns into a test. In a task file, add the case "
-    "to the test task that covers it. Do not write the case into the design's prose.\n"
-    "- Cut: the finding is about scope the artifact's plan does not require. Remove "
-    "it, or defer it and record the deferral as a GitHub issue named in the artifact. "
-    "If you cannot create the issue, write `issue not filed` where its number would "
-    "go and say so in your reply; never write an issue number GitHub did not return "
-    "to you.\n"
-    "Resolve CONCERN and FAIL findings. A NOTE or PASS finding needs no change: act "
-    "on a NOTE only to correct a wrong fact or remove text, and never add material "
-    "for one.\n"
-    "Do not add material no finding asks for."
-)
 
 
 class DispatchAction:
@@ -647,12 +618,22 @@ class DispatchAction:
 
         A step with ``existing: keep`` whose artifact is already on disk skips the model
         call entirely (slice 196 D11), as does an implement step whose slice branch
-        already has work (slice 197 D4).
+        already has work (slice 197 D4), and a ``feedback: merge`` step with nothing to fix
+        (slice 204 D6).
         """
         # cf and git run as subprocesses; keep them off the event loop.
         if (kept := await asyncio.to_thread(_kept_outputs, context)) is not None:
             return ActionResult(success=True, action_type=self.action_type, outputs=kept)
-        if context.params.get(FEEDBACK_KEY) is not None:
+        feedback = context.params.get(FEEDBACK_KEY)
+        if feedback == DispatchFeedback.MERGE:
+            if await asyncio.to_thread(merge_prompt, context) is None:
+                _logger.info("dispatch: step %s: %s", context.step_name, NOTHING_TO_FIX)
+                return ActionResult(
+                    success=True,
+                    action_type=self.action_type,
+                    outputs={SKIPPED_KEY: NOTHING_TO_FIX},
+                )
+        elif feedback is not None:
             review = latest_review(list(context.prior_outputs.values()))
             if review is not None:
                 await start_answer(context, review)
@@ -1003,7 +984,11 @@ class DispatchAction:
         source = PromptSource.EXPLICIT
         cf_version: str | None = None
         guide_version: str | None = None
-        if context.params.get(FEEDBACK_KEY) is not None:
+        feedback = context.params.get(FEEDBACK_KEY)
+        if feedback == DispatchFeedback.MERGE:
+            prompt = self._resolve_merge_prompt(context, explicit)
+            source = PromptSource.FEEDBACK
+        elif feedback is not None:
             prompt = self._resolve_feedback_prompt(context, explicit, embed_files=embed_files)
             source = PromptSource.FEEDBACK
         elif uses_io_prompt(context.params):
@@ -1067,51 +1052,20 @@ class DispatchAction:
             return prompt
         return f"{prompt}\n\n{BLOCKED_RULES}"
 
-    @staticmethod
-    def _findings_block(review: ActionResult, *, labelled: bool = False) -> str:
-        """A fix prompt listing *review*'s findings.
-
-        A review with no findings (e.g. a clean PASS with nothing to act on)
-        yields an initial-improvement instruction rather than an empty list.
-
-        With ``labelled``, each finding opens with its number and the block ends
-        asking for one outcome line per finding (slice 955 D3).
-        """
-        findings = numbered(review.findings)
-        if not findings:
-            return (
-                "The prior review found no actionable findings. Perform "
-                "an initial improvement pass on the artifact."
-            )
-        lines = [
-            f"Address the following findings from the prior review (verdict: {review.verdict}):",
-            "",
-        ]
-        for number, finding in findings:
-            label = f"{finding_label(number)} " if labelled else ""
-            severity = finding.get("severity", "NOTE")
-            summary = finding.get("summary", "")
-            if finding.get("carried_from") is not None:
-                summary = f"{CARRIED_FINDING_LABEL} {summary}"
-            location = finding.get("location")
-            loc_suffix = f" ({location})" if location else ""
-            # A split review tags each finding with the part file it came from.
-            part_file = finding_input_file(finding)
-            file_suffix = f" — {part_file}" if part_file else ""
-            conflict = finding.get("conflicts_with")
-            conflict_suffix = f" — conflicts with {conflict}" if conflict else ""
-            lines.append(f"- {label}[{severity}] {summary}{loc_suffix}{file_suffix}{conflict_suffix}")
-        lines.extend(["", REVISE_GUIDANCE])
-        if labelled:
-            lines.extend(["", outcome_instruction()])
-        return "\n".join(lines)
-
     @classmethod
     def _resolve_prompt_from_prior_review(cls, context: ActionContext) -> str | None:
         """Build a fix prompt from the most recent prior ``review`` action,
         or None if there is none."""
         review = latest_review(list(context.prior_outputs.values()))
-        return cls._findings_block(review) if review is not None else None
+        return findings_block(review) if review is not None else None
+
+    @staticmethod
+    def _resolve_merge_prompt(context: ActionContext, explicit: object) -> str:
+        """``feedback: merge`` (slice 204 D6): the step's prompt, then what to fix."""
+        problems = merge_prompt(context)
+        if problems is None:  # ``_dispatch`` skipped the step before it got here
+            raise DispatchFeedbackError(f"feedback: merge but {NOTHING_TO_FIX}")
+        return problems if explicit is None else f"{explicit}\n\n{problems}"
 
     @classmethod
     def _resolve_feedback_prompt(
@@ -1136,7 +1090,7 @@ class DispatchAction:
             raise DispatchFeedbackError("feedback: review but no prior review in scope")
         parts = [str(explicit)] if explicit is not None else []
         answered = bool(answerable(numbered(review.findings)))
-        parts.append(cls._findings_block(review, labelled=answered))
+        parts.append(findings_block(review, labelled=answered))
         input_files = review_input_files(review)
         if len(input_files) == 1:
             parts.append(f"Revise `{input_files[0]}` in place; do not create a new file.")

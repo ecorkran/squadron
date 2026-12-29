@@ -9,6 +9,7 @@ import pytest
 
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.dispatch import DispatchAction
+from squadron.pipeline.actions.findings_block import findings_block
 from squadron.pipeline.control_params import OVERRIDE_INSTRUCTIONS, PARENT_CONFLICT_RULING
 from squadron.pipeline.models import ActionResult
 from tests.pipeline.actions.dispatch_helpers import DISPATCH_MODULE, make_context
@@ -61,7 +62,7 @@ def _today(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_the_findings_block_names_the_conflicting_file() -> None:
-    block = DispatchAction._findings_block(_review())  # pyright: ignore[reportPrivateUsage]
+    block = findings_block(_review())
 
     assert f"- [fail] Cost cap (docs/design.md:1) — conflicts with {_PARENT}\n" in block
     assert "- [concern] Naming\n" in block

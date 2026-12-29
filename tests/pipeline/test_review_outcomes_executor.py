@@ -60,9 +60,9 @@ def _register(name: str, action_type: str, params: dict[str, object]) -> str:
     return name
 
 
-def _revise_pipeline() -> PipelineDefinition:
+def _revise_pipeline(feedback: str = "review") -> PipelineDefinition:
     review = _register("_ro_review", "review", {"template": "code"})
-    revise = _register("_ro_revise", "dispatch", {FEEDBACK_KEY: "review"})
+    revise = _register("_ro_revise", "dispatch", {FEEDBACK_KEY: feedback})
     steps = [
         StepConfig(step_type=review, name="review", config={}),
         StepConfig(step_type=revise, name="revise", config={}),
@@ -132,6 +132,15 @@ async def test_revise_dispatch_records_the_reply(repo: Path) -> None:
     assert result.status == ExecutionStatus.COMPLETED
     (recorded,) = _findings(store)
     assert (recorded.outcome, recorded.source) == (AuthorOutcome.WRONG, OutcomeSource.REVISER)
+
+
+@pytest.mark.asyncio
+async def test_a_merge_feedback_reply_answers_no_finding(repo: Path) -> None:
+    store = FakeOutcomeStore()
+    result = await _execute(_revise_pipeline("merge"), repo, store, Script())
+
+    assert result.status == ExecutionStatus.COMPLETED
+    assert _findings(store)[0].outcome is AuthorOutcome.UNANSWERED
 
 
 @pytest.mark.asyncio
