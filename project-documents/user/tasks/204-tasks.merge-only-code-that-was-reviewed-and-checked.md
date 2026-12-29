@@ -574,10 +574,17 @@ One commit: a required `accept` breaks the five pipelines until they have the lo
 ## Task 19 — Validation
 
 - [x] `ruff format --check`, `ruff check` and `pyright` are clean, and the full suite passes
+      - Verified at close-out: `uv run sq _checks` printed `4 passed (reused the passing record of this code)`, exit 0.
 - [x] Run the LLD's Verification Walkthrough steps 1 to 4 and 6. Correct the LLD where the real output differs
       from the text
+      - Verified at close-out: the dry run exits 0, `sq _checks` as above, a repository without commands prints
+        `no checks configured (checks.commands)` and exits 0, and step 6's five test files give `78 passed`.
 - [x] Run walkthrough step 5 last, with the work committed. The review file it saves goes into the commit
+      - Verified at close-out: the file in commit `2d4f496df` has `reviewedTree: 6bb94c02…` (one 40-character id). The
+        pipeline's later review (CONCERNS, `dfc953449`) replaced it and has no `reviewedTree`.
 - [x] Every line under the LLD's Test Cases has a test
+      - Verified: all 39 lines were matched to tests, the last three to those added with the review fixes. Those four
+        test files give `92 passed`.
 
 Decided: the code review of step 5 was FAIL with four findings, and all four are fixed in this commit, each with
 a test: a repeated whole-slice review shows hidden files that changed, an `UNKNOWN` review vouches for nothing,
