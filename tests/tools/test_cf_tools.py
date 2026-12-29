@@ -109,12 +109,36 @@ def test_schemas_expose_no_project_identity() -> None:
         ),
         (
             cf_tools.CF_BUILD_CONTEXT_NAME,
-            {"phase": "Phase 6", "slice": "264-slice.x", "instruction": "focus on tests"},
+            {
+                "phase": "Phase 6: Implementation",
+                "slice": "264-slice.x",
+                "instruction": "custom-instruction",
+            },
             cf_tools.CF_MCP_CONTEXT_BUILD,
             {
-                cf_tools.CF_ARG_PHASE: "Phase 6",
+                cf_tools.CF_ARG_PHASE: "Phase 6: Implementation",
                 cf_tools.CF_ARG_SLICE: "264-slice.x",
-                cf_tools.CF_ARG_INSTRUCTION: "focus on tests",
+                cf_tools.CF_ARG_INSTRUCTION: "custom-instruction",
+            },
+        ),
+        # A model may send an optional parameter blank or null; that is the same as leaving it out.
+        (
+            cf_tools.CF_BUILD_CONTEXT_NAME,
+            {"phase": "Phase 5: Task Breakdown", "slice": None, "instruction": " "},
+            cf_tools.CF_MCP_CONTEXT_BUILD,
+            {
+                cf_tools.CF_ARG_PHASE: "Phase 5: Task Breakdown",
+                cf_tools.CF_ARG_INSTRUCTION: "Phase 5: Task Breakdown",
+            },
+        ),
+        # The instruction selects the prompt, so a phase alone must bring its own.
+        (
+            cf_tools.CF_BUILD_CONTEXT_NAME,
+            {"phase": "Phase 5: Task Breakdown"},
+            cf_tools.CF_MCP_CONTEXT_BUILD,
+            {
+                cf_tools.CF_ARG_PHASE: "Phase 5: Task Breakdown",
+                cf_tools.CF_ARG_INSTRUCTION: "Phase 5: Task Breakdown",
             },
         ),
         (
