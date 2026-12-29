@@ -147,20 +147,28 @@ class TestMerged:
         assert result.outputs[MERGED_OUTPUT] == MergeOutcome.ALREADY
         assert _head(repo) == merged
 
-    def test_already_merged_stands_after_checks_ran_on_other_code(self, repo: Path) -> None:
+    @pytest.mark.parametrize("commands", [COMMANDS, ()])
+    def test_already_merged_stands_after_checks_ran_on_other_code(
+        self, repo: Path, commands: tuple[str, ...]
+    ) -> None:
+        configure_checks(repo, *commands)
+        commit(repo, {}, "the checks")
+        write_review(repo, reviewed_tree=tree(repo))
+        write_checks(repo, *commands)
         assert _merge(repo).success
         commit(repo, {"other.py": "x = 1\n"})
-        write_checks(repo, *COMMANDS)
+        write_checks(repo, *commands)
 
         result = _merge(repo)
 
         assert result.success, result.error
         assert result.outputs[MERGED_OUTPUT] == MergeOutcome.ALREADY
 
-    def test_a_hand_made_merge_needs_a_check_record_of_its_code(self, repo: Path) -> None:
+    @pytest.mark.parametrize("body", ["merge by hand", "merge by hand\n\nChecks: failed"])
+    def test_a_hand_made_merge_needs_a_check_record_of_its_code(self, repo: Path, body: str) -> None:
         commit(repo, {}, "the review")
         run_test_git(repo, "checkout", "-q", "main")
-        run_test_git(repo, "merge", "-q", "--no-ff", "-m", "merge by hand", BRANCH)
+        run_test_git(repo, "merge", "-q", "--no-ff", "-m", body, BRANCH)
         commit(repo, {"other.py": "x = 1\n"})
         write_checks(repo, *COMMANDS)
 
