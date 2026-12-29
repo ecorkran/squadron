@@ -985,7 +985,7 @@ def archive_existing_review(path: Path) -> bool:
         )
         return False
 
-    _logger.warning("review: overwriting %s; prior content archived to %s", path, archived)
+    _logger.warning("review: prior content of %s archived to %s", path, archived)
     return True
 
 

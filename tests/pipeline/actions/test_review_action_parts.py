@@ -196,6 +196,29 @@ class TestPartLoop:
         assert result.outputs[ReviewOutputKey.REVIEW_FILES] == [review_path(project, "part-1")]
 
     @pytest.mark.asyncio
+    async def test_a_complete_run_archives_the_reviews_of_an_earlier_split(self, project: Path) -> None:
+        reviews = project / REVIEWS_DIR
+        reviews.mkdir(parents=True)
+        for name in (f"{_STEM}.md", f"{_STEM}.part-3.md"):
+            (reviews / name).write_text("old split\n")
+
+        await run(project, review_result(), review_result())
+
+        assert saved_names(project) == [f"{_STEM}.part-1.md", f"{_STEM}.part-2.md"]
+        assert (reviews / "archive" / f"{_STEM}.part-3.md").read_text() == "old split\n"
+
+    @pytest.mark.asyncio
+    async def test_a_run_that_did_not_save_every_part_archives_nothing(self, project: Path) -> None:
+        reviews = project / REVIEWS_DIR
+        reviews.mkdir(parents=True)
+        (reviews / f"{_STEM}.part-3.md").write_text("old split\n")
+
+        with patch(f"{_P}.save_review_result", side_effect=save_first_call_only()):
+            await run(project, review_result(), review_result())
+
+        assert saved_names(project) == [f"{_STEM}.part-1.md", f"{_STEM}.part-3.md"]
+
+    @pytest.mark.asyncio
     async def test_explicit_input_with_slice_is_one_unsuffixed_part(self, project: Path) -> None:
         """An explicit ``input:`` skips slice resolution, so there is nothing to fan out."""
         _, run_review = await run(project, review_result(), input=_PATHS[0], against=_DESIGN)

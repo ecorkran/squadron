@@ -157,9 +157,27 @@ def test_split_tasks_stage_every_part_review_and_report_the_worst(repo: Path) ->
 
     plan = build_commit_plan(_target(CommitSubject.TASKS, template="tasks"), repo, client)
 
-    assert set(plan.paths) == {part_1, part_2}
+    assert sorted(plan.paths) == [part_1, part_2]
     assert plan.left_out == ()
     assert plan.message == "review: add slice 105 tasks review (CONCERNS)"
+
+
+def test_a_review_part_the_new_split_replaced_is_committed_as_removed(repo: Path) -> None:
+    """Its removal and its archive copy travel with the review that replaced it."""
+    old_part = TASKS_REVIEW.replace(".md", ".part-2.md")
+    _write(repo, old_part, _review("FAIL"))
+    run_test_git(repo, "add", "-A")
+    run_test_git(repo, "commit", "-q", "-m", "a split review")
+    (repo / old_part).unlink()
+    archived = old_part.replace("/reviews/", "/reviews/archive/")
+    _write(repo, archived, _review("FAIL"))
+    _write(repo, TASKS_REVIEW, _review("PASS"))
+
+    plan = _plan(repo, _target(CommitSubject.TASKS, template="tasks"))
+
+    assert set(plan.paths) == {TASKS_REVIEW, old_part, archived}
+    assert plan.left_out == ()
+    assert plan.message == "review: add slice 105 tasks review (PASS)"
 
 
 # ---------------------------------------------------------------------------

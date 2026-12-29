@@ -67,6 +67,20 @@ class TestTargetResolution:
         message = str(exc.value)
         assert "code" in message and "judge.slice-vs-arch" in message
 
+    def test_a_split_review_names_its_files_and_says_to_pass_a_path(
+        self, capture_project: CaptureProject
+    ) -> None:
+        reviews_dir = capture_project.review_file.parent
+        for part in (1, 2):
+            (reviews_dir / f"501-review.tasks.example.part-{part}.md").write_text(
+                "---\nreviewType: tasks\n---\n", encoding="utf-8"
+            )
+        with pytest.raises(MetrologyTargetError) as exc:
+            resolve_target("501", "tasks", str(capture_project.root))
+        first = reviews_dir / "501-review.tasks.example.part-1.md"
+        assert f"pass its path, e.g. {first}" in str(exc.value)
+        assert "part-2.md" in str(exc.value)
+
     def test_resolve_target_refuses_a_pr_name_and_says_to_pass_a_path(
         self, capture_project: CaptureProject
     ) -> None:

@@ -21,6 +21,7 @@ from squadron.pipeline.actions.review_outputs import (
     FINDING_REVIEWERS,
     ReviewOutputKey,
     build_context_files,
+    review_file,
 )
 from squadron.pipeline.actions.review_recipe import (
     RecipePart,
@@ -119,6 +120,7 @@ from squadron.review.rules import (
     resolve_rules_dir,
 )
 from squadron.review.save_target import ArchTarget, StepTarget
+from squadron.review.stale_parts import archive_stale_parts
 from squadron.review.task_gate_files import TaskFileReadError, gate_task_files
 from squadron.review.template_inputs import (
     missing_input_files,
@@ -492,6 +494,10 @@ class ReviewAction:
                     part["input"],
                 )
             results.append(await self._run_part(settings, context, part, suffix, (number, count)))
+        if slice_info is not None:
+            saved = [path for result in results if (path := review_file(result)) is not None]
+            if len(saved) == count:
+                await asyncio.to_thread(archive_stale_parts, [Path(path) for path in saved])
         return await self._folded(context, results, model)
 
     @staticmethod

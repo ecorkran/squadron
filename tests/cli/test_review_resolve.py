@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -201,6 +202,41 @@ def test_review_tasks_split_files_reviews_each_part(
     second_save_kwargs = mock_save.call_args_list[1][1]  # type: ignore[union-attr]
     assert first_save_kwargs["name_suffix"] == "part-1"
     assert second_save_kwargs["name_suffix"] == "part-2"
+
+
+@pytest.mark.parametrize(
+    ("target", "part_2_stays"),
+    [("118", False), ("project-documents/user/tasks/118-tasks.composed-workflows.md", True)],
+)
+@patch("squadron.cli.commands.review._gate_task_parts", new=_no_gate_hits)
+@patch("squadron.cli.commands.review.save_review_result")
+@patch("squadron.cli.commands.review._run_review_command")
+def test_review_tasks_archives_an_earlier_split_only_when_it_covers_the_slice(
+    mock_review: MagicMock,
+    mock_save: MagicMock,
+    tmp_path: Path,
+    target: str,
+    part_2_stays: bool,
+) -> None:
+    from typer.testing import CliRunner
+
+    from squadron.cli.app import app
+
+    mock_review.return_value = MagicMock(verdict=Verdict.PASS)
+    saved = tmp_path / "118-review.tasks.composed-workflows.md"
+    saved.write_text("new\n")
+    old_part = tmp_path / "118-review.tasks.composed-workflows.part-2.md"
+    old_part.write_text("old\n")
+    mock_save.return_value = saved
+    against = "project-documents/user/slices/118-slice.composed-workflows.md"
+
+    with _patch_client():
+        result = CliRunner().invoke(app, ["review", "tasks", target, "--against", against])
+
+    assert result.exit_code == 0, result.output
+    assert mock_save.called
+    assert saved.exists()
+    assert old_part.exists() is part_2_stays
 
 
 @patch("squadron.cli.commands.review._gate_task_parts", new=_no_gate_hits)

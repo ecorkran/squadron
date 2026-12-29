@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- After a task breakdown was split into a different number of files, the old reviews stayed beside the new ones and could still count against the slice or for it. A tasks review that covers the whole breakdown now moves them to `reviews/archive/` once every part is saved (#421, #351).
+- `sq pr create` read only the first file of a split task breakdown, and reported the first part's review verdict. It now reads every task file and reports the worst part's verdict (#422).
+- `sq metrology sample <index> --type tasks` on a split review now says to pass the path of one of its files (#361, #423).
 - When a design or task review loop combined its commits into one, a commit you made while one of its agents was working could be folded in and its message lost. The loop now leaves its commits as they are when one of them touches neither its document nor that document's review (#375).
 - The `cf_build_context` tool given to non-Claude models could return another phase's prompt: overriding the phase kept the project's stored instruction, which is what selects the prompt. A phase override now selects that phase's prompt, and the tool no longer describes `instruction` as free text.
 
