@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from functools import partial
 
 from squadron.pipeline.actions import ActionType, register_action
 from squadron.pipeline.branch_ops import (
@@ -78,17 +79,17 @@ class BranchAction:
             op = BranchOp(str(context.params.get(OP_PARAM)))
             slice_index = parse_slice_index(context.params.get(SLICE_PARAM))
             enabled = parse_when(context.params.get(WHEN_PARAM))
-            # A merge that is switched off needs no threshold.
-            accept = parse_accept(context.params.get(ACCEPT_PARAM)) if enabled else None
+            # An op that is switched off needs no other parameter.
+            run_op = _operation(op, slice_index, context) if enabled else None
         except ValueError as exc:
             return self._failure(str(exc))
-        if not enabled:
+        if run_op is None:
             _logger.info("branch %s for slice %d skipped: when is false", op, slice_index)
             return ActionResult(success=True, action_type=self.action_type, outputs={SKIPPED_KEY: True})
 
         try:
             # git and cf run as subprocesses; keep them off the event loop.
-            outputs = await asyncio.to_thread(_run_op, op, slice_index, accept, context)
+            outputs = await asyncio.to_thread(run_op)
         except MergeFailedError as exc:
             failed = self._failure(str(exc), exc.failure)
             if exc.failure is BranchFailure.GATE:
@@ -112,35 +113,48 @@ class BranchAction:
         )
 
 
-def _run_op(
-    op: BranchOp, slice_index: int, accept: LoopCondition | None, context: ActionContext
-) -> dict[str, object]:
+def _operation(
+    op: BranchOp, slice_index: int, context: ActionContext
+) -> Callable[[], dict[str, object]]:
+    """The git work of ``op``, ready to run in a thread; it returns the action's outputs.
+
+    Raises ValueError for a merge without a usable ``accept``.
+    """
     match op:
         case BranchOp.ENTER:
-            entered = enter_slice_branch(slice_index, context.cwd, context.cf_client)
-            return {
-                BRANCH_OUTPUT: entered.branch,
-                TARGET_OUTPUT: entered.target,
-                "created": entered.created,
-            }
+            return partial(_enter, slice_index, context)
         case BranchOp.UPDATE:
-            updated = update_slice_branch(
-                slice_index, context.cwd, context.cf_client, writer_models(context.prior_outputs)
-            )
-            outputs: dict[str, object] = {
-                BRANCH_OUTPUT: updated.branch,
-                TARGET_OUTPUT: updated.target,
-            }
-            if updated.already_merged:
-                outputs[MERGED_OUTPUT] = MergeOutcome.ALREADY
-            return outputs
+            return partial(_update, slice_index, context)
         case BranchOp.MERGE:
-            result = merge_slice_branch(slice_index, context.cwd, context.cf_client, accept=accept)
-            return {
-                BRANCH_OUTPUT: result.branch,
-                TARGET_OUTPUT: result.target,
-                MERGED_OUTPUT: result.outcome,
-            }
+            accept = parse_accept(context.params.get(ACCEPT_PARAM))
+            return partial(_merge, slice_index, accept, context)
+
+
+def _enter(slice_index: int, context: ActionContext) -> dict[str, object]:
+    entered = enter_slice_branch(slice_index, context.cwd, context.cf_client)
+    return {
+        BRANCH_OUTPUT: entered.branch,
+        TARGET_OUTPUT: entered.target,
+        "created": entered.created,
+    }
+
+
+def _update(slice_index: int, context: ActionContext) -> dict[str, object]:
+    writers = writer_models(context.prior_outputs)
+    updated = update_slice_branch(slice_index, context.cwd, context.cf_client, writers)
+    outputs: dict[str, object] = {BRANCH_OUTPUT: updated.branch, TARGET_OUTPUT: updated.target}
+    if updated.already_merged:
+        outputs[MERGED_OUTPUT] = MergeOutcome.ALREADY
+    return outputs
+
+
+def _merge(slice_index: int, accept: LoopCondition, context: ActionContext) -> dict[str, object]:
+    result = merge_slice_branch(slice_index, context.cwd, context.cf_client, accept=accept)
+    return {
+        BRANCH_OUTPUT: result.branch,
+        TARGET_OUTPUT: result.target,
+        MERGED_OUTPUT: result.outcome,
+    }
 
 
 register_action(ActionType.BRANCH, BranchAction())

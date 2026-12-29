@@ -39,11 +39,8 @@ from squadron.pipeline.fix_prompt_args import FixRenderError, fix_commit_args, f
 from squadron.pipeline.guarded_commit import GUARDED_PARAM
 from squadron.pipeline.intelligence.pools.models import PoolNotFoundError
 from squadron.pipeline.loop_commit import round_commit_params
-from squadron.pipeline.merge_loop_render import (
-    CHECKS_INSTRUCTION,
-    is_merge_loop,
-    merge_loop_actions,
-)
+from squadron.pipeline.loop_rules import is_merge_loop
+from squadron.pipeline.merge_loop_render import CHECKS_INSTRUCTION, merge_loop_actions
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError
 from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.steps import StepTypeName, get_step_type

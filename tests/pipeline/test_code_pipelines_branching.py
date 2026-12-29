@@ -9,16 +9,19 @@ import pytest
 
 from squadron.data import data_dir
 from squadron.pipeline.actions.branch import BranchAction
+from squadron.pipeline.actions.checks import ChecksAction
 from squadron.pipeline.actions.commit import CommitAction
 from squadron.pipeline.executor import ExecutionStatus, execute_pipeline
 from squadron.pipeline.loader import load_pipeline, validate_pipeline
-from squadron.pipeline.models import ActionContext, ActionResult
+from squadron.pipeline.loop_rules import is_merge_loop
+from squadron.pipeline.models import SKIPPED_KEY, ActionContext, ActionResult
 from squadron.review.git_utils import (
     _find_slice_branch,  # pyright: ignore[reportPrivateUsage]
     resolve_slice_diff_range,
 )
 from tests.conftest import run_test_git
 from tests.pipeline.conftest import STUB_FRONTMATTER, phase_artifact_cf_client, write_checked_task_file
+from tests.pipeline.merge_support import scripted_review
 
 _CODE_PIPELINES = ("P6", "implement", "P456", "P56")
 _SLICE = 105
@@ -27,12 +30,12 @@ _DESIGN = f"project-documents/user/slices/{_SLICE}-slice.stub.md"
 
 
 def _shape(name: str) -> list[tuple[str, object]]:
-    """The branch, implement and devlog steps of a pipeline, in order, and its summaries."""
+    """The branch, implement and devlog steps of a pipeline and its merge loop, in order."""
     steps = load_pipeline(name).steps
     return [
         (s.step_type, s.config.get("op"))
         for s in steps
-        if s.step_type in {"branch", "implement", "devlog"}
+        if s.step_type in {"branch", "implement", "devlog"} or is_merge_loop(s)
     ]
 
 
@@ -42,7 +45,7 @@ def test_code_pipelines_enter_implement_devlog_merge_in_order(name: str) -> None
         ("branch", "enter"),
         ("implement", None),
         ("devlog", None),
-        ("branch", "merge"),
+        ("loop", None),
     ]
 
 
@@ -52,9 +55,9 @@ def test_code_pipelines_validate(name: str) -> None:
 
 
 def test_p6_summary_runs_after_the_merge() -> None:
-    step_types = [s.step_type for s in load_pipeline("P6").steps]
-    assert step_types[-1] == "summary"
-    assert step_types.index("branch", step_types.index("devlog")) < step_types.index("summary")
+    *_, merge, summary = load_pipeline("P6").steps
+    assert is_merge_loop(merge)
+    assert summary.step_type == "summary"
 
 
 @pytest.mark.parametrize("name", _CODE_PIPELINES)
@@ -108,7 +111,8 @@ async def test_p6_runs_on_the_slice_branch_and_ends_merged_on_the_target(
         return action
 
     async def implement(ctx: ActionContext) -> ActionResult:
-        if ctx.step_name == "close-out":  # the agent has nothing left to commit
+        # The agent has nothing left to commit, and the merge nothing to fix.
+        if ctx.step_name in ("close-out", "fix"):
             return ActionResult(success=True, action_type="dispatch", outputs={})
         observed["branch_during_implement"] = run_test_git(repo, "branch", "--show-current").strip()
         (repo / "feature.py").write_text("print('x')\n")
@@ -122,10 +126,7 @@ async def test_p6_runs_on_the_slice_branch_and_ends_merged_on_the_target(
     async def review(_ctx: ActionContext) -> ActionResult:
         observed["found_branch"] = _find_slice_branch(_SLICE, str(repo))
         observed["diff_range"] = resolve_slice_diff_range(_SLICE, str(repo), base="main")
-        path = repo / f"project-documents/user/reviews/{_SLICE}-review.code.stub.md"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("---\ndocType: review\nverdict: PASS\n---\n")
-        return ActionResult(success=True, action_type="review", outputs={}, verdict="PASS")
+        return scripted_review(repo, _SLICE, cf_client, "PASS")
 
     async def devlog(_ctx: ActionContext) -> ActionResult:
         (repo / "DEVLOG.md").write_text("# devlog\n\nentry\n")
@@ -160,6 +161,7 @@ async def test_p6_runs_on_the_slice_branch_and_ends_merged_on_the_target(
             "devlog": devlog_action,
             "summary": _ok("summary"),
             "branch": BranchAction(),
+            "checks": ChecksAction(),
         },
     )
 
@@ -259,6 +261,7 @@ async def test_a_non_pass_code_review_pauses_without_merging(
             "summary": _ok("summary"),
             "compact": _ok("compact"),
             "branch": BranchAction(),
+            "checks": ChecksAction(),
         },
     )
 
@@ -299,6 +302,8 @@ async def test_a_second_p6_run_keeps_the_branch_work(temp_git_repo: Path, tmp_pa
         async def execute(self, context: ActionContext) -> ActionResult:
             if context.params.get("existing") == "keep":
                 return await real_dispatch.execute(context)
+            if context.params.get("feedback") == "merge":
+                return ActionResult(success=True, action_type="dispatch", outputs={SKIPPED_KEY: True})
             model_calls.append(context.step_name)
             return ActionResult(success=True, action_type="dispatch", outputs={})
 
@@ -311,7 +316,7 @@ async def test_a_second_p6_run_keeps_the_branch_work(temp_git_repo: Path, tmp_pa
 
     review = MagicMock()
     review.execute = AsyncMock(
-        return_value=ActionResult(success=True, action_type="review", outputs={}, verdict="PASS")
+        side_effect=lambda _ctx: scripted_review(repo, _SLICE, cf_client, "PASS")
     )
     definition = load_pipeline("P6")
     params: dict[str, object] = {k: v for k, v in definition.params.items() if v != "required"}
@@ -339,6 +344,7 @@ async def test_a_second_p6_run_keeps_the_branch_work(temp_git_repo: Path, tmp_pa
             "devlog": _ok("devlog"),
             "summary": _ok("summary"),
             "branch": BranchAction(),
+            "checks": ChecksAction(),
         },
     )
 

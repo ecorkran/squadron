@@ -337,12 +337,12 @@ def _write_or_unknown(args: list[str], cwd: str, expected_branch: str, label: st
 
 
 def merge_slice_branch(
-    slice_index: int, cwd: str, cf_client: CfClientProtocol, *, accept: LoopCondition | None = None
+    slice_index: int, cwd: str, cf_client: CfClientProtocol, *, accept: LoopCondition
 ) -> MergeResult:
     """Merge slice ``slice_index``'s branch into the target with a merge commit (D6).
 
-    With ``accept``, the lowest acceptable review verdict, the merge gate decides first
-    (slice 204 D5), and a review file the round left uncommitted is committed.
+    The merge gate decides first (slice 204 D5); ``accept`` is the lowest review verdict it
+    takes. A review file the round left uncommitted is committed.
 
     The branch's own commits are kept as they are. A merge that fails is aborted, so the
     target is never left mid-merge and the slice branch stays unmerged for the PM.
@@ -363,14 +363,12 @@ def merge_slice_branch(
     current = current_branch(cwd)
 
     if current == target and is_in_target(branch, target, cwd):
-        if accept is not None and (
-            problems := merged_branch_problems(slice_index, accept, cwd, cf_client)
-        ):
+        if problems := merged_branch_problems(slice_index, accept, cwd, cf_client):
             raise merged_without_proof(slice_index, target, problems)
         return MergeResult(branch, target, MergeOutcome.ALREADY)
     if current != branch:
         raise GitEnvironmentError(f"on {current}, expected {branch} to merge it into {target}")
-    uncommitted = _commit_review(slice_index, branch, cwd, cf_client) if accept is not None else ()
+    uncommitted = _commit_review(slice_index, branch, cwd, cf_client)
     paths = dirty_paths(cwd)
     if paths and not uncommitted:
         raise GitEnvironmentError(
@@ -380,10 +378,8 @@ def merge_slice_branch(
 
     require_checked_tasks(slice_index, cwd, cf_client)
 
-    evidence: list[str] = []
-    if accept is not None:
-        _ask_gate(slice_index, target, accept, uncommitted, cwd, cf_client)
-        evidence = evidence_lines(slice_index, cwd, cf_client)
+    _ask_gate(slice_index, target, accept, uncommitted, cwd, cf_client)
+    evidence = evidence_lines(slice_index, cwd, cf_client)
 
     # Read on the slice branch, where the design is sure to exist in its final form.
     message = _merge_message(slice_index, info["name"], info["design_file"], evidence, cwd)

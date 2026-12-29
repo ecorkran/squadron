@@ -8,10 +8,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
 from squadron.integrations.context_forge import ProjectInfo, SliceEntry, TaskEntry
 from squadron.pipeline.actions.branch import BranchAction
+from squadron.pipeline.actions.checks import ChecksAction
 from squadron.pipeline.batch_report import (
     BatchItemRecord,
     BatchReport,
@@ -21,11 +23,12 @@ from squadron.pipeline.batch_report import (
 )
 from squadron.pipeline.executor import execute_pipeline
 from squadron.pipeline.loader import load_pipeline
-from squadron.pipeline.models import ActionContext, ActionResult
+from squadron.pipeline.models import SKIPPED_KEY, ActionContext, ActionResult
 from squadron.pipeline.state import StateManager
 from squadron.pr.branch import parse_slice_branch
 from tests.conftest import run_test_git
 from tests.pipeline.conftest import write_checked_task_file
+from tests.pipeline.merge_support import scripted_review
 
 PLAN = "400"
 PIPELINE = "implement-plan"
@@ -166,6 +169,8 @@ class BodyFakes:
         if ctx.step_name == CLOSE_OUT_STEP:
             self.dispatch_prompts.append((CLOSE_OUT_STEP, {}))
             return ActionResult(success=True, action_type="dispatch", outputs={"response": "ok"})
+        if ctx.params.get("feedback") == "merge":  # the merge loop, with nothing to fix
+            return ActionResult(success=True, action_type="dispatch", outputs={SKIPPED_KEY: True})
         kind = "revise" if ctx.params.get("feedback") else "implement"
         prompt = DispatchAction._apply_override(ctx, f"{kind} prompt")  # pyright: ignore[reportPrivateUsage]
         self.dispatch_prompts.append((kind, {"prompt": prompt}))
@@ -177,9 +182,13 @@ class BodyFakes:
         return ActionResult(success=True, action_type="dispatch", outputs={"response": "ok"})
 
     async def review(self, ctx: ActionContext) -> ActionResult:
+        if ctx.params.get("round_scope") == "unreviewed":  # the merge loop: all code was read
+            return ActionResult(success=True, action_type="review", outputs={SKIPPED_KEY: True})
         verdict = self.verdicts[min(self.reviews, len(self.verdicts) - 1)]
         self.reviews += 1
-        return ActionResult(success=True, action_type="review", outputs={}, verdict=verdict)
+        index = parse_slice_branch(run_test_git(Path(ctx.cwd), "branch", "--show-current").strip())
+        assert index is not None
+        return scripted_review(Path(ctx.cwd), index, cast(MagicMock, ctx.cf_client), verdict)
 
 
 def body_runner(project: Project, fakes: BodyFakes):  # type: ignore[no-untyped-def]
@@ -200,6 +209,7 @@ def body_runner(project: Project, fakes: BodyFakes):  # type: ignore[no-untyped-
             item_rerun=rerun,
             _action_registry={
                 "branch": BranchAction(),
+                "checks": ChecksAction(),
                 "dispatch": dispatch,
                 "review": review,
                 "cf-op": ok_action("cf-op"),

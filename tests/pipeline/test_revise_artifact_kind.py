@@ -13,6 +13,7 @@ import pytest
 
 import squadron
 from squadron.pipeline.loader import load_pipeline
+from squadron.pipeline.loop_rules import is_merge_loop
 from squadron.pipeline.models import StepConfig
 from squadron.pipeline.steps.dispatch import ARTIFACT_KEY, DispatchStepType, step_artifact_kind
 from squadron.pipeline.steps.phase import ArtifactKind, PhaseStepType
@@ -66,7 +67,7 @@ def test_builtin_revise_steps_declare_their_artifact(
     definition = load_pipeline(str(BUILTIN_PIPELINES / f"{pipeline}.yaml"))
     declared: list[ArtifactKind | None] = []
     for step in definition.steps:
-        if step.step_type != "loop":
+        if step.step_type != "loop" or is_merge_loop(step):
             continue
         inner = step.config["steps"]
         assert isinstance(inner, list)

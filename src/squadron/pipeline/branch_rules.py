@@ -43,8 +43,8 @@ def _walk(steps: Sequence[StepConfig], *, entered: bool, errors: list[Validation
                     field="steps",
                     message=(
                         f"implement step {step.name} needs a preceding branch: {{op: enter}}. "
-                        "Add '- branch: {op: enter}' before it, and '- branch: {op: merge}' "
-                        "after its review."
+                        "Add '- branch: {op: enter}' before it, and the merge loop of "
+                        "docs/PIPELINES.md after its review."
                     ),
                     action_type=step.step_type,
                 )

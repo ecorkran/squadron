@@ -87,12 +87,24 @@ def test_merge_reports_the_merge_and_ends_on_the_target(in_repo: Path) -> None:
     (tasks_dir / TASK_FILE).write_text("- [x] done\n")
     run_test_git(in_repo, "add", "-A")
     run_test_git(in_repo, "commit", "-q", "-m", "work")
+    write_review(in_repo, reviewed_tree=tree(in_repo))
+    write_checks(in_repo)
 
-    result = runner.invoke(app, ["_branch", "merge", "--slice", "105"])
+    result = runner.invoke(app, ["_branch", "merge", "--slice", "105", "--accept", "review.pass"])
 
     assert result.exit_code == 0, result.output
     assert result.output.strip() == f"merged {BRANCH} into main"
     assert _branch(in_repo) == "main"
+
+
+def test_merge_without_accept_is_refused(in_repo: Path) -> None:
+    slice_repo(in_repo)
+
+    result = runner.invoke(app, ["_branch", "merge", "--slice", "105"])
+
+    assert result.exit_code == 1
+    assert "'accept' is required on a merge" in result.output
+    assert _branch(in_repo) == BRANCH
 
 
 def test_merge_with_accept_asks_the_gate(in_repo: Path) -> None:

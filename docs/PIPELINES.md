@@ -586,18 +586,19 @@ With no changes it succeeds without a commit. `--prompt-only` refuses this step.
 
 ### `branch`
 
-**Purpose:** Move the checkout onto a slice's branch, or merge that branch back. Code pipelines wrap `implement` in the pair.
+**Purpose:** Move the checkout onto a slice's branch, bring that branch up to date, or merge it back. Code pipelines enter the branch before `implement` and end with a [merge loop](#the-merge-loop).
 
 ```yaml
 - branch: { op: enter }                       # slice defaults to "{slice}"
 - branch: { op: enter, plan: "{plan}", slice: "{slice.index}" }
-- branch: { op: merge, slice: "{slice.index}" }
-- branch: { op: merge, when: "{merge}" }       # skipped when the merge param is false
+- branch: { op: update }                      # commit the round's work, merge the target in
+- branch: { op: merge, accept: "{accept-threshold}" }
 ```
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `op` | string | yes | `enter` or `merge` |
+| `op` | string | yes | `enter`, `update` or `merge` |
+| `accept` | string | on `merge` | `merge` only, and required there. The lowest code review verdict the merge takes: `review.pass` or `review.concerns_or_better`, usually a param (`"{accept-threshold}"`) |
 | `slice` | string | no | Slice index (default `{slice}`; use `{slice.index}` inside an `each`) |
 | `when` | string | no | `true` or `false`, usually a param (`"{merge}"`). `false` skips the op: the step succeeds without touching git and logs it at INFO. Any other value, including an unset `{param}`, fails the step |
 | `plan` | string | no | `enter` only. Architecture index; cf is switched to it (`set_arch`) before entering, as phase steps do, so the slice resolves even when cf's active plan is another one. A failed `set_arch` fails the item |
@@ -614,11 +615,62 @@ If an earlier item ended on its own unmerged slice branch, `enter` commits that 
 
 **Catch-up.** When the slice branch already exists and the target has moved on, `enter` brings the branch up to date before any work runs (#183): a branch with no commits of its own fast-forwards; otherwise the target is merged in (`merge: main into slice N`). It never rebases, resets or forces. A conflicting catch-up is aborted, the checkout stays on the clean slice branch, and the item is flagged `branch_conflict` with the conflicted paths — resolve it on the branch and retry. The code review still diffs the branch against its merge base, so the catch-up merge isn't reviewed as slice work.
 
-**`merge`** merges the slice branch into the target with a merge commit (`merge: slice N — name`). The branch's own commits are kept; `git log --first-parent` shows one line per slice. If the branch is already merged (an agent merged it itself), it succeeds without doing anything. A merge that fails — a conflict, or git refusing — is aborted so the target is never left mid-merge; the item is flagged and the branch stays unmerged for you. Branches are never deleted or pushed.
+**`update`** gets the slice branch ready to be checked, reviewed and merged. It commits the code a round left uncommitted (`fix: update slice N before its merge`) and the slice's code review file (`review: re-review slice N code (VERDICT)`), then merges the target in when the target has moved on. Any other uncommitted file, a planning document included, stops the run and is named. A conflict is aborted and fails the step, with the checkout on the clean slice branch. It finishes what a killed merge of this slice left behind; a merge in progress that is not this slice's is refused and kept.
 
-**Validation:** an `implement` step must come after a `branch: {op: enter}` step — earlier in its own step list, or earlier in an enclosing list than the `loop:` or `each:` that contains it. Otherwise loading fails with `implement step … needs a preceding branch: {op: enter}`. **This is a deliberate break for custom pipelines with an `implement` step:** add the enter before it, and a merge after its review. There is no compatibility flag; without the enter, `implement` would run on whatever is checked out and its commit would refuse to stage.
+**`merge`** merges the slice branch into the target with a merge commit (`merge: slice N — name`). The branch's own commits are kept; `git log --first-parent` shows one line per slice. A merge that fails (a conflict, or git refusing) is aborted so the target is never left mid-merge; the item is flagged and the branch stays unmerged for you. Branches are never deleted or pushed.
 
-Built-in code pipelines (`P6`, `implement`, `P456`, `P56`) run `branch enter → implement (existing: keep) → revise-code loop → devlog → branch merge`, the same steps as each item of [`implement-plan`](#implement-plan). The revise loop revises against the code review until `pass-threshold`; if its rounds run out it accepts at `accept-threshold`, and otherwise pauses at a checkpoint before the merge. A test keeps these four in step with `implement-plan`.
+**What a merge needs.** `merge` refuses, names every reason and leaves the branch checked out unless all of these hold:
+
+- every box in the slice's task files is checked. Unchecked tasks pause the run;
+- the slice's code review file read the code being merged. The two are compared by content, so commits that change only `project-documents/` or `DEVLOG.md` do not count, and files that came from the target are not the slice's to review;
+- that review's verdict is `accept` or better, or its file carries `pmAccepted`;
+- the project's own commands (`checks.commands`) passed on that code. A project that configures none merges with a WARNING;
+- the target has no commits the branch lacks, so the checks ran on what the target will hold.
+
+The merge commit says what it was based on:
+
+```
+Reviewed: PASS, tree 4f2a9c1
+Checks: 4 passed, tree 4f2a9c1
+```
+
+A branch that is already merged, for example because an agent merged it itself, is held to the same facts, as the code was just before that merge. With them the step succeeds and does nothing; without them it fails and says the slice was merged without proof that it was reviewed and checked. Nothing is reverted.
+
+#### The merge loop
+
+A merge that lacks a review or a check run should get it, not stop. The built-in code pipelines do that in a loop. To merge in a pipeline of your own, copy it, with `merge`, `merge-attempts`, `accept-threshold`, `model` and `review-model` in your `params:`:
+
+```yaml
+params:
+  merge: "true"
+  merge-attempts: "3"
+  accept-threshold: review.concerns_or_better
+
+steps:
+  # ... branch enter, implement, revise loop, devlog ...
+  - loop:
+      name: merge
+      when: "{merge}"
+      max: "{merge-attempts}"
+      until: action.success
+      on_exhaust: checkpoint
+      steps:
+        - dispatch: { name: fix, model: "{model}", feedback: merge }
+        - branch: { op: update }
+        - checks:
+        - review: { template: code, model: "{review-model}", slice: "{slice}", round_scope: unreviewed }
+        - branch: { op: merge, accept: "{accept-threshold}" }
+```
+
+Inside an `each`, add `slice: "{slice.index}"` to both `branch` steps, use it on the review, and set `on_exhaust: fail`.
+
+The first round usually calls no model: there is nothing to fix yet, and the review is skipped when the last one read this code. A round that fails its checks or its review hands the failure to the next round's `fix` dispatch. `merge-attempts` (default `3`) is one attempt and at most two fix rounds. When they run out, the single-slice pipelines pause and `implement-plan` flags the item; the target is unchanged either way.
+
+**This is a deliberate break for custom pipelines that merge:** a `branch: { op: merge }` without `accept` no longer loads. Add `accept`, and put a `checks` step and a code review before the merge, or the merge is refused.
+
+**Validation:** an `implement` step must come after a `branch: {op: enter}` step — earlier in its own step list, or earlier in an enclosing list than the `loop:` or `each:` that contains it. Otherwise loading fails with `implement step … needs a preceding branch: {op: enter}`. **This is a deliberate break for custom pipelines with an `implement` step:** add the enter before it, and a [merge loop](#the-merge-loop) after its review. There is no compatibility flag; without the enter, `implement` would run on whatever is checked out and its commit would refuse to stage.
+
+Built-in code pipelines (`P6`, `implement`, `P456`, `P56`) run `branch enter → implement (existing: keep) → revise-code loop → devlog → merge loop`, the same steps as each item of [`implement-plan`](#implement-plan). The revise loop revises against the code review until `pass-threshold`; if its rounds run out it accepts at `accept-threshold`, and otherwise pauses at a checkpoint before the merge loop. A test keeps these four in step with `implement-plan`.
 
 **Leaving the merge to a person.** All five take a `merge` param, `true` by default. `sq run P6 152 -p merge=false` runs everything up to the merge and leaves the slice branch unmerged and checked out for you to review and merge. In `implement-plan`, an unmerged slice isn't on the target when a later slice that depends on it starts.
 
@@ -975,7 +1027,7 @@ Actions are the internal execution units that step types expand into. Pipeline a
 | `gate` | `gate` step | Reduces a named judge result and review result to one verdict (most-severe-wins) |
 | `checkpoint` | phase steps (when `checkpoint:` is set), `gate` step (when `checkpoint:` is set) | Pauses the pipeline when its trigger fires. At a terminal you decide at the prompt. `/sq:run` and `/sq:monitor` evaluate the review, fix the findings that are valid and important and continue; they stop at an `always` checkpoint, or for one of the [five `BLOCKED` reasons](#blocked-tasks) |
 | `commit` | phase steps, `devlog`, loops with `commit_each_iteration` | Stages only the files the step produced and commits them — see [Commits](#commits) |
-| `branch` | `branch` step | Enters or merges a slice's branch |
+| `branch` | `branch` step | Enters, updates or merges a slice's branch |
 | `fix-context` | `fix` step | Checks a fix may start (clean tree, branch), reads the issue text and assembles the fix prompt — see [`fix`](#fix) |
 | `compact` | compact step | Reduces context (session-rotate in true CLI; `/compact` dispatch in prompt-only) |
 | `summary` | summary step | Generates summary text and routes to emit destinations |
@@ -1129,13 +1181,13 @@ sq pipelines list    # shows all available pipelines with descriptions
 | `P4` | Phase 4 (slice design), revised until the review is CONCERNS or better; checkpoints if it never does | `slice`, `model`, `first-review-model`, `review-model`, `max-revisions`, `document-pass-threshold`, `summary-model` |
 | `P5` | Phase 5 (tasks), revised until the review is CONCERNS or better; checkpoints if it never does | `slice`, `model`, `first-review-model`, `review-model`, `max-revisions`, `document-pass-threshold`, `summary-model` |
 | `P45` | Design and tasks (each revised like `P4`/`P5`) → summary; stops before implementation | `slice`, `design-model`, `model`, `first-review-model`, `review-model`, `max-revisions`, `document-pass-threshold`, `summary-model` |
-| `P6` | Phase 6: `branch enter` → implement with code review → `revise-code` loop → devlog → `branch merge` → summary | `slice`, `model`, `review-model`, `max-revisions`, `pass-threshold`, `accept-threshold`, `summary-model`, `merge` |
-| `P456` | Full slice lifecycle: design and tasks (each revised like `P4`/`P5`) → compact → `branch enter` → implement → `revise-code` loop → devlog → `branch merge` | `slice`, `design-model`, `tasks-model`, `model`, `first-review-model`, `review-model`, `code-review-model`, `max-revisions`, `document-pass-threshold`, `summary-model`, `merge` |
-| `P56` | Tasks (revised like `P5`) → compact → `branch enter` → implement → `revise-code` loop → devlog → `branch merge` | `slice`, `tasks-model`, `model`, `first-review-model`, `review-model`, `code-review-model`, `max-revisions`, `document-pass-threshold`, `summary-model`, `merge` |
+| `P6` | Phase 6: `branch enter` → implement with code review → `revise-code` loop → devlog → [merge loop](#the-merge-loop) → summary | `slice`, `model`, `review-model`, `max-revisions`, `pass-threshold`, `accept-threshold`, `summary-model`, `merge`, `merge-attempts` |
+| `P456` | Full slice lifecycle: design and tasks (each revised like `P4`/`P5`) → compact → `branch enter` → implement → `revise-code` loop → devlog → [merge loop](#the-merge-loop) | `slice`, `design-model`, `tasks-model`, `model`, `first-review-model`, `review-model`, `code-review-model`, `max-revisions`, `document-pass-threshold`, `summary-model`, `merge`, `merge-attempts` |
+| `P56` | Tasks (revised like `P5`) → compact → `branch enter` → implement → `revise-code` loop → devlog → [merge loop](#the-merge-loop) | `slice`, `tasks-model`, `model`, `first-review-model`, `review-model`, `code-review-model`, `max-revisions`, `document-pass-threshold`, `summary-model`, `merge`, `merge-attempts` |
 | `slices-plan` | Design and review every undesigned slice in a plan; flags failures and writes a batch report — see [Plan batch pipelines](#plan-batch-pipelines) | `plan`, `model`, `review-model`, `max-revisions` |
 | `tasks-plan` | Task breakdown for every designed slice in a plan whose design review is acceptable, and a re-review of slices whose tasks review is missing or below the threshold — see [Plan batch pipelines](#plan-batch-pipelines) | `plan`, `model`, `review-model`, `max-revisions` |
-| `implement` | Implementation only (design and tasks already exist): `branch enter` → implement → `revise-code` loop → devlog → `branch merge` | `slice`, `model`, `review-model`, `max-revisions`, `pass-threshold`, `accept-threshold`, `merge` |
-| `implement-plan` | Implement every ready slice in a plan, in dependency order; flags failures, writes a batch report — see [`implement-plan`](#implement-plan) | `plan`, `model`, `review-model`, `max-revisions`, `merge` |
+| `implement` | Implementation only (design and tasks already exist): `branch enter` → implement → `revise-code` loop → devlog → [merge loop](#the-merge-loop) | `slice`, `model`, `review-model`, `max-revisions`, `pass-threshold`, `accept-threshold`, `merge`, `merge-attempts` |
+| `implement-plan` | Implement every ready slice in a plan, in dependency order; flags failures, writes a batch report — see [`implement-plan`](#implement-plan) | `plan`, `model`, `review-model`, `max-revisions`, `merge`, `merge-attempts` |
 | `review` | Standalone review against existing artifacts | `slice`, `template`, `model` |
 | `judge-cycle` | Judge-gated review-fix-review cycle — reference implementation of the [judge-gated cycle convention](#judge-gated-cycles) | `slice`, `model`, `review-model`, `max-revisions` |
 | `compose-gate-example` | Reduces a judge result and a review result into one checkpoint gate — reference implementation of [gate composition](#composing-a-judge-and-a-review-at-one-gate) | `slice`, `model`, `review-model` |
@@ -1202,7 +1254,7 @@ sq run implement-plan 180 --model sonnet
 sq run implement-plan 180 -p review-model=minimax31-flash -p max-revisions=1
 ```
 
-Items come from `cf.slices_ready_to_implement`, in dependency order. Per slice: fresh session (`item-reset`) → `branch enter` (with `plan:`, and a catch-up if the branch exists) → implement (`existing: keep`) → code review → `revise-code` loop → devlog → `branch merge`. The run ends on the target with one `merge: slice N — …` commit per merged slice.
+Items come from `cf.slices_ready_to_implement`, in dependency order. Per slice: fresh session (`item-reset`) → `branch enter` (with `plan:`, and a catch-up if the branch exists) → implement (`existing: keep`) → code review → `revise-code` loop → devlog → [merge loop](#the-merge-loop). The run ends on the target with one `merge: slice N — …` commit per merged slice.
 
 - A slice whose rounds run out below `accept-threshold` is flagged `review_unresolved` at `revise-code` (the loop has `on_exhaust: fail`). Its branch stays unmerged with all its work committed, its dependents are flagged `dependency`, and independent slices carry on.
 - A rerun keeps work: an implement step whose slice branch already has commits of its own skips the model call and goes straight to the code review. The only way to start a slice over is to delete or rename its branch yourself; squadron never deletes branches.

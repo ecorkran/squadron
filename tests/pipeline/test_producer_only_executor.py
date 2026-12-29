@@ -20,7 +20,7 @@ from squadron.pipeline.step_notice import PIPELINE_STEP_NOTICE
 from tests.pipeline.conftest import phase_artifact_cf_client
 
 BUILD_CONTEXT_TEXT = "context for slice 7: implement the tasks"
-NON_PRODUCER_ACTIONS = ("review", "checkpoint", "devlog", "branch", "summary", "compact")
+NON_PRODUCER_ACTIONS = ("review", "checkpoint", "devlog", "branch", "checks", "summary", "compact")
 
 
 class _Recorder:
@@ -50,7 +50,7 @@ class _Recorder:
         return action
 
     def registry(self) -> dict[str, object]:
-        types = ("cf-op", "dispatch", "commit", "review", "checkpoint", "devlog", "branch", "summary")
+        types = ("cf-op", "dispatch", "commit", *NON_PRODUCER_ACTIONS)
         return {name: self._action(name) for name in types}
 
     def action_types_run(self) -> set[str]:

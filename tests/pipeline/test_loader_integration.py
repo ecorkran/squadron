@@ -58,7 +58,7 @@ class TestBuiltInPipelineStructure:
             "dispatch",
             "loop",
             "devlog",
-            "branch",
+            "loop",
         ]
 
     def test_review_only_steps(self) -> None:

@@ -33,6 +33,11 @@ WHEN_PARAM = "when"
 # The lowest review verdict a merge accepts (204 D5): ``review.pass`` or
 # ``review.concerns_or_better``, usually through a pipeline param.
 ACCEPT_PARAM = "accept"
+ACCEPT_REQUIRED = (
+    f"'{ACCEPT_PARAM}' is required on a merge: the lowest review verdict it accepts, for example "
+    "review.concerns_or_better. A merge also needs a code review and passed checks; copy the "
+    "merge loop in docs/PIPELINES.md"
+)
 _ALLOWED_KEYS = frozenset({OP_PARAM, SLICE_PARAM, PLAN_PARAM, WHEN_PARAM, ACCEPT_PARAM})
 _WHEN_VALUES = {"true": True, "false": False}
 
@@ -50,14 +55,14 @@ def parse_when(value: object) -> bool:
     return enabled
 
 
-def parse_accept(value: object) -> LoopCondition | None:
-    """A merge's ``accept``; ``None`` only when the step has none.
+def parse_accept(value: object) -> LoopCondition:
+    """A merge's ``accept``, the lowest review verdict it takes.
 
-    Raises ValueError for anything that is not a verdict threshold, including an
+    Raises ValueError when it is missing or is not a verdict threshold, including an
     unresolved ``{param}``.
     """
     if value is None:
-        return None
+        raise ValueError(ACCEPT_REQUIRED)
     try:
         return parse_verdict_threshold(value)
     except ValueError as exc:
@@ -112,9 +117,9 @@ class BranchStepType:
         return errors
 
     def _accept_errors(self, accept: object, op: object) -> list[ValidationError]:
-        if accept is None:
-            return []
         if op != BranchOp.MERGE:
+            if accept is None:
+                return []
             return [self._error(ACCEPT_PARAM, f"'{ACCEPT_PARAM}' applies to merge only")]
         if isinstance(accept, str) and "{" in accept:
             return []  # the action checks it once it is resolved

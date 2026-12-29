@@ -21,6 +21,7 @@ from squadron.pipeline.sources import SOURCE_REGISTRY
 from squadron.pipeline.steps import register_step_type
 from squadron.review.persistence import TASKS_DIR
 from tests.conftest import run_test_git
+from tests.pipeline.merge_support import scripted_review, write_checks
 
 SLICES = {
     105: ("Batch Foo", "project-documents/user/slices/105-slice.batch-foo.md"),
@@ -68,7 +69,8 @@ async def _run_batch(
 ):
     """Run the composition. ``implement`` maps slice index -> (writes a file, succeeds).
 
-    An implement that succeeds also commits its file, as the real agent would.
+    An implement that succeeds also commits its file, as the real agent would, and leaves the
+    review and the check record a merge needs (slice 204 D5).
     """
 
     async def source(*_: object, **__: object) -> list[dict[str, object]]:
@@ -85,6 +87,8 @@ async def _run_batch(
         if writes and succeeds:
             run_test_git(repo, "add", "-A")
             run_test_git(repo, "commit", "-q", "-m", f"feat: implement slice {index}")
+            scripted_review(repo, index, _cf(), "PASS")
+            write_checks(repo)
         return ActionResult(
             success=succeeds,
             action_type="dispatch",
@@ -113,7 +117,7 @@ async def _run_batch(
                     "steps": [
                         {"branch": {"op": "enter", "slice": "{slice.index}"}},
                         {"_test_implement": {}},
-                        {"branch": {"op": "merge", "slice": "{slice.index}"}},
+                        {"branch": {"op": "merge", "slice": "{slice.index}", "accept": "review.pass"}},
                     ],
                 },
             )

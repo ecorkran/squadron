@@ -488,24 +488,27 @@ config; `executor.py` calls them.
 
 One commit: a required `accept` breaks the five pipelines until they have the loop.
 
-- [ ] **16.1 Require `accept` on a merge**
-  - [ ] `steps/branch.py` rejects a merge without it, pointing to the merge loop in `docs/PIPELINES.md`.
+- [x] **16.1 Require `accept` on a merge**
+  - [x] `steps/branch.py` rejects a merge without it, pointing to the merge loop in `docs/PIPELINES.md`.
         `BranchAction` fails without it, and `sq _branch merge` requires `--accept`
-  - [ ] Remove the ungated path from `merge_slice_branch`; `accept` has no default
-- [ ] **16.2 The pipelines:** replace the merge step with D6's loop and add `merge-attempts: "3"`, one item per
+  - [x] Remove the ungated path from `merge_slice_branch`; `accept` has no default
+  - Decided: the action parses `accept` when it runs a merge, so `sq _branch merge` without `--accept` exits 1 with the same text as the step's error; a merge with `when: false` still needs none. Validation of an `implement` without an enter now points to the merge loop too.
+- [x] **16.2 The pipelines:** replace the merge step with D6's loop and add `merge-attempts: "3"`, one item per
       file
-  - [ ] `P6.yaml` (the loop goes before the summary)
-  - [ ] `P56.yaml`, with `{code-review-model}`
-  - [ ] `P456.yaml`, with `{code-review-model}`
-  - [ ] `implement.yaml`
-  - [ ] `implement-plan.yaml`: `slice: "{slice.index}"` on both branch steps and the review, `on_exhaust: fail`
-  - [ ] The branch comments in `example.yaml`
-- [ ] **16.3 `docs/PIPELINES.md`, `branch` section:** `update`, `accept`, what a merge needs, the merge loop as
+  - [x] `P6.yaml` (the loop goes before the summary)
+  - [x] `P56.yaml`, with `{code-review-model}`
+  - [x] `P456.yaml`, with `{code-review-model}`
+  - [x] `implement.yaml`
+  - [x] `implement-plan.yaml`: `slice: "{slice.index}"` on both branch steps and the review, `on_exhaust: fail`
+  - [x] The branch comments in `example.yaml`
+  - Decided: `sq review code --max N` takes P6's one loop to revise with and refused P6 once it had two. `review_revise.py` now leaves a merge loop out; `is_merge_loop` moved to `loop_rules.py` for it.
+- [x] **16.3 `docs/PIPELINES.md`, `branch` section:** `update`, `accept`, what a merge needs, the merge loop as
       a block to copy, `merge-attempts`, and the break for custom pipelines that merge
-- [ ] **16.4 Update the existing tests** by the rule above. Known: the files in the LLD's table. `P6`'s
+- [x] **16.4 Update the existing tests** by the rule above. Known: the files in the LLD's table. `P6`'s
       end-to-end test needs the `checks` action in its registry and a fake review that writes `reviewedTree`.
       The test that a merged branch "succeeds without doing anything" now needs both facts (D5)
-- [ ] **16.5 Success:** a merge without `accept` is refused by the step, the action and the command.
+  - Decided: tests whose assertion changed, each by a named decision. D6, a required `accept` and the loop in place of the merge step: `test_builtin_pipelines.py` (params, body, loop thresholds, drift end, round scopes), `test_branch_when.py`, `test_code_pipelines_branching.py` (shape, summary position), `test_loader_integration.py` (P456's last step), `test_revise_artifact_kind.py` (skips the merge loop), `test_run_producer_only.py` and `test_run_until.py` (step name `merge`), `test_prompt_renderer.py` (`--accept`). D5, the merge commit's two lines: two message tests in `test_branch_merge.py`. D6, uncommitted code is a gate refusal: its dirty-tree test now dirties a document. Its conflict tests tell the gate to see no problem, since a branch behind the target never reaches the merge otherwise.
+- [x] **16.5 Success:** a merge without `accept` is refused by the step, the action and the command.
       `tests/pipeline` and `tests/cli` pass, and `sq run P6 204 --dry-run` exits 0
 
 **Commit**: `feat: merge only code that was reviewed and checked`

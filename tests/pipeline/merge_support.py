@@ -17,9 +17,17 @@ from squadron.config.keys import CHECKS_COMMANDS_KEY
 from squadron.config.manager import PROJECT_CONFIG_FILE
 from squadron.documents.frontmatter import update_frontmatter
 from squadron.integrations.context_forge import ProjectInfo, SliceEntry, TaskEntry
+from squadron.pipeline.actions.review_outputs import ReviewOutputKey
 from squadron.pipeline.checks import ChecksRecord, ChecksStatus, CommandResult, write_record
+from squadron.pipeline.models import ActionResult
 from squadron.review.models import ReviewFinding, ReviewResult, Verdict
-from squadron.review.persistence import REVIEWS_DIR, TASKS_DIR, SliceInfo, save_review_result
+from squadron.review.persistence import (
+    REVIEWS_DIR,
+    TASKS_DIR,
+    SliceInfo,
+    resolve_slice_info,
+    save_review_result,
+)
 from squadron.review.saved_review import PM_ACCEPTED_KEY
 from tests.conftest import run_test_git
 
@@ -126,8 +134,9 @@ def write_review(
     reviewed_tree: str | None,
     pm_accepted: str | None = None,
     findings: Sequence[ReviewFinding] = (),
+    slice_info: SliceInfo = SLICE_INFO,
 ) -> Path:
-    """Save the slice's code review as squadron writes it, uncommitted."""
+    """Save a slice's code review as squadron writes it, uncommitted."""
     result = ReviewResult(
         verdict=verdict,
         findings=list(findings),
@@ -138,11 +147,19 @@ def write_review(
         model="some-model",
     )
     path = save_review_result(
-        result, "code", SLICE_INFO, reviews_dir=repo / REVIEWS_DIR, reviewed_tree=reviewed_tree
+        result, "code", slice_info, reviews_dir=repo / REVIEWS_DIR, reviewed_tree=reviewed_tree
     )
     if pm_accepted is not None:
         update_frontmatter(path, {PM_ACCEPTED_KEY: int(pm_accepted)}, today=pm_accepted)
     return path
+
+
+def scripted_review(repo: Path, index: int, client: MagicMock, verdict: str) -> ActionResult:
+    """A code review of the committed code, for a fake review action: its file and its result."""
+    info = resolve_slice_info(client, index)
+    path = write_review(repo, Verdict(verdict), reviewed_tree=tree(repo), slice_info=info)
+    outputs: dict[str, object] = {ReviewOutputKey.REVIEW_FILE: str(path.relative_to(repo))}
+    return ActionResult(success=True, action_type="review", outputs=outputs, verdict=verdict)
 
 
 def python_check(code: str) -> str:

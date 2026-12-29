@@ -6,15 +6,36 @@ The executor runs the rounds and asks these functions; they only read results an
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import cast
 
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.branch_ops import FAILURE_OUTPUT, MERGED_OUTPUT, BranchFailure
 from squadron.pipeline.loop_config import LoopCondition, LoopConfig, last_with_verdict
-from squadron.pipeline.models import ActionResult
-from squadron.pipeline.steps.branch import WHEN_PARAM, parse_when
+from squadron.pipeline.models import ActionResult, StepConfig
+from squadron.pipeline.steps import StepTypeName
+from squadron.pipeline.steps.branch import OP_PARAM, WHEN_PARAM, BranchOp, parse_when
+from squadron.pipeline.steps.utils import unpack_inner_steps
 
 #: Why an action of the merge loop is skipped once ``branch_already_merged``.
 ALREADY_MERGED = "the slice branch is already merged"
+
+
+def loop_body(step: StepConfig) -> list[StepConfig]:
+    """The steps a ``loop:`` step repeats."""
+    steps = step.config.get("steps")
+    return unpack_inner_steps(cast("list[dict[str, object]]", steps)) if isinstance(steps, list) else []
+
+
+def is_merge_loop(step: StepConfig) -> bool:
+    """Whether ``step`` is a loop that waits on ``action.success`` and merges a slice."""
+    return (
+        step.step_type == StepTypeName.LOOP
+        and step.config.get("until") == LoopCondition.ACTION_SUCCESS
+        and any(
+            inner.step_type == StepTypeName.BRANCH and inner.config.get(OP_PARAM) == BranchOp.MERGE
+            for inner in loop_body(step)
+        )
+    )
 
 
 def loop_is_on(resolved_config: Mapping[str, object]) -> bool:

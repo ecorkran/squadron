@@ -53,4 +53,4 @@ steps:
       restore: true
 
   - devlog: auto
-  - branch: { op: merge }
+  - branch: { op: merge, accept: review.concerns_or_better }

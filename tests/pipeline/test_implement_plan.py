@@ -17,15 +17,17 @@ import pytest
 
 from squadron.integrations.context_forge import ProjectInfo, SliceEntry, TaskEntry
 from squadron.pipeline.actions.branch import BranchAction
+from squadron.pipeline.actions.checks import ChecksAction
 from squadron.pipeline.batch_report import BatchReport
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, execute_pipeline
 from squadron.pipeline.loader import load_pipeline
-from squadron.pipeline.models import ActionContext, ActionResult
+from squadron.pipeline.models import SKIPPED_KEY, ActionContext, ActionResult
 from squadron.pr.branch import parse_slice_branch
 from squadron.review.git_utils import DiffRangeUnresolvedError, resolve_slice_diff_range
 from tests.conftest import run_test_git
 from tests.pipeline.conftest import write_checked_task_file
 from tests.pipeline.item_resume_support import CLOSE_OUT_STEP
+from tests.pipeline.merge_support import scripted_review
 
 PLAN = "300"
 _SLICES = "project-documents/user/slices"
@@ -135,6 +137,8 @@ class _Fakes:
         if ctx.step_name == CLOSE_OUT_STEP:
             self.dispatched.append((index, CLOSE_OUT_STEP))
             return ActionResult(success=True, action_type="dispatch", outputs={"response": "ok"})
+        if ctx.params.get("feedback") == "merge":  # the merge loop, with nothing to fix
+            return ActionResult(success=True, action_type="dispatch", outputs={SKIPPED_KEY: True})
         kind = "revise" if ctx.params.get("feedback") else "implement"
         self.dispatched.append((index, kind))
         if index != _COMMITS_NOTHING:
@@ -161,7 +165,7 @@ class _Fakes:
                 "files; refusing to run a review with nothing to review",
             )
         verdict = "FAIL" if index == _NEVER_PASSES else "PASS"
-        return ActionResult(success=True, action_type="review", outputs={}, verdict=verdict)
+        return scripted_review(Path(ctx.cwd), index, _cf(), verdict)
 
 
 async def _run(repo: Path, tmp_path: Path, fakes: _Fakes) -> PipelineResult:
@@ -181,6 +185,7 @@ async def _run(repo: Path, tmp_path: Path, fakes: _Fakes) -> PipelineResult:
         runs_dir=tmp_path / "runs",
         _action_registry={
             "branch": BranchAction(),
+            "checks": ChecksAction(),
             "dispatch": dispatch,
             "review": review,
             "cf-op": _ok("cf-op"),

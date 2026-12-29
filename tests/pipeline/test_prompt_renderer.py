@@ -344,15 +344,10 @@ class TestRenderCommit:
 class TestRenderBranch:
     def test_enter_and_merge_render_sq_branch(self) -> None:
         enter = _render_branch({"op": "enter", "slice": "105"}, {})
-        merge = _render_branch({"op": "merge", "slice": "105"}, {})
+        merge = _render_branch({"op": "merge", "slice": "105", "accept": "review.pass"}, {})
 
         assert enter.action_type == ActionType.BRANCH
         assert enter.command == "sq _branch enter --slice 105"
-        assert merge.command == "sq _branch merge --slice 105"
-
-    def test_a_merges_accept_is_rendered(self) -> None:
-        merge = _render_branch({"op": "merge", "slice": "105", "accept": "review.pass"}, {})
-
         assert merge.command == "sq _branch merge --slice 105 --accept review.pass"
 
     def test_slice_falls_back_to_the_pipeline_param(self) -> None:
@@ -364,19 +359,22 @@ class TestRenderBranch:
             _render_branch({"op": "enter"}, {})
 
     def test_branch_step_renders_through_the_step_pipeline(self) -> None:
-        step = StepConfig(step_type="branch", name="branch-0", config={"op": "merge"})
+        config: dict[str, object] = {"op": "merge", "accept": "{accept-threshold}"}
+        step = StepConfig(step_type="branch", name="branch-0", config=config)
 
         result = render_step_instructions(
             step,
             step_index=0,
             total_steps=1,
-            params={"slice": "152"},
+            params={"slice": "152", "accept-threshold": "review.pass"},
             resolver=_make_resolver(),
             run_id="run-test",
             cwd=".",
         )
 
-        assert [a.command for a in result.actions] == ["sq _branch merge --slice 152"]
+        assert [a.command for a in result.actions] == [
+            "sq _branch merge --slice 152 --accept review.pass"
+        ]
 
 
 class TestRenderLoopRoundCommit:
