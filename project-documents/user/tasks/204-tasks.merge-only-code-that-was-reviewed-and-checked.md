@@ -555,18 +555,19 @@ One commit: a required `accept` breaks the five pipelines until they have the lo
 
 ## Task 18 — This repository's checks, docs and CHANGELOG (D3)
 
-- [ ] **18.1 `.squadron.toml`:** add D3's `checks.commands` and `checks.timeout_s`, keep the `metrology.*` keys,
+- [x] **18.1 `.squadron.toml`:** add D3's `checks.commands` and `checks.timeout_s`, keep the `metrology.*` keys,
       and remove the file's entry from `.gitignore`. If the checkout has no such file, create it with the
       `checks.*` keys only
-- [ ] **18.2 `docs/PIPELINES.md`:** the `checks` step in the step and action catalogs, its config keys and
+- [x] **18.2 `docs/PIPELINES.md`:** the `checks` step in the step and action catalogs, its config keys and
       record, `round_scope: unreviewed`, `feedback: merge`, `when` on a loop, what `action.success` loops do on
       accept and on exhaustion, and the prompt-only section
-- [ ] **18.3 `CHANGELOG.md`, Unreleased,** from the user's point of view
-  - [ ] What a merge now needs, `checks.commands`, `merge-attempts`
-  - [ ] The break: a custom pipeline that merges needs `accept`, a `checks` step and a code review
-  - [ ] `--decision accept` and the exhaustion message of `action.success` loops
-  - [ ] A clone of this repository with its own untracked `.squadron.toml` must move it before pulling
-- [ ] Success: `uv run sq _checks` prints `4 passed`; the doc tests in `tests/docs` pass
+- [x] **18.3 `CHANGELOG.md`, Unreleased,** from the user's point of view
+  - [x] What a merge now needs, `checks.commands`, `merge-attempts`
+  - [x] The break: a custom pipeline that merges needs `accept`, a `checks` step and a code review
+  - [x] `--decision accept` and the exhaustion message of `action.success` loops
+  - [x] A clone of this repository with its own untracked `.squadron.toml` must move it before pulling
+- [x] Success: `uv run sq _checks` prints `4 passed`; the doc tests in `tests/docs` pass
+- Decided: the config keys are also listed in `docs/COMMANDS.md`, where every other key is.
 
 **Commit**: `docs: describe the merge loop and configure this project's checks`
 

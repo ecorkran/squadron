@@ -221,7 +221,7 @@ A step whose only destination is `rotate` is skipped, with no model call, when t
 |---|---|---|---|
 | `prompt` | string | no | Prompt text. When absent, falls back to the most recent `build_context` output (same behavior as the dispatch action inside phase steps) |
 | `model` | string | no | Model alias for the dispatch |
-| `feedback` | string | no | `review` — revise against the most recent review in scope. The prompt becomes the step's `prompt` (if any), then that review's findings, then `Revise `<file>` in place; do not create a new file.` naming the file the review read. Takes precedence over a prior `build_context` output, which inside a batch item is the original "create a design" prompt. With no review in scope the step fails: `feedback: review but no prior review in scope`. The findings are numbered (`Finding 1`, `Finding 2`, …) when the review has a CONCERN or FAIL finding, and the prompt then asks the reply to end with one outcome line for each of those (`fixed`, `wrong`, `intended` or `not-worth-fixing`, with a reason). The outcomes of a successful dispatch are recorded; see [`sq review outcome`](COMMANDS.md#review-outcome-show) |
+| `feedback` | string | no | `review` — revise against the most recent review in scope. The prompt becomes the step's `prompt` (if any), then that review's findings, then `Revise `<file>` in place; do not create a new file.` naming the file the review read. Takes precedence over a prior `build_context` output, which inside a batch item is the original "create a design" prompt. With no review in scope the step fails: `feedback: review but no prior review in scope`. The findings are numbered (`Finding 1`, `Finding 2`, …) when the review has a CONCERN or FAIL finding, and the prompt then asks the reply to end with one outcome line for each of those (`fixed`, `wrong`, `intended` or `not-worth-fixing`, with a reason). The outcomes of a successful dispatch are recorded; see [`sq review outcome`](COMMANDS.md#review-outcome-show). `merge` — fix what kept the last round of a [merge loop](#the-merge-loop) from merging: the prompt is the step's `prompt` (if any), then the check commands that failed with the end of their output, the files the commands created, and the review's CONCERN and FAIL findings when its verdict stopped the merge. A command that could not start is left out, since no change to the code can help it. With nothing to fix, no model is called and the step succeeds |
 | `artifact` | string | no | `design` or `tasks` — the artifact this dispatch rewrites. Gives the step the same post-action handling a design or tasks phase step gets: the dispatch post-condition (the file must be written this run), the `revision_number` stamp and the usage stamp. Set it on every revise step that rewrites a design or task file |
 | `prompt_files` | list of strings | no | Files whose content is added to the prompt, in the order listed. See [File-in, file-out steps](#file-in-file-out-dispatch-steps) |
 | `reply_from` | string | no | Name of an earlier top-level `dispatch` step whose reply is added to the prompt |
@@ -292,7 +292,7 @@ steps:
 | `judge` | dict | no | Step-level threshold override for judge templates, e.g. `{pass_floor: 90}` — merges over the template's default thresholds |
 | `profile` | string | no | Provider profile. Without it the step picks one the way `sq review` does: the model alias's own profile, then the template's `profile:`, then `default_review_profile`, then `sdk`. The same cascade serves both, so a review gives the same profile either way |
 | `checkpoint` | string | no | Same triggers as phase steps |
-| `round_scope` | string | no | `whole` (default) or `changes`; a `code` review with a diff only. See [Round scope](#round-scope) |
+| `round_scope` | string | no | `whole` (default), `changes` or `unreviewed`; a `code` review with a diff only. See [Round scope](#round-scope) |
 
 A `template` name that is not registered fails before the first step runs, naming close matches (`unknown review template 'cod'; did you mean: code?`), not at the step that uses it.
 
@@ -306,7 +306,7 @@ A `template` name that is not registered fails before the first step runs, namin
 
 #### Round scope
 
-`round_scope` (`whole` or `changes`, default `whole`) is a key of a `code` review step, or of a phase step's embedded `review:`. `P6`, `P56` and `P456` set `round_scope: changes` on the implement step's code review and on the code loop's review. Every other pipeline review, and any value but `changes`, behaves as before. A value other than `whole` or `changes` is refused when the pipeline loads.
+`round_scope` (`whole`, `changes` or `unreviewed`, default `whole`) is a key of a `code` review step, or of a phase step's embedded `review:`. `P6`, `P56` and `P456` set `round_scope: changes` on the implement step's code review and on the code loop's review, and every merge loop sets `round_scope: unreviewed` on its review. Any other value is refused when the pipeline loads.
 
 With `changes`:
 
@@ -315,6 +315,15 @@ With `changes`:
 3. **Earlier findings are carried, not raised again.** The reviewer is told the earlier CONCERN and FAIL findings and not to report them again. The earlier-findings check of [Requiring that findings were addressed](#requiring-that-findings-were-addressed) (its screens and judge, `judge.findings-addressed`) decides which are still open; a finding it cannot decide stays open, and a judge failure logs a WARNING. The review file lists the open ones first under `## Findings`, each with a `carried-from: <round>` line (the loop iteration that first raised it), then the new findings. An `## Earlier findings` table, before `## Findings`, gives each checked finding's id, severity, location, title, result (`open` or `closed`), what decided it and a note, and the review's summary has a line `**Earlier findings:** carried <n>, new <m>, closed <k>`. The verdict is the one the carried and new gating findings give. The reviser's feedback labels a carried finding `(carried: still open after the last round)` and keeps the finding numbers, so the answers to a revise still line up. `sq stats outcomes` counts a carried finding in its own "Carried findings" table, not again in the others.
 
 `round_scope: changes` is refused, naming the step and the key: in a loop whose body also has a `findings-addressed` gate (use one or the other; checked when the pipeline loads), and on a review with no `diff` (checked before any model call, so a document review cannot take it). `sq review code --max N` copies `P6`'s loop review, so its standalone first review sees the whole diff and the loop's reviews are later rounds.
+
+With `unreviewed`, the review of a [merge loop](#the-merge-loop), the reviewer is sent only the code no review has read:
+
+- It compares the slice branch with the code the slice's saved review file read (`reviewedTree` in its frontmatter). Files under `project-documents/`, `DEVLOG.md` and files that came in with the target do not count. Every other file is shown, whatever its type.
+- When nothing is left, no reviewer is called, the step succeeds without a verdict, and the saved review stands.
+- Otherwise it is a later round, as under `changes`: open earlier findings are carried and checked, and the new file replaces the saved one. Findings of a review whose file carries `pmAccepted` are closed.
+- When it cannot tell what is new (no review file, a failed provider call, no `reviewedTree`, or code git no longer has) it reviews the whole slice and logs a WARNING saying why.
+
+It needs the `code` template and a `slice`, and takes no `diff` or `files`.
 
 #### Recipe reviews
 
@@ -443,6 +452,7 @@ Named steps must appear **earlier** than the `gate` step. At the top level the l
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `when` | string | no | `true` (default) or `false`, usually a param (`"{merge}"`). `false` runs no rounds: the step completes and logs it at INFO. Any other value, including an unset `{param}`, fails the step |
 | `max` | int | yes | The bound — maximum number of iterations. Always explicit; there is no unbounded form. May be a `{param}` placeholder; the resolved value must be a positive integer |
 | `until` | string | no | Exit condition, evaluated after each iteration completes: `review.pass`, `review.concerns_or_better`, `action.success` |
 | `accept_if` | string | no | A second, lower threshold (same values as `until`, except `action.success`), applied only when `max` is reached without `until` passing. If the final round's results meet it, the step completes and is marked *accepted*; otherwise `on_exhaust` applies. Requires `until` |
@@ -457,6 +467,8 @@ Named steps must appear **earlier** than the `gate` step. At the top level the l
 `max`, `until` and `accept_if` may all come from pipeline params (`"{max-revisions}"`, `"{pass-threshold}"`); load-time validation skips placeholder values and checks them once they resolve.
 
 **Post-test semantics:** `until` is evaluated only *after* an iteration's body finishes, against that iteration's own results. The one exception is `skip_if_met`, which checks the verdict already in scope before round 1 — so a phase step's own review can settle an artifact without a wasted revise round.
+
+**Loops that wait on `action.success`.** The loop is done when every action of a round succeeded. A failed action does not stop the round, so the next round sees every failure at once. Two failures end the loop without another round: a failed `dispatch`, as in any loop, and a failed `branch` (a conflict, unchecked tasks), unless it is a merge refused for something the next round can supply, such as a review or passing checks. When the rounds run out, the step's error names the action that failed and why: `loop exhausted: checks: checks failed: …`. `--decision accept` accepts the last review and then runs the round the loop stopped at, because its actions are still to do.
 
 **Example:**
 
@@ -492,7 +504,7 @@ Give each model role its own named `params` entry (as above) rather than leaving
 - **The end of a run prints every way to continue it.** One line each, as `description: command`, for a paused or failed run and for a batch with open items. `sq runs wait --json` and `sq runs list --json` give the same ones as [`resume_options`](COMMANDS.md#runs-wait). If they cannot be determined, for example because the pipeline file no longer loads, an error says so and no command is printed.
 - **Resuming an exhausted loop is one more round.** A loop that ran out of rounds with `on_exhaust: checkpoint` resumes at its final round and runs it once more (`skip_if_met` does not apply). If that round meets `until` or `accept_if`, the run continues past the loop; otherwise it pauses again. Resume never accepts or skips the loop on its own, so each resume of an exhausted loop is a paid retry. Callers that launch runs rely on this. A loop with `on_not_converging` may instead pause as [`not_converging`](#pausing-a-loop-that-is-not-converging), both when it runs out of rounds and after the retry.
 - **A non-interactive resume can't answer a checkpoint prompt.** When stdin is not a TTY (or `SQUADRON_NO_INTERACTIVE` is set), an interactive `checkpoint:` takes *exit* and the run pauses again. Pass the decision on the command line instead (below).
-- **Deciding on resume.** `sq run --resume <id> --decision accept` takes the paused loop's last review and continues past the loop with no round run. It stamps `pmAccepted: YYYYMMDD` on each review file that fell short and leaves its `verdict` as written, so Context Forge reads the review as accepted rather than failed; a loop that commits its rounds commits the stamp too. It applies only to the loop the run paused at: a later loop in the same run still has to pass, and a run paused at any other kind of step refuses it (exit 2). `--decision retry` is the plain resume. `--instructions "..."` prepends text to every dispatch the resumed run makes, except on a `parent_conflict` pause, where the text is the ruling for [that loop only](#pausing-on-a-parent-conflict). With `--item N` the same flags act on one batch item.
+- **Deciding on resume.** `sq run --resume <id> --decision accept` takes the paused loop's last review and continues past the loop with no round run. In a loop that waits on `action.success`, such as a [merge loop](#the-merge-loop), the review is accepted and the round it stopped at still runs. It stamps `pmAccepted: YYYYMMDD` on each review file that fell short and leaves its `verdict` as written, so Context Forge reads the review as accepted rather than failed; a loop that commits its rounds commits the stamp too. It applies only to the loop the run paused at: a later loop in the same run still has to pass, and a run paused at any other kind of step refuses it (exit 2). `--decision retry` is the plain resume. `--instructions "..."` prepends text to every dispatch the resumed run makes, except on a `parent_conflict` pause, where the text is the ruling for [that loop only](#pausing-on-a-parent-conflict). With `--item N` the same flags act on one batch item.
 
 **`each` resumes past finished items; `fan_out` restarts.** A run that resumes into an `each` step reads that step's batch report: items it records as passed or accepted keep their records and do not run again, and flagged, not-run and unreached items run. `fan_out:` records no per-branch outcome, so a resume re-runs all its branches from the start.
 
@@ -624,7 +636,7 @@ If an earlier item ended on its own unmerged slice branch, `enter` commits that 
 - every box in the slice's task files is checked. Unchecked tasks pause the run;
 - the slice's code review file read the code being merged. The two are compared by content, so commits that change only `project-documents/` or `DEVLOG.md` do not count, and files that came from the target are not the slice's to review;
 - that review's verdict is `accept` or better, or its file carries `pmAccepted`;
-- the project's own commands (`checks.commands`) passed on that code. A project that configures none merges with a WARNING;
+- the project's own commands ([`checks.commands`](#checks)) passed on that code. A project that configures none merges with a WARNING;
 - the target has no commits the branch lacks, so the checks ran on what the target will hold.
 
 The merge commit says what it was based on:
@@ -673,6 +685,42 @@ The first round usually calls no model: there is nothing to fix yet, and the rev
 Built-in code pipelines (`P6`, `implement`, `P456`, `P56`) run `branch enter → implement (existing: keep) → revise-code loop → devlog → merge loop`, the same steps as each item of [`implement-plan`](#implement-plan). The revise loop revises against the code review until `pass-threshold`; if its rounds run out it accepts at `accept-threshold`, and otherwise pauses at a checkpoint before the merge loop. A test keeps these four in step with `implement-plan`.
 
 **Leaving the merge to a person.** All five take a `merge` param, `true` by default. `sq run P6 152 -p merge=false` runs everything up to the merge and leaves the slice branch unmerged and checked out for you to review and merge. In `implement-plan`, an unmerged slice isn't on the target when a later slice that depends on it starts.
+
+---
+
+### `checks`
+
+**Purpose:** Run the project's own commands (format, lint, types, tests) on the slice branch, so a merge can rely on them. It takes no keys:
+
+```yaml
+- checks:
+```
+
+The commands are a setting of the project. Write them in its `.squadron.toml` and commit the file, so every clone and worktree has them:
+
+```toml
+"checks.commands" = [
+  "npm run lint",
+  "npm test",
+]
+"checks.timeout_s" = 1800
+```
+
+| Config key | Default | Meaning |
+|---|---|---|
+| `checks.commands` | none | The commands, run in this order in the run's directory. Each is split like a shell line and run without a shell, so `&&`, pipes and globs do not work; put those in a script. Edit the list in the file: `sq config set` cannot write it |
+| `checks.timeout_s` | `1800` | Seconds each command may take. A command that runs out of time counts as failed |
+
+A `checks.commands` that is not a list of non-empty strings, that sits in the user config, or that is in a `.squadron.toml` git ignores is an error naming the file.
+
+All commands run even after one fails, so one fix round sees every failure. The step fails when:
+
+- a command exits with anything but 0, times out or cannot start;
+- a command changed or created a code file. No command has seen the new code, so the checks run again in the next round. Files git ignores, such as caches, do not count.
+
+**The record.** The result is kept in `squadron-checks.json` in the checkout's git directory. It is never committed, and each worktree has its own. It names the code it ran on, so while the code and the commands are unchanged a passing record is used again and nothing runs. A failed one never is.
+
+With no commands configured the step passes with a WARNING, and the merge commit says `Checks: none configured`.
 
 ---
 
@@ -1028,6 +1076,7 @@ Actions are the internal execution units that step types expand into. Pipeline a
 | `checkpoint` | phase steps (when `checkpoint:` is set), `gate` step (when `checkpoint:` is set) | Pauses the pipeline when its trigger fires. At a terminal you decide at the prompt. `/sq:run` and `/sq:monitor` evaluate the review, fix the findings that are valid and important and continue; they stop at an `always` checkpoint, or for one of the [five `BLOCKED` reasons](#blocked-tasks) |
 | `commit` | phase steps, `devlog`, loops with `commit_each_iteration` | Stages only the files the step produced and commits them — see [Commits](#commits) |
 | `branch` | `branch` step | Enters, updates or merges a slice's branch |
+| `checks` | `checks` step | Runs the project's `checks.commands` and records the result — see [`checks`](#checks) |
 | `fix-context` | `fix` step | Checks a fix may start (clean tree, branch), reads the issue text and assembles the fix prompt — see [`fix`](#fix) |
 | `compact` | compact step | Reduces context (session-rotate in true CLI; `/compact` dispatch in prompt-only) |
 | `summary` | summary step | Generates summary text and routes to emit destinations |
@@ -1257,10 +1306,11 @@ sq run implement-plan 180 -p review-model=minimax31-flash -p max-revisions=1
 Items come from `cf.slices_ready_to_implement`, in dependency order. Per slice: fresh session (`item-reset`) → `branch enter` (with `plan:`, and a catch-up if the branch exists) → implement (`existing: keep`) → code review → `revise-code` loop → devlog → [merge loop](#the-merge-loop). The run ends on the target with one `merge: slice N — …` commit per merged slice.
 
 - A slice whose rounds run out below `accept-threshold` is flagged `review_unresolved` at `revise-code` (the loop has `on_exhaust: fail`). Its branch stays unmerged with all its work committed, its dependents are flagged `dependency`, and independent slices carry on.
+- A slice the merge loop cannot merge is flagged at `merge` and the target is unchanged: `branch_conflict` when the target conflicts (after one round), `step_failed` when its checks still fail after `merge-attempts` rounds, `review_unresolved` when the review of a late change stays below `accept-threshold`.
 - A rerun keeps work: an implement step whose slice branch already has commits of its own skips the model call and goes straight to the code review. The only way to start a slice over is to delete or rename its branch yourself; squadron never deletes branches.
 - If you fix a flagged slice by hand on its branch and commit, a retry re-reviews it, and a passing review merges it.
 - An implement dispatch that commits nothing fails its code review (no diff to review), so the item is flagged `step_failed`, not merged.
-- Same params as the plan batches above, except `model` defaults to `opus-high` and `review-model` to `sonnet-high-behavior`, matching `P6`.
+- Same params as the plan batches above, plus `merge` and `merge-attempts`, except `model` defaults to `opus-high` and `review-model` to `sonnet-high-behavior`, matching `P6`.
 - Git, not cf's checkboxes, says a slice is merged. A slice whose branch is merged into the target counts as complete even when cf still reports it open (its tasks were never checked off): it is skipped, its dependents are not flagged, and a WARNING names the slice, branch and target. Fast-forwarded branches and branches with no commits of their own are not treated as merged. If git cannot be read, the batch fails before any item runs.
 
 ### Recovering a batch
@@ -1293,7 +1343,7 @@ sq run --resume <run_id> --flagged
 `--flagged` retries every flagged and not-run item in report order, one item resume each. It stops at the first item that is rejected, halts or pauses (a used-up usage limit would pause the rest too) and exits with the worst code it saw. To accept an item, use `--item` with `--decision accept`.
 
 - `retry` reruns the item's body once, from the top, with the run's own pipeline, params and models (`--model` and `-p` apply on top). Work already on the slice branch is kept, so a retry re-reviews it and revises it. `--instructions` is put at the head of every dispatch prompt in the item, in the "Instructions from checkpoint resolution" block.
-- `accept` does the same, except the revise loop counts as met with no rounds: one code review runs (so the report shows what was accepted), then devlog and merge, and the item is recorded **ACCEPTED**. Only items flagged `review_unresolved` can be accepted. A conflict still flags the item; accept overrides the review, not git.
+- `accept` does the same, except the revise loop counts as met with no rounds: one code review runs (so the report shows what was accepted), then devlog and the merge loop, and the item is recorded **ACCEPTED**. The checks still have to pass. Only items flagged `review_unresolved` can be accepted. A conflict still flags the item; accept overrides the review, not git and not the checks.
 - Works on `flagged` and `not_run` items (`not_run` takes `retry` only), on a completed run, and on any pipeline with exactly one `each` step — `slices-plan` and `tasks-plan` too.
 - Before anything reads the tree, item resume commits a flagged slice branch's leftovers and returns to the target. On the target, uncommitted edits to the batch's own item documents (`{index}-….md`, e.g. a design an interrupted revise left half-written) are committed as `chore: preserve interrupted work on batch items`. It refuses to start on another branch, or on a target with any other dirty path.
 - An item that is no longer selected (deferred, now undesigned) is refused, naming its status. A slice already merged and complete on the target — an earlier resume that died before rewriting the report — is reconciled to PASSED (`reconciled: merged before the report was updated`) without running.
@@ -1325,9 +1375,9 @@ This is squadron's half of the contract with an unattended caller (Amoeba, amoeb
 |---|---|
 | `not_ready` | the source pre-flagged it (no task file, a review below the threshold, all tasks checked but not closed) |
 | `dependency` | a dependency was flagged, isn't designed, or isn't complete |
-| `review_unresolved` | the revise loop ran out below `accept-threshold` |
+| `review_unresolved` | the revise loop ran out below `accept-threshold`, or the merge loop did on a change made after it |
 | `branch_conflict` | a catch-up or merge stopped on a git conflict |
-| `step_failed` | any other failed step (implement dispatch, devlog, a refused merge, `set_arch`, a halt) |
+| `step_failed` | any other failed step (implement dispatch, devlog, checks that still fail, a refused merge, `set_arch`, a halt) |
 | `paused` | a checkpoint paused the item (not used by `implement-plan`) |
 
 ```json
@@ -1594,7 +1644,9 @@ The `/sq:run` slash command (installed via `sq install-commands`) wraps this loo
 
 A `dispatch` step that uses `prompt_files`, `reply_from`, `reply_format`, `reply_file` or `delivered_prompt_file` is refused here, with an error naming the key: the session cannot read the files, hand a reply between steps or write the output files. Run it with `sq run`.
 
-Branch and commit steps render as the hidden `sq _branch enter|merge --slice N` and `sq _commit --subject … --slice N` commands, which run the same code the in-process executor does. A `fix` step renders `sq _fix-prompt --issue N … --commit-to MODE` (the assembled prompt) and `sq _commit --subject fix …` (the session writes its final JSON report to a temp file for `--report-file`); both refuse and word things exactly as the in-process actions do. `sq run --prompt-only` refuses `--io-dir`, so a prompt-only fix reads `issue-file` relative to the working directory.
+Branch, checks and commit steps render as the hidden `sq _branch enter|update --slice N`, `sq _branch merge --slice N --accept THRESHOLD`, `sq _checks` and `sq _commit --subject … --slice N` commands, which run the same code the in-process executor does. A `fix` step renders `sq _fix-prompt --issue N … --commit-to MODE` (the assembled prompt) and `sq _commit --subject fix …` (the session writes its final JSON report to a temp file for `--report-file`); both refuse and word things exactly as the in-process actions do. `sq run --prompt-only` refuses `--io-dir`, so a prompt-only fix reads `issue-file` relative to the working directory.
+
+A [merge loop](#the-merge-loop) renders as one pass, because your session does the fixing: `sq _branch update`, `sq _checks`, `sq _branch merge`. `sq _checks` runs the configured commands, prints one summary and exits 1 when they fail; fix the cause and run the step's commands again. When `sq _branch merge` says that no review has read some files, run the `sq review code N` it names and merge again.
 
 `--step-done` also runs every bound `post-action` event action (the same
 ones the in-process executor fires after each action) before marking the
