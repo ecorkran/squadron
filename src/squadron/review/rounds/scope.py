@@ -16,3 +16,5 @@ class RoundScope(StrEnum):
     #: Findings outside the change do not gate; later rounds see only the last revise's
     #: changes and are told the earlier findings.
     CHANGES = "changes"
+    #: Only the code no review of the slice has read, and nothing when there is none (204 D2).
+    UNREVIEWED = "unreviewed"

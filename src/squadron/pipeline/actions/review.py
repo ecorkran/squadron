@@ -46,6 +46,12 @@ from squadron.pipeline.actions.review_rounds import (
     round_scope_of,
     stamp_range_end_off_thread,
 )
+from squadron.pipeline.actions.review_unreviewed import (
+    NOTHING_UNREVIEWED,
+    plan_unreviewed,
+    showing_every_file,
+    skipped_review,
+)
 from squadron.pipeline.actions.tool_support import (
     RULES_CONTENT_KEY,
     DispatchRoute,
@@ -54,6 +60,7 @@ from squadron.pipeline.actions.tool_support import (
 )
 from squadron.pipeline.control_params import RUN_FIRST_HEAD
 from squadron.pipeline.failure_kind import usage_limit_stamp
+from squadron.pipeline.loop_rules import ALREADY_MERGED, branch_already_merged
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
 from squadron.pipeline.parent_conflict import parent_conflict_ruling
 from squadron.pipeline.resolver import (
@@ -217,9 +224,9 @@ class _PartSettings:
     recipe_spent: list[RecipeStageResult] = field(default_factory=list[RecipeStageResult])
     # The ruling on a parent conflict, for a review made during that revision (438 D7).
     ruling: str | None = None
-    # ``changes`` turns on the round rules of slice 954 for this review.
+    # Anything but ``whole`` turns on the round rules of slice 954 for this review.
     round_scope: RoundScope = RoundScope.WHOLE
-    # Set for ``changes``: first or later round, and the range a later one reviews (954 D4).
+    # Set unless ``whole``: first or later round, and the range a later one reviews (954 D4).
     round_plan: RoundPlan | None = None
     # The model the open check's judge runs on: the judge template's, not the step's (954 D6).
     judge_model: str | None = None
@@ -323,6 +330,9 @@ class ReviewAction:
         )
 
     async def _review(self, context: ActionContext) -> ActionResult:
+        round_scope = round_scope_of(context.params)
+        if round_scope is RoundScope.UNREVIEWED and branch_already_merged(context.prior_outputs):
+            return skipped_review(context, ALREADY_MERGED)
         template_name = str(context.params["template"])
         template = self._load_template(template_name)
 
@@ -352,15 +362,22 @@ class ReviewAction:
         count = len(part_inputs)
         for number, part in enumerate(part_inputs, 1):
             self._validate_inputs(template, template_name, part, _part_label(number, count, part))
-        round_scope = round_scope_of(context.params)
         require_diff(round_scope, template, part_inputs, context.step_name)
         round_plan: RoundPlan | None = None
         whole_range = part_inputs[0].get("diff")
         if round_scope is RoundScope.CHANGES:
             # Off the loop: git calls. Every part shares one diff, so the first decides.
             round_plan = await asyncio.to_thread(resolve_round, context, template, part_inputs[0])
+        elif round_scope is RoundScope.UNREVIEWED and whole_range:
+            round_plan = await asyncio.to_thread(
+                plan_unreviewed, context, template, slice_info, whole_range
+            )
+            if round_plan is None:
+                return skipped_review(context, NOTHING_UNREVIEWED)
             if round_plan.is_later:
-                part_inputs = [later_round_inputs(part, round_plan) for part in part_inputs]
+                template = showing_every_file(template)
+        if round_plan is not None and round_plan.is_later:
+            part_inputs = [later_round_inputs(part, round_plan) for part in part_inputs]
         # Before any reviewer runs, so it names what the reviewer is sent.
         tree = (
             await asyncio.to_thread(reviewed_tree, context, template, whole_range, round_plan)

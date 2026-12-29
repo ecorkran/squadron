@@ -8,14 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Mapping
 from dataclasses import dataclass
 
 from squadron.config.keys import CHECKS_COMMANDS_KEY, CHECKS_TIMEOUT_KEY
 from squadron.config.manager import get_positive_int_config, read_check_commands
 from squadron.core.process_runner import SubprocessRunner
 from squadron.pipeline.actions import ActionType, register_action
-from squadron.pipeline.branch_ops import MERGED_OUTPUT
 from squadron.pipeline.checks import (
     ChecksRecord,
     read_record,
@@ -24,6 +22,7 @@ from squadron.pipeline.checks import (
     run_checks,
     write_record,
 )
+from squadron.pipeline.loop_rules import ALREADY_MERGED, branch_already_merged
 from squadron.pipeline.models import SKIPPED_KEY, ActionContext, ActionResult, ValidationError
 from squadron.review.code_content import working_code_tree
 from squadron.review.git_utils import DiffRangeUnresolvedError
@@ -59,12 +58,12 @@ class ChecksAction:
         return []
 
     async def execute(self, context: ActionContext) -> ActionResult:
-        if _already_merged(context.prior_outputs):
-            _logger.info("checks skipped: the slice branch is already merged")
+        if branch_already_merged(context.prior_outputs):
+            _logger.info("checks skipped: %s", ALREADY_MERGED)
             return ActionResult(
                 success=True,
                 action_type=self.action_type,
-                outputs={SKIPPED_KEY: "the slice branch is already merged"},
+                outputs={SKIPPED_KEY: ALREADY_MERGED},
             )
         try:
             # git and the commands run as subprocesses; keep them off the event loop.
@@ -85,12 +84,6 @@ class ChecksAction:
             outputs=_outputs(outcome),
             error=outcome.error,
         )
-
-
-def _already_merged(prior_outputs: Mapping[str, ActionResult]) -> bool:
-    """Whether the last branch step found or made a merge: the checkout is on the target."""
-    branch_steps = [r for r in prior_outputs.values() if r.action_type == ActionType.BRANCH]
-    return bool(branch_steps) and MERGED_OUTPUT in branch_steps[-1].outputs
 
 
 def _check(cwd: str) -> _Outcome:

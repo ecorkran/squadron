@@ -13,7 +13,9 @@ from typing import TypedDict, cast
 from squadron.documents.frontmatter import parse_frontmatter, split_document
 from squadron.documents.schema import DocType
 from squadron.review.frontmatter_usage import frontmatter_text
-from squadron.review.persistence import REVIEWED_TREE_FIELD
+from squadron.review.persistence import REVIEWED_TREE_FIELD, REVIEWS_DIR, SliceInfo
+from squadron.review.template_inputs import review_artifact_stems
+from squadron.review.templates import BuiltinReviewTemplate
 
 #: The Project Manager accepted this review with the verdict it has; the value is the date.
 #: Context Forge reads the key too.
@@ -56,6 +58,12 @@ class SavedReview(TypedDict):
 
 class SavedReviewError(Exception):
     """The file is missing, cannot be read, or is not a saved Markdown review."""
+
+
+def code_review_path(info: SliceInfo, cwd: str) -> Path:
+    """Where a slice's code review is saved, whether or not the file exists."""
+    [stem] = review_artifact_stems(BuiltinReviewTemplate.CODE, info, cwd)  # a code review has one part
+    return Path(cwd) / REVIEWS_DIR / f"{stem}.md"
 
 
 def read_saved_review(path: Path) -> SavedReview:

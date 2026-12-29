@@ -4,24 +4,24 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
 
-from squadron.pipeline.actions.review import ReviewAction
 from squadron.pipeline.actions.review_rounds import REVIEWED_TREE_KEY
-from squadron.pipeline.models import ActionContext, ActionResult
-from squadron.pipeline.resolver import ResolvedModel
-from squadron.pipeline.usage_capture import UsageCapture
+from squadron.pipeline.models import ActionResult
 from squadron.providers.errors import ProviderError
 from squadron.review.code_content import unreviewed_files
-from squadron.review.models import ReviewResult, Verdict
+from squadron.review.models import ReviewResult
 from squadron.review.saved_review import read_saved_review
+from tests.pipeline.actions.slice_review_support import (
+    reviewed,
+    run_slice_review,
+    slice_review_context,
+)
 from tests.pipeline.merge_support import (
     BRANCH,
     REVIEW_PATH,
-    SLICE,
-    cf_client,
     commit,
     slice_repo,
     tree,
@@ -37,12 +37,6 @@ def repo(temp_git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return slice_repo(temp_git_repo)
 
 
-def _reviewed() -> ReviewResult:
-    return ReviewResult(
-        verdict=Verdict.PASS, findings=[], raw_output="raw", template_name="code", input_files={}
-    )
-
-
 async def _review(
     repo: Path,
     earlier: ActionResult | None = None,
@@ -50,25 +44,7 @@ async def _review(
     reviewer: AsyncMock | None = None,
     **params: object,
 ) -> tuple[ActionResult, AsyncMock]:
-    """Run the code review of the slice: a later round when ``earlier`` is given."""
-    resolver = MagicMock()
-    resolver.resolve_full.return_value = ResolvedModel("some-model", None)
-    context = ActionContext(
-        pipeline_name="p",
-        run_id="run-1",
-        params={"template": "code", "slice": str(SLICE), "round_scope": "changes", **params},
-        step_name="review",
-        step_index=0,
-        prior_outputs={} if earlier is None else {"review": earlier},
-        resolver=resolver,
-        cf_client=cf_client(),
-        cwd=str(repo),
-        iteration=1 if earlier is None else 2,
-        usage_capture=UsageCapture(set()),
-    )
-    reviewer = reviewer or AsyncMock(side_effect=lambda *_a, **_k: _reviewed())
-    with patch("squadron.pipeline.actions.review.run_review_with_profile", reviewer):
-        return await ReviewAction().execute(context), reviewer
+    return await run_slice_review(slice_review_context(repo, earlier, **params), reviewer)
 
 
 def _recorded(repo: Path, result: ActionResult) -> str | None:
@@ -97,7 +73,7 @@ async def test_the_tree_is_the_one_the_reviewer_was_sent(repo: Path) -> None:
 
     async def edits_while_it_reviews(*_args: object, **_kwargs: object) -> ReviewResult:
         write(repo, {"slice.py": "one = 'edited meanwhile'\n"})
-        return _reviewed()
+        return reviewed()
 
     result, _ = await _review(repo, reviewer=AsyncMock(side_effect=edits_while_it_reviews))
 

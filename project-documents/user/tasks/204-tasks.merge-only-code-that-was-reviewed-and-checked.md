@@ -300,34 +300,35 @@ config; `executor.py` calls them.
 
 ## Task 10 — The difference review (D2, D7)
 
-- [ ] **10.1 Accept the scope:** `RoundScope.UNREVIEWED = "unreviewed"`. `require_diff` covers it like
+- [x] **10.1 Accept the scope:** `RoundScope.UNREVIEWED = "unreviewed"`. `require_diff` covers it like
       `changes`, naming the scope in its messages. Without a resolved slice, `RoundScopeError`
-- [ ] **10.2 Implement `actions/review_unreviewed.py`,** which returns a skip, a later round or a whole review
-  - [ ] R comes from the slice's review file on disk, named by the existing `review_artifact_stems` for `code`.
+- [x] **10.2 Implement `actions/review_unreviewed.py`,** which returns a skip, a later round or a whole review
+  - [x] R comes from the slice's review file on disk, named by the existing `review_artifact_stems` for `code`.
         B is the end tree of the resolved range, T is `read_integration_target`. A missing or unreadable file
         means no R
-  - [ ] No unreviewed files: a skip. It comes before any plan, model resolution or save
-  - [ ] No usable R, no matching run-state review (same template, same reviewed tree), or no base tree: a
+  - [x] No unreviewed files: a skip. It comes before any plan, model resolution or save
+  - [x] No usable R, no matching run-state review (same template, same reviewed tree), or no base tree: a
         first-round plan over the whole range, with a WARNING saying why
-  - [ ] Otherwise the `RoundPlan` of D2. `round_range` runs from the base tree to B, and `earlier_end` and
+  - [x] Otherwise the `RoundPlan` of D2. `round_range` runs from the base tree to B, and `earlier_end` and
         `this_end` are its two ends
-  - [ ] When the file has `pmAccepted`, `earlier` is a copy with empty `findings`
-- [ ] **10.3 Call it from `_review`**
-  - [ ] A skip returns a successful result with `SKIPPED_KEY` and no verdict; no outcome record is opened
-  - [ ] A later round uses a copy of the template without `diff_exclude_patterns`, and drops that key from the
+  - [x] When the file has `pmAccepted`, `earlier` is a copy with empty `findings`
+- [x] **10.3 Call it from `_review`**
+  - [x] A skip returns a successful result with `SKIPPED_KEY` and no verdict; no outcome record is opened
+  - [x] A later round uses a copy of the template without `diff_exclude_patterns`, and drops that key from the
         inputs. The whole review keeps the template as it is
-  - [ ] The recorded tree is B in both cases
-- [ ] **10.4 Test in `tests/pipeline/actions/test_review_unreviewed.py`** (new)
-  - [ ] Skip: the file's bytes are unchanged, with and without `pmAccepted`, and no model is resolved
-  - [ ] Only a `*.toml` or `*.yaml` file changed: a difference review runs and its diff contains the file
-  - [ ] After a catch-up the range shows no target file, and a target change to a file with an earlier finding
+  - [x] The recorded tree is B in both cases
+- [x] **10.4 Test in `tests/pipeline/actions/test_review_unreviewed.py`** (new)
+  - [x] Skip: the file's bytes are unchanged, with and without `pmAccepted`, and no model is resolved
+  - [x] Only a `*.toml` or `*.yaml` file changed: a difference review runs and its diff contains the file
+  - [x] After a catch-up the range shows no target file, and a target change to a file with an earlier finding
         is not in what the open check measures
-  - [ ] `reviewedTree` names a tree git does not have: whole-slice review, WARNING, no crash. The same with no
+  - [x] `reviewedTree` names a tree git does not have: whole-slice review, WARNING, no crash. The same with no
         file, a provider-failure file, and a run-state review of another tree
-  - [ ] An accepted FAIL, then a code change: the prompt and the verdict hold none of the accepted findings.
+  - [x] An accepted FAIL, then a code change: the prompt and the verdict hold none of the accepted findings.
         Without the acceptance both hold them
-  - [ ] git cannot build the base tree: whole-slice review and the WARNING
-  - [ ] The saved file has the new tree, and the old file is archived
+  - [x] git cannot build the base tree: whole-slice review and the WARNING
+  - [x] The saved file has the new tree, and the old file is archived
+- Decided: a round of this scope records the branch's own tree, because it shows every unreviewed file, those outside the project included. The review is also skipped once `update` found the branch merged, like `checks`. It is refused for another template than `code` or with the step's own `diff` or `files`, and beside a `findings-addressed` gate, as `changes` is.
 
 **Commit**: `feat: review only the code no review has seen`
 

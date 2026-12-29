@@ -576,13 +576,15 @@ _GATE_STEP: dict[str, object] = {
 _REVISE_STEP: dict[str, object] = {"dispatch": {"name": "revise", "prompt": "fix the findings"}}
 
 
-def test_round_scope_changes_beside_a_findings_addressed_gate_rejects() -> None:
-    """954 D4: a review step with round_scope: changes and the gate cannot share a loop."""
+@pytest.mark.parametrize("scope", ["changes", "unreviewed"])
+def test_round_scope_beside_a_findings_addressed_gate_rejects(scope: str) -> None:
+    """954 D4: a review step with round rules and the gate cannot share a loop."""
     review: dict[str, object] = {
-        "review": {"name": "fresh-review", "template": "code", "round_scope": "changes"}
+        "review": {"name": "fresh-review", "template": "code", "round_scope": scope}
     }
     messages = _round_scope_errors([_REVISE_STEP, review, _GATE_STEP])
     assert len(messages) == 1
+    assert f"round_scope: {scope}" in messages[0]
     assert "fresh-review" in messages[0]
     assert "findings-addressed" in messages[0]
 

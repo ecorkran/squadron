@@ -8,10 +8,13 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from squadron.pipeline.actions import ActionType
-from squadron.pipeline.branch_ops import FAILURE_OUTPUT, BranchFailure
+from squadron.pipeline.branch_ops import FAILURE_OUTPUT, MERGED_OUTPUT, BranchFailure
 from squadron.pipeline.loop_config import LoopCondition, LoopConfig, last_with_verdict
 from squadron.pipeline.models import ActionResult
 from squadron.pipeline.steps.branch import WHEN_PARAM, parse_when
+
+#: Why an action of the merge loop is skipped once ``branch_already_merged``.
+ALREADY_MERGED = "the slice branch is already merged"
 
 
 def loop_is_on(resolved_config: Mapping[str, object]) -> bool:
@@ -21,6 +24,15 @@ def loop_is_on(resolved_config: Mapping[str, object]) -> bool:
         ValueError: ``when`` is neither true nor false, such as an unresolved ``{param}``.
     """
     return parse_when(resolved_config.get(WHEN_PARAM))
+
+
+def branch_already_merged(prior_outputs: Mapping[str, ActionResult]) -> bool:
+    """Whether the last ``branch`` action found or made the merge: the checkout is on the target.
+
+    ``prior_outputs`` is in execution order. Nothing is left for a check or a review to do.
+    """
+    branch = [r for r in prior_outputs.values() if r.action_type == ActionType.BRANCH]
+    return bool(branch) and MERGED_OUTPUT in branch[-1].outputs
 
 
 def first_failure(results: Sequence[ActionResult]) -> ActionResult | None:
