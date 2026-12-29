@@ -11,7 +11,7 @@ projectState: 0.26.10 released on main. Slices 196, 197 and 954 are complete. De
   204 is committed with every decision decided; no code of this slice exists yet.
 dateCreated: 20261228
 dateUpdated: 20261229
-status: not_started
+status: in_progress
 turns: 36
 promptTokens: 5374594
 cachedTokens: 5127893
@@ -86,41 +86,41 @@ usageByModel:
 
 ## Task 1 — Comparing code (D1, D2)
 
-- [ ] **1.1 Make two names available**
-  - [ ] Rename `_snapshot_working_tree` in `review/git_utils.py` to `snapshot_working_tree`, with its caller and
+- [x] **1.1 Make two names available**
+  - [x] Rename `_snapshot_working_tree` in `review/git_utils.py` to `snapshot_working_tree`, with its caller and
         `tests/review/rounds/test_changed_lines.py`
-  - [ ] Move `DEVLOG_FILE` from `pipeline/commit_plan.py` to the new `review/code_content.py`. `commit_plan.py`
+  - [x] Move `DEVLOG_FILE` from `pipeline/commit_plan.py` to the new `review/code_content.py`. `commit_plan.py`
         imports and re-exports it, so `actions/devlog.py` is unchanged
-- [ ] **1.2 Implement the comparison in `review/code_content.py`**
-  - [ ] `project_prefix(cwd)`: `git rev-parse --show-prefix`, or `None` when git cannot say
-  - [ ] `is_code_path(repo_path, prefix)`: false for a path under `DOCS_ROOT` (from
+- [x] **1.2 Implement the comparison in `review/code_content.py`**
+  - [x] `project_prefix(cwd)`: `git rev-parse --show-prefix`, or `None` when git cannot say
+  - [x] `is_code_path(repo_path, prefix)`: false for a path under `DOCS_ROOT` (from
         `integrations/context_forge.py`) and for `DEVLOG_FILE`, each after the prefix, true for any other
-  - [ ] `differing_code_files(tree_a, tree_b, cwd, *, also_exclude=())`: the paths, or `None` when git cannot
+  - [x] `differing_code_files(tree_a, tree_b, cwd, *, also_exclude=())`: the paths, or `None` when git cannot
         answer (a pruned tree, a timeout), with one WARNING. Uses `git diff --name-only --no-renames -z` over
         `:(top)` with `:(top,exclude)` pathspecs. `also_exclude` adds patterns
-  - [ ] `same_code(tree_a, tree_b, cwd)`: true only for an empty list, so unknown counts as different
-  - [ ] `unreviewed_files(reviewed, branch, target, cwd)`: files in both R-against-B and T-against-B; `None`
+  - [x] `same_code(tree_a, tree_b, cwd)`: true only for an empty list, so unknown counts as different
+  - [x] `unreviewed_files(reviewed, branch, target, cwd)`: files in both R-against-B and T-against-B; `None`
         when either is unknown
-- [ ] **1.3 Implement the tree helpers in the same file**
-  - [ ] `tree_of(ref, cwd)`: `git rev-parse --verify {ref}^{tree}`, or `None`
-  - [ ] `range_end_tree(diff_range, cwd)`: `tree_of` of `range_end()`, for `a..b` and `a...b`
-  - [ ] `working_code_tree(cwd)`: `HEAD`'s tree when the checkout is clean, else `snapshot_working_tree`. Raises
+- [x] **1.3 Implement the tree helpers in the same file**
+  - [x] `tree_of(ref, cwd)`: `git rev-parse --verify {ref}^{tree}`, or `None`
+  - [x] `range_end_tree(diff_range, cwd)`: `tree_of` of `range_end()`, for `a..b` and `a...b`
+  - [x] `working_code_tree(cwd)`: `HEAD`'s tree when the checkout is clean, else `snapshot_working_tree`. Raises
         `DiffRangeUnresolvedError`; an `OSError` from copying the index propagates
-  - [ ] `difference_base_tree(branch, reviewed, files, cwd)`: B with each file put back to its version in R, or
+  - [x] `difference_base_tree(branch, reviewed, files, cwd)`: B with each file put back to its version in R, or
         removed when R lacks it, built in a scratch index through `GIT_INDEX_FILE`. Run it at the repository
         root, remove paths before adding any, and return `None` with a WARNING on a git failure. The real index
         and the files are untouched
-- [ ] **1.4 Test in `tests/review/test_code_content.py`**
-  - [ ] Only `project-documents/` files and `DEVLOG.md` changed after the review: no unreviewed files
-  - [ ] The same for a project in a subdirectory; a root `DEVLOG.md` of another project counts as code
-  - [ ] A reviewed file is deleted: unreviewed. A file is renamed: both names are unreviewed
-  - [ ] A file is put back to the target's version: not unreviewed
-  - [ ] The target changed X and the slice did not: X is not listed, before and after the catch-up. Both changed
+- [x] **1.4 Test in `tests/review/test_code_content.py`**
+  - [x] Only `project-documents/` files and `DEVLOG.md` changed after the review: no unreviewed files
+  - [x] The same for a project in a subdirectory; a root `DEVLOG.md` of another project counts as code
+  - [x] A reviewed file is deleted: unreviewed. A file is renamed: both names are unreviewed
+  - [x] A file is put back to the target's version: not unreviewed
+  - [x] The target changed X and the slice did not: X is not listed, before and after the catch-up. Both changed
         X: X is listed
-  - [ ] A tree git does not have: `None`, `same_code` false, one WARNING. The same when `run_git` times out
-  - [ ] `difference_base_tree` against B lists exactly the given files, for a changed, an added and a deleted
+  - [x] A tree git does not have: `None`, `same_code` false, one WARNING. The same when `run_git` times out
+  - [x] `difference_base_tree` against B lists exactly the given files, for a changed, an added and a deleted
         file and a path with a space; `git status` is the same before and after
-  - [ ] `range_end_tree` for a commit, a branch and a snapshot tree
+  - [x] `range_end_tree` for a commit, a branch and a snapshot tree
 
 **Commit**: `feat: compare code trees without project documents`
 

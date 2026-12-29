@@ -118,10 +118,10 @@ def test_added_line_starting_with_two_pluses_is_not_a_file_header() -> None:
 def test_an_untracked_file_is_in_the_working_tree_snapshot_range(fixture: GitFixture) -> None:
     # A slice review with uncommitted work ends its range at a snapshot of the working tree
     # (#395), which includes untracked files; they count as changed, not pre-existing.
-    from squadron.review.git_utils import _snapshot_working_tree  # pyright: ignore[reportPrivateUsage]
+    from squadron.review.git_utils import snapshot_working_tree
 
     (fixture.repo / "uncommitted_new.py").write_text("a = 1\nb = 2\n", encoding="utf-8")
-    snapshot = _snapshot_working_tree(str(fixture.repo))
+    snapshot = snapshot_working_tree(str(fixture.repo))
     changed = compute_changed_lines(f"HEAD..{snapshot}", str(fixture.repo))
     assert changed is not None
     assert changed.ranges["uncommitted_new.py"] == [(1, 2)]

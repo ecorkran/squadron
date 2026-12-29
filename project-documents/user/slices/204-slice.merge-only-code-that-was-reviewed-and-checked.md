@@ -12,7 +12,7 @@ interfaces:
 - reviewedTree
 dateCreated: 20261228
 dateUpdated: 20261229
-status: not_started
+status: in_progress
 turns: 94
 promptTokens: 7303811
 cachedTokens: 6703953
