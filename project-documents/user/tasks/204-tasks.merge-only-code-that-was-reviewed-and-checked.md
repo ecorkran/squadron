@@ -515,38 +515,41 @@ One commit: a required `accept` breaks the five pipelines until they have the lo
 
 ## Task 17 — The merge loop end to end
 
-- [ ] **17.1 Write `tests/pipeline/test_merge_loop.py`:** the loop run by `execute_pipeline` in a temporary
+- [x] **17.1 Write `tests/pipeline/test_merge_loop.py`:** the loop run by `execute_pipeline` in a temporary
       repository, with the real branch, checks and review actions, a scripted dispatch and a scripted reviewer
       and open-check judge below `ReviewAction`. A defect found here is fixed here
-  - [ ] Unchanged code: one round, no dispatch or review call, one run of the commands, merged
-  - [ ] A code change committed after the review: reviewed alone, and the new file names the merged code
-  - [ ] A revise round edited `pyproject.toml`: that change is reviewed before the merge. One that edited only
+  - [x] Unchanged code: one round, no dispatch or review call, one run of the commands, merged
+  - [x] A code change committed after the review: reviewed alone, and the new file names the merged code
+  - [x] A revise round edited `pyproject.toml`: that change is reviewed before the merge. One that edited only
         `*.py` files: no difference review runs
-  - [ ] First round fails its checks, second passes: one fix dispatch with the output, one merge commit
-  - [ ] A check command formats a tracked file: the next round commits it and merges with no fix dispatch
-  - [ ] A check command creates an untracked file: a fix dispatch names it, and once git ignores it the slice
+  - [x] First round fails its checks, second passes: one fix dispatch with the output, one merge commit
+  - [x] A check command formats a tracked file: the next round commits it and merges with no fix dispatch
+  - [x] A check command creates an untracked file: a fix dispatch names it, and once git ignores it the slice
         merges without it
-  - [ ] The difference review is FAIL, then PASS after a fix: merged, the earlier finding shown as closed
-  - [ ] The provider fails in the difference review: the next round reviews the whole slice and merges
-  - [ ] The target moved: the commands ran with it merged in, and its files were not reviewed
-  - [ ] No commands configured: merged, with the WARNING and the merge-commit line
-  - [ ] An accepted FAIL with unchanged code: the review is skipped, the file keeps `pmAccepted`, merged. With
+  - [x] The difference review is FAIL, then PASS after a fix: merged, the earlier finding shown as closed
+  - [x] The provider fails in the difference review: the next round reviews the whole slice and merges
+  - [x] The target moved: the commands ran with it merged in, and its files were not reviewed
+  - [x] No commands configured: merged, with the WARNING and the merge-commit line
+  - [x] An accepted FAIL with unchanged code: the review is skipped, the file keeps `pmAccepted`, merged. With
         failing checks: not merged
-  - [ ] `merge=false`: no rounds, the slice branch stays checked out and unmerged
-  - [ ] Unchecked tasks: the run pauses before any command runs
-- [ ] **17.2 Resume cases in the same file,** split to `test_merge_loop_resume.py` if it passes ~300 lines
-  - [ ] After rounds ran out on failed checks: the run paused with the target unchanged, and the fix dispatch
+  - [x] `merge=false`: no rounds, the slice branch stays checked out and unmerged
+  - [x] Unchecked tasks: the run pauses before any command runs
+  - Decided: the tests run the whole built-in P6, with only the dispatch text, the reviewer and the open-check judge scripted (`tests/pipeline/merge_loop_support.py`); after a revise round that touched `pyproject.toml` the difference review shows that round's `*.py` files too, because the revise review keeps the earlier tree when it hid a file. No defect was found.
+- [x] **17.2 Resume cases in the same file,** split to `test_merge_loop_resume.py` if it passes ~300 lines
+  - [x] After rounds ran out on failed checks: the run paused with the target unchanged, and the fix dispatch
         gets the saved output
-  - [ ] Killed between `--decision accept` and `update`: the accepted file is committed and the merge goes
+  - [x] Killed between `--decision accept` and `update`: the accepted file is committed and the merge goes
         through
-  - [ ] Fixture killed between the catch-up and the merge: the target's files are not reviewed
-  - [ ] Killed between the difference review and the merge: the file is committed, no second review
-  - [ ] Killed during the merge, and just after it: exactly one merge commit
-- [ ] **17.3 Batch cases in `tests/pipeline/test_implement_plan.py`**
-  - [ ] A catch-up conflict: flagged `branch_conflict` after one round
-  - [ ] Checks still failing when the rounds run out: flagged `step_failed`, the target unchanged, the next item
+  - [x] Fixture killed between the catch-up and the merge: the target's files are not reviewed
+  - [x] Killed between the difference review and the merge: the file is committed, no second review
+  - [x] Killed during the merge, and just after it: exactly one merge commit
+  - Decided: in `test_merge_loop_resume.py`; the accept case pauses in the merge loop, since the revise loop commits its own accepted file.
+- [x] **17.3 Batch cases in `tests/pipeline/test_implement_plan.py`**
+  - [x] A catch-up conflict: flagged `branch_conflict` after one round
+  - [x] Checks still failing when the rounds run out: flagged `step_failed`, the target unchanged, the next item
         runs
-  - [ ] A review still below `accept`: flagged `review_unresolved`
+  - [x] A review still below `accept`: flagged `review_unresolved`
+  - Decided: added as slices 311 to 313 of the existing batch, which leaves the file at about 375 lines.
 
 **Commit**: `test: cover the merge loop end to end`
 
