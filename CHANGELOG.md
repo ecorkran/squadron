@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- When an `implement` step failed or was killed with work uncommitted, the rerun's agent was not told about it and could redo or discard it. An `implement` step that starts on a working tree with uncommitted changes now tells its agent to check them against the task file and continue from them (#399).
+
 ## [0.26.11] - 20261229
 
 ### Added

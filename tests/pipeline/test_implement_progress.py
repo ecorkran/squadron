@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import subprocess
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -25,6 +26,7 @@ from squadron.pipeline.implement_progress import (
     BLOCKED_RULES,
     CONTINUATION_RULES,
     MAX_STALLED_CONTINUATIONS,
+    UNCOMMITTED_WORK_NOTICE,
     TaskProgress,
     continuation_prompt,
     continue_until_finished,
@@ -431,3 +433,70 @@ async def test_the_implement_prompt_ends_with_the_blocked_rules(tmp_path: Path) 
     sent = str(session.dispatch.await_args_list[0].args[0])
     assert sent.startswith(with_pipeline_step_notice("implement it"))
     assert sent.endswith(BLOCKED_RULES)
+
+
+# ---------------------------------------------------------------------------
+# Uncommitted work from an earlier attempt (#399)
+# ---------------------------------------------------------------------------
+
+
+def _commit_all(cwd: Path) -> None:
+    """Make *cwd* a repository whose tree is clean."""
+    identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+    for args in (["init", "-q"], ["add", "-A"], [*identity, "commit", "-qm", "start"]):
+        subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+
+def _sent(session: AsyncMock, dispatch: int = 0) -> str:
+    return str(session.dispatch.await_args_list[dispatch].args[0])
+
+
+@pytest.mark.asyncio
+async def test_a_rerun_is_told_about_the_failed_attempts_uncommitted_work(tmp_path: Path) -> None:
+    _write(tmp_path, "- [x] 1.1 done")
+    _commit_all(tmp_path)
+
+    def write_then_fail() -> None:
+        (tmp_path / "half_done.py").write_text("x = 1\n")
+        raise ProviderError("the provider went away")
+
+    failing = _session(write_then_fail)
+    failed = await DispatchAction().execute(_implement_context(failing, tmp_path))
+    rerun = _session(lambda: None)
+    await DispatchAction().execute(_implement_context(rerun, tmp_path))
+
+    assert failed.success is False
+    assert UNCOMMITTED_WORK_NOTICE not in _sent(failing)  # the first attempt began clean
+    expected = with_pipeline_step_notice(f"{UNCOMMITTED_WORK_NOTICE}\n\nimplement it")
+    assert _sent(rerun).startswith(expected)
+    assert _sent(rerun).endswith(BLOCKED_RULES)
+
+
+@pytest.mark.asyncio
+async def test_another_steps_dispatch_is_not_told_about_uncommitted_work(tmp_path: Path) -> None:
+    """A revise round's tree holds the round's own changes; the notice is the implementer's."""
+    _write(tmp_path, "- [x] 1.1 done")
+    _commit_all(tmp_path)
+    (tmp_path / "changed.py").write_text("x = 1\n")
+    session = _session(lambda: None)
+    context = _implement_context(session, tmp_path)
+    del context.params[RULES_STEP_PARAM]
+
+    await DispatchAction().execute(context)
+
+    assert UNCOMMITTED_WORK_NOTICE not in _sent(session)
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_tree_warns_and_still_dispatches(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    _write(tmp_path, "- [x] 1.1 done")  # not a git repository
+    session = _session(lambda: None)
+
+    with caplog.at_level(logging.WARNING, logger=_LOGGER):
+        result = await DispatchAction().execute(_implement_context(session, tmp_path))
+
+    assert result.success is True
+    assert UNCOMMITTED_WORK_NOTICE not in _sent(session)
+    assert "cannot tell whether the working tree is clean" in caplog.text

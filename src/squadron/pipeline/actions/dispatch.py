@@ -1031,7 +1031,8 @@ class DispatchAction:
 
         directed = self._apply_ruling(context, self._apply_override(context, prompt))
         delivered = self._apply_pre_emption_fragment(context, directed)
-        noticed = self._apply_step_notice(context, self._apply_blocked_rules(context, delivered))
+        ruled = self._apply_implement_rules(context, delivered)
+        noticed = self._apply_step_notice(context, ruled)
         return ResolvedPrompt(noticed, source, cf_version, guide_version)
 
     @staticmethod
@@ -1047,13 +1048,23 @@ class DispatchAction:
         return with_pipeline_step_notice(prompt)
 
     @staticmethod
-    def _apply_blocked_rules(context: ActionContext, prompt: str) -> str:
-        """End an implement prompt with when a ``BLOCKED:`` line may pause the run (#410)."""
-        from squadron.pipeline.implement_progress import BLOCKED_RULES, implement_slice_index
+    def _apply_implement_rules(context: ActionContext, prompt: str) -> str:
+        """End an implement prompt with when a ``BLOCKED:`` line may pause the run (#410).
+
+        One that starts on a dirty tree is opened with a notice of what may be an earlier
+        attempt's unfinished work (#399).
+        """
+        from squadron.pipeline.implement_progress import (
+            BLOCKED_RULES,
+            implement_slice_index,
+            uncommitted_work_notice,
+        )
 
         if implement_slice_index(context.params) is None:
             return prompt
-        return f"{prompt}\n\n{BLOCKED_RULES}"
+        notice = uncommitted_work_notice(context.cwd)
+        opened = prompt if notice is None else f"{notice}\n\n{prompt}"
+        return f"{opened}\n\n{BLOCKED_RULES}"
 
     @classmethod
     def _resolve_prompt_from_prior_review(cls, context: ActionContext) -> str | None:
