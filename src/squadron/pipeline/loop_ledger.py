@@ -138,7 +138,8 @@ def claim_actions(ledger: LoopCommitLedger, results: Sequence[ActionResult], cwd
 
     Call once per action, in order: a result is claimed only when the HEAD it started
     from is the ledger's tip, so a commit landing between two actions (an operator's,
-    say, during a pause) breaks the chain instead of being swallowed.
+    say, during a pause) breaks the chain instead of being swallowed. A commit landing
+    while an action runs keeps the chain; ``loop_collapse.foreign_commit`` catches it.
     """
     for result in results:
         if ledger.unprovable:

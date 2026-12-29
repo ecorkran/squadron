@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- When a design or task review loop combined its commits into one, a commit you made while one of its agents was working could be folded in and its message lost. The loop now leaves its commits as they are when one of them touches neither its document nor that document's review (#375).
+
 ## [0.26.13] - 20261229
 
 ### Fixed

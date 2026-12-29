@@ -18,7 +18,13 @@ from pathlib import Path
 from squadron.integrations.context_forge import ContextForgeError
 from squadron.pipeline.actions.commit import commit_target_from_params
 from squadron.pipeline.commit_message import ArtifactChange, StagedFacts, compose_message
-from squadron.pipeline.commit_plan import CommitTargetError, staged_verdict, subject_paths
+from squadron.pipeline.commit_plan import (
+    CommitTarget,
+    CommitTargetError,
+    SubjectPaths,
+    staged_verdict,
+    subject_paths,
+)
 from squadron.pipeline.git_ops import (
     GitEnvironmentError,
     GitStateUnknownError,
@@ -150,23 +156,45 @@ def _refused(reason: str) -> CollapseResult:
     return CollapseResult(CollapseOutcome.REFUSED, reason)
 
 
+def collapse_scope(
+    commit_params: dict[str, object], cwd: str, cf_client: CfClientProtocol
+) -> tuple[CommitTarget, SubjectPaths]:
+    """What the loop's commits are about, from its own commit params."""
+    target = commit_target_from_params(commit_params, 0)
+    if target is None:
+        raise CommitTargetError("loop commit params name no commit subject")
+    return target, subject_paths(target, Path(cwd), cf_client)
+
+
+def foreign_commit(ledger: LoopCommitLedger, subject: SubjectPaths, cwd: str) -> str | None:
+    """The first claimed commit that is not the loop's own work, or ``None`` (#375).
+
+    The HEAD stamps cannot tell a commit someone else made while an action ran from the
+    action's own. Every commit of a loop writes its document or the document's review, so
+    one that touches neither is someone else's. The slice plan and ``DEVLOG.md`` do not
+    count: they are shared, and a plan edit made by hand is the case this catches.
+    """
+    commits = run_checked(["rev-list", "--reverse", f"{ledger.base_sha}..{ledger.tip_sha}"], cwd)
+    for sha in commits.split():
+        listed = run_checked(
+            ["diff-tree", "--root", "--no-commit-id", "--name-only", "--no-renames", "-r", "-z", sha],
+            cwd,
+        )
+        if not any(subject.is_artifact_or_review(path) for path in listed.split("\0") if path):
+            return sha
+    return None
+
+
 def collapse_message(
-    ledger: LoopCommitLedger,
-    commit_params: dict[str, object],
-    cwd: str,
-    cf_client: CfClientProtocol,
+    ledger: LoopCommitLedger, target: CommitTarget, subject: SubjectPaths, cwd: str
 ) -> str:
     """The one message for the collapsed commit (D4).
 
-    Subject and scope come from the loop's own commit params, never from the commit
+    ``target`` and ``subject`` come from the loop's own commit params, never from the commit
     messages being replaced. What the range did to the document (added or revised) and
     which review it carries come from git, as the commit action reads them. The writer
     trailers of the replaced commits are carried over, so the collapse keeps who wrote it.
     """
-    target = commit_target_from_params(commit_params, 0)
-    if target is None:
-        raise CommitTargetError("loop commit params name no commit subject")
-    subject = subject_paths(target, Path(cwd), cf_client)
     changes = {
         path: status
         for path, status in _changed_paths(ledger.base_sha, cwd).items()
@@ -263,7 +291,10 @@ def _collapse(
     if refusal is not None:
         return refusal
     try:
-        message = collapse_message(ledger, commit_params, cwd, cf_client)
+        target, subject = collapse_scope(commit_params, cwd, cf_client)
+        if (foreign := foreign_commit(ledger, subject, cwd)) is not None:
+            return _refused(f"commit {foreign} touches neither the loop's document nor its review")
+        message = collapse_message(ledger, target, subject, cwd)
     except CollapseGitError as exc:
         return CollapseResult(CollapseOutcome.GIT_FAILED, str(exc))
     except (
