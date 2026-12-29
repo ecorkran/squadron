@@ -126,31 +126,32 @@ usageByModel:
 
 ## Task 2 — `reviewedTree` in the review file and its reader (D1, D5)
 
-- [ ] **2.1 Write the key**
-  - [ ] `save_review_result`, `format_review_markdown` and `_review_frontmatter_lines` take `reviewed_tree: str
+- [x] **2.1 Write the key**
+  - [x] `save_review_result`, `format_review_markdown` and `_review_frontmatter_lines` take `reviewed_tree: str
         | None = None`. It is written after `reviewedSha`, and only when supplied
-  - [ ] `ReviewResult` does not change
-- [ ] **2.2 Read the keys:** `SavedReview` gains `reviewed_tree` and `pm_accepted`, both `str | None`, from
+  - [x] `ReviewResult` does not change
+- [x] **2.2 Read the keys:** `SavedReview` gains `reviewed_tree` and `pm_accepted`, both `str | None`, from
       `reviewedTree` and `pmAccepted`. Move `PM_ACCEPTED_KEY` from `loop_accept.py` to `saved_review.py` and
       import it back, so `review/` does not import from `pipeline/`
-- [ ] **2.3 Test**
-  - [ ] `tests/review/test_persistence.py`: the key appears with a tree; without one the byte snapshot test
+- [x] **2.3 Test**
+  - [x] `tests/review/test_persistence.py`: the key appears with a tree; without one the byte snapshot test
         passes unchanged
-  - [ ] `tests/review/test_saved_review.py`: both keys are read, an unquoted date included, and are `None` when
+  - [x] `tests/review/test_saved_review.py`: both keys are read, an unquoted date included, and are `None` when
         absent. Pins of the `sq review show --json` keys gain the two
+- Decided: no test pinned the full key list of `sq review show --json`, so none changed; `docs/COMMANDS.md` lists the two new keys.
 
 ## Task 3 — `sq review code` records the tree (D1)
 
-- [ ] **3.1 Implement in `cli/commands/review.py`**
-  - [ ] Only for a slice with no `--diff`, `--commit` or `--files`: where the command calls
+- [x] **3.1 Implement in `cli/commands/review.py`**
+  - [x] Only for a slice with no `--diff`, `--commit` or `--files`: where the command calls
         `resolve_slice_diff_range`, take `range_end_tree` at once, before the reviewer runs, and pass it through
         `_save_and_report` to `save_review_result`. That call also runs with `--files`, so the condition is
         checked separately
-  - [ ] When git cannot give the tree, the review is saved without it and one WARNING says so
-- [ ] **3.2 Test in `tests/cli/test_review_save.py`**
-  - [ ] A slice review has a `reviewedTree` equal to the tree the range ended at, also when a file changes while
+  - [x] When git cannot give the tree, the review is saved without it and one WARNING says so
+- [x] **3.2 Test in `tests/cli/test_review_save.py`**
+  - [x] A slice review has a `reviewedTree` equal to the tree the range ended at, also when a file changes while
         the reviewer runs
-  - [ ] `sq review code 105 --diff HEAD~1`: no `reviewedTree` in the file. The same with `--files`
+  - [x] `sq review code 105 --diff HEAD~1`: no `reviewedTree` in the file. The same with `--files`
 
 **Commit**: `feat: record the reviewed tree in slice code reviews`
 

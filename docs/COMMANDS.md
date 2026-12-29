@@ -291,6 +291,8 @@ It reads the Markdown files that reviews save. Exits 1 when the file is missing,
 | `review_type`, `verdict`, `model`, `date` | The template, the verdict, the reviewer and the date of the review. `null` when the file does not say |
 | `source_document` | The document that was reviewed. `null` when there is none |
 | `reviewed_sha` | The commit that was reviewed. `null` when it is not recorded |
+| `reviewed_tree` | The git tree the reviewer was sent, uncommitted work included. Only a code review of a whole slice records it; else `null` |
+| `pm_accepted` | The date (`YYYYMMDD`) the Project Manager accepted the review with the verdict it has. Else `null` |
 | `run_id` | The pipeline run that made the review. `null` for a review made on its own |
 | `provider_failure` | `true`: the reviewer's call failed, and the file has the cause and no review |
 | `findings` | A list with `id`, `severity`, `category`, `summary`, `location` and `outcome` for each finding |

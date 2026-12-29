@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
+from squadron.cli.app import app
 from squadron.review.models import (
     ReviewFinding,
     ReviewResult,
@@ -19,6 +22,8 @@ from squadron.review.persistence import (
     format_review_markdown,
     save_review_result,
 )
+from squadron.review.saved_review import read_saved_review
+from tests.conftest import run_test_git
 
 
 def _make_result(
@@ -177,3 +182,79 @@ def test_saved_line_stays_on_stdout_otherwise(
     _save_and_report(_make_result(), "slice", SliceTarget(SLICE_INFO, cwd=str(tmp_path)))
 
     assert "Saved review to" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# Slice 204 D1: a review of the whole slice records the tree the reviewer was sent
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def slice_repo(temp_git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Slice 118's branch, checked out, with a reviewer that edits a file while it runs."""
+    run_test_git(temp_git_repo, "checkout", "-q", "-b", "118-slice.composed-workflows")
+    for name in ("first.py", "second.py"):
+        (temp_git_repo / name).write_text("value = 1\n")
+        run_test_git(temp_git_repo, "add", "-A")
+        run_test_git(temp_git_repo, "commit", "-q", "-m", f"add {name}")
+
+    async def reviewer(*_args: object, **_kwargs: object) -> ReviewResult:
+        (temp_git_repo / "second.py").write_text("value = 'changed during the review'\n")
+        return _make_result()
+
+    module = "squadron.cli.commands.review"
+    monkeypatch.setattr(f"{module}.run_review_with_profile", reviewer)
+    monkeypatch.setattr(f"{module}._resolve_slice_number", lambda _number: SLICE_INFO)
+    monkeypatch.setattr("squadron.review.git_utils.resolve_diff_base", lambda *_a, **_k: "main")
+    monkeypatch.chdir(temp_git_repo)
+    return temp_git_repo
+
+
+def _review_code(cli_runner: CliRunner, tmp_path: Path, *options: str) -> str | None:
+    """Run ``sq review code 118`` and return the saved file's reviewed tree."""
+    done = cli_runner.invoke(app, ["review", "code", "118", "--no-rules", *options])
+    saved = tmp_path / "cli-reviews" / "118-review.code.composed-workflows.md"
+    assert saved.exists(), done.output
+    return read_saved_review(saved)["reviewed_tree"]
+
+
+def test_a_slice_review_records_the_tree_its_range_ended_at(
+    cli_runner: CliRunner, tmp_path: Path, slice_repo: Path
+) -> None:
+    before = run_test_git(slice_repo, "rev-parse", "HEAD^{tree}").strip()
+
+    assert _review_code(cli_runner, tmp_path) == before
+
+
+def test_a_slice_review_of_uncommitted_work_records_that_work(
+    cli_runner: CliRunner, tmp_path: Path, slice_repo: Path
+) -> None:
+    (slice_repo / "first.py").write_text("value = 2\n")
+
+    tree = _review_code(cli_runner, tmp_path)
+
+    assert run_test_git(slice_repo, "show", f"{tree}:first.py") == "value = 2\n"
+    assert run_test_git(slice_repo, "show", f"{tree}:second.py") == "value = 1\n"
+
+
+@pytest.mark.parametrize("options", [("--diff", "HEAD~1"), ("--commit", "HEAD"), ("--files", "*.py")])
+def test_a_review_of_part_of_a_slice_records_no_tree(
+    cli_runner: CliRunner, tmp_path: Path, slice_repo: Path, options: tuple[str, str]
+) -> None:
+    assert _review_code(cli_runner, tmp_path, *options) is None
+
+
+def test_a_tree_git_cannot_give_is_left_out_with_a_warning(
+    cli_runner: CliRunner,
+    tmp_path: Path,
+    slice_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr("squadron.cli.commands.review.range_end_tree", lambda *_args: None)
+
+    with caplog.at_level(logging.WARNING, logger="squadron.cli.commands.review"):
+        assert _review_code(cli_runner, tmp_path) is None
+
+    warnings = [r for r in caplog.records if "the review is saved without reviewedTree" in r.message]
+    assert [(r.levelname, r.name) for r in warnings] == [("WARNING", "squadron.cli.commands.review")]
