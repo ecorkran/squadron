@@ -157,7 +157,7 @@ def test_split_tasks_stage_every_part_review_and_report_the_worst(repo: Path) ->
 
     plan = build_commit_plan(_target(CommitSubject.TASKS, template="tasks"), repo, client)
 
-    assert set(plan.paths) == {part_1, part_2}
+    assert sorted(plan.paths) == [part_1, part_2]
     assert plan.left_out == ()
     assert plan.message == "review: add slice 105 tasks review (CONCERNS)"
 

@@ -16,15 +16,14 @@ from squadron.review.persistence import archive_existing_review
 
 _logger = logging.getLogger(__name__)
 
-_REVIEW_SUFFIXES = frozenset({".md", ".json"})
-
 
 def archive_stale_parts(saved: Sequence[Path]) -> list[Path]:
     """Move saved reviews of the same document set that ``saved`` replaces to ``archive/``.
 
     ``saved`` is every file one run wrote. Call only when the run covered the whole
     breakdown and saved every part: after a partial run the older files are still the
-    best record there is. Returns the files moved; one that could not be is logged and
+    best record there is. Only files of the format it wrote are moved: a ``--json`` run
+    leaves no markdown review to take an old one's place. Returns the files moved; one that could not be is logged and
     left in place.
     """
     if not saved:
@@ -36,7 +35,7 @@ def archive_stale_parts(saved: Sequence[Path]) -> list[Path]:
         stale = [
             path
             for path in sorted(saved[0].parent.iterdir())
-            if path.suffix in _REVIEW_SUFFIXES
+            if path.suffix == saved[0].suffix
             and path.stem not in written
             and unsplit_stem(path.stem) == base
         ]

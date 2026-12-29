@@ -158,10 +158,11 @@ class SubjectPaths:
 
     def is_replaced_part(self, repo_path: str) -> bool:
         """Whether ``repo_path`` is a review of the target under an earlier split of its document."""
+        if any(c.repo_path == repo_path for c in self.candidates):
+            return False
         path = PurePosixPath(repo_path)
         return path.suffix == ".md" and any(
             c.is_review
-            and c.repo_path != repo_path
             and PurePosixPath(c.repo_path).parent == path.parent
             and unsplit_stem(PurePosixPath(c.repo_path).stem) == unsplit_stem(path.stem)
             for c in self.candidates

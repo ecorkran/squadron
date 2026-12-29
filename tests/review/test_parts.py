@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import itertools
+from pathlib import Path
 
 import pytest
 
 from squadron.review.models import Verdict
 from squadron.review.parts import ReviewPart, review_parts, review_stems, unsplit_stem, worst_verdict
+from squadron.review.stale_parts import archive_stale_parts
 
 _ORDER = [Verdict.PASS, Verdict.CONCERNS, Verdict.UNKNOWN, Verdict.FAIL]
 
@@ -34,6 +36,17 @@ def test_every_part_of_a_review_has_the_same_unsplit_stem() -> None:
     assert {unsplit_stem(s) for s in review_stems(stem, ["a-1.md", "a-2.md"])} == {stem}
     assert unsplit_stem(stem) == stem
     assert unsplit_stem("161-review.tasks.part-time") == "161-review.tasks.part-time"
+
+
+def test_a_json_run_leaves_the_markdown_reviews_of_an_earlier_split(tmp_path: Path) -> None:
+    saved = tmp_path / "161-review.tasks.a.json"
+    old_json = tmp_path / "161-review.tasks.a.part-1.json"
+    old_markdown = tmp_path / "161-review.tasks.a.part-1.md"
+    for path in (saved, old_json, old_markdown):
+        path.write_text("x")
+
+    assert archive_stale_parts([saved]) == [old_json]
+    assert old_markdown.exists()
 
 
 class TestWorstVerdict:
