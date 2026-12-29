@@ -25,7 +25,7 @@ runner = CliRunner()
 
 COMMIT_SHA = "abc1234"
 UNTIL_STEPS = ["branch-0", "implement-1", "close-out", "revise-code"]
-LATER_STEPS = ("devlog-4", "branch-5", "summary-6")
+LATER_STEPS = ("devlog-4", "merge", "summary-6")
 
 
 def _text(result: Result) -> str:
@@ -114,7 +114,7 @@ def test_until_revise_code_runs_four_steps_and_no_devlog_or_summary(
     state = StateManager().load(_only_run_id())
     assert [step.step_name for step in state.completed_steps] == UNTIL_STEPS
     assert state.params[RUN_UNTIL] == "revise-code"
-    assert harness.branch.await_count == 1  # branch-0 only; branch-5 is cut
+    assert harness.branch.await_count == 1  # branch-0 only; the merge loop is cut
     assert not harness.later_steps_ran()
 
 

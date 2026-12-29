@@ -6,14 +6,15 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from squadron.pipeline.actions.branch import BranchAction, parse_when
-from squadron.pipeline.branch_ops import MERGED_OUTPUT, SKIPPED_OUTPUT
+from squadron.pipeline.actions.branch import BranchAction
+from squadron.pipeline.branch_ops import MERGED_OUTPUT
 from squadron.pipeline.loader import load_pipeline
-from squadron.pipeline.models import ActionContext, StepConfig
+from squadron.pipeline.loop_rules import is_merge_loop, loop_body
+from squadron.pipeline.models import SKIPPED_KEY, ActionContext, StepConfig
 from squadron.pipeline.prompt_renderer import (
     _render_branch,  # pyright: ignore[reportPrivateUsage]
 )
-from squadron.pipeline.steps.branch import BranchStepType
+from squadron.pipeline.steps.branch import BranchStepType, parse_when
 
 _CODE_PIPELINES = ("P6", "implement", "P456", "P56", "implement-plan")
 
@@ -37,7 +38,7 @@ def test_parse_when_rejects_anything_else(value: str) -> None:
 
 
 def test_step_accepts_when_and_passes_it_to_the_action() -> None:
-    step = _step({"op": "merge", "when": "{merge}"})
+    step = _step({"op": "merge", "accept": "review.pass", "when": "{merge}"})
 
     assert BranchStepType().validate(step) == []
     [(_, params)] = BranchStepType().expand(step)
@@ -45,13 +46,21 @@ def test_step_accepts_when_and_passes_it_to_the_action() -> None:
 
 
 def test_step_rejects_a_non_string_when() -> None:
-    errors = BranchStepType().validate(_step({"op": "merge", "when": 3}))
+    errors = BranchStepType().validate(_step({"op": "merge", "accept": "review.pass", "when": 3}))
     assert [e.field for e in errors] == ["when"]
 
 
 def test_step_without_when_passes_no_when() -> None:
     [(_, params)] = BranchStepType().expand(_step({"op": "merge"}))
     assert "when" not in params
+
+
+@pytest.mark.asyncio
+async def test_a_merge_without_accept_fails_before_git() -> None:
+    result = await BranchAction().execute(_context({"op": "merge", "slice": "105"}))
+
+    assert not result.success
+    assert "'accept' is required on a merge" in (result.error or "")
 
 
 def _context(params: dict[str, object]) -> ActionContext:
@@ -73,7 +82,7 @@ async def test_action_with_when_false_skips_without_touching_git() -> None:
     result = await BranchAction().execute(_context({"op": "merge", "slice": "105", "when": "false"}))
 
     assert result.success
-    assert result.outputs == {SKIPPED_OUTPUT: True}
+    assert result.outputs == {SKIPPED_KEY: True}
     assert MERGED_OUTPUT not in result.outputs
 
 
@@ -90,29 +99,16 @@ def test_prompt_only_render_passes_when_to_sq_branch() -> None:
     assert rendered.command == "sq _branch merge --slice 105 --when false"
 
 
-def _all_steps(steps: list[StepConfig]) -> list[StepConfig]:
-    """Every branch step, including those inside an ``each`` body."""
-    found: list[StepConfig] = []
-    for step in steps:
-        if step.step_type == "branch":
-            found.append(step)
-        nested = step.config.get("steps")
-        if isinstance(nested, list):
-            found += _all_steps([_as_step(raw) for raw in nested])  # type: ignore[arg-type]
-    return found
-
-
-def _as_step(raw: dict[str, object]) -> StepConfig:
-    ((step_type, config),) = raw.items()
-    return StepConfig(
-        step_type=step_type, name=step_type, config=config if isinstance(config, dict) else {}
-    )  # type: ignore[arg-type]
+def _merge_loops(steps: list[StepConfig]) -> list[StepConfig]:
+    """Every merge loop, including one inside an ``each`` body."""
+    nested = [step for outer in steps for step in loop_body(outer)]
+    return [step for step in [*steps, *nested] if is_merge_loop(step)]
 
 
 @pytest.mark.parametrize("name", _CODE_PIPELINES)
 def test_code_pipelines_merge_by_default_behind_the_merge_param(name: str) -> None:
     definition = load_pipeline(name)
-    merge = next(s for s in _all_steps(definition.steps) if s.config.get("op") == "merge")
+    [merge] = _merge_loops(definition.steps)
 
     assert definition.params["merge"] == "true"
     assert merge.config["when"] == "{merge}"

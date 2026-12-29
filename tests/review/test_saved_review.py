@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from squadron.documents.frontmatter import read_frontmatter
+from squadron.documents.frontmatter import read_frontmatter, update_frontmatter
 from squadron.documents.schema import DocType
 from squadron.providers.errors import ProviderError
 from squadron.review.models import ReviewFinding, ReviewResult, Severity, Verdict
@@ -18,7 +18,7 @@ from squadron.review.persistence import (
     save_provider_failure,
     save_review_result,
 )
-from squadron.review.saved_review import SavedReviewError, read_saved_review
+from squadron.review.saved_review import PM_ACCEPTED_KEY, SavedReviewError, read_saved_review
 
 _ROOT = Path(__file__).parents[2]
 _SECRET = "hunter2"
@@ -36,7 +36,7 @@ def _slice_info() -> SliceInfo:
     )
 
 
-def _saved(directory: Path, *findings: ReviewFinding) -> Path:
+def _saved(directory: Path, *findings: ReviewFinding, reviewed_tree: str | None = None) -> Path:
     result = ReviewResult(
         verdict=Verdict.CONCERNS if findings else Verdict.PASS,
         findings=list(findings),
@@ -46,7 +46,9 @@ def _saved(directory: Path, *findings: ReviewFinding) -> Path:
         timestamp=datetime(2026, 1, 2),
         model="some-model",
     )
-    return save_review_result(result, "code", _slice_info(), reviews_dir=directory)
+    return save_review_result(
+        result, "code", _slice_info(), reviews_dir=directory, reviewed_tree=reviewed_tree
+    )
 
 
 def test_a_saved_review(tmp_path: Path) -> None:
@@ -80,6 +82,19 @@ def test_a_saved_review(tmp_path: Path) -> None:
 def test_a_review_without_findings(tmp_path: Path) -> None:
     review = read_saved_review(_saved(tmp_path))
     assert (review["verdict"], review["findings"]) == ("PASS", [])
+    assert (review["reviewed_tree"], review["pm_accepted"]) == (None, None)
+
+
+def test_the_reviewed_tree_and_the_acceptance(tmp_path: Path) -> None:
+    tree = "4f2a9c1" + "0" * 33
+    path = _saved(tmp_path, reviewed_tree=tree)
+    # The stamp is written as a bare number, which YAML reads as an int.
+    update_frontmatter(path, {PM_ACCEPTED_KEY: 20261201}, today="20261201")
+    assert f"{PM_ACCEPTED_KEY}: 20261201\n" in path.read_text(encoding="utf-8")
+
+    review = read_saved_review(path)
+
+    assert (review["reviewed_tree"], review["pm_accepted"]) == (tree, "20261201")
 
 
 def test_a_provider_failure(tmp_path: Path) -> None:

@@ -73,7 +73,7 @@ def run_git(
 
 
 def run_git_bytes(
-    args: list[str], *, cwd: str, stdin: bytes | None = None
+    args: list[str], *, cwd: str, stdin: bytes | None = None, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[bytes] | None:
     """``run_git`` without text decoding, for raw git objects that must round-trip exactly.
 
@@ -89,6 +89,7 @@ def run_git_bytes(
             input=stdin,
             capture_output=True,
             cwd=cwd,
+            env=env,
             check=False,
             timeout=GIT_COMMAND_TIMEOUT_SECONDS,
         ),
@@ -752,7 +753,7 @@ def _checked_out_with_uncommitted_work(branch: str, cwd: str) -> bool:
     return bool(status.stdout.strip())
 
 
-def _snapshot_working_tree(cwd: str) -> str:
+def snapshot_working_tree(cwd: str) -> str:
     """Write the working tree as a git tree object and return its SHA.
 
     ``git add -A`` into a scratch index: tracked edits, deletions and untracked
@@ -842,7 +843,7 @@ def resolve_slice_diff_range(slice_number: int, cwd: str, base: str | None = Non
                 )
                 if _checked_out_with_uncommitted_work(branch, cwd):
                     # #395: a revise round is reviewed before it is committed.
-                    return f"{merge_base}{TWO_DOT}{_snapshot_working_tree(cwd)}"
+                    return f"{merge_base}{TWO_DOT}{snapshot_working_tree(cwd)}"
                 return f"{merge_base}{THREE_DOT}{branch}"
             # branch_tip == merge_base: the branch is fully contained in
             # base. A --no-ff merge leaves a merge commit for the path

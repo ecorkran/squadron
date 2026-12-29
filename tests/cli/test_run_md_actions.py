@@ -10,10 +10,13 @@ import re
 from pathlib import Path
 from unittest.mock import MagicMock
 
+from squadron.cli.commands.branch_run import _describe  # pyright: ignore[reportPrivateUsage]
+from squadron.pipeline.branch_ops import MERGED_OUTPUT, MergeOutcome
 from squadron.pipeline.fix_prompt_args import REPORT_PATH_PLACEHOLDER
 from squadron.pipeline.models import StepConfig
 from squadron.pipeline.prompt_renderer import render_step_instructions
 from squadron.pipeline.resolver import ResolvedModel
+from squadron.pipeline.steps.branch import BranchOp
 
 RUN_MD = Path(__file__).resolve().parents[2] / "commands" / "sq" / "run.md"
 FIX_CONTEXT = "fix-context"
@@ -76,3 +79,28 @@ def test_removing_the_fix_context_heading_fails_the_check(temp_git_repo: Path, t
     )
     problems = run_md_problems(copy.read_text(encoding="utf-8"), _fix_action_types(temp_git_repo))
     assert problems == [f"no '### {FIX_CONTEXT}' section"]
+
+
+def test_run_md_covers_the_actions_of_a_merge_loop() -> None:
+    text = RUN_MD.read_text(encoding="utf-8")
+    listed = re.search(r'"action_type": "([^"]*)"', text)
+
+    assert listed is not None
+    for action_type, command in (("branch", "sq _branch"), ("checks", "sq _checks")):
+        section = _section(text, action_type)
+        assert section is not None
+        assert command in section
+        assert action_type in listed.group(1).split("|")
+
+
+def test_run_md_skips_the_checks_of_a_merged_branch() -> None:
+    """They would record the target's code over the record that proves the merge."""
+    outputs = {"branch": "105-slice.foo", "target": "main", MERGED_OUTPUT: MergeOutcome.ALREADY}
+    printed = _describe(BranchOp.UPDATE, outputs)
+    phrase = "is already merged into"
+    assert phrase in printed
+
+    section = _section(RUN_MD.read_text(encoding="utf-8"), "checks")
+
+    assert section is not None
+    assert f"`{phrase}`" in section

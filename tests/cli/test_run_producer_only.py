@@ -125,7 +125,7 @@ def test_dry_run_lists_only_the_producer_step(slice_repo: Path) -> None:
         assert skipped not in steps
     assert (
         "producer-only: step implement-1; skipped: branch-0, close-out, revise-code, "
-        "devlog-4, branch-5, summary-6" in output
+        "devlog-4, merge, summary-6" in output
     )
 
 
@@ -149,7 +149,7 @@ def test_a_fresh_run_executes_one_step_and_prints_the_stop_line(
     assert _text(result).count("producer-only: stopped after implement-1") == 1
     assert (
         f"producer-only: stopped after implement-1 (commit {COMMIT_SHA}); skipped: branch-0, "
-        "close-out, revise-code, devlog-4, branch-5, summary-6" in _text(result)
+        "close-out, revise-code, devlog-4, merge, summary-6" in _text(result)
     )
     harness.dispatch.assert_awaited_once()
     harness.commit.assert_awaited_once()
@@ -158,7 +158,7 @@ def test_a_fresh_run_executes_one_step_and_prints_the_stop_line(
     state = StateManager().load(_only_run_id())
     assert state.producer_only == ProducerOnlyRecord(
         step="implement-1",
-        skipped=["branch-0", "close-out", "revise-code", "devlog-4", "branch-5", "summary-6"],
+        skipped=["branch-0", "close-out", "revise-code", "devlog-4", "merge", "summary-6"],
     )
     assert state.params[RUN_PRODUCER_ONLY] is True
     assert [step.step_name for step in state.completed_steps] == ["implement-1"]

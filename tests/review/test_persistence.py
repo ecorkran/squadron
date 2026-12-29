@@ -1192,6 +1192,18 @@ class TestDegradedRawResponse:
         snapshot = Path(__file__).parent / "fixtures" / "clean_pass_artifact.md"
         assert md == snapshot.read_text()
 
+    def test_the_reviewed_tree_follows_the_reviewed_commit(self) -> None:
+        """Slice 204 D1: one more line, and nothing else moves."""
+        result = self._fallback_used()
+        plain = format_review_markdown(result, "code", _make_slice_info(), reviewed_sha="c0ffee")
+        stamped = format_review_markdown(
+            result, "code", _make_slice_info(), reviewed_sha="c0ffee", reviewed_tree="4f2a9c1"
+        )
+
+        assert "reviewedTree" not in plain
+        assert "reviewedSha: c0ffee\nreviewedTree: 4f2a9c1\n" in stamped
+        assert stamped.replace("reviewedTree: 4f2a9c1\n", "") == plain
+
 
 # ---------------------------------------------------------------------------
 # Slice 917 Part 4: a provider failure leaves an artifact (#84)

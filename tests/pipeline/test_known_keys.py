@@ -23,6 +23,7 @@ _VALID_CONFIGS: dict[str, dict[str, object]] = {
     "compact": {},
     "devlog": {"mode": "auto"},
     "branch": {"op": "enter"},
+    "checks": {},
     "fix": {"issue": "301", "commit-to": "target"},
     "loop": {"max": 2, "steps": [_DISPATCH_BODY]},
     "each": {"source": "cf.slices()", "as": "s", "steps": [_DISPATCH_BODY]},
@@ -43,7 +44,9 @@ def _steps_for(step_type: str, config: dict[str, object]) -> list[StepConfig]:
     step = StepConfig(step_type=step_type, name="under-test", config=config)
     if step_type == "implement":  # branch rules: an implement step sits between enter and merge
         enter = StepConfig(step_type="branch", name="enter", config={"op": "enter"})
-        merge = StepConfig(step_type="branch", name="merge", config={"op": "merge"})
+        merge = StepConfig(
+            step_type="branch", name="merge", config={"op": "merge", "accept": "review.pass"}
+        )
         return [*prefix, enter, step, merge]
     return [*prefix, step]
 

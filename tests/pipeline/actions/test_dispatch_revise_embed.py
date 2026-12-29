@@ -12,7 +12,8 @@ import pytest
 
 from squadron.core.models import Message
 from squadron.pipeline.actions import ActionType
-from squadron.pipeline.actions.dispatch import REVISE_GUIDANCE, DispatchAction
+from squadron.pipeline.actions.dispatch import DispatchAction
+from squadron.pipeline.actions.findings_block import REVISE_GUIDANCE
 from squadron.pipeline.actions.review_fold import fold_review_parts
 from squadron.pipeline.actions.review_outputs import ReviewOutputKey
 from squadron.pipeline.actions.revise_context import LEAD_IN

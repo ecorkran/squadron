@@ -16,7 +16,7 @@ from squadron.pipeline.actions.review_outputs import (
     review_input_files,
     unsaved_parts,
 )
-from squadron.pipeline.models import ActionResult
+from squadron.pipeline.models import SKIPPED_KEY, ActionResult
 
 
 def _result(**outputs: object) -> ActionResult:
@@ -118,3 +118,12 @@ class TestLatestReview:
         review = _result(review_file="1.md")
         dispatch = ActionResult(success=True, action_type=ActionType.DISPATCH, outputs={})
         assert latest_review([review, dispatch]) is review
+
+
+class TestLatestReviewPassesOverSkippedOnes:
+    def test_the_review_before_a_skipped_one(self) -> None:
+        review = _result(review_file="a.md")
+        assert latest_review([review, _result(**{SKIPPED_KEY: True})]) is review
+
+    def test_only_skipped_ones(self) -> None:
+        assert latest_review([_result(**{SKIPPED_KEY: "nothing to review"})]) is None

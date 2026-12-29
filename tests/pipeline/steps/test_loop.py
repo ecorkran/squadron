@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from squadron.pipeline.models import StepConfig
 from squadron.pipeline.steps import bootstrap_step_types, get_step_type
 from squadron.pipeline.steps.loop import LoopStepType
@@ -293,3 +295,14 @@ def test_commit_each_iteration_true_skips_malformed_inner_step() -> None:
         )
     )
     assert "commit_each_iteration" not in _fields(errors)
+
+
+@pytest.mark.parametrize(("when", "fields"), [("{merge}", []), (False, []), (3, ["when"])])
+def test_when_is_type_checked(when: object, fields: list[str]) -> None:
+    config: dict[str, object] = {
+        "max": 1,
+        "when": when,
+        "steps": [{"dispatch": {"prompt": "hi"}}],
+    }
+    errors = LoopStepType().validate(StepConfig(step_type="loop", name="l", config=config))
+    assert [e.field for e in errors] == fields

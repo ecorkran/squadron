@@ -6,14 +6,19 @@ from pathlib import Path
 
 import pytest
 import tomli_w
+from typer.testing import CliRunner
 
+from squadron.cli.app import app
+from squadron.config.keys import CHECKS_COMMANDS_KEY
 from squadron.config.manager import (
     get_config,
     load_config,
+    read_check_commands,
     resolve_config_source,
     set_config,
     unset_config,
 )
+from tests.conftest import run_test_git
 
 
 class TestLoadConfig:
@@ -235,3 +240,84 @@ class TestBoolConfigValues:
         (patch_config_paths["user"]).write_text('"pipeline.claude_settings" = 1\n')
         with pytest.raises(ValueError, match="must be a string"):
             get_typed_config("pipeline.claude_settings", str)
+
+
+class TestCheckCommands:
+    """``checks.commands``: only the project's committed file sets it (slice 204 D3)."""
+
+    @pytest.fixture
+    def repo(self, temp_git_repo: Path) -> Path:
+        return temp_git_repo
+
+    @staticmethod
+    def _write(path: Path, text: str) -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_unset_is_empty(self, repo: Path) -> None:
+        assert read_check_commands(str(repo)) == []
+        self._write(repo / ".gitignore", ".squadron.toml\n")
+        self._write(repo / ".squadron.toml", "verbosity = 1\n")
+        assert read_check_commands(str(repo)) == []
+
+    def test_unset_outside_a_repository_is_empty(self, tmp_path: Path) -> None:
+        assert read_check_commands(str(tmp_path)) == []
+
+    def test_the_commands_in_order(self, repo: Path) -> None:
+        self._write(
+            repo / ".squadron.toml", '"checks.commands" = [\n  "ruff check",\n  "pytest -q",\n]\n'
+        )
+        assert read_check_commands(str(repo)) == ["ruff check", "pytest -q"]
+
+    @pytest.mark.parametrize("value", ['"pytest"', '["pytest", 3]', '["pytest", ""]', '["  "]', "true"])
+    def test_another_value_is_refused_naming_key_and_file(self, repo: Path, value: str) -> None:
+        path = self._write(repo / ".squadron.toml", f'"checks.commands" = {value}\n')
+        with pytest.raises(ValueError, match="must be a list of non-empty strings") as caught:
+            read_check_commands(str(repo))
+        assert CHECKS_COMMANDS_KEY in str(caught.value)
+        assert str(path.resolve()) in str(caught.value)
+
+    @pytest.mark.parametrize("text", ['checks.commands = ["pytest"]\n', '[checks]\ncommands = ["a"]\n'])
+    def test_a_key_without_quotes_is_refused(self, repo: Path, text: str) -> None:
+        self._write(repo / ".squadron.toml", text)
+        with pytest.raises(ValueError, match='write the key in quotes: "checks.commands"'):
+            read_check_commands(str(repo))
+
+    def test_a_file_that_is_not_toml_is_refused(self, repo: Path) -> None:
+        path = self._write(repo / ".squadron.toml", '"checks.commands" = [\n')
+        with pytest.raises(ValueError, match="cannot be read from") as caught:
+            read_check_commands(str(repo))
+        assert str(path.resolve()) in str(caught.value)
+
+    def test_an_ignored_file_is_refused(self, repo: Path) -> None:
+        self._write(repo / ".gitignore", ".squadron.toml\n")
+        self._write(repo / ".squadron.toml", '"checks.commands" = ["pytest"]\n')
+        with pytest.raises(ValueError, match="commit the file"):
+            read_check_commands(str(repo))
+        # git does not ignore a file it already tracks, whatever a pattern says.
+        run_test_git(repo, "add", "-f", ".squadron.toml")
+        assert read_check_commands(str(repo)) == ["pytest"]
+
+    def test_the_user_file_is_refused(self, repo: Path, patch_config_paths: dict[str, Path]) -> None:
+        self._write(patch_config_paths["user"], '"checks.commands" = ["pytest"]\n')
+        with pytest.raises(ValueError, match="would run in every project") as caught:
+            read_check_commands(str(repo))
+        assert str(patch_config_paths["user"]) in str(caught.value)
+
+    def test_git_that_cannot_answer_is_an_error(self, tmp_path: Path) -> None:
+        self._write(tmp_path / ".squadron.toml", '"checks.commands" = ["pytest"]\n')
+        with pytest.raises(ValueError, match="not a git repository"):
+            read_check_commands(str(tmp_path))
+
+    def test_the_config_command_lists_the_key_and_does_not_set_it(
+        self, patch_config_paths: dict[str, Path]
+    ) -> None:
+        listed = CliRunner().invoke(app, ["config", "list"])
+        assert listed.exit_code == 0
+        assert CHECKS_COMMANDS_KEY in listed.output
+
+        refused = CliRunner().invoke(app, ["config", "set", CHECKS_COMMANDS_KEY, "x"])
+        assert refused.exit_code != 0
+        assert "Unsupported config type" in refused.output
+        assert not patch_config_paths["user"].exists()

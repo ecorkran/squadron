@@ -1,8 +1,9 @@
-"""What ``ReviewAction`` does for a review with ``round_scope: changes`` (954).
+"""What ``ReviewAction`` does for a review with a ``round_scope`` (954).
 
 The gating rule (D2, D3), the round plan that picks the diff range and the earlier review
 (D4, D5), and the stamping of ``review_range_end``. ``review_round_finish`` and
-``review_open_check`` finish a later round (D6, D7).
+``review_open_check`` finish a later round (D6, D7). ``review_unreviewed`` plans the rounds
+of ``round_scope: unreviewed`` (204 D2).
 """
 
 from __future__ import annotations
@@ -16,19 +17,26 @@ from squadron.pipeline.actions.review_outputs import latest_review
 from squadron.pipeline.models import ActionContext, ActionResult
 from squadron.recipes.model_ref import template_takes_diff
 from squadron.review.addressed.models import concern_plus, read_findings
+from squadron.review.code_content import hidden_code_changed, range_end_tree
 from squadron.review.git_utils import EmptyScopeCase, EmptyScopeError, changed_paths, run_git
-from squadron.review.models import ReviewResult
+from squadron.review.models import ReviewResult, Verdict
 from squadron.review.rounds.changed_lines import range_end, round_exclusions
 from squadron.review.rounds.earlier import EARLIER_FINDINGS_INPUT, render_earlier_findings
 from squadron.review.rounds.gating_scope import apply_gating_scope
 from squadron.review.rounds.scope import ROUND_SCOPE_KEY, RoundScope
-from squadron.review.templates import ReviewTemplate
+from squadron.review.templates import BuiltinReviewTemplate, ReviewTemplate
 
 _logger = logging.getLogger(__name__)
 
 #: Review result metadata: the sha the review's diff range ends at (954 D5). The next
 #: review's round range starts here; run state stores it, so a resumed run finds it.
 RANGE_END_KEY = "review_range_end"
+
+#: Review result metadata: the git tree the review vouches for (204 D1), as its file has it.
+REVIEWED_TREE_KEY = "reviewed_tree"
+
+#: The params with which a step chooses its own subject instead of the slice's whole range.
+OWN_SUBJECT_PARAMS = ("diff", "files")
 
 
 class RoundScopeError(Exception):
@@ -54,22 +62,22 @@ def require_diff(
     parts: Sequence[Mapping[str, str]],
     step_name: str,
 ) -> None:
-    """Refuse ``round_scope: changes`` on a review that is not of a diff (D4, D10).
+    """Refuse a ``round_scope`` with round rules on a review that is not of a diff (D4, D10).
 
     The template must declare a ``diff`` input, and every part must have one. A document
     template declares none: a ``diff`` param its run happens to carry does not make its
     findings measurable against changed lines, and would move them out of the gate.
     """
-    if scope is not RoundScope.CHANGES:
+    if scope is RoundScope.WHOLE:
         return
     if not template_takes_diff(template):
         raise RoundScopeError(
-            f"step '{step_name}': '{ROUND_SCOPE_KEY}: {RoundScope.CHANGES}' is for a review of a "
+            f"step '{step_name}': '{ROUND_SCOPE_KEY}: {scope}' is for a review of a "
             f"diff; template '{template.name}' takes none (a document review cannot use it)"
         )
     if not all(part.get("diff") for part in parts):
         raise RoundScopeError(
-            f"step '{step_name}': '{ROUND_SCOPE_KEY}: {RoundScope.CHANGES}' needs a diff to "
+            f"step '{step_name}': '{ROUND_SCOPE_KEY}: {scope}' needs a diff to "
             f"measure changed lines against; this review has none"
         )
 
@@ -117,7 +125,7 @@ async def stamp_range_end_off_thread(metadata: dict[str, object], diff_range: st
 
 @dataclass(frozen=True)
 class RoundPlan:
-    """Which round a ``round_scope: changes`` review is, and the range it reviews (D4, D5).
+    """Which round a review with a ``round_scope`` is, and the range it reviews (D4, D5).
 
     A first round reviews ``whole_range``. A later round has the earlier review it follows,
     the shas the round range runs between, and the files that range changed.
@@ -151,8 +159,8 @@ def later_round_inputs(inputs: Mapping[str, str], plan: RoundPlan) -> dict[str, 
     }
 
 
-def _first_round(whole_range: str, context: ActionContext, why: str) -> RoundPlan:
-    """A first round chosen inside a loop: one WARNING names the condition that failed."""
+def first_round(whole_range: str, context: ActionContext, why: str) -> RoundPlan:
+    """A first round where a later one was asked for: one WARNING names the failed condition."""
     _logger.warning(
         "review: step %s runs as a first review at loop iteration %d: %s",
         context.step_name,
@@ -193,11 +201,11 @@ def resolve_round(
         return RoundPlan(whole_range=whole_range)
     earlier = _earlier_end(latest_review(list(context.prior_outputs.values())), template, context.cwd)
     if isinstance(earlier, str):
-        return _first_round(whole_range, context, earlier)
+        return first_round(whole_range, context, earlier)
     result, earlier_end = earlier
     this_end = _rev_parse(range_end(whole_range) or "", context.cwd)
     if this_end is None:
-        return _first_round(whole_range, context, f"the range {whole_range!r} has no end that resolves")
+        return first_round(whole_range, context, f"the range {whole_range!r} has no end that resolves")
     round_range = f"{earlier_end}..{this_end}"
     files = changed_paths(
         round_range, context.cwd, [*round_exclusions(), *(template.diff_exclude_patterns or [])]
@@ -220,3 +228,44 @@ def resolve_round(
         round_range=round_range,
         reviewable_files=tuple(files),
     )
+
+
+def reviewed_tree(
+    context: ActionContext, template: ReviewTemplate, whole_range: str, plan: RoundPlan | None
+) -> str | None:
+    """The tree a code review of a resolved slice vouches for, or ``None`` to record none (204 D1).
+
+    Taken before the reviewer runs. A review of the step's own ``diff`` or ``files`` did not
+    read the whole slice. A later round vouches for its end only when the earlier review
+    had a usable verdict and a tree and nothing the round leaves out of its diff changed since;
+    otherwise it keeps the earlier tree, so what it did not show counts as unreviewed. A
+    round of ``unreviewed`` shows all of that, so it vouches for its end.
+    """
+    if template.name != BuiltinReviewTemplate.CODE:
+        return None
+    if any(context.params.get(key) is not None for key in OWN_SUBJECT_PARAMS):
+        return None
+    earlier: str | None = None
+    changes_only = round_scope_of(context.params) is RoundScope.CHANGES
+    if changes_only and plan is not None and plan.earlier is not None:
+        earlier = recorded_tree(plan.earlier)
+        if earlier is None or plan.earlier.verdict == Verdict.UNKNOWN:
+            return None
+    end = range_end_tree(whole_range, context.cwd)
+    if end is None:
+        _logger.warning(
+            "review: git gave no tree for the end of %s; the review is saved without its tree",
+            whole_range,
+        )
+        return None
+    if earlier is not None and hidden_code_changed(
+        earlier, end, context.cwd, template.diff_exclude_patterns or []
+    ):
+        return earlier
+    return end
+
+
+def recorded_tree(review: ActionResult) -> str | None:
+    """The tree a review result's metadata says it vouches for."""
+    tree = review.metadata.get(REVIEWED_TREE_KEY)
+    return tree if isinstance(tree, str) and tree else None

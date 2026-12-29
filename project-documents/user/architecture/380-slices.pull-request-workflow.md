@@ -4,7 +4,7 @@ parent: 380-arch.pull-request-workflow.md
 project: squadron
 dateCreated: 20260912
 dateUpdated: 20261228
-status: in_progress
+status: complete
 ---
 
 # Slice Plan: Pull Request Workflow

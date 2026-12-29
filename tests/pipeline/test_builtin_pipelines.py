@@ -61,6 +61,7 @@ def test_implement_plan_params_and_shape() -> None:
         "model": "opus-high",
         "review-model": "sonnet-high-behavior",
         "max-revisions": "2",
+        "merge-attempts": "3",
         "pass-threshold": "review.pass",
         "accept-threshold": "review.concerns_or_better",
         "merge": "true",
@@ -70,7 +71,7 @@ def test_implement_plan_params_and_shape() -> None:
     assert each.config["source"] == 'cf.slices_ready_to_implement("{plan}", "{accept-threshold}")'
     assert each.config["on_item_failure"] == "continue"
     body = [next(iter(s)) for s in each.config["steps"]]  # type: ignore[union-attr]
-    assert body == ["summary", "branch", "implement", "dispatch", "loop", "devlog", "branch"]
+    assert body == ["summary", "branch", "implement", "dispatch", "loop", "devlog", "loop"]
 
 
 @pytest.mark.parametrize("name", ["P6", "P56", "P456", "implement", "implement-plan"])
@@ -156,13 +157,20 @@ def _is_code_loop(loop: dict[str, object]) -> bool:
     return any(r["template"] == "code" for r in _review_configs(loop))
 
 
+def _merge_step(loop: object) -> dict[str, object] | None:
+    """The ``branch: merge`` config in a raw loop's body, which makes it a merge loop (204 D6)."""
+    body = cast("list[dict[str, dict[str, object]]]", cast("dict[str, object]", loop)["steps"])
+    branches = [step["branch"] for step in body if "branch" in step]
+    return next((branch for branch in branches if branch["op"] == "merge"), None)
+
+
 @pytest.mark.parametrize("name", _FIRST_REVIEW_PIPELINES)
 def test_document_loops_stop_at_concerns_and_code_loops_at_pass(name: str) -> None:
     """A design or tasks loop stops once its review is CONCERNS or better, and its resolve
     step applies what is left; a code loop still revises until PASS."""
     params = load_pipeline(name).params
     assert params[_DOCUMENT_PASS_PARAM] == "review.concerns_or_better"
-    loops = [step["loop"] for step in _raw_steps(name) if "loop" in step]
+    loops = [s["loop"] for s in _raw_steps(name) if "loop" in s and _merge_step(s["loop"]) is None]
     for loop in loops:
         assert isinstance(loop, dict)
         expected = "{pass-threshold}" if _is_code_loop(loop) else f"{{{_DOCUMENT_PASS_PARAM}}}"  # type: ignore[arg-type]
@@ -216,7 +224,7 @@ def _enter_through_merge(steps: list[dict[str, object]]) -> list[dict[str, objec
         return branch.get("op") if isinstance(branch, dict) else None  # type: ignore[union-attr]
 
     start = next(i for i, s in enumerate(steps) if op(s) == "enter")
-    end = next(i for i, s in enumerate(steps) if op(s) == "merge")
+    end = next(i for i, s in enumerate(steps) if "loop" in s and _merge_step(s["loop"]) is not None)
     return steps[start : end + 1]
 
 
@@ -249,6 +257,44 @@ def test_single_slice_code_pipelines_match_the_batch_body(name: str) -> None:
     assert _with_code_reviewer_named(own, _CODE_REVIEWER_PARAM[name]) == (
         _with_code_reviewer_named(batch, _CODE_REVIEWER_PARAM["implement-plan"])
     )
+
+
+# (pipeline, how its steps name the slice, what running out of rounds does) per 204 D6.
+_MERGE_LOOPS = [
+    *((name, "{slice}", "checkpoint") for name in _SINGLE_SLICE_CODE_PIPELINES),
+    ("implement-plan", "{slice.index}", "fail"),
+]
+
+
+@pytest.mark.parametrize(("name", "slice_ref", "on_exhaust"), _MERGE_LOOPS)
+def test_the_merge_loop_of_each_code_pipeline(name: str, slice_ref: str, on_exhaust: str) -> None:
+    """The drift test above drops the keys that differ; this pins them, and the whole loop."""
+    steps = _batch_body() if name == "implement-plan" else _raw_steps(name)
+    named: dict[str, object] = {"slice": slice_ref} if name == "implement-plan" else {}
+    [loop] = [s["loop"] for s in steps if "loop" in s and _merge_step(s["loop"]) is not None]
+
+    assert load_pipeline(name).params["merge-attempts"] == "3"
+    assert loop == {
+        "name": "merge",
+        "when": "{merge}",
+        "max": "{merge-attempts}",
+        "until": "action.success",
+        "on_exhaust": on_exhaust,
+        "steps": [
+            {"dispatch": {"name": "fix", "model": "{model}", "feedback": "merge"}},
+            {"branch": {"op": "update", **named}},
+            {"checks": None},
+            {
+                "review": {
+                    "template": "code",
+                    "model": f"{{{_CODE_REVIEWER_PARAM[name]}}}",
+                    "slice": slice_ref,
+                    "round_scope": "unreviewed",
+                }
+            },
+            {"branch": {"op": "merge", "accept": "{accept-threshold}", **named}},
+        ],
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -399,10 +445,10 @@ def _expanded_code_review_params(name: str) -> list[dict[str, object]]:
 
 @pytest.mark.parametrize("name", ["P6", "P56", "P456"])
 def test_the_code_reviews_carry_round_scope_changes(name: str) -> None:
-    """954 D3, D4: the implement step's review and the code loop's review."""
+    """954 D3, D4: the implement step's review and the code loop's review. The merge loop's
+    review reads what no review has seen (204 D2)."""
     reviews = _expanded_code_review_params(name)
-    assert len(reviews) == 2
-    assert {r["round_scope"] for r in reviews} == {"changes"}
+    assert [r["round_scope"] for r in reviews] == ["changes", "changes", "unreviewed"]
 
 
 @pytest.mark.parametrize("name", ["P56", "P456"])

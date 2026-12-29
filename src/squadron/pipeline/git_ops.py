@@ -179,6 +179,28 @@ def branch_behind_count(branch: str, target: str, *, cwd: str) -> int:
     )
 
 
+def merge_commit_of(tip: str, target: str, *, cwd: str) -> str | None:
+    """The target's merge commit that brought ``tip`` in: the one whose second parent it is.
+
+    ``None`` when there is none, for example after a fast-forward. Found by its parents and
+    not its message, which the catch-up merge ``merge: main into slice N`` resembles (204 D5).
+
+    Raises:
+        GitStateUnknownError: git cannot read the history.
+    """
+    failure = f"cannot look up the merge of {tip} into {target}"
+    tip_commit = _checked_git(["rev-parse", "--verify", f"{tip}^{{commit}}"], cwd, failure)
+    merges = _checked_git(
+        ["rev-list", "--merges", "--parents", "--ancestry-path", f"{tip}..{target}"], cwd, failure
+    )
+    sha = tip_commit.stdout.strip()
+    for line in merges.stdout.splitlines():
+        commit, _, *merged_in = line.split()
+        if sha in merged_in[:1]:
+            return commit
+    return None
+
+
 def merged_slice_branches(
     entries: Sequence[SliceEntry],
     target: str,

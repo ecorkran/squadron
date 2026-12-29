@@ -11,8 +11,8 @@ interfaces:
 - checks.commands
 - reviewedTree
 dateCreated: 20261228
-dateUpdated: 20261229
-status: not_started
+dateUpdated: 20261228
+status: complete
 turns: 94
 promptTokens: 7303811
 cachedTokens: 6703953
@@ -87,6 +87,7 @@ Code changed after its review, a red test suite the agent called green, and a sl
 review/
   code_content.py            NEW     the excluded paths; compare two trees; unreviewed files;
                                      the base tree of a difference review (D1, D2)
+  repeat_review.py           NEW     what a repeated whole-slice review shows (D1)
   git_utils.py               CHANGED snapshot_working_tree is public
   persistence.py, saved_review.py
                              CHANGED reviewedTree in the file and in the reader (D1);
@@ -168,6 +169,8 @@ Status: decided
 - **It is written only when the review covered the whole slice:** the range came from `resolve_slice_diff_range`, or the review is a later round and the earlier result's metadata has a reviewed tree. `_review` sees only a ready `diff` input, so the action tells the cases apart by its params: the slice was resolved and the step has no `diff` or `files` of its own. A review of an explicit `--diff` or of listed files does not get the key. Otherwise `sq review code 105 --diff HEAD~1` would mark the whole slice as reviewed.
 - **A revise round that changed a hidden file does not vouch for it.** A `round_scope: changes` round leaves out the template's hidden file types. When such a code file differs between the earlier reviewed tree and the round's end, the round keeps the earlier `reviewedTree` instead of writing its own, so the merge loop's difference review reads everything since. That costs one more review and only then.
 - **The first, whole-slice review is unchanged**, including the file types its template leaves out of the diff (`diff_exclude_patterns`). Its tree covers those files too: the gate proves that nothing changed since the review, not what a template shows.
+- **A whole-slice review that replaces an earlier one shows a hidden file that changed since.** Otherwise it would vouch for a change nobody read: a difference review that falls back to the whole slice, a new run on a reviewed slice, and `sq review code <slice>`, which the gate tells the user to run. `review/repeat_review.py` decides it for the action and the command. When the saved review file exists, and a hidden code file differs between its tree and the range's end or that cannot be told, the review runs on a copy of the template that hides only the excluded paths.
+- **A review with the verdict `UNKNOWN` vouches for nothing** unless the PM accepted it. The next merge round reviews the whole slice, and a later `changes` round after it records no tree.
 - Rejected: hashing file contents ourselves. Git trees already do this and can be diffed, which D2 needs.
 
 ### D2 — Unreviewed files when the target has been merged in
@@ -190,7 +193,7 @@ Catching up brings the target's changes into the branch. They were reviewed with
 | any | review of the difference, file saved with the new tree | new findings and the earlier ones still open |
 
 - After a PM acceptance there are no earlier findings in the last row (D7).
-- With no usable `reviewedTree` (an older review file, a provider failure, a pruned tree), or no matching earlier review in run state, the whole slice is reviewed. A run-state review matches when it is of this template and its metadata has the file's `reviewedTree`; otherwise its findings are not the ones the file holds.
+- With no usable `reviewedTree` (an older review file, a provider failure, an `UNKNOWN` verdict, a pruned tree), or no matching earlier review in run state, the whole slice is reviewed. A run-state review matches when it is of this template and its metadata has the file's `reviewedTree`; otherwise its findings are not the ones the file holds.
 
 ### D3 — Where the commands are configured
 Status: decided
@@ -263,7 +266,7 @@ The gate finds the review with the lookup that saves it: the slice's name from C
 
 A merged branch with a dirty tree stops the run with the paths.
 
-**An interrupted merge.** A kill during a merge leaves `MERGE_HEAD`. `update` runs `git merge --abort` and logs a WARNING when the merge is between this slice's branch and the target, in either direction, and returns to the slice branch. Any other merge in progress is refused, as today. A kill after the checkout of the target and before the merge leaves a clean target: `update` checks out the slice branch again.
+**An interrupted merge.** A kill during a merge leaves `MERGE_HEAD`. `update` runs `git merge --abort` and logs a WARNING when the merge is between this slice's branch and the target, in either direction, and returns to the slice branch. A person resolving a conflict leaves the same `MERGE_HEAD`, so it aborts only when the files are exactly what `git merge-tree` gives for that merge. Otherwise it is refused and kept, and the message says to commit or abort it. Any other merge in progress is refused, as today. A kill after the checkout of the target and before the merge leaves a clean target: `update` checks out the slice branch again.
 
 **The merge commit** gets two lines below the subject, before any `Closes` lines:
 
@@ -351,6 +354,8 @@ Prompt-only mode does not render loops (#145). Left alone, a merge inside a loop
 | `checks.commands` is invalid | the checks action fails before any command runs; the gate refuses; no fix dispatch for it | ERROR naming the key and file |
 | git cannot snapshot the tree before or after the commands (`DiffRangeUnresolvedError`, or `OSError` from copying the index) | the checks action fails and writes no record; the gate refuses | ERROR with git's message |
 | `update` cannot abort an interrupted merge | `GitStateUnknownError` ends the run | ERROR |
+| An interrupted merge holds changes git did not make, or git cannot tell | `GitEnvironmentError` ends the run, the merge is kept | the error names both ways out |
+| The review has no usable verdict (`UNKNOWN`) | the gate refuses; the next round reviews the whole slice | WARNING |
 | git times out during a comparison | treated as different (D1) | WARNING |
 
 ## Integration Points
@@ -399,26 +404,37 @@ Prompt-only mode does not render loops (#145). Left alone, a merge inside a loop
 
 ### Verification Walkthrough
 
-The `sq` commands with a leading underscore, the config keys and the test files named here do not exist until this slice is built.
+Run on the slice branch on 2026-12-28. Every step gave the output shown. Run them from the repository root.
 
 1. The pipelines load and show the merge loop:
    ```bash
    uv run sq run P6 204 --dry-run
    ```
-   Expected: exit 0, with the `merge` loop last before the summary.
+   Expected: exit 0, with the `merge` loop last before the summary. The end of the output:
+   ```
+     devlog-4 (devlog)
+     merge (loop)
+       max: 3, until: action.success, on_exhaust: checkpoint
+       fix (dispatch)
+       branch-1 (branch)
+       checks-2 (checks)
+       review-3 (review)
+       branch-4 (branch)
+     summary-6 (summary)
+   ```
 
 2. The checks run and leave a record:
    ```bash
    uv run sq _checks; echo "exit $?"
    python3 -m json.tool "$(git rev-parse --git-dir)/squadron-checks.json"
    ```
-   Expected: `4 passed`, `exit 0`; the JSON has `"status": "passed"`, a tree and four commands with `"exit_code": 0`.
+   Expected: `4 passed`, `exit 0`; the JSON has `"status": "passed"`, a tree and four commands with `"exit_code": 0`. The full suite is one of the commands, so this takes about 8 minutes (15,437 tests passed). When a passing record of the same code is there already, it prints what step 3 shows. Remove `squadron-checks.json` to make the commands run.
 
 3. A second run reuses it:
    ```bash
    uv run sq _checks
    ```
-   Expected: returns at once and says the passing record was reused.
+   Expected: returns in about a second with `4 passed (reused the passing record of this code)`.
 
 4. A project with no commands is told so:
    ```bash
@@ -426,7 +442,7 @@ The `sq` commands with a leading underscore, the config keys and the test files 
    git -C "$T" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
    (cd "$T" && "$SQ" _checks; echo "exit $?")
    ```
-   Expected: `no checks configured (checks.commands)` and `exit 0`.
+   Expected: `no checks configured (checks.commands)`, twice (the WARNING on stderr and the result on stdout), and `exit 0`.
 
 5. A review names the code it read. On the slice branch, with the work committed:
    ```bash
@@ -436,12 +452,15 @@ The `sq` commands with a leading underscore, the config keys and the test files 
    ```
    Expected: `TREE` is one 40-character id and the last command prints nothing.
 
+   Result at commit `6b7cf6769`: `6bb94c02d43c46101e98d8993180cc081594692e` and no output. The review calls a model (USD 2.41 here) and its exit code follows its verdict. This one was FAIL (exit 2) with four findings, all fixed in the commit that saved the review: the hidden files of a repeated review and the `UNKNOWN` verdict (D1), an operator's unfinished conflict resolution (D5), and the recovery text of a dirty tree. The last command therefore lists that commit's files until the next code review replaces the file.
+
 6. The merge gate, end to end in temporary repositories with a scripted model:
    ```bash
    uv run pytest -q tests/pipeline/test_merge_gate.py tests/pipeline/test_merge_loop.py \
-     tests/pipeline/test_code_pipelines_branching.py tests/pipeline/test_implement_plan.py
+     tests/pipeline/test_merge_loop_resume.py tests/pipeline/test_code_pipelines_branching.py \
+     tests/pipeline/test_implement_plan.py
    ```
-   Expected: all pass. They cover functional requirements 1 to 8.
+   Expected: `78 passed`, in about two minutes. They cover functional requirements 1 to 8.
 
 ### Test Cases
 
@@ -458,6 +477,8 @@ The `sq` commands with a leading underscore, the config keys and the test files 
 - A file is put back to the target's version after the review: not unreviewed.
 - The target changed file X and the slice did not touch it: X is not reviewed. Both changed X: X is reviewed.
 - `reviewedTree` names a tree git no longer has: whole-slice review, WARNING, no crash.
+- A `*.toml` file changed after the review and the whole slice is reviewed again, by the merge loop, a new run or `sq review code`: the reviewer is shown the file.
+- The saved review's verdict is `UNKNOWN`: the whole slice is reviewed again. When the PM accepted it, it stands.
 - `sq review code 105 --diff HEAD~1`: no `reviewedTree` in the file.
 - A check command writes to a tracked file: status `failed`, naming the file.
 - A check command leaves only ignored files such as caches: status `passed`.
@@ -478,6 +499,7 @@ The `sq` commands with a leading underscore, the config keys and the test files 
 - Resume after a kill just after the merge, with the checkout on the target or on the slice branch: succeeds without a second merge commit.
 - The agent merged the slice branch itself before the review: the step fails and says so.
 - A kill during `git merge` on the target: the resume aborts it and merges once.
+- An operator's conflict resolution is not committed yet when the run resumes: the run stops and keeps it.
 - Unchecked tasks when the merge loop starts: the run pauses before any command runs.
 - A catch-up conflict in `implement-plan`: the item is flagged `branch_conflict` after one round.
 - Checks still failing when `implement-plan`'s rounds run out: the item is flagged `step_failed`.

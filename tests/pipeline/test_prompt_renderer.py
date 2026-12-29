@@ -344,11 +344,11 @@ class TestRenderCommit:
 class TestRenderBranch:
     def test_enter_and_merge_render_sq_branch(self) -> None:
         enter = _render_branch({"op": "enter", "slice": "105"}, {})
-        merge = _render_branch({"op": "merge", "slice": "105"}, {})
+        merge = _render_branch({"op": "merge", "slice": "105", "accept": "review.pass"}, {})
 
         assert enter.action_type == ActionType.BRANCH
         assert enter.command == "sq _branch enter --slice 105"
-        assert merge.command == "sq _branch merge --slice 105"
+        assert merge.command == "sq _branch merge --slice 105 --accept review.pass"
 
     def test_slice_falls_back_to_the_pipeline_param(self) -> None:
         result = _render_branch({"op": "enter"}, {"slice": "152"})
@@ -359,19 +359,22 @@ class TestRenderBranch:
             _render_branch({"op": "enter"}, {})
 
     def test_branch_step_renders_through_the_step_pipeline(self) -> None:
-        step = StepConfig(step_type="branch", name="branch-0", config={"op": "merge"})
+        config: dict[str, object] = {"op": "merge", "accept": "{accept-threshold}"}
+        step = StepConfig(step_type="branch", name="branch-0", config=config)
 
         result = render_step_instructions(
             step,
             step_index=0,
             total_steps=1,
-            params={"slice": "152"},
+            params={"slice": "152", "accept-threshold": "review.pass"},
             resolver=_make_resolver(),
             run_id="run-test",
             cwd=".",
         )
 
-        assert [a.command for a in result.actions] == ["sq _branch merge --slice 152"]
+        assert [a.command for a in result.actions] == [
+            "sq _branch merge --slice 152 --accept review.pass"
+        ]
 
 
 class TestRenderLoopRoundCommit:
@@ -919,3 +922,76 @@ class TestRenderFix:
         run_test_git(tmp_path, "init", "-q", "-b", "main")  # no commits: HEAD cannot be read
         with pytest.raises(PromptOnlyUnsupportedError, match="cannot read HEAD"):
             _render_fix(str(tmp_path))
+
+
+class TestMergeLoop:
+    """A merge loop is one attempt in prompt-only mode (slice 204 D9)."""
+
+    def _render(self, params: dict[str, object], **config: object) -> StepInstructions:
+        body: list[dict[str, object]] = [
+            {"dispatch": {"name": "fix", "model": "sonnet", "feedback": "merge"}},
+            {"branch": {"op": "update"}},
+            {"checks": None},
+            {"review": {"template": "code", "round_scope": "unreviewed"}},
+            {"branch": {"op": "merge", "accept": "{accept-threshold}"}},
+        ]
+        loop: dict[str, object] = {
+            "when": "{merge}",
+            "max": 3,
+            "until": "action.success",
+            "steps": body,
+            **config,
+        }
+        return render_step_instructions(
+            StepConfig(step_type="loop", name="merge", config=loop),
+            step_index=0,
+            total_steps=1,
+            params={"slice": "152", "accept-threshold": "review.pass", **params},
+            resolver=_make_resolver(),
+            run_id="run-test",
+            cwd=".",
+        )
+
+    def test_it_renders_the_three_commands_once_in_order(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.INFO, logger="squadron.pipeline"):
+            result = self._render({"merge": "true"})
+
+        assert [action.command for action in result.actions] == [
+            "sq _branch update --slice 152",
+            "sq _checks",
+            "sq _branch merge --slice 152 --accept review.pass",
+        ]
+        assert "show what failed and stop" in result.actions[1].instruction
+        [record] = caplog.records
+        assert record.levelno == logging.INFO
+        assert "without: fix, review-3" in record.getMessage()
+
+    def test_when_false_renders_nothing_without_a_warning(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        result = self._render({"merge": "false"})
+
+        assert result.actions == []
+        assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
+
+    def test_an_unusable_when_is_a_named_refusal(self) -> None:
+        with pytest.raises(PromptOnlyUnsupportedError, match="'when' must be true or false"):
+            self._render({"merge": "maybe"})
+
+    @pytest.mark.parametrize(
+        "config",
+        [
+            {"until": "review.pass"},
+            {"steps": [{"checks": None}, {"branch": {"op": "update"}}]},
+        ],
+    )
+    def test_any_other_loop_is_still_not_rendered(
+        self, config: dict[str, object], caplog: pytest.LogCaptureFixture
+    ) -> None:
+        result = self._render({"merge": "true"}, **config)
+
+        assert result.actions == []
+        [record] = [r for r in caplog.records if r.levelno == logging.WARNING]
+        assert "is not rendered in prompt-only mode" in record.getMessage()

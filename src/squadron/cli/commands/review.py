@@ -82,6 +82,7 @@ from squadron.recipes.model_ref import (
     resolve_review_model_ref,
 )
 from squadron.recipes.recipe_search import production_recipe_dirs
+from squadron.review.code_content import range_end_tree
 from squadron.review.default_reviewer import default_code_reviewer
 from squadron.review.document_target import DocumentKind, slice_for_document
 from squadron.review.git_utils import (
@@ -97,6 +98,7 @@ from squadron.review.models import ReviewResult, Severity, Verdict
 from squadron.review.parts import ReviewPart, review_parts, worst_verdict
 from squadron.review.persistence import (
     NO_GATING_FINDINGS_LINE,
+    REVIEWED_TREE_FIELD,
     TASKS_DIR,
     SaveTargetProtocol,
     SliceInfo,
@@ -108,6 +110,7 @@ from squadron.review.persistence import (
     save_review_result,
 )
 from squadron.review.profile_resolution import resolve_review_profile, review_profile_source
+from squadron.review.repeat_review import template_for_whole_slice
 from squadron.review.review_client import run_review_with_profile
 from squadron.review.reviews_dir import unnamed_reviews_dir
 from squadron.review.rounds.gating_scope import OutsideChange, apply_code_diff_scope
@@ -127,6 +130,7 @@ from squadron.review.rules import (
 )
 from squadron.review.run_cost import RunCost
 from squadron.review.save_target import ArchTarget, SliceTarget
+from squadron.review.saved_review import code_review_path
 from squadron.review.table_cells import NO_VALUE
 from squadron.review.task_gate_files import TaskFileReadError, gate_task_files
 from squadron.review.template_inputs import missing_input_files
@@ -463,6 +467,7 @@ def _save_and_report(
     json_stdout: bool = False,
     saved_paths: list[Path] | None = None,
     reviews_dir: Path | None = None,
+    reviewed_tree: str | None = None,
 ) -> bool:
     """Persist a review, reporting either where it landed or why it did not.
 
@@ -489,6 +494,7 @@ def _save_and_report(
             name_suffix=name_suffix,
             target=target,
             project_name=project_name,
+            reviewed_tree=reviewed_tree,
         )
     except OSError as exc:
         note_not_saved(exc)
@@ -983,6 +989,7 @@ def _run_review_command(
     changed_files: tuple[str, ...] = (),
     caller_rules: bool = False,
     start: ReviewStart | None = None,
+    template: ReviewTemplate | None = None,
 ) -> ReviewResult:
     """Common logic for running a review and displaying results.
 
@@ -990,6 +997,8 @@ def _run_review_command(
 
     ``language_rules`` names the language rule files already assembled into
     ``rules_content`` by the caller; they are recorded as ``projectRules``.
+
+    ``template`` is a changed copy of the one ``template_name`` names, when the caller made one.
 
     ``caller_rules`` is ``caller_gave_rules``'s answer: a recipe whose reviewer runs a command
     is refused then, since the command would not get them (slice 957 D2).
@@ -1004,7 +1013,7 @@ def _run_review_command(
     printing and exiting.
     """
     load_all_templates()
-    template = get_template(template_name)
+    template = template or get_template(template_name)
     if template is None:
         available = [t.name for t in list_templates()]
         rprint(
@@ -1707,6 +1716,7 @@ def review_code(
             raise printed_failure(StartFailureKind.INVALID_PARAMETER, str(exc)) from exc
 
     slice_info: SliceInfo | None = None
+    reviewed_tree: str | None = None
     if slice_index is not None:
         slice_info = _resolve_slice_number(str(slice_index))
         if not diff:
@@ -1716,6 +1726,24 @@ def review_code(
                 diff = resolve_slice_diff_range(slice_index, review_cwd)
             except DiffRangeUnresolvedError as exc:
                 raise printed_failure(StartFailureKind.NOTHING_TO_REVIEW, str(exc)) from exc
+            # Taken before the reviewer runs, so it names what the reviewer was sent. A
+            # review of chosen files or of a given diff did not read the whole slice.
+            if not files:
+                reviewed_tree = range_end_tree(diff, review_cwd)
+                if reviewed_tree is None:
+                    _logger.warning(
+                        "review code: git gave no tree for %s; the review is saved without %s",
+                        diff,
+                        REVIEWED_TREE_FIELD,
+                    )
+                if code_template is not None:
+                    code_template = template_for_whole_slice(
+                        code_template,
+                        code_review_path(slice_info, review_cwd),
+                        reviewed_tree,
+                        review_cwd,
+                    )
+                    exclude_patterns = code_template.diff_exclude_patterns
 
     if use_json:
         output = OutputMode.JSON
@@ -1782,6 +1810,7 @@ def review_code(
                 project_name=place.project_name,
                 saved_paths=paths,
                 reviews_dir=place.reviews_dir,
+                reviewed_tree=reviewed_tree,
             ),
             review_type="code",
         )
@@ -1813,6 +1842,7 @@ def review_code(
         changed_files=tuple(changed_files),
         caller_rules=caller_gave_rules(no_rules=no_rules, rules=rules, rules_dir=rules_dir_flag),
         start=start,
+        template=code_template,
     )
 
     _exit_on(result.verdict, persist.run(result))

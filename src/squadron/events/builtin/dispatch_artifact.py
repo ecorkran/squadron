@@ -24,7 +24,6 @@ from squadron.events.builtin.artifact_paths import dispatch_artifact_paths, disp
 from squadron.events.contexts import EventContext, PostActionContext
 from squadron.integrations.context_forge import ContextForgeError
 from squadron.pipeline.actions import ActionType
-from squadron.pipeline.actions.dispatch import SKIPPED_KEY
 from squadron.pipeline.commit_plan import PLAN_PARAM, SLICE_PARAM
 from squadron.pipeline.failure_kind import (
     AGENT_QUESTION_KEY,
@@ -33,7 +32,7 @@ from squadron.pipeline.failure_kind import (
     FAILURE_KIND_KEY,
     FailureKind,
 )
-from squadron.pipeline.models import ActionResult, ValidationError
+from squadron.pipeline.models import SKIPPED_KEY, ActionResult, ValidationError
 from squadron.pipeline.steps.phase import ArtifactKind
 from squadron.pipeline.text_tail import tail_text
 from squadron.pr.tasks import block_reasons_sentence

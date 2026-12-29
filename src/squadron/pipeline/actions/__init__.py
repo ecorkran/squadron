@@ -31,6 +31,7 @@ class ActionType(StrEnum):
     DEVLOG = "devlog"
     GATE = "gate"
     BRANCH = "branch"
+    CHECKS = "checks"
     FIX_CONTEXT = "fix-context"
 
 

@@ -132,6 +132,8 @@ sq review code --diff main --output json > review.json
 
 **How the slice diff is resolved.** With a `SLICE_NUMBER`, squadron finds the slice's merge commit and diffs against a base ref — **`git.integration_branch` from Context Forge when that key is set, otherwise `main`**. If Context Forge is not installed or the key is unset, the base is `main` and everything behaves as before. This matters on repos that promote work through an integration branch: diffing against `main` there returns the whole accumulated band rather than the slice, and a reviewer handed dozens of already-reviewed files will return a confident, meaningless PASS.
 
+**File types left out of the diff.** The first review of a slice is not sent `*.toml`, `*.yaml`, `*.json`, `*.md` and some other file types. A repeated `sq review code 305` is sent every file except the project documents when such a file changed since the saved review, or when that review does not say which code it read.
+
 **Review files are overwritten in place, but the prior content is archived first.** A second `sq review code 305` replaces `project-documents/user/reviews/305-review.code.<slice>.md` with no revision suffix and no prompt — but before the write, the existing file is copied to `project-documents/user/reviews/archive/` under its original name, the copy is read back and compared byte-for-byte, and only then is the overwrite allowed. If the archive cannot be written or does not verify, the review is **not saved** and the command says so; the original is left untouched. Hand edits therefore survive as an archived copy, not in place.
 
 ### review pr
@@ -291,6 +293,8 @@ It reads the Markdown files that reviews save. Exits 1 when the file is missing,
 | `review_type`, `verdict`, `model`, `date` | The template, the verdict, the reviewer and the date of the review. `null` when the file does not say |
 | `source_document` | The document that was reviewed. `null` when there is none |
 | `reviewed_sha` | The commit that was reviewed. `null` when it is not recorded |
+| `reviewed_tree` | The git tree the reviewer was sent, uncommitted work included. Only a code review of a whole slice records it; else `null` |
+| `pm_accepted` | The date (`YYYYMMDD`) the Project Manager accepted the review with the verdict it has. Else `null` |
 | `run_id` | The pipeline run that made the review. `null` for a review made on its own |
 | `provider_failure` | `true`: the reviewer's call failed, and the file has the cause and no review |
 | `findings` | A list with `id`, `severity`, `category`, `summary`, `location` and `outcome` for each finding |
@@ -548,6 +552,13 @@ $ sq config path
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `agent.confine_signals` | bool | `true` | A Claude agent that squadron starts can stop only processes it started itself. Enforced on macOS and on Linux 6.12 or later. Set it to `false`, with `--project` for one project, when a build needs `sudo` or starts a macOS sandbox of its own (`swift build`). See [Which processes an agent can stop](PIPELINES.md#which-processes-an-agent-can-stop). |
+
+### Checks keys
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `checks.commands` | list | none | The commands that must pass before a pipeline merges a slice (format, lint, types, tests). Write the list in the project's committed `.squadron.toml`; `sq config set` cannot write it. See [`checks`](PIPELINES.md#checks) |
+| `checks.timeout_s` | int | `1800` | Seconds each of those commands may take. One that runs out of time counts as failed |
 
 ### Review keys
 

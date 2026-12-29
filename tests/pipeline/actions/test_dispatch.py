@@ -9,7 +9,12 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 import pytest
 
 from squadron.core.models import AgentConfig, Message
-from squadron.pipeline.actions.dispatch import CARRIED_FINDING_LABEL, REVISE_GUIDANCE, DispatchAction
+from squadron.pipeline.actions.dispatch import DispatchAction
+from squadron.pipeline.actions.findings_block import (
+    CARRIED_FINDING_LABEL,
+    REVISE_GUIDANCE,
+    findings_block,
+)
 from squadron.pipeline.actions.protocol import Action
 from squadron.pipeline.models import ActionContext, ActionResult
 from squadron.pipeline.resolver import ModelResolutionError, ResolvedModel
@@ -819,8 +824,7 @@ class TestFeedbackReview:
         prompt = below_step_notice(action._resolve_prompt(ctx).text)
 
         assert prompt == (
-            f"{DispatchAction._findings_block(review)}\n\n"
-            f"Revise `{_DESIGN}` in place; do not create a new file."
+            f"{findings_block(review)}\n\nRevise `{_DESIGN}` in place; do not create a new file."
         )
         assert "Finding 1" not in prompt
         assert outcome_instruction() not in prompt
@@ -956,7 +960,7 @@ async def test_reviser_findings_block_holds_no_not_gating_finding(
 ) -> None:
     repo = prepare_repo(tmp_path, monkeypatch)
     review, _ = await run_line_pass_review(repo, monkeypatch, FakeRecipeSink())
-    block = DispatchAction._findings_block(review)  # pyright: ignore[reportPrivateUsage]
+    block = findings_block(review)
     assert "x-gate" in block and "h-gate" in block
     assert not [title for title in NOT_GATING_TITLES if title in block]
 
@@ -969,5 +973,5 @@ async def test_reviser_findings_block_holds_no_disputed_finding(
     review, _ = await run_line_pass_review(
         repo, monkeypatch, FakeRecipeSink(), recipe=LINE_PASS_VERIFIED
     )
-    block = DispatchAction._findings_block(review)  # pyright: ignore[reportPrivateUsage]
+    block = findings_block(review)
     assert CONFIRMED.title in block and DISPUTED.title not in block

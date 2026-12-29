@@ -18,11 +18,10 @@ from squadron.documents.frontmatter import read_frontmatter, update_frontmatter
 from squadron.pipeline.actions.review_outputs import latest_review, review_files
 from squadron.pipeline.models import ActionResult
 from squadron.review.models import Verdict
+from squadron.review.saved_review import PM_ACCEPTED_KEY
 
 _logger = logging.getLogger(__name__)
 
-#: The review frontmatter key Context Forge reads as "the Project Manager accepted this".
-PM_ACCEPTED_KEY = "pmAccepted"
 _VERDICT_KEY = "verdict"
 _DATE_FORMAT = "%Y%m%d"
 

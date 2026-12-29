@@ -64,6 +64,9 @@ SLICES_DIR = Path("project-documents/user/slices")
 AI_RECIPE_KEY = "aiRecipe"
 RECIPE_COMPLETE_KEY = "recipeComplete"
 
+#: Slice 204 D1: the git tree that a review of a whole slice was sent.
+REVIEWED_TREE_FIELD = "reviewedTree"
+
 
 class SliceInfo(TypedDict):
     """Resolved slice metadata from Context-Forge."""
@@ -487,6 +490,7 @@ def _review_frontmatter_lines(
     document_blobs: DocumentBlobs | None = None,
     read_record: list[str] | None = None,
     stated_verdict: Verdict | None = None,
+    reviewed_tree: str | None = None,
 ) -> list[str]:
     """The frontmatter block every review artifact opens with.
 
@@ -567,6 +571,9 @@ def _review_frontmatter_lines(
     )
     if reviewed_sha is not None:
         lines.append(f"reviewedSha: {reviewed_sha}")
+    # Slice 204 D1: the code tree a review of a whole slice was sent.
+    if reviewed_tree is not None:
+        lines.append(f"{REVIEWED_TREE_FIELD}: {reviewed_tree}")
     # #374: the blob of the reviewed document and its parent, beside the commit stamp.
     if document_blobs is not None:
         lines.extend(document_blob_lines(document_blobs))
@@ -617,6 +624,7 @@ def format_review_markdown(
     project_name: str | None = None,
     heading_label: str | None = None,
     squadron_version: str = __version__,
+    reviewed_tree: str | None = None,
 ) -> str:
     """Format a ReviewResult as markdown with YAML frontmatter.
 
@@ -659,6 +667,8 @@ def format_review_markdown(
             Part A). Emitted only when supplied: a review authored where git
             was unavailable carries no key rather than a fabricated
             placeholder.
+        reviewed_tree: The git tree the reviewer was sent (slice 204 D1). Emitted only
+            when supplied, which a caller does only for a review of the whole slice.
     """
     today = result.timestamp.strftime("%Y%m%d")
     recipe = result.recipe
@@ -715,6 +725,7 @@ def format_review_markdown(
         model=resolved_model,
         today=today,
         reviewed_sha=reviewed_sha,
+        reviewed_tree=reviewed_tree,
         document_blobs=resolve_document_blobs(document),
         revision_number=revision_number,
         tools_given=result.tools_given,
@@ -1035,6 +1046,7 @@ def save_review_result(
     project_name: str | None = None,
     heading_label: str | None = None,
     json_fields: Mapping[str, object] | None = None,
+    reviewed_tree: str | None = None,
 ) -> Path:
     """Save a ReviewResult to the reviews directory (CLI compatibility).
 
@@ -1060,6 +1072,8 @@ def save_review_result(
     review action does.
 
     ``json_fields`` is merged into the JSON payload only; the markdown output ignores it.
+
+    ``reviewed_tree`` is forwarded to ``format_review_markdown`` for markdown output only.
 
     Raises:
         OSError: If a file already exists at the target path and its content
@@ -1114,6 +1128,7 @@ def save_review_result(
             verdict_override=verdict_override,
             revision_number=revision_number,
             reviewed_sha=stamped_sha,
+            reviewed_tree=reviewed_tree,
             target=target,
             project_name=project_name,
             heading_label=heading_label,

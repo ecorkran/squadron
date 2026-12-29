@@ -179,19 +179,32 @@ steps:
   # The devlog step commits its own entry (DEVLOG.md only).
 
   # -------------------------------------------------------------------------
-  # branch — enter or merge a slice's branch
+  # branch — enter, update or merge a slice's branch
   # -------------------------------------------------------------------------
   # Options:
-  #   op:     enter | merge   (required)
+  #   op:     enter | update | merge   (required)
   #   slice:  slice index (default "{slice}"; "{slice.index}" inside an each)
+  #   accept: the lowest review verdict a merge takes, review.pass or
+  #           review.concerns_or_better (required on a merge, and only there)
   #
-  # An implement step must come after a `branch: {op: enter}` step; add a merge
-  # after its review. Built-in code pipelines run:
-  #   branch enter -> implement -> devlog -> branch merge
+  # An implement step must come after a `branch: {op: enter}` step. A merge needs a
+  # code review of the code and passed checks (`checks.commands`), so put it in a
+  # merge loop after the devlog. Built-in code pipelines run:
+  #   branch enter -> implement -> devlog -> merge loop
   # -------------------------------------------------------------------------
 
   # - branch: { op: enter }
-  # - branch: { op: merge }
+  # - loop:
+  #     name: merge
+  #     max: 3
+  #     until: action.success
+  #     on_exhaust: checkpoint
+  #     steps:
+  #       - dispatch: { name: fix, model: opus, feedback: merge }
+  #       - branch: { op: update }
+  #       - checks:
+  #       - review: { template: code, model: opus, slice: "{slice}", round_scope: unreviewed }
+  #       - branch: { op: merge, accept: review.concerns_or_better }
 
   # -------------------------------------------------------------------------
   # each — iterate over a collection, running inner steps per item

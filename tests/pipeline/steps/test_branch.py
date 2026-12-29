@@ -19,9 +19,13 @@ def test_step_type() -> None:
     assert BranchStepType().step_type == "branch"
 
 
-@pytest.mark.parametrize("op", ["enter", "merge"])
-def test_valid_ops_pass_validation(op: str) -> None:
-    assert BranchStepType().validate(_config({"op": op})) == []
+@pytest.mark.parametrize(
+    "config",
+    [{"op": "enter"}, {"op": "update"}, {"op": "merge", "accept": "review.pass"}],
+    ids=lambda config: config["op"],
+)
+def test_valid_ops_pass_validation(config: dict[str, object]) -> None:
+    assert BranchStepType().validate(_config(config)) == []
 
 
 def test_slice_is_accepted() -> None:
@@ -55,6 +59,44 @@ def test_expands_to_one_branch_action(config: dict[str, object], expected_slice:
 
 
 # ---------------------------------------------------------------------------
+# accept: (slice 204 D5)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("accept", ["review.pass", "review.concerns_or_better", "{accept-threshold}"])
+def test_accept_is_forwarded_on_a_merge(accept: str) -> None:
+    config = _config({"op": "merge", "accept": accept})
+
+    assert BranchStepType().validate(config) == []
+    [(_, params)] = BranchStepType().expand(config)
+    assert params["accept"] == accept
+
+
+def test_a_merge_without_accept_is_refused_and_points_to_the_merge_loop() -> None:
+    [error] = BranchStepType().validate(_config({"op": "merge"}))
+
+    assert error.field == "accept"
+    assert "'accept' is required on a merge" in error.message
+    assert "merge loop in docs/PIPELINES.md" in error.message
+
+
+@pytest.mark.parametrize("accept", ["action.success", "PASS", 3])
+def test_accept_must_be_a_verdict_threshold(accept: object) -> None:
+    [error] = BranchStepType().validate(_config({"op": "merge", "accept": accept}))
+
+    assert error.field == "accept"
+    assert repr(accept) in error.message
+
+
+@pytest.mark.parametrize("op", ["enter", "update"])
+def test_accept_is_refused_on_the_other_ops(op: str) -> None:
+    [error] = BranchStepType().validate(_config({"op": op, "accept": "review.pass"}))
+
+    assert error.field == "accept"
+    assert "applies to merge only" in error.message
+
+
+# ---------------------------------------------------------------------------
 # plan: (slice 197 D6)
 # ---------------------------------------------------------------------------
 
@@ -63,8 +105,9 @@ def test_plan_is_accepted_on_enter() -> None:
     assert BranchStepType().validate(_config({"op": "enter", "plan": "{plan}"})) == []
 
 
-def test_plan_is_rejected_on_merge() -> None:
-    errors = BranchStepType().validate(_config({"op": "merge", "plan": "180"}))
+@pytest.mark.parametrize("config", [{"op": "update"}, {"op": "merge", "accept": "review.pass"}])
+def test_plan_is_rejected_on_the_other_ops(config: dict[str, object]) -> None:
+    errors = BranchStepType().validate(_config({**config, "plan": "180"}))
     assert [e.field for e in errors] == ["plan"]
     assert "applies to enter only" in errors[0].message
 

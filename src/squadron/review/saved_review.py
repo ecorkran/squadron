@@ -13,6 +13,14 @@ from typing import TypedDict, cast
 from squadron.documents.frontmatter import parse_frontmatter, split_document
 from squadron.documents.schema import DocType
 from squadron.review.frontmatter_usage import frontmatter_text
+from squadron.review.models import Verdict
+from squadron.review.persistence import REVIEWED_TREE_FIELD, REVIEWS_DIR, SliceInfo
+from squadron.review.template_inputs import review_artifact_stems
+from squadron.review.templates import BuiltinReviewTemplate
+
+#: The Project Manager accepted this review with the verdict it has; the value is the date.
+#: Context Forge reads the key too.
+PM_ACCEPTED_KEY = "pmAccepted"
 
 #: The document's keys that hold text written by a model.
 UNTRUSTED_TEXT_KEYS = ("findings", "text")
@@ -35,6 +43,9 @@ class SavedReview(TypedDict):
     model: str | None
     source_document: str | None
     reviewed_sha: str | None
+    #: The git tree a whole-slice code review read.
+    reviewed_tree: str | None
+    pm_accepted: str | None
     run_id: str | None
     date: str | None
     #: The file records a failed provider call and not a review.
@@ -48,6 +59,12 @@ class SavedReview(TypedDict):
 
 class SavedReviewError(Exception):
     """The file is missing, cannot be read, or is not a saved Markdown review."""
+
+
+def code_review_path(info: SliceInfo, cwd: str) -> Path:
+    """Where a slice's code review is saved, whether or not the file exists."""
+    [stem] = review_artifact_stems(BuiltinReviewTemplate.CODE, info, cwd)  # a code review has one part
+    return Path(cwd) / REVIEWS_DIR / f"{stem}.md"
 
 
 def read_saved_review(path: Path) -> SavedReview:
@@ -68,6 +85,8 @@ def read_saved_review(path: Path) -> SavedReview:
         model=frontmatter_text(front, "aiModel"),
         source_document=frontmatter_text(front, "sourceDocument"),
         reviewed_sha=frontmatter_text(front, "reviewedSha"),
+        reviewed_tree=frontmatter_text(front, REVIEWED_TREE_FIELD),
+        pm_accepted=frontmatter_text(front, PM_ACCEPTED_KEY),
         run_id=frontmatter_text(front, "runId"),
         date=frontmatter_text(front, "dateCreated"),
         provider_failure=front.get("providerFailure") is True,
@@ -77,6 +96,17 @@ def read_saved_review(path: Path) -> SavedReview:
         outcomes_error=None,
         untrusted_text=list(UNTRUSTED_TEXT_KEYS),
     )
+
+
+def vouched_tree(review: SavedReview) -> str | None:
+    """The tree ``review`` vouches for, or ``None``.
+
+    A review with no usable verdict read nothing anyone can rely on, unless the Project
+    Manager accepted it.
+    """
+    if review["verdict"] == Verdict.UNKNOWN and review["pm_accepted"] is None:
+        return None
+    return review["reviewed_tree"]
 
 
 def _file_text(path: Path) -> str:

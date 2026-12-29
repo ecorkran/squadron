@@ -17,6 +17,7 @@ from pathlib import Path
 from squadron.documents.frontmatter import read_frontmatter
 from squadron.integrations.context_forge import architecture_doc_path
 from squadron.pipeline.git_ops import GitEnvironmentError, SliceNotInPlanError
+from squadron.review.code_content import DEVLOG_FILE as DEVLOG_FILE
 from squadron.review.git_utils import run_git
 from squadron.review.parts import worst_verdict
 from squadron.review.persistence import (
@@ -33,10 +34,6 @@ from squadron.review.template_inputs import review_artifact_stems
 from squadron.review.templates import BuiltinReviewTemplate
 
 _logger = logging.getLogger(__name__)
-
-# The development log the devlog step appends to; also a candidate path for every
-# planning commit, since a step may write an entry as it works.
-DEVLOG_FILE = "DEVLOG.md"
 
 # Action param keys a scoped commit reads. The step or loop that builds the commit
 # action sets them; ``CommitAction`` and the hidden ``sq _commit`` read them.

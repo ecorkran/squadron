@@ -16,6 +16,7 @@ from squadron.pipeline.loop_config import (
     PARENT_CONFLICT_KEY,
     ExhaustBehavior,
 )
+from squadron.pipeline.loop_rules import is_merge_loop
 from squadron.pipeline.models import PipelineDefinition, StepConfig
 from squadron.pipeline.steps import StepTypeName, unpack_inner_steps
 from squadron.review.templates import BuiltinReviewTemplate
@@ -47,7 +48,7 @@ def build_review_revise_definition(kind: BuiltinReviewTemplate) -> PipelineDefin
     if pipeline_name is None:
         raise ValueError(f"No revise pipeline is mapped for review kind '{kind}'")
     base = load_pipeline(pipeline_name)
-    loop_step = _single_loop_step(base, pipeline_name)
+    loop_step = _single_revise_loop(base, pipeline_name)
     review_config = _body_review_config(loop_step, pipeline_name)
     loop_config = copy.deepcopy(loop_step.config)
     loop_config["on_exhaust"] = ExhaustBehavior.FAIL.value
@@ -75,8 +76,13 @@ def build_review_revise_definition(kind: BuiltinReviewTemplate) -> PipelineDefin
     )
 
 
-def _single_loop_step(pipeline: PipelineDefinition, pipeline_name: str) -> StepConfig:
-    loops = [step for step in pipeline.steps if step.step_type == StepTypeName.LOOP]
+def _single_revise_loop(pipeline: PipelineDefinition, pipeline_name: str) -> StepConfig:
+    """The pipeline's one loop, not counting a merge loop, which revises nothing (slice 204)."""
+    loops = [
+        step
+        for step in pipeline.steps
+        if step.step_type == StepTypeName.LOOP and not is_merge_loop(step)
+    ]
     if len(loops) != 1:
         raise ValueError(
             f"Pipeline '{pipeline_name}' must have exactly one loop step to revise with, "

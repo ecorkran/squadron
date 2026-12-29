@@ -35,14 +35,23 @@ from squadron.pipeline.actions.review_round_finish import (
     no_reviewer_result,
 )
 from squadron.pipeline.actions.review_rounds import (
+    REVIEWED_TREE_KEY,
     RoundPlan,
     RoundScopeError,
     apply_scope_to_result,
     later_round_inputs,
     require_diff,
     resolve_round,
+    reviewed_tree,
     round_scope_of,
     stamp_range_end_off_thread,
+)
+from squadron.pipeline.actions.review_unreviewed import (
+    NOTHING_UNREVIEWED,
+    plan_unreviewed,
+    showing_every_file,
+    skipped_review,
+    whole_slice_template,
 )
 from squadron.pipeline.actions.tool_support import (
     RULES_CONTENT_KEY,
@@ -52,6 +61,7 @@ from squadron.pipeline.actions.tool_support import (
 )
 from squadron.pipeline.control_params import RUN_FIRST_HEAD
 from squadron.pipeline.failure_kind import usage_limit_stamp
+from squadron.pipeline.loop_rules import ALREADY_MERGED, branch_already_merged
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
 from squadron.pipeline.parent_conflict import parent_conflict_ruling
 from squadron.pipeline.resolver import (
@@ -215,12 +225,14 @@ class _PartSettings:
     recipe_spent: list[RecipeStageResult] = field(default_factory=list[RecipeStageResult])
     # The ruling on a parent conflict, for a review made during that revision (438 D7).
     ruling: str | None = None
-    # ``changes`` turns on the round rules of slice 954 for this review.
+    # Anything but ``whole`` turns on the round rules of slice 954 for this review.
     round_scope: RoundScope = RoundScope.WHOLE
-    # Set for ``changes``: first or later round, and the range a later one reviews (954 D4).
+    # Set unless ``whole``: first or later round, and the range a later one reviews (954 D4).
     round_plan: RoundPlan | None = None
     # The model the open check's judge runs on: the judge template's, not the step's (954 D6).
     judge_model: str | None = None
+    # The tree this review vouches for: a code review of a whole slice (204 D1).
+    reviewed_tree: str | None = None
 
 
 class ReviewAction:
@@ -319,6 +331,9 @@ class ReviewAction:
         )
 
     async def _review(self, context: ActionContext) -> ActionResult:
+        round_scope = round_scope_of(context.params)
+        if round_scope is RoundScope.UNREVIEWED and branch_already_merged(context.prior_outputs):
+            return skipped_review(context, ALREADY_MERGED)
         template_name = str(context.params["template"])
         template = self._load_template(template_name)
 
@@ -348,14 +363,32 @@ class ReviewAction:
         count = len(part_inputs)
         for number, part in enumerate(part_inputs, 1):
             self._validate_inputs(template, template_name, part, _part_label(number, count, part))
-        round_scope = round_scope_of(context.params)
         require_diff(round_scope, template, part_inputs, context.step_name)
         round_plan: RoundPlan | None = None
+        whole_range = part_inputs[0].get("diff")
         if round_scope is RoundScope.CHANGES:
             # Off the loop: git calls. Every part shares one diff, so the first decides.
             round_plan = await asyncio.to_thread(resolve_round, context, template, part_inputs[0])
+        elif round_scope is RoundScope.UNREVIEWED and whole_range:
+            round_plan = await asyncio.to_thread(
+                plan_unreviewed, context, template, slice_info, whole_range
+            )
+            if round_plan is None:
+                return skipped_review(context, NOTHING_UNREVIEWED)
             if round_plan.is_later:
-                part_inputs = [later_round_inputs(part, round_plan) for part in part_inputs]
+                template = showing_every_file(template)
+        if whole_range and slice_info is not None and not (round_plan and round_plan.is_later):
+            template = await asyncio.to_thread(
+                whole_slice_template, context, template, slice_info, whole_range
+            )
+        if round_plan is not None and round_plan.is_later:
+            part_inputs = [later_round_inputs(part, round_plan) for part in part_inputs]
+        # Before any reviewer runs, so it names what the reviewer is sent.
+        tree = (
+            await asyncio.to_thread(reviewed_tree, context, template, whole_range, round_plan)
+            if slice_info is not None and whole_range
+            else None
+        )
         # Rules depend on the diff, file glob and rules params, never on the
         # part's input file, so every part shares one resolution.
         # A step-level allowed_tools overrides the template's default; None leaves the
@@ -392,6 +425,7 @@ class ReviewAction:
                 part_inputs,
                 suffixes,
                 (slice_info, arch_index),
+                tree,
             )
         rules, rules_source, changed_files = self._resolve_rules(
             context, template_name, part_inputs[0], round_plan
@@ -439,6 +473,7 @@ class ReviewAction:
             round_scope=round_scope,
             round_plan=round_plan,
             judge_model=self._judge_model() if round_plan is not None and round_plan.is_later else None,
+            reviewed_tree=tree,
         )
         # Any merge step in any part stops the whole review before a model call
         # (slice 933): offending parts save the gate's FAIL, clean parts nothing.
@@ -823,6 +858,7 @@ class ReviewAction:
         part_inputs: list[dict[str, str]],
         suffixes: Sequence[str | None],
         subject: tuple[SliceInfo | None, int | None],
+        tree: str | None,
     ) -> ActionResult:
         """A later round that changed no reviewable file (954 D5 step 6).
 
@@ -843,6 +879,7 @@ class ReviewAction:
             round_scope=RoundScope.CHANGES,
             round_plan=plan,
             judge_model=self._judge_model(),
+            reviewed_tree=tree,
         )
         recipe_name = model.recipe.name if isinstance(model, RecipeRef) else None
         count = len(part_inputs)
@@ -974,6 +1011,7 @@ class ReviewAction:
                         name_suffix=name_suffix,
                         verdict_override=verdict_override,
                         revision_number=revision_number,
+                        reviewed_tree=settings.reviewed_tree,
                     )
                 )
             # Through the contract rather than format + save_review_file
@@ -1075,6 +1113,11 @@ class ReviewAction:
                 "model": result.model,
                 **self._model_metadata(settings.model),
                 "template": settings.template_name,
+                **(
+                    {REVIEWED_TREE_KEY: settings.reviewed_tree}
+                    if settings.reviewed_tree is not None
+                    else {}
+                ),
                 # Absent when the review ran without tools, so a zero count always means
                 # "offered and declined" rather than "never offered" (design D5).
                 **(

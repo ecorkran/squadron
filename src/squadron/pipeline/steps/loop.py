@@ -22,6 +22,7 @@ from squadron.pipeline.loop_config import (
 from squadron.pipeline.loop_resolve import RESOLVE_KEY, RESOLVE_STEP_NAME
 from squadron.pipeline.models import StepConfig, ValidationError
 from squadron.pipeline.steps import StepTypeName, get_step_type, register_step_type
+from squadron.pipeline.steps.branch import WHEN_PARAM, when_errors
 from squadron.pipeline.steps.utils import any_step_needs_context_forge, unpack_inner_steps
 from squadron.review.rounds.scope import ROUND_SCOPE_KEY, RoundScope
 
@@ -39,6 +40,7 @@ _KNOWN_KEYS = frozenset(
         "strategy",
         "commit_each_iteration",
         RESOLVE_KEY,
+        WHEN_PARAM,
         "steps",
     }
 )
@@ -85,12 +87,13 @@ def _validate_choice(
     ]
 
 
-def _sets_changes_round_scope(step: StepConfig) -> bool:
-    """Whether a review step, or a phase step's embedded ``review:``, sets ``round_scope: changes``."""
+def _round_rules_scope(step: StepConfig) -> RoundScope | None:
+    """The scope with round rules a review step, or a phase step's ``review:``, sets, if any."""
     review: object = step.config if step.step_type == StepTypeName.REVIEW else step.config.get("review")
     if not isinstance(review, dict):
-        return False
-    return cast(dict[str, object], review).get(ROUND_SCOPE_KEY) == RoundScope.CHANGES
+        return None
+    scope = cast(dict[str, object], review).get(ROUND_SCOPE_KEY)
+    return next((s for s in (RoundScope.CHANGES, RoundScope.UNREVIEWED) if s == scope), None)
 
 
 class LoopStepType:
@@ -115,6 +118,7 @@ class LoopStepType:
         errors: list[ValidationError] = []
         cfg = config.config
         step_type = self.step_type
+        errors.extend(when_errors(config))
 
         # max: required positive integer (bool is a subclass of int — reject it).
         # A {param} placeholder is checked when it resolves at run time (D6).
@@ -414,7 +418,7 @@ class LoopStepType:
     def _validate_round_scope_vs_gate(
         self, config: StepConfig, steps: list[object]
     ) -> list[ValidationError]:
-        """Refuse ``round_scope: changes`` beside a ``findings-addressed`` gate (954 D4).
+        """Refuse a ``round_scope`` with round rules beside a ``findings-addressed`` gate (954 D4).
 
         The gate asks the same question of the same two reviews; with both, the judge runs
         twice and the gate's exact-match screen reads every carried finding as re-found.
@@ -432,13 +436,13 @@ class LoopStepType:
                 field=ROUND_SCOPE_KEY,
                 message=(
                     f"loop step '{config.name}': step '{inner.name}' sets "
-                    f"'{ROUND_SCOPE_KEY}: {RoundScope.CHANGES}' in a loop body with a "
+                    f"'{ROUND_SCOPE_KEY}: {scope}' in a loop body with a "
                     f"'{GatePolicy.FINDINGS_ADDRESSED}' gate; use one or the other"
                 ),
                 action_type=self.step_type,
             )
             for inner in inner_configs
-            if _sets_changes_round_scope(inner)
+            if (scope := _round_rules_scope(inner)) is not None
         ]
 
     def _validate_findings_addressed_gates(
