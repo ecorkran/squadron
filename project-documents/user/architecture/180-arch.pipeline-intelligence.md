@@ -5,7 +5,7 @@ project: squadron
 archIndex: 180
 component: pipeline-intelligence
 dateCreated: 20260327
-dateUpdated: 20261227
+dateUpdated: 20261229
 status: in_progress
 ---
 
@@ -37,7 +37,7 @@ Every capability in this initiative plugs into extension points defined in 140:
 | Conversation persistence | `persistence` field on steps |
 | Finding matching | Structured findings JSON from review action |
 
-180 registers new strategies, new resolver backends, and new action behaviors through the registries 140 establishes. The exception is the batch-pipeline slices (194–197). They extend 140's engine and grammar directly, so that each batch phase is a YAML file rather than an engine change:
+180 registers new strategies, new resolver backends, and new action behaviors through the registries 140 establishes. The main exception is the batch-pipeline slices (194–197). They extend 140's engine and grammar directly, so that each batch phase is a YAML file rather than an engine change:
 - 194 and 195 add the `loop:` step, per-item `each` isolation, loop thresholds, and review feedback on dispatch.
 - 196 adds the `branch:` step, scoped commits, dependency flags in `each`, and `existing: keep` on phase steps. It also re-selects tasked slices whose tasks review fails the accept threshold.
   - It also carries the review-trust fixes an unattended gate depends on: a budget-truncated PASS imposed to CONCERNS (#152), unknown model aliases rejected before the run (#175), and `-v` labels from the resolver cascade (#179).
@@ -50,16 +50,17 @@ Every capability in this initiative plugs into extension points defined in 140:
   - A per-checkout run lock allows one git- or cf-mutating run at a time.
   - The single-slice code pipelines (P6, `implement`, P56, P456) move onto the batch's implement → code-review loop → merge steps, so one slice and a whole plan are implemented the same way.
 - 202 also extends the engine directly: a planning loop collapses its own round commits, plus the phase commit before them, into one commit per document when it completes (see Git-Mutating Steps).
+- 204 also extends the engine and grammar: a merge needs code that was reviewed and checked. It adds the `checks:` step, `branch: { op: update }`, `accept` on `branch: merge`, `round_scope: unreviewed` on a review, `feedback: merge` on dispatch, and `when` on a `loop:`. The code pipelines merge through a loop built from these.
 
 ### Git-Mutating Steps
 
-Steps that write to git (`commit`, `branch enter`, `branch merge`) follow the project's git rules:
+Steps that write to git (`commit`, `branch enter`, `branch update`, `branch merge`) follow the project's git rules:
 - The target is `git.integration_branch`, else `main`, read strictly. A failed read never becomes `main`.
 - Planning commits land on the target. Code lands on `{index}-slice.{name}` and merges back with `--no-ff`.
 - `branch enter` on an existing slice branch that is behind the target catches it up:
   - If the branch has no commits of its own, it fast-forwards to the target. Otherwise the target is merged into the branch with `--no-ff`.
   - A conflicting catch-up is aborted back to a clean slice branch, and the item is flagged.
-  - This is the only merge from the target into a slice branch.
+- `branch update`, just before a merge, catches the slice branch up in the same way (slice 204), so the project's checks cover the merged result. These two are the only merges from the target into a slice branch.
 - Commits stage only what the step produced, except code on its own slice branch.
 - These steps never force, reset, delete a branch, push, or merge beyond one level.
   - One exception (slice 202): when a planning review loop completes on the target, it may replace its own recorded commits with one commit. The commits must be the unpublished tail of the target, the new commit must carry an identical tree, and the swap must be a compare-and-swap on `HEAD`. A backup ref keeps the replaced commits. This applies to the target only, never to a slice branch.
@@ -727,7 +728,7 @@ Everything. Specifically:
 
 ### Out of Scope
 
-- Changes to 140's pipeline grammar beyond the general batch-pipeline pieces added by 194–197 (otherwise only registration of new strategies/behaviors)
+- Changes to 140's pipeline grammar beyond the general batch-pipeline pieces added by 194–197 and the merge gate added by 204 (otherwise only registration of new strategies/behaviors)
 - Changes to the review system's core models (builds on existing `ReviewFinding`)
 - Multi-agent communication topology (that's initiative 200)
 - GUI for convergence visualization (useful but separate)
