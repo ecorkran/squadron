@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261229
 
+### Release 0.26.13
+
+- **Contents:** `sq review pr` reviews the config files of a pull request that has no source files, where it refused one (PR 460).
+
 ### Release 0.26.12
 
 - **Contents:** #399 (a rerun `implement` step is told about uncommitted work an earlier attempt may have left; PR 458).
