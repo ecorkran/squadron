@@ -14,19 +14,19 @@ aiProfile: sdk
 status: complete
 dateCreated: 20261228
 dateUpdated: 20261228
-reviewedSha: 7c1ca9485345d1f5c2ebba1791d25493d70a81f6
-reviewedBlob: 78b1e90f8fd68caad1ff2a58c072ef6cc9411201
+reviewedSha: 28a2a5dec7580a070fcdb104cd5fc8eb568b1e65
+reviewedBlob: 51437d26c74a6eecb950ccae91b87002743e67a7
 reviewedBlobCurrent: false
 parentBlob: 285f3cba06d8c07ce615ead98158f5748f8bda01
-parentBlobCurrent: false
-revision_number: 1
+parentBlobCurrent: true
+revision_number: 2
 toolsGiven: [read_file, list_files, grep]
-toolCallsMade: 91
+toolCallsMade: 127
 injected:
   - key: input
     path: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md"
-    chars: 31797
-    sha256: f95b409238aba62b98ee0857776c6599bf014114e980b01e37f803c9513b6903
+    chars: 33770
+    sha256: b3ac4e97295ae4ecfccf67821c3b2b7e23b0e09064e805d333b466e91cf8ad72
     whole: true
   - key: against
     path: "project-documents/user/architecture/180-arch.pipeline-intelligence.md"
@@ -35,98 +35,121 @@ injected:
     whole: true
 filesRead:
   - "src/squadron/review/git_utils.py"
-  - "src/squadron/review/rounds/scope.py"
-  - "src/squadron/review/rounds/changed_lines.py"
-  - "src/squadron/data/templates/code.yaml"
+  - "src/squadron/pipeline/loop_accept.py"
   - "src/squadron/pipeline/actions/review_rounds.py"
+  - "src/squadron/review/rounds/changed_lines.py"
+  - "src/squadron/pipeline/actions/review.py"
+  - "src/squadron/data/templates/code.yaml"
   - "src/squadron/pipeline/actions/review_round_finish.py"
+  - "src/squadron/pipeline/actions/review_outputs.py"
+  - "src/squadron/cli/commands/review.py"
+  - "project-documents/user/architecture/180-slices.pipeline-intelligence.md"
   - "src/squadron/pipeline/branch_ops.py"
   - "src/squadron/pipeline/actions/branch.py"
+  - "src/squadron/pipeline/branch_rules.py"
   - "src/squadron/pipeline/steps/branch.py"
-  - "src/squadron/cli/commands/branch_run.py"
-  - "src/squadron/data/pipelines/P6.yaml"
-  - "src/squadron/pipeline/steps/loop.py"
   - "src/squadron/pipeline/loop_config.py"
   - "src/squadron/pipeline/executor.py"
-  - "src/squadron/pipeline/actions/review.py"
-  - "src/squadron/pipeline/actions/review_outputs.py"
-  - "src/squadron/core/process_runner.py"
+  - "src/squadron/pipeline/steps/loop.py"
   - "src/squadron/config/manager.py"
-  - ".gitignore"
-  - "scripts/test-parallel"
+  - "src/squadron/core/process_runner.py"
   - ".squadron.toml"
+  - ".githooks/pre-commit"
+  - "scripts/test-parallel"
+  - "tests/pipeline/test_step_registry.py"
+  - "src/squadron/pipeline/prompt_renderer.py"
+  - "src/squadron/pipeline/actions/dispatch.py"
+  - "src/squadron/pipeline/actions/review_outcomes.py"
+  - "src/squadron/pipeline/steps/dispatch.py"
+  - "src/squadron/data/pipelines/P6.yaml"
+  - "src/squadron/review/rounds/scope.py"
   - "tests/pipeline/test_builtin_pipelines.py"
-  - "project-documents/user/architecture/180-slices.pipeline-intelligence.md"
-  - "tests/pipeline/actions/test_review_action_single_file.py"
-  - "tests/pipeline/actions/test_review_round_scope.py"
-  - "src/squadron/pipeline/schema.py"
-  - "src/squadron/data/pipelines/implement-plan.yaml"
-  - "tests/pipeline/test_branch_rules.py"
-  - "src/squadron/pipeline/loop_accept.py"
-  - "src/squadron/review/persistence.py"
+  - "src/squadron/pipeline/steps/utils.py"
+  - "src/squadron/review/template_inputs.py"
+  - "tests/pipeline/test_producer_only_executor.py"
+  - "src/squadron/pipeline/producer_only.py"
 searches:
-  - "grep def (_snapshot_working_tree|snapshot_working_tree|resolve_slice_diff_range|_find_merge_commit|changed_paths|resolve_round|later_round_inputs|finish_later_round|_catch_up|_require_checked_tasks|merge_slice_branch|round_exclusions)\\b in ."
-  - "grep \\b(DEVLOG_FILE|DOCS_ROOT|diff_exclude_patterns|class RoundPlan|class RoundScope|class SubprocessRunner)\\b in ."
-  - "grep _snapshot_working_tree|changed_paths|merge_slice_branch|BranchFailure|\\bBranchFailure\\. in ."
-  - "grep \\b(DEVLOG_FILE|DOCS_ROOT|class RoundPlan|class RoundScope|class BranchFailure|class SubprocessRunner|diff_exclude_patterns|_snapshot_working_tree)\\b in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep \\b(_snapshot_working_tree|changed_paths|merge_slice_branch|resolve_slice_diff_range|_find_merge_commit|round_exclusions)\\b in /Users/manta/source/repos/manta/squadron/tests"
-  - "list_files src/squadron/review/rounds/*.py in /Users/manta/source/repos/manta/squadron"
-  - "grep action\\.success|on_exhaust|LoopStepType|class .*Loop|\\\"until\\\"|UNTIL|ON_EXHAUST|\\\"when\\\"|WHEN_PARAM|feedback in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
-  - "list_files src/squadron/data/pipelines/**/* in /Users/manta/source/repos/manta/squadron"
-  - "grep merge|review-model|code-review-model|accept-threshold|on_exhaust|slice:|round_scope|params:|  [a-z-]+: \" in /Users/manta/source/repos/manta/squadron/src/squadron/data/pipelines"
-  - "grep def _validate_verdict_count|def _validate_round_scope_vs_gate|def _validate_commit_each_iteration|def _validate_findings_addressed_gates|def _validate_gate_ordering|_sets_changes_round_scope\\( in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/loop.py"
-  - "grep prior_outputs\\s*=|prior_outputs=|def _run_loop|def _loop_round|def _run_loop_round|action.success|ACTION_SUCCESS|BranchFailure|on_exhaust|LOOP_EXHAUSTED|def _exhaust|def _loop_message|skipped|SKIPPED|_SKIP in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
-  - "grep def _loop_accept_decision_result|def _loop_failure_status|def _failed_dispatch_error|def _loop_skip_result|def record_decision_accept|def _loop_exhaust in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
-  - "grep nothing reviewable|reviewedSha|REVIEWED_SHA|PM_ACCEPTED_KEY\\s*=|def stamp_pm_acceptance|def latest_review|def review_file_path|def code_review_path|def save_review|REVIEW_FILE|archived|def archive in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep ^\\s*(async )?def |^class |round_scope|resolve_round|later_round|SKIPPED|skipped|reviewable|EmptyScopeError in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
-  - "grep def load_config|def set_config|def config_set|--project|project_only|PROJECT_ONLY|list\\[str\\]|class ConfigKey|KeyType|_parse_value|def parse_value|tomllib|json\\.loads|def _coerce|def coerce in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "list_files src/squadron/config/*.py in /Users/manta/source/repos/manta/squadron"
-  - "grep def load_config|def set_key|def set_value|project|def config_set|def _parse|tomllib|typed|KeyKind|ValueKind in /Users/manta/source/repos/manta/squadron/src/squadron/config"
-  - "grep class ConfigKey|class KeyType|value_type|allowed|user_only|project_allowed|scope|ConfigKeyType|type:|kind:|\\bbool\\b|\\bint\\b.*=|value_kind|str \\| int in /Users/manta/source/repos/manta/squadron/src/squadron/config/keys.py"
-  - "list_files {.squadron.toml,.gitignore,scripts/test-parallel,scripts/*} in /Users/manta/source/repos/manta/squadron"
-  - "grep \\.squadron\\.toml in /Users/manta/source/repos/manta/squadron/.git/index"
-  - "grep DEVLOG\\.md in /Users/manta/source/repos/manta/squadron/.git/index"
-  - "grep \\.gitignore in /Users/manta/source/repos/manta/squadron/.git/index"
-  - "list_files tests/**/{test_branch_merge,test_branch_run,test_branch_composition,test_branch,test_branch_when,test_known_keys,test_builtin_pipelines,test_code_pipelines_branching,test_implement_plan,test_changed_lines,test_branch_catch_up}.py in /Users/manta/source/repos/manta/squadron"
-  - "list_files {docs/PIPELINES.md,CHANGELOG.md,tests/pipeline/fixtures/pipelines/slice.yaml,src/squadron/cli/commands/checks_run.py,src/squadron/pipeline/checks.py,src/squadron/pipeline/merge_gate.py,src/squadron/review/code_content.py,src/squadron/review/rounds/__init__.py} in /Users/manta/source/repos/manta/squadron"
-  - "grep def (show|code)\\b|--json|resolve_slice_diff_range|dry.run|_branch|hidden=True in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/review.py"
-  - "grep CONFIG_KEYS|reviewedSha: |must be one of \\['whole'|round_scope|_flag_kind|BranchFailure\\.|op: merge|BranchOp\\.MERGE|\"merged\"|_branch\", \"merge|\\\"merge\\\" in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep def (show|code)\\b|\"show\"|name=\"show\"|@review_app\\.command|command\\(\"show\" in /Users/manta/source/repos/manta/squadron/src/squadron/cli"
-  - "grep CONFIG_KEYS|unknown key|\\\"when\\\"|round_scope|must be one of|PROJECT|project=True|len\\(CONFIG_KEYS in /Users/manta/source/repos/manta/squadron/tests/config/test_keys.py"
-  - "grep when|unknown|known_keys|_KNOWN_KEYS in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_loop_validation.py"
-  - "grep loop|Loop|branch|BRANCH|merge in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/prompt_renderer.py"
-  - "grep reviewedSha in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep _snapshot|snapshot_working_tree|write-tree|git_dir|squadron-checks|checks in /Users/manta/source/repos/manta/squadron/src/squadron/review/git_utils.py"
-  - "grep 204|merge-only|prompt-only|prompt only in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/180-slices.pipeline-intelligence.md"
-  - "grep accept-threshold|merge|pinned|params|review-model|code-review-model|on_exhaust in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_builtin_pipelines.py"
-  - "grep review_range_end|metadata ==|== \\{\\\"template\\\"|'whole', 'changes'|\\[\\\"whole\\\", \\\"changes\\\"\\]|must be one of \\[ in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep ^(class |def |async def )|^\\s{4}(async )?def  in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
-  - "grep ^ in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
-  - "grep def _parse_step|must be a mapping|is None:|not isinstance\\(.*dict\\)|step.*config.*None|null in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/loader.py"
-  - "grep dry.run|dry_run in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands"
-  - "grep StepConfig\\(|def _step_from|def _parse_steps|def parse_step|step_type= in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
-  - "grep exactly one|one step type|single key|len\\(raw|len\\(item\\)|len\\(step\\)|isinstance\\(cfg, dict\\)|cfg or \\{\\}|or \\{\\}\\) in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/loader.py"
-  - "grep StepConfig\\(|def load_pipeline_file|def _steps_from|def _build_step|step_type, \\w+ = |for step_type, |\\.items\\(\\)\\): in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
-  - "grep def _expand_step_config in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/schema.py"
-  - "grep prior_outputs\\[|running_prior\\[|prior_outputs\\.update|_prior_outputs|def _outputs_of|def _collect_prior|def _prior_from|for result in .*action_results.*prior|prior_outputs = \\{|prior_outputs: dict\\[str, ActionResult\\] =  in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
-  - "grep op: merge|\"op\": \"merge\"|'op': 'merge'|op=\"merge\"|BranchOp\\.MERGE|OP_PARAM: .*merge|\\\"op\\\": BranchOp|op: \\\"merge\\\"|_branch.*merge|merge_slice_branch\\( in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep op: merge|\"op\": \"merge\"|BranchOp\\.MERGE|op=\\\"merge\\\"|_branch.*merge|merge_slice_branch\\(|\\\"merge\\\" in /Users/manta/source/repos/manta/squadron/tests/pipeline"
-  - "grep ^ in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
-  - "grep ^ in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/dispatch.py"
-  - "grep def update_frontmatter in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "list_files project-documents/**/*.{py,sh,js,ts,rb,go} in /Users/manta/source/repos/manta/squadron"
-  - "grep providerFailure|provider_failure|PROVIDER_FAILURE in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep provider_failure|Provider|PROVIDER in /Users/manta/source/repos/manta/squadron/src/squadron/review/persistence.py"
+  - "list_files project-documents/user/architecture/180-* in ."
+  - "grep _snapshot_working_tree|snapshot_working_tree|def resolve_slice_diff_range|def _find_merge_commit|def changed_paths|DEVLOG_FILE|DOCS_ROOT in /Users/manta/source/repos/manta/squadron"
+  - "grep squadron\\.toml in /Users/manta/source/repos/manta/squadron/.gitignore"
+  - "list_files **/{branch_ops,review_rounds,review_round_finish,git_utils,process_runner,scope,code_content,commit_plan,executor,checks,merge_gate}.py in ."
+  - "grep _snapshot_working_tree|snapshot_working_tree|def resolve_slice_diff_range|def _find_merge_commit|def changed_paths|DEVLOG_FILE|^DOCS_ROOT|DOCS_ROOT = in /Users/manta/source/repos/manta/squadron/src"
+  - "grep _snapshot_working_tree|snapshot_working_tree in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep DOCS_ROOT|DEVLOG in /Users/manta/source/repos/manta/squadron/src"
+  - "grep ^(THREE_DOT|TWO_DOT|DEFAULT_DIFF_BASE)\\s*=|^def run_git|^from|^import in /Users/manta/source/repos/manta/squadron/src/squadron/review/git_utils.py"
+  - "grep reviewedSha|pmAccepted|reviewedTree|class RoundScope|round_scope|class RoundPlan|def later_round_inputs|def finish_later_round|def latest_review in /Users/manta/source/repos/manta/squadron/src"
+  - "list_files src/squadron/review/{models,persistence,saved_review}.py in ."
+  - "list_files src/squadron/{pipeline/actions/{review,review_rounds,review_outputs,dispatch,checks,branch},pipeline/steps/{checks,branch,loop},pipeline/{executor,prompt_renderer,branch_ops,commit_plan},cli/commands/{review,branch_run,checks_run},config/{keys,manager}}.py in ."
+  - "grep stamp_range_end|def range_end|range_end\\(|RANGE_END_KEY|def round_exclusions|def stamp_pm_acceptance|record_decision_accept|stamp_pm_acceptance in /Users/manta/source/repos/manta/squadron/src"
+  - "grep diff_exclude_patterns in /Users/manta/source/repos/manta/squadron/src"
+  - "grep def no_reviewer_result|def _save_part|def _base_inputs|def _folded|def _part_result in /Users/manta/source/repos/manta/squadron/src"
+  - "grep resolve_slice_diff_range|snapshot|reviewedSha|reviewed_sha in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/review.py"
+  - "grep 204|merge-only|checks in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/180-slices.pipeline-intelligence.md"
+  - "grep (?i)merge-only|slice 204|\\b204\\b|reviewed and checked|merge gate in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/180-slices.pipeline-intelligence.md"
+  - "grep merge_slice_branch|class BranchFailure|def _catch_up|def _require_checked_tasks|def enter_slice_branch|def branch_enter|already merged|GitStateUnknownError|MERGE_HEAD in /Users/manta/source/repos/manta/squadron/src"
+  - "grep merge_slice_branch|BranchFailure|_catch_up|_require_checked_tasks in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep Closes|def _merge_message|BranchOp|op:|\"enter\"|\"merge\"|\"update\"|VALID_OPS|valid_ops in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep WHEN_PARAM|\"when\"|action\\.success|ACTION_SUCCESS|UNTIL|until|_flag_kind|exhausted|def _decision|accept in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/loop.py"
+  - "grep action\\.success|def _flag_kind|exhausted|decision.*accept|\"accept\"|BranchFailure|UNFINISHED_TASKS|step_failed|branch_conflict|review_unresolved in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep ACTION_SUCCESS|action\\.success|def evaluate_condition in /Users/manta/source/repos/manta/squadron/src"
+  - "grep until:|on_exhaust:|accept_if:|skip_if_met|feedback:|merge|pass-threshold|accept-threshold|revise-attempts|max-revisions|merge-attempts in /Users/manta/source/repos/manta/squadron/src/squadron/data/pipelines"
+  - "grep class SubprocessRunner|def run\\(|timeout|process group|killpg|FileNotFoundError|class .*Error|class .*Result in /Users/manta/source/repos/manta/squadron/src/squadron/core/process_runner.py"
+  - "grep from squadron\\.integrations|import squadron\\.integrations in /Users/manta/source/repos/manta/squadron/src/squadron/review"
+  - "grep Unsupported config type|def load_config|metrology\\.|checks\\.|class .*Reader|def get_|typed in /Users/manta/source/repos/manta/squadron/src/squadron/config"
+  - "list_files {.squadron.toml,.gitignore,.pre-commit-config.yaml,docs/PIPELINES.md,CHANGELOG.md,.githooks/*,.git/hooks/pre-commit} in /Users/manta/source/repos/manta/squadron"
+  - "grep squadron-checks|\\.squadron|pre-commit|core\\.hooksPath in /Users/manta/source/repos/manta/squadron/.gitignore"
+  - "list_files scripts/test-parallel* in /Users/manta/source/repos/manta/squadron"
+  - "grep ruff|pyright|pytest|\\[tool\\.(ruff|pyright|pytest)|dependency-groups|\\[project\\.optional|\\[tool\\.uv\\] in /Users/manta/source/repos/manta/squadron/pyproject.toml"
+  - "grep pycache|pytest_cache|ruff_cache|coverage|htmlcov|\\.xml|junit|pyright|\\.venv|squadron-checks|test-results|\\*\\.log in /Users/manta/source/repos/manta/squadron/.gitignore"
+  - "grep latest_review|ACCEPT_DECISION|decision.*accept|until: action\\.success|\"action\\.success\"|RoundScope|must be one of|feedback|reviewedSha:|_flag_kind|FlagKind\\.|skip_if_met in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep _KNOWN_KEYS|known_keys|unknown key 'when'|\"when\"|BranchStepType|\"op\"|op: merge|op: enter in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep merge_slice_branch\\(|BranchOp\\.|op.: .merge.|MERGE in /Users/manta/source/repos/manta/squadron/tests/pipeline"
+  - "grep StepTypeName\\.|sorted\\(|== \\[|registered|step_types in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_step_registry.py"
+  - "grep action\\.success|accept|decision in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_loop_accept.py"
+  - "grep merge_slice_branch|op.: .merge|BranchOp\\.MERGE|\"merge\"|_catch_up|_require_checked_tasks in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep \\bcheck(s)?\\b|checks:|checks\\.|\"checks\"|reviewedTree|round_scope in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep branch|needs_context_forge|checks|LOOP|BRANCH in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_context_forge_need.py"
+  - "grep loop|_branch|merge|def _render|def render in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/prompt_renderer.py"
+  - "grep _branch merge|_branch|merge in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_prompt_renderer.py"
+  - "grep FEEDBACK|feedback|binding|binding\\b|BINDING|must be one of|\"review\" in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/dispatch.py"
+  - "grep FEEDBACK_KEY\\b|feedback.*(review|must|one of)|class Feedback|REVIEW_FEEDBACK in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep async def record_answers|def record_answers in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep (?i)(are|is) binding|binding (on|for)|remain binding|binding\\. in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep (?i)(design|design and task|task file)[^.\\n]{0,60}(binding|authoritative|govern|take precedence|override) in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "list_files project-documents/user/reviews/*-review.code.*.md in /Users/manta/source/repos/manta/squadron"
+  - "list_files project-documents/user/reviews/{19[0-9],20[0-4]}-review* in /Users/manta/source/repos/manta/squadron"
+  - "grep . in /Users/manta/source/repos/manta/squadron/.git/HEAD"
+  - "grep def |typer\\.|Option\\(|BranchOp|merge|enter|update|BranchAction|execute in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/branch_run.py"
+  - "grep whole', 'changes|\"whole\", \"changes|\\[.whole.,|must be one of \\[ in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep feedback|Unknown|DispatchFeedback in /Users/manta/source/repos/manta/squadron/tests/pipeline/steps"
+  - "grep feedback in /Users/manta/source/repos/manta/squadron/tests/pipeline/steps/test_dispatch_step.py"
+  - "grep _enter_through_merge|def _enter|merge in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_builtin_pipelines.py"
+  - "grep must be a (mapping|dict)|not a mapping|step .* must|isinstance\\(.*dict\\)|def _parse_step|def parse_steps|def _step_from in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/loader.py"
+  - "grep def unpack_inner_steps|def unpack_steps|def _unpack|step_type_name|for step_name, cfg in|config = |cfg =  in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/utils.py"
+  - "grep resolve_slice_diff_range\\(|def _resolve_slice_inputs|\"diff\"\\]\\s*=|inputs\\[\"diff\"\\] in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep providerFailure|class Verdict|PASS = |CONCERNS = |FAIL = |UNKNOWN =  in /Users/manta/source/repos/manta/squadron/src/squadron/review"
+  - "grep reviewedSha|== \\[|frontmatter.*==|startswith\\(\"---|lines\\[|expected_lines|assert .*\\.splitlines\\(\\) in /Users/manta/source/repos/manta/squadron/tests/review/test_persistence.py"
+  - "grep _branch merge|op.: .merge|\"merge\" in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep _branch merge|op.: .merge|'op': 'merge'|op=.merge.|BranchOp\\.MERGE in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep merge in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_producer_only_executor.py"
+  - "grep merge in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_existing_keep.py"
+  - "grep def producer_only_definition|NON_PRODUCER_ACTIONS|PRODUCER_STEP|_is_producer|def _keep|def _producer in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep run_lock|RunLock|checkout_lock|acquire in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep if not result\\.success|not result\\.success|result\\.success is False|break$|return .*FAILED|ExecutionStatus\\.FAILED in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
+  - "grep _execute_step_once\\(|for inner_step|for body_step|for inner in|step_result.status is ExecutionStatus|if body_result|body_result\\.status in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
+  - "grep ^\\d+\\. \\[[ x]\\] \\*\\*\\((954|194)\\) in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/180-slices.pipeline-intelligence.md"
+  - "grep \\((954|194)\\) in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/180-slices.pipeline-intelligence.md"
+  - "grep frontmatter-gate|def frontmatter_gate|unknown (frontmatter )?key|extra=\"forbid\"|additionalProperties|allowed_keys|unexpected key in /Users/manta/source/repos/manta/squadron/src/squadron"
 sectionsInDocument: 37
 sectionsCovered: 37
 effort: xhigh
-turns: 92
-promptTokens: 10753518
-cachedTokens: 10433374
-cacheWriteTokens: 320040
-completionTokens: 176722
-durationSeconds: 741.6
-costUsd: 1.157376
+turns: 128
+promptTokens: 14881721
+cachedTokens: 14565138
+cacheWriteTokens: 316431
+completionTokens: 185681
+durationSeconds: 783.8
+costUsd: 1.350326
 costBasis: provider
 runId: run-20261229-p456-c3b3eb54
 squadronVersion: 0.26.10
@@ -134,110 +157,139 @@ findings:
   - id: F001
     severity: fail
     category: correctness
-    summary: "`.squadron.toml` is gitignored, so `checks.commands` never reaches a worktree"
-    location: ".gitignore:174-175"
+    summary: "A later revise round stamps a reviewed tree over files its diff excluded"
+    location: "src/squadron/pipeline/actions/review_rounds.py:202-204"
   - id: F002
-    severity: fail
+    severity: concern
     category: correctness
-    summary: "Template-hidden code files merge without review"
-    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:176"
-    conflictsWith: "project-documents/user/architecture/180-slices.pipeline-intelligence.md"
+    summary: "The first whole-slice review certifies files the reviewer was never shown"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:161"
   - id: F003
     severity: concern
-    category: architecture
-    summary: "`update` commits slice documents to the slice branch, against the architecture's commit rules"
-    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:280"
-    conflictsWith: "project-documents/user/architecture/180-arch.pipeline-intelligence.md"
+    category: proportionality
+    summary: "`reviewedTree` duplicates the existing range-end stamp, and the design never names the parser"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:159"
   - id: F004
     severity: concern
-    category: correctness
-    summary: "`merge` cannot commit the review file, so a fix round ends the run"
-    location: "src/squadron/pipeline/branch_ops.py:343-348"
+    category: under-specification
+    summary: "`_review` cannot tell a slice-resolved range from an explicit `diff`"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:160"
   - id: F005
     severity: concern
     category: correctness
-    summary: "The batch flag for failed checks contradicts `_flag_kind`"
-    location: "src/squadron/pipeline/executor.py:2687-2705"
+    summary: "The \"no unreviewed files\" skip would reach `_unreviewed_round`, which saves a file"
+    location: "src/squadron/pipeline/actions/review.py:383-395"
   - id: F006
     severity: concern
     category: under-specification
-    summary: "The difference plan's `whole_range` and the review dispatch are unspecified"
-    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:170"
+    summary: "\"The accepted findings are closed\" has no mechanism, and the acceptance is recorded only in the file"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:301"
   - id: F007
     severity: concern
-    category: under-specification
-    summary: "The implement-plan loop example omits `slice: \"{slice.index}\"` on the branch steps"
-    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:269-272"
+    category: proportionality
+    summary: "D7 presents the existing `--decision accept` stamp as new work"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:300"
   - id: F008
     severity: concern
-    category: test-coverage
-    summary: "The shared-body test cannot find `merge` inside the loop, and the test table does not say so"
-    location: "tests/pipeline/test_builtin_pipelines.py:213-220"
+    category: under-specification
+    summary: "The typed reader for `checks.commands` cannot tell which file a list came from"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:206"
   - id: F009
     severity: concern
-    category: test-coverage
-    summary: "An existing prompt-renderer test pins the merge command and is not in the test table"
-    location: "tests/pipeline/test_prompt_renderer.py:351"
+    category: under-specification
+    summary: "The gate's locator for the code review file is not specified"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:242"
   - id: F010
     severity: concern
-    category: failure-modes
-    summary: "The failure table misses new git and config error paths"
-    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:313-326"
+    category: architecture
+    summary: "`merge` and `update` commit the review file, which departs from the architecture's commit-scoping rule"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:284"
+    conflictsWith: "project-documents/user/architecture/180-arch.pipeline-intelligence.md"
   - id: F011
     severity: concern
-    category: failure-modes
-    summary: "The prompt-only path has no stated handling for failing checks"
-    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:311"
+    category: error-handling
+    summary: "A refused review-file commit has no failure row, and the gate that refuses it is unverified"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md#failure-modes"
   - id: F012
     severity: concern
-    category: proportionality
-    summary: "Scope to cut or defer"
-    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:332"
+    category: correctness
+    summary: "A `feedback: merge` reply also goes through `record_answers`"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:283"
   - id: F013
-    severity: note
-    category: existing-code
-    summary: "D7 says the acceptance stamp \"changes nothing else\"; it also sets `dateUpdated`"
-    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:297"
+    severity: concern
+    category: dry
+    summary: "The binding rule would exist in six places, not one"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:488"
   - id: F014
     severity: note
-    category: existing-code
-    summary: "`accept` should reuse `LoopCondition` rather than a second verdict table"
-    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:240"
+    category: under-specification
+    summary: "The single-slice outcome of a catch-up conflict is not stated"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:288"
   - id: F015
     severity: note
-    category: existing-code
-    summary: "`devlog.py` imports `DEVLOG_FILE` from `commit_plan`"
-    location: "src/squadron/pipeline/actions/devlog.py:12"
+    category: test-coverage
+    summary: "Walkthrough step 5 does not match D1's comparison"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:413"
   - id: F016
     severity: note
-    category: failure-modes
-    summary: "An accept that cannot be stamped still stands in run state, but the gate reads the file"
-    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:300"
+    category: test-coverage
+    summary: "Walkthrough step 7 cannot be verified in this slice"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:424-428"
   - id: F017
     severity: note
-    category: scope
-    summary: "D1 excludes executable research scripts along with documents"
-    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:155"
+    category: error-handling
+    summary: "The snapshot's index copy raises a different error from the one the failure table names"
+    location: "src/squadron/review/git_utils.py:773"
   - id: F018
     severity: note
-    category: test-coverage
-    summary: "Missing test-case lines for rare cases"
-    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:422-446"
+    category: proportionality
+    summary: "A dirty tree is refused after the checks and the review have already run"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:446"
   - id: F019
-    severity: pass
-    category: existing-code
-    summary: "The named code interfaces exist as described"
-    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:74-80"
+    severity: note
+    category: under-specification
+    summary: "`DOCS_ROOT` and the `DEVLOG_FILE` importer are not named"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:156"
   - id: F020
+    severity: note
+    category: correctness
+    summary: "Changing `latest_review` reaches more callers than the design lists"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:292"
+  - id: F021
+    severity: note
+    category: under-specification
+    summary: "Two smaller interface gaps"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:111"
+  - id: F022
+    severity: note
+    category: correctness
+    summary: "An empty slice branch can read as already merged"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:248"
+  - id: F023
+    severity: pass
+    category: alignment
+    summary: "Grammar matches the architecture"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md#technical-decisions"
+  - id: F024
+    severity: pass
+    category: alignment
+    summary: "Scope and dependencies match the 204 plan entry"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md#technical-scope"
+  - id: F025
+    severity: pass
+    category: architecture
+    summary: "Dependency directions hold"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md#component-structure"
+  - id: F026
+    severity: pass
+    category: test-coverage
+    summary: "The test table names files that exist, with the edits they need"
+    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md#technical-requirements"
+  - id: F027
     severity: pass
     category: correctness
-    summary: "Earlier loop rounds stay visible to a later step, so a clean P6 run can make one round"
-    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:343"
-  - id: F021
-    severity: pass
-    category: existing-code
-    summary: "The five pipelines have the merge positions and params the design names"
-    location: "project-documents/user/slices/204-slice.merge-only-code-that-was-reviewed-and-checked.md:276"
+    summary: "A failed check does not end the round"
+    location: "src/squadron/pipeline/executor.py:2267-2269"
 ---
 
 # Review: slice — slice 204
@@ -247,114 +299,133 @@ findings:
 
 ## Findings
 
-### [FAIL] `.squadron.toml` is gitignored, so `checks.commands` never reaches a worktree
+### [FAIL] A later revise round stamps a reviewed tree over files its diff excluded
 
-The design says `.squadron.toml` "is committed and therefore the same in every worktree" (design line 185) and that a slice weakening it "changes a code file, so the change is in the diff" (line 203). In this repo, `.gitignore` lists `.squadron.toml` under "Per-developer squadron project config". `.git/index` has no entry for it; a control search found `DEVLOG.md` and `.gitignore`. Linked worktrees are real here (`branch_ops.py:158-176` registers them), and a new worktree or clone does not get ignored files. So in that checkout `checks.commands` is absent, the run reports `not_configured`, and the merge goes through with only a WARNING (line 205). An edit to the file never appears in any diff, so D1 and D2 never see it either. Fix: store `checks.commands` in a tracked file, un-ignoring `.squadron.toml` or choosing another committed path, and list that `.gitignore` change in Component Structure.
+Design lines 159-160 say a later round writes `reviewedTree` at its range end when the earlier result has one, and call that "the review covered the whole slice." It does not. `resolve_round` builds the round's reviewable files with the template's `diff_exclude_patterns` (review_rounds.py:202-204), and the code template excludes `*.md`, `*.yaml`, `*.toml`, `*.json` and more (src/squadron/data/templates/code.yaml:110-123). A revise round that edits `pyproject.toml` or a YAML config reviews none of it, yet its stamp names a tree that contains it. The merge loop's unreviewed set is then empty, and the merge commit's `Reviewed:` line covers code nobody read. Design line 156 is also wrong: it says `diff_exclude_patterns` only decides "what the reviewer is not shown", but the same list decides what a round measures. Fix: a later round stamps its range end only when no excluded path differs between the earlier reviewed tree and this one. Otherwise it keeps the earlier tree, so D2 sees the difference. Add a Test Cases line: a revise round edits `pyproject.toml`, and the merge loop reviews it before merging.
 
-### [FAIL] Template-hidden code files merge without review
+### [CONCERN] The first whole-slice review certifies files the reviewer was never shown
 
-Overview line 39 promises that every code file the branch brings to the target is as the last review read it. D1 (line 155) defines a code file as anything outside `project-documents/` and `DEVLOG.md`. Row 2 of the D2 table (line 176) instead skips the review when only `*.md`, `*.yaml`, `*.toml` or lock files changed. Those patterns come from the reviewer's exclusion list (`src/squadron/data/templates/code.yaml:110-123`, which also covers `*.yml`, `*.json` and `*.lock`). That list includes the pipeline definitions the run executes (`src/squadron/data/pipelines/*.yaml`) and `.squadron.toml` itself. Line 203 says a weakened `.squadron.toml` "is in the diff", but row 2 would merge that change unreviewed. Plan entry 204 item (c) excludes only `project-documents/` and `DEVLOG.md`, and says the difference is reviewed. Fix: the merge's unreviewed set uses the D1 code-file set. The reviewer's exclusion list applies only to what the reviewer is shown, which D1 already states for `round_exclusions()`.
+Line 161 accepts that the first review's tree covers the types its template leaves out. The reviewer never sees them (code.yaml:110-123; the same list narrows the first-review instructions in review/builders/code.py:127). A `pyproject.toml` added by the implement step would merge with a `Reviewed:` line and no reader. Overview line 39 ("Every code file ... is as it was when the last code review ran, and that review's verdict is good enough") reads as stronger than that. Either state the trade-off in the Overview, or have the first review record the excluded paths it did not show, so the gate treats them as unreviewed.
 
-### [CONCERN] `update` commits slice documents to the slice branch, against the architecture's commit rules
+### [CONCERN] `reviewedTree` duplicates the existing range-end stamp, and the design never names the parser
 
-Architecture line 59 says planning commits land on the target. Line 64 says commits stage only what the step produced, except code on its own slice branch. Line 280 has `update` commit "this slice's own documents (names starting with `{index}-` under `project-documents/user/`)". Those are planning documents that `update` did not produce. Fix: `update` commits code only. Each loop step that writes a document commits it, for example with a `commit` step in the loop. Anything else dirty still stops the run, as the design says.
+`stamp_range_end` already records the range end as `review_range_end` (src/squadron/pipeline/actions/review_rounds.py:89-110). It parses the end with `range_end()` (src/squadron/review/rounds/changed_lines.py:136-140), which handles `a..b` and `a...b`. `resolve_slice_diff_range` returns three shapes: `merge_base..snapshot` (src/squadron/review/git_utils.py:845), `merge_base...branch` (:846) and `merge^1..merge^2` (:871). The design's "right side of the review's range" needs `range_end()`, and the design does not say so. Deriving the tree from the stamped `review_range_end` would be wrong, because that stamp is written after the review (review.py:766, 813, 861), while D1 requires the tree at resolution time. The lighter option is one helper that takes the tree at resolution from `range_end()`, called from both `ReviewAction._review` and `sq review code`, with no parallel stamp path.
 
-### [CONCERN] `merge` cannot commit the review file, so a fix round ends the run
+### [CONCERN] `_review` cannot tell a slice-resolved range from an explicit `diff`
 
-The data flow says `merge` commits the review file (design line 130; line 280). But `merge_slice_branch` refuses any dirty tree before it does anything else (`branch_ops.py:343-348`). `BranchAction.execute` catches only `MergeFailedError`, `NoDesignFileError` and `SliceNotInPlanError` (`pipeline/actions/branch.py:91-99`), so the `GitEnvironmentError` escapes and ends the run. Any round whose difference review writes a file hits this, including the "first round fails its checks, second passes" case (Test Cases, line 438) and functional requirement 2 (line 344). The design's `merge_slice_branch` changes (line 100) do not mention this check. Fix: have the loop commit the review file after the review, as `revise-code` does with `commit_each_iteration`. That keeps `merge` a pure merge and matches architecture line 64. Otherwise, name the new order: commit, then gate, then the dirty check.
+Line 159 says the tree is taken "in `ReviewAction._review` ... when the range is resolved." The pipeline does not resolve the range there. `_diff_range` calls `resolve_slice_diff_range` inside template-input resolution (src/squadron/review/template_inputs.py:52-54), reached through `_resolve_slice_inputs` (src/squadron/pipeline/actions/review.py:339-341, 1113-1132). `_review` receives only `inputs["diff"]`, the same whether it came from the slice or from a step's explicit `diff`. Line 160 needs a stated test, for example "slice resolved and no `diff` in params". Without it an explicit `diff` on a slice review gets the whole-slice key, which is the case line 160 exists to prevent.
 
-### [CONCERN] The batch flag for failed checks contradicts `_flag_kind`
+### [CONCERN] The "no unreviewed files" skip would reach `_unreviewed_round`, which saves a file
 
-Design line 287 says failed checks are flagged `step_failed`. `_flag_kind` returns `REVIEW_UNRESOLVED` for any exhausted loop before it looks at what failed (line 2701). Only a failed `branch` action is special-cased, so an exhausted merge loop whose last failure was checks is flagged `review_unresolved`. Either the design names the change to `_flag_kind` or line 287 changes.
+Design line 179 says the no-unreviewed case is "skipped, no file written." With `round_scope: unreviewed`, the plan is a later round with an empty `reviewable_files`. `_review` then takes the existing 954 path, `_unreviewed_round` (review.py:383-395), which calls `_save_part` (review.py:856) and re-derives the verdict with carried findings. That overwrites the saved review. If the new file carries no `pmAccepted`, an accepted FAIL on unchanged code is re-judged and refused. The skip has to return before any save, and the design should name that bypass. The `_unreviewed_round` path is the one this scope must not reuse.
 
-### [CONCERN] The difference plan's `whole_range` and the review dispatch are unspecified
+### [CONCERN] "The accepted findings are closed" has no mechanism, and the acceptance is recorded only in the file
 
-Line 170 says the difference review builds its own `RoundPlan`, but not its `whole_range`, which is a required field (`pipeline/actions/review_rounds.py:119-131`). Two existing consumers read it. `finish_later_round` gates on `plan.whole_range` (`review_round_finish.py:135`), and `_stamp_range_end` stamps `review_range_end` from `round_plan.whole_range` (`actions/review.py:880-885`), so it must end at B. Also, `_review` resolves a round only for `RoundScope.CHANGES` (`actions/review.py:354-358`). The `UNREVIEWED` path needs its own branch that bypasses `resolve_round` and `require_diff`. The design should state both.
+`later_round_inputs` carries concern-or-above findings from `plan.earlier` (src/squadron/pipeline/actions/review_rounds.py:146), and `finish_later_round` composes the carried findings (src/squadron/pipeline/actions/review_round_finish.py:107-149). `plan.earlier` is the run-state `ActionResult`. The acceptance writes `pmAccepted` only to the file (src/squadron/pipeline/loop_accept.py:54), so nothing in run state says the findings were accepted. The difference review would therefore still carry the accepted FAIL findings, and its verdict would not come "from the difference alone." Name the field the carry step reads and the point where accepted findings are dropped. Add a Test Cases line for it.
 
-### [CONCERN] The implement-plan loop example omits `slice: "{slice.index}"` on the branch steps
+### [CONCERN] D7 presents the existing `--decision accept` stamp as new work
 
-In `implement-plan` the item is `as: slice` (`implement-plan.yaml:18`), and every branch and review step there passes `slice: "{slice.index}"` (lines 25, 29, 52, 54). The default `{slice}` (`steps/branch.py:14`) would resolve to the item, not its index. The D6 example has no `slice:` on `branch: update` or `branch: merge`. Line 276 mentions `slice:` only for the review. The design should say the batch loop passes `slice: "{slice.index}"` on every slice-taking step.
+`--decision accept` already stamps `pmAccepted` and `dateUpdated` on the latest review's non-PASS files (src/squadron/pipeline/loop_accept.py:30-71). It is called from executor.py:1665 and 2138, committed by `_commit_decision_accept` (executor.py:2009-2035), and covered by tests/pipeline/test_loop_accept.py:125. The design should reuse `record_decision_accept` and state only the delta: a loop that waits on `action.success` does not complete on accept. Today `_loop_accept_decision_result` completes every loop (executor.py:1374-1389). As written the design would reimplement the stamp.
 
-### [CONCERN] The shared-body test cannot find `merge` inside the loop, and the test table does not say so
+### [CONCERN] The typed reader for `checks.commands` cannot tell which file a list came from
 
-`_enter_through_merge` finds the merge by scanning top-level steps (line 219). `_batch_body()` does the same for `implement-plan`. Once `branch: merge` moves into a loop, `next(...)` raises `StopIteration` in all five parametrized cases (lines 245-251). Design line 337 says this test "covers the merge loop", but it will not without a helper change. The test table row at design line 364 does not mention the helper.
+`load_config` merges defaults, the user file and the project file into one dict (src/squadron/config/manager.py:88-108). A reader given the merged value cannot say whether a list came from `~/.config` or `.squadron.toml`, so "a list in the user file is an error" has no mechanism. The reader has to read `user_config_path()` and `project_config_path(cwd)` itself. The git-ignored-file rule (line 200; Test Cases line 445) names no git call and has no failure-table row. `get_typed_config` has overloads only for bool, int, float and str (manager.py:118-126), so a list reader needs its own overload or function. The claim that `sq config set` refuses a list with "Unsupported config type" checks out (manager.py:85).
 
-### [CONCERN] An existing prompt-renderer test pins the merge command and is not in the test table
+### [CONCERN] The gate's locator for the code review file is not specified
 
-The test asserts `sq _branch merge --slice 105` (line 351) and `["sq _branch merge --slice 152"]` (line 374). Once `sq _branch merge` requires `--accept` (D5, D9), both change. The file is absent from the table at design lines 358-366.
+The gate runs in `merge_slice_branch`, outside the review action, and must find the slice's code review file. Files are named `<index>-review.code.<slug>.md` under `project-documents/user/reviews/`. The design does not say how the gate finds the file (a run-state path, or a glob on index and slug), which file wins if more than one matches, or how a provider-failure file is recognized (`providerFailure: true`, src/squadron/review/persistence.py:532; read in saved_review.py:73). Name the locator and the fields it reads.
 
-### [CONCERN] The failure table misses new git and config error paths
+### [CONCERN] `merge` and `update` commit the review file, which departs from the architecture's commit-scoping rule
 
-`_snapshot_working_tree` raises `DiffRangeUnresolvedError` (`review/git_utils.py:763-787`). The checks action would take that snapshot before and after each run, and nothing in the design says how a failure is handled. `BranchAction` does not catch it (see the merge finding above). Invalid `checks.commands` raises `ValueError` (line 202) with no row in the table. Test case line 435 expects "an error naming the key" but not whether it fails the item or ends the run. The synthetic tree build (D2, line 170) has no row either. Each needs a handling strategy and a signal.
+Architecture line 64 says "Commits stage only what the step produced, except code on its own slice branch." The review step produced the review file and its archives. `update` commits them and `merge` commits the file. Fixing it means either the review step commits its own file, which changes the review action's commit behaviour, or the architecture admits review files as a branch-step exception. Either changes a contract, so the tag is set.
 
-### [CONCERN] The prompt-only path has no stated handling for failing checks
+### [CONCERN] A refused review-file commit has no failure row, and the gate that refuses it is unverified
 
-D9 renders `update`, `sq _checks` and `sq _branch merge --accept` once and leaves out the fix dispatch. It does not say what the rendered run does when `sq _checks` fails: the exit code, whether the run stops, or what the executing agent is told to do. Failing checks happen in normal use, so this path needs an explicit line.
+`.githooks/pre-commit` runs `sq events fire commit` on every staged `*.md` and exits non-zero on failure (.githooks/pre-commit:27-38). The default action is `squadron.frontmatter-gate`, which calls `cf validate frontmatter` (src/squadron/events/builtin/frontmatter_gate.py). The `merge` and `update` steps commit markdown, so a refusal is a real outcome, and the failure table has no row for it. Executor precedent is to fail the loop (executor.py:2020-2035). Add a row and a Test Cases line. Whether CF accepts a new `reviewedTree` key is unverified here: `reviewedSha` already passes this gate, which suggests a new key will too.
 
-### [CONCERN] Scope to cut or defer
+### [CONCERN] A `feedback: merge` reply also goes through `record_answers`
 
-- **Line 332, `reviewedTree` in `sq review show --json`:** no consumer is named in this design or in plan entry 204. The walkthrough reads the file directly. Cut it.
-- **Lines 201 and 436, `sq config set` for list values and the `--project`-only refusal:** the walkthrough edits `.squadron.toml` by hand. Keep the typed reader and let `set` fail with the existing "Unsupported config type" error (`config/manager.py:85`).
-- **Line 289, the history note about 180-arch naming this slice:** this restates another document.
-- **Lines 322 and 325, "as today" rows:** these describe existing behavior. Keep only the rows that differ.
+`executor.py:1310-1315` calls `record_answers` after every successful dispatch that has a `feedback` key. `record_answers` parses the reply against the latest review's findings and writes an outcome record (src/squadron/pipeline/actions/review_outcomes.py:105-130). A merge-fix reply would be recorded as answers to review findings, and the unanswered-finding warning would fire when the fix answered a failed check instead. Exclude `feedback: merge` in that branch, or state that recording is intended.
 
-Keep D9. Without prompt-only rendering, prompt-only runs would lose the merge entirely.
+### [CONCERN] The binding rule would exist in six places, not one
 
-### [NOTE] D7 says the acceptance stamp "changes nothing else"; it also sets `dateUpdated`
+Line 488 says the merge feedback text "is one constant, not a copy in each pipeline." The revise rule is already inline in five pipelines (for example src/squadron/data/pipelines/P6.yaml:46; the same text is in P56, P456, implement and implement-plan). The design adds a sixth copy in code and leaves the five YAML copies alone. Either move the revise rule into one constant that both the YAML revise steps and `feedback: merge` read, or say the copies stay and why.
 
-`stamp_pm_acceptance` calls `update_frontmatter(..., today=stamp)` (`pipeline/loop_accept.py:54`). That function also stamps `dateUpdated` (`documents/frontmatter.py:146-152`). It also skips files whose verdict is PASS (`loop_accept.py:51-52`). Reword the claim.
+### [NOTE] The single-slice outcome of a catch-up conflict is not stated
 
-### [NOTE] `accept` should reuse `LoopCondition` rather than a second verdict table
+Rule 2 ends the loop "as a failed dispatch does." For P6 and the other single-slice pipelines, the design does not say whether the run pauses or fails, or what the operator does next. A Test Cases line would settle it.
 
-`LoopCondition.met_by_verdict` (`pipeline/loop_config.py:31-41`) is documented as the single definition of the verdict sets. It raises for `action.success`. Say the gate uses it, and that `accept` must be a verdict threshold (line 278 should say so).
+### [NOTE] Walkthrough step 5 does not match D1's comparison
 
-### [NOTE] `devlog.py` imports `DEVLOG_FILE` from `commit_plan`
+D1 says the comparison uses `--no-renames` (line 155). The walkthrough's `git diff --name-only` does not, so a rename shows only the new name. Add `--no-renames` so the check matches the rule.
 
-The name keeps resolving after the move, because `commit_plan` still imports it. The design should say whether devlog moves to `code_content.py`. Interfaces Required also omits the `DOCS_ROOT` import from `integrations/context_forge.py` that `code_content.py` will need.
+### [NOTE] Walkthrough step 7 cannot be verified in this slice
 
-### [NOTE] An accept that cannot be stamped still stands in run state, but the gate reads the file
+The design says this happens in a later run. Keep it as a deferred check, not a success criterion of 204.
 
-`stamp_pm_acceptance` logs a WARNING and skips an unreadable file, and its docstring says the accept "still stands in run state" (`loop_accept.py:30-36`). The gate reads the file, so the merge refuses. The design should say the run then pauses rather than merges. This is an edge case.
+### [NOTE] The snapshot's index copy raises a different error from the one the failure table names
 
-### [NOTE] D1 excludes executable research scripts along with documents
+`_snapshot_working_tree` calls `shutil.copyfile` on the real index before any git command runs. A missing index raises `FileNotFoundError`, not `DiffRangeUnresolvedError`, so the row at design line 330 does not hold for that case.
 
-`project-documents/` holds `.py` and `.sh` files, for example under `user/reference/review-recall-results/`. Plan entry 204 sets the exclusion, so the choice is correct. D1 should say these scripts are not product code the gate protects.
+### [NOTE] A dirty tree is refused after the checks and the review have already run
 
-### [NOTE] Missing test-case lines for rare cases
+Stray planning documents are refused at the `merge` step (branch_ops.py:343-348), after the checks and review have spent money. Moving that check into `update`, ahead of the spend, costs nothing and avoids the wasted round.
 
-Not listed: a check command that times out (D3), one that cannot start (D4), `accept` missing on a merge (line 278), and a failed `pmAccepted` stamp. Each is unlikely in normal use. A line each would cover them.
+### [NOTE] `DOCS_ROOT` and the `DEVLOG_FILE` importer are not named
 
-### [PASS] The named code interfaces exist as described
+`DOCS_ROOT` lives in `squadron.integrations.context_forge` (src/squadron/integrations/context_forge.py:22), which the design does not name. `DEVLOG_FILE` is also imported by `src/squadron/pipeline/actions/devlog.py:12` from `commit_plan`. The design lists only `commit_plan.py` (line 103). Keep a re-export or update the import.
 
-`_snapshot_working_tree` (one caller), `resolve_slice_diff_range`, `_find_merge_commit`, `RoundPlan`, `later_round_inputs`, `finish_later_round`, `_catch_up`, `_require_checked_tasks`, `merge_slice_branch`, `DEVLOG_FILE`, `round_exclusions`, `RoundScope`, `BranchFailure`, `pmAccepted`, `providerFailure` and `reviewedSha` all exist. `SubprocessRunner` is a bounded, process-group-killing runner that raises distinct errors for a missing program and a timeout, and returns no output on timeout (`core/process_runner.py:102-167`), which matches D3.
+### [NOTE] Changing `latest_review` reaches more callers than the design lists
 
-### [PASS] Earlier loop rounds stay visible to a later step, so a clean P6 run can make one round
+`latest_review` (src/squadron/pipeline/actions/review_outputs.py:64) is also called from `loop_accept.py:67`, `review_rounds.py:194`, `review_outcomes.py:110`, `dispatch.py:1134` and `executor.py:2147`. Each sees a skipped review once the skip check is added. The design should list them and confirm each is fine with that.
 
-`prior_outputs` carries every earlier round's results into later steps (`executor.py:815-824`), so the merge loop's first round sees the revise loop's review. A 954 later round with no earlier review falls back to a whole review with a WARNING (`review_rounds.py:154-162`), as line 336 says.
+### [NOTE] Two smaller interface gaps
 
-### [PASS] The five pipelines have the merge positions and params the design names
+`cli/commands/branch_run.py:73-74` (`_describe`) matches only ENTER and MERGE, so `update` needs a case. The design does not say whether `--accept` is required on `sq _branch merge`. Also, the frontmatter `interfaces: []` (line 10) conflicts with the two items under "Provides to Other Slices".
 
-The merge is the last step before the summary in P6, and before `devlog` or summary elsewhere. `review-model` is used in P6, `implement` and `implement-plan`; `code-review-model` in P56 and P456. `implement-plan`'s revise loop uses `on_exhaust: fail`. The `accept-threshold` and `merge` params exist in all five.
+### [NOTE] An empty slice branch can read as already merged
+
+`merge_slice_branch`'s already-merged test is `_is_ancestor(branch, target)` (src/squadron/pipeline/branch_ops.py:339-340), which is also true for a branch with no commits of its own once the target has moved past it. The review would normally fail first on that branch (review/git_utils.py:873-877), so this is probably unreachable, but the gate would then report "merged without review" for a branch that was never merged.
+
+### [PASS] Grammar matches the architecture
+
+The `checks:` step, `branch: { op: update }`, `accept` on merge, `round_scope: unreviewed`, `feedback: merge` and `when` on `loop:` all match architecture line 53. The merge loop matches the architecture's "merge through a loop" (line 51). The 954-owned later-round machinery is reused, not duplicated, apart from the points above.
+
+### [PASS] Scope and dependencies match the 204 plan entry
+
+Plan entry 204 (`180-slices.pipeline-intelligence.md:71`) asks for the reviewed-tree record, the check step with records, the merge comparison, the excluded paths, the PM-acceptance rule and the resume behaviour. Each is covered by a decision. Dependencies 196, 197 and 954 match the plan entry. The design adds nothing beyond the grammar the architecture already lists.
+
+### [PASS] Dependency directions hold
+
+Moving `DEVLOG_FILE` into `review/code_content.py` keeps `review/` from importing `pipeline/`. Importing `DOCS_ROOT` from `integrations` has precedent (src/squadron/review/persistence.py:18, review_client.py:25).
+
+### [PASS] The test table names files that exist, with the edits they need
+
+Every listed test file exists. `_enter_through_merge` (tests/pipeline/test_builtin_pipelines.py:213-220) does search only top-level steps, so it does need the change the design lists. `test_prompt_renderer.py:351` and `:374` pin the two merge commands the design names.
+
+### [PASS] A failed check does not end the round
+
+The loop body stops only on a failed dispatch. Any other failed inner step "is transient and the round continues." D6's "a failed check does not end the round" therefore holds, though no rule in D6 states it.
 
 ### Run Digest
 
-- Response length: 29353 chars
+- Response length: 36854 chars
 - Response is newline-free: no
-- Tool calls made: 91
-- Tool calls failed: 0
+- Tool calls made: 127
+- Tool calls failed: 1
 - Stop reason: end_turn
 - Output budget: backend default
 - System prompt: preset+append
 - Settings sources: none
 - Reasoning characters: 0
 - Effort: xhigh
-- Turns: 92
-- Tokens — prompt / cached / cache write / completion / reasoning: 10753518 / 10433374 / 320040 / 176722 / not computed
-- Duration: 741.6 s
-- Cost: $1.16 (provider)
+- Turns: 128
+- Tokens — prompt / cached / cache write / completion / reasoning: 14881721 / 14565138 / 316431 / 185681 / not computed
+- Duration: 783.8 s
+- Cost: $1.35 (provider)
 - `## Summary` located: yes
 - `## Findings` located: yes
-- Finding-shaped matches — whole response: 21
+- Finding-shaped matches — whole response: 27
 - Finding-shaped matches — inside fences: 0
-- Finding-shaped matches — in findings section: 21
-- Finding-shaped matches — surviving validation: 21
+- Finding-shaped matches — in findings section: 27
+- Finding-shaped matches — surviving validation: 27
