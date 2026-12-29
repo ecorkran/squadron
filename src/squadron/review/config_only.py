@@ -2,7 +2,7 @@
 
 The ``code`` template hides config files, so a change made only of them (a CI workflow, a
 dependency pin) would leave its reviewer nothing. Such a change is reviewed for its config
-files; lockfiles, documents, data and images stay hidden.
+files; lockfiles, documents and images stay hidden.
 """
 
 from __future__ import annotations
@@ -16,6 +16,9 @@ from squadron.review.templates import ReviewTemplate
 
 _logger = logging.getLogger(__name__)
 
+#: Lockfiles named like config files. The ``*`` also matches directories.
+LOCKFILE_PATTERNS = ("*package-lock.json", "*npm-shrinkwrap.json", "*pnpm-lock.yaml")
+
 
 def template_for_config_only(template: ReviewTemplate, diff: str, cwd: str) -> ReviewTemplate:
     """A copy of ``template`` that shows config files, when they are all ``diff`` has to review.
@@ -26,7 +29,7 @@ def template_for_config_only(template: ReviewTemplate, diff: str, cwd: str) -> R
     patterns = template.diff_exclude_patterns
     if not patterns or changed_paths(diff, cwd, patterns) != []:
         return template
-    narrowed = command_exclusions(patterns, exclude_docs=False)
+    narrowed = [*command_exclusions(patterns, exclude_docs=False), *LOCKFILE_PATTERNS]
     config_files = changed_paths(diff, cwd, narrowed)
     if not config_files:
         return template

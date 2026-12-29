@@ -449,7 +449,10 @@ def test_a_config_only_pull_request_is_reviewed_for_its_config(
     pr_review_repo: Path,
 ) -> None:
     """A CI and dependency change was refused: the template hides every file in it."""
-    _pull_request_changes(pr_review_repo, "ci.yml", "pyproject.toml", "uv.lock", "CHANGELOG.md")
+    lockfiles = ("uv.lock", "package-lock.json", "web/package-lock.json", "web/pnpm-lock.yaml")
+    _pull_request_changes(
+        pr_review_repo, "ci.yml", "pyproject.toml", "web/package.json", "CHANGELOG.md", *lockfiles
+    )
     _arm(patched_host)
 
     result = cli_runner.invoke(app, [*_PARITY_BASE, "--no-save"])
@@ -462,10 +465,10 @@ def test_a_config_only_pull_request_is_reviewed_for_its_config(
     # The prompt's git command and the reviewer's diff must leave out the same files.
     assert args[1]["diff_exclude_patterns"].split(",") == hidden
     shown = changed_paths(args[1]["diff"], str(pr_review_repo), hidden)
-    assert shown == ["ci.yml", "pyproject.toml"]
+    assert shown == ["ci.yml", "pyproject.toml", "web/package.json"]
 
 
-@pytest.mark.parametrize("changed", ["notes.md", "uv.lock"])
+@pytest.mark.parametrize("changed", ["notes.md", "uv.lock", "package-lock.json"])
 def test_a_command_recipe_makes_no_call_for_a_diff_with_nothing_to_review(
     cli_runner: CliRunner,
     patched_host: dict[str, object],
