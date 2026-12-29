@@ -11,7 +11,7 @@ from tests.docs.doc_examples import extract_examples, parse_example
 
 _TEXT = (Path(__file__).resolve().parents[2] / OVERVIEW_PAGE).read_text(encoding="utf-8")
 
-_MAX_WORDS = 1260
+_MAX_WORDS = 1330
 _SECTIONS = [
     "What squadron is",
     "When to use it",

@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `P6`, `P56`, `P456`, `implement` and `implement-plan` get what a merge lacks before they give up: they bring the target in, run the checks, review only the code no review has read, and send failed checks and findings to a fix. `merge-attempts` (3) limits the rounds. When they run out the target is unchanged, and the run pauses or the batch item is flagged. See [docs/PIPELINES.md](docs/PIPELINES.md#the-merge-loop).
 - The merge commit says what it was based on: the review's verdict, how many checks passed, and the code each one saw.
 - For your own pipelines: a `checks` step, `branch: { op: update }`, `round_scope: unreviewed` on a review, `feedback: merge` on a dispatch, and `when` on a `loop`.
+- Agents and scripts can see why the checks hold a merge: `sq runs wait --json` and the MCP server's `check_run` have a `checks` key with each command's result and the output of a failed one. `/sq:monitor` acts on it, `sq doctor -v` says whether the project has checks, and `/sq:onboard` offers to set them up. How to set them up: [docs/PIPELINES.md](docs/PIPELINES.md#setting-up-the-checks).
 
 ### Changed
 - **Breaking for a custom pipeline that merges:** `branch: { op: merge }` needs `accept`, the lowest review verdict it takes, and the pipeline does not load without it. The merge is refused unless a `checks` step and a code review came before it. Copy the loop from [docs/PIPELINES.md](docs/PIPELINES.md#the-merge-loop).

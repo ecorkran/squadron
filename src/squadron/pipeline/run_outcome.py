@@ -12,14 +12,18 @@ import logging
 from pathlib import Path
 
 from squadron.pipeline.actions import ActionType
+from squadron.pipeline.actions.checks import STATUS_OUTPUT, command_results
 from squadron.pipeline.actions.review_outputs import ReviewOutputKey
 from squadron.pipeline.background_review import BackgroundReview, SavedReview
 from squadron.pipeline.batch_report import BatchReport
+from squadron.pipeline.branch_ops import BRANCH_OUTPUT
+from squadron.pipeline.checks import ChecksStatus, CommandResult
 from squadron.pipeline.convergence import severity_counts
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.failure_kind import (
     AGENT_TEXT_KEY,
 )
+from squadron.pipeline.models import SKIPPED_KEY
 from squadron.pipeline.owned_record import RecordKind
 from squadron.pipeline.pause_kind import (
     action_metadata,
@@ -50,7 +54,15 @@ from squadron.pipeline.steps import StepTypeName
 _logger = logging.getLogger(__name__)
 
 #: The keys whose text can come from a model, a document or a provider (481 D4).
-UNTRUSTED_TEXT = (*UNTRUSTED_PAUSE_TEXT, "failure.message", "failure.agent_text")
+UNTRUSTED_TEXT = (
+    *UNTRUSTED_PAUSE_TEXT,
+    "failure.message",
+    "failure.agent_text",
+    "checks.error",
+    "checks.commands",
+)
+#: ``checks.status`` when the commands could not be run at all.
+CHECKS_NOT_RUN = "not_run"
 #: A review never pauses and has no agent (484 D7).
 UNTRUSTED_REVIEW_TEXT = ("failure.message",)
 
@@ -100,6 +112,7 @@ def run_outcome(
         "resume_options": resume_options_document(state, resume),
         "unfinished_pause": unfinished_pause_document(state, resume, definition),
         "reviews": _reviews(state),
+        "checks": _checks(state),
         "untrusted_text": list(UNTRUSTED_TEXT),
     }
 
@@ -122,6 +135,7 @@ def _review_outcome(review: BackgroundReview, liveness: RunLiveness | None) -> d
         "resume_options": None,
         "unfinished_pause": None,
         "reviews": [_saved_review_entry(review, saved) for saved in review.reviews],
+        "checks": None,
         "untrusted_text": list(UNTRUSTED_REVIEW_TEXT),
     }
 
@@ -174,6 +188,64 @@ def _reviews(state: RunState) -> list[dict[str, object]]:
             round_number = first_round + offset if step.step_type == StepTypeName.LOOP else None
             found += [_review_entry(step, a, round_number) for a in actions if _is_review(a)]
     return found
+
+
+def _checks(state: RunState) -> dict[str, object] | None:
+    """What the project's check commands last did in the run; ``None`` when none were due.
+
+    A caller without a shell sees here why a merge was held, so a command that failed
+    comes with the end of its output. A batch checks several slices: the last one whose
+    latest checks did not pass comes ahead of any that passed.
+    """
+    latest: dict[str | None, dict[str, object]] = {}
+    branch: str | None = None  # of the slice in hand; its branch steps come before its checks
+    for step in state.completed_steps:
+        rounds = [*step.prior_round_results, step.action_results]
+        first_round = step.iteration - len(rounds) + 1
+        for offset, action in ((n, a) for n, actions in enumerate(rounds) for a in actions):
+            if action.get("action_type") == ActionType.BRANCH:
+                named = action_outputs(action).get(BRANCH_OUTPUT)
+                branch = named if isinstance(named, str) else branch
+            elif action.get("action_type") == ActionType.CHECKS and not _was_skipped(action):
+                round_number = first_round + offset if step.step_type == StepTypeName.LOOP else None
+                latest.pop(branch, None)  # so that the order is that of the latest checks
+                latest[branch] = _checks_entry(step, action, branch, round_number)
+    entries = list(latest.values())
+    held = [entry for entry in entries if entry["status"] != ChecksStatus.PASSED.value]
+    return next(reversed(held or entries), None)
+
+
+def _was_skipped(action: dict[str, object]) -> bool:
+    return bool(action_outputs(action).get(SKIPPED_KEY))
+
+
+def _checks_entry(
+    step: StepState, action: dict[str, object], branch: str | None, round_number: int | None
+) -> dict[str, object]:
+    outputs = action_outputs(action)
+    status = outputs.get(STATUS_OUTPUT)
+    if not isinstance(status, str):
+        status = CHECKS_NOT_RUN  # the error says why
+    elif action.get("success") is not True:
+        status = ChecksStatus.FAILED.value  # also when all passed but the record was not saved
+    error = action.get("error")
+    return {
+        "status": status,
+        "step": step.step_name,
+        "branch": branch,
+        "round": round_number,
+        "error": error if isinstance(error, str) else None,
+        "commands": [_command_entry(result) for result in command_results(outputs)],
+    }
+
+
+def _command_entry(result: CommandResult) -> dict[str, object]:
+    return {
+        "command": result.command,
+        "passed": result.passed,
+        "reason": None if result.passed else result.reason,
+        "output_tail": None if result.passed else result.output_tail,
+    }
 
 
 def _is_review(action: dict[str, object]) -> bool:

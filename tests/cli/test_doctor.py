@@ -228,3 +228,16 @@ def test_fix_hint_brackets_survive_rendering() -> None:
     with patch("squadron.cli.commands.doctor_checks.check_codex_provider", return_value=bracketed):
         result = runner.invoke(app, ["doctor", "-v"])
     assert "fix: install 'pkg[extra]'" in result.output
+
+
+def test_doctor_reports_an_unusable_checks_setting_without_verbose(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".squadron.toml").write_text('"checks.commands" = "pytest"\n')
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(app, ["doctor"])
+
+    assert result.exit_code == 1
+    assert "project checks" in result.output
+    assert "must be a list" in result.output

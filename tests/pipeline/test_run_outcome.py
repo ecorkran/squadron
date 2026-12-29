@@ -616,6 +616,7 @@ class TestReviewOutcome:
                     ("/r/b.md", "PASS", {"note": 2}),
                 )
             ],
+            "checks": None,
             "untrusted_text": ["failure.message"],
         }
 

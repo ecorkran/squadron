@@ -9,19 +9,18 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
-from typing import cast
 
 import typer
 
 from squadron.integrations.context_forge import ContextForgeClient
 from squadron.pipeline.actions.checks import (
-    COMMANDS_OUTPUT,
     NO_CHECKS_TEXT,
     REUSED_OUTPUT,
     ChecksAction,
+    command_results,
 )
 from squadron.pipeline.checks import CommandResult
-from squadron.pipeline.models import ActionContext, ActionResult
+from squadron.pipeline.models import ActionContext
 from squadron.pipeline.resolver import ModelResolver
 
 
@@ -39,7 +38,7 @@ def checks_run() -> None:
         cwd=os.getcwd(),
     )
     result = asyncio.run(ChecksAction().execute(context))
-    commands = _command_results(result)
+    commands = command_results(result.outputs)
     if not result.success:
         for command in commands:
             if not command.passed:
@@ -47,11 +46,6 @@ def checks_run() -> None:
         print(f"Error: {result.error}", file=sys.stderr)
         raise typer.Exit(code=1)
     print(_describe(commands, reused=result.outputs[REUSED_OUTPUT] is True))
-
-
-def _command_results(result: ActionResult) -> list[CommandResult]:
-    raw = cast("list[object]", result.outputs.get(COMMANDS_OUTPUT, []))
-    return [CommandResult.model_validate(item) for item in raw]
 
 
 def _failure_text(command: CommandResult) -> str:

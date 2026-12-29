@@ -263,7 +263,12 @@ class TestRunsListJson:
             listed_text = entries[run_id]["untrusted_text"]
             assert isinstance(listed_text, list)
             left_out = set(document["untrusted_text"]) - set(listed_text)  # type: ignore[arg-type]
-            assert left_out == {"failure.message", "failure.agent_text"}
+            assert left_out == {
+                "failure.message",
+                "failure.agent_text",
+                "checks.error",
+                "checks.commands",
+            }
 
         offered = {name: entries[run_id]["resume_options"] for name, run_id in ids.items()}
         assert offered.pop("until") is None

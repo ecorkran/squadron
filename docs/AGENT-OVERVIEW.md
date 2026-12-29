@@ -116,6 +116,7 @@ The first two return JSON with `run_id`; if `started` is false, `failure` says w
 - `agent_question`, `parent_conflict`: read `question`, then answer it
 - `not_converging`: accept; if `split_advised` is true, split the slice instead
 - `usage_limit`: resume after `resets_at`
+- `loop_exhausted` with `checks.status` `failed`: fix the code that `checks.commands` reports, commit it, resume. Accepting does not cover failed checks
 - Any other: read `reason`, `message`, `review_file` first
 
 ## Limits
@@ -126,7 +127,8 @@ The first two return JSON with `run_id`; if `started` is false, `failure` says w
 - Reviews and pipelines cost money or subscription allowance, and need a signed-in provider.
 - A CONCERNS review exits 0. Read the verdict, not the exit code.
 - Slice numbers need a project set up with Context Forge.
-- Implementing pipelines (`P6`, `P456`) merge the slice branch locally after its review, unless `-p merge=false`.
+- Implementing pipelines (`P6`, `P456`) merge the slice branch locally once its code is reviewed and the project's own checks pass, unless `-p merge=false`.
+- Those checks are the commands under `checks.commands` in the project's committed `.squadron.toml`. With none, unchecked code merges with a warning: offer to [set them up](https://github.com/ecorkran/squadron/blob/main/docs/PIPELINES.md#setting-up-the-checks).
 - `sq review pr` posts nothing without `--post`.
 - On macOS and Linux 6.12 or later, a Claude agent that squadron starts can stop only processes it started. `sudo` fails too, and on macOS so does a command that starts a sandbox (`swift build`). If a build needs those, ask the user, then `sq config set agent.confine_signals false --project`. Windows does not enforce this: stop only PIDs you started.
 - `bash`, for models that use squadron's own tools, is not sandboxed.

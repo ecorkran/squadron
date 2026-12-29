@@ -21,6 +21,7 @@ from squadron.cli.commands.doctor_checks import (
     CheckStatus,
     run_all_checks,
 )
+from squadron.config.manager import read_check_commands
 from squadron.review.git_utils import run_git
 
 _SECTION_ORDER = [
@@ -114,6 +115,14 @@ def _render_json(results: list[CheckResult], squadron_version: str) -> None:
     print(json.dumps(output, indent=2))
 
 
+def resolve_check_commands() -> list[str] | str:
+    """The project's check commands, or why its setting is unusable."""
+    try:
+        return read_check_commands()
+    except ValueError as exc:
+        return str(exc)  # doctor shows it as a row
+
+
 def resolve_git_hooks_path() -> str | None:
     """``core.hooksPath`` for the current repo, or None outside a git repo / on error.
 
@@ -149,7 +158,9 @@ def doctor(
     except PackageNotFoundError:
         squadron_version = "(dev install)"
 
-    results = run_all_checks(git_hooks_path=resolve_git_hooks_path())
+    results = run_all_checks(
+        git_hooks_path=resolve_git_hooks_path(), check_commands=resolve_check_commands()
+    )
     exit_code = 1 if any(r.status == CheckStatus.MISSING for r in results) else 0
 
     if json_output:
