@@ -16,10 +16,9 @@ import typer
 
 from squadron.integrations.context_forge import ContextForgeClient, ContextForgeError
 from squadron.pipeline.actions.branch import BranchAction
-from squadron.pipeline.branch_ops import SKIPPED_OUTPUT
 from squadron.pipeline.commit_plan import SLICE_PARAM
 from squadron.pipeline.git_ops import GitEnvironmentError
-from squadron.pipeline.models import ActionContext
+from squadron.pipeline.models import SKIPPED_KEY, ActionContext
 from squadron.pipeline.resolver import ModelResolver
 from squadron.pipeline.steps.branch import OP_PARAM, WHEN_PARAM, BranchOp
 
@@ -64,7 +63,7 @@ def branch_run(
 
 def _describe(op: BranchOp, outputs: dict[str, object]) -> str:
     """What the action did, for the harness to read."""
-    if outputs.get(SKIPPED_OUTPUT):
+    if outputs.get(SKIPPED_KEY):
         return f"skipped branch {op} (when is false)"
     match op:
         case BranchOp.ENTER:

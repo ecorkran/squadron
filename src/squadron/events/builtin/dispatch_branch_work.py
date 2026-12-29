@@ -13,10 +13,9 @@ import logging
 
 from squadron.events import EventType, register_event_action
 from squadron.events.contexts import EventContext, PostActionContext
-from squadron.pipeline.actions.dispatch import SKIPPED_KEY
 from squadron.pipeline.branch_ops import slice_facts
 from squadron.pipeline.git_ops import branch_work_count, parse_slice_index, read_integration_target
-from squadron.pipeline.models import ActionResult, ValidationError
+from squadron.pipeline.models import SKIPPED_KEY, ActionResult, ValidationError
 from squadron.pipeline.steps import StepTypeName
 from squadron.pipeline.text_tail import tail_text
 

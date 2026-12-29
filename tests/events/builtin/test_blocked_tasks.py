@@ -12,8 +12,7 @@ from squadron.events import EventType
 from squadron.events.builtin.blocked_tasks import BlockedTasksAction
 from squadron.events.contexts import PostActionContext
 from squadron.integrations.context_forge import ContextForgeError
-from squadron.pipeline.actions.dispatch import SKIPPED_KEY
-from squadron.pipeline.models import ActionResult
+from squadron.pipeline.models import SKIPPED_KEY, ActionResult
 
 _MODULE = "squadron.events.builtin.blocked_tasks"
 _REAL_BLOCKED_LINE = "> BLOCKED: no PyPI token for the judge-template review artifact ... PM asked"

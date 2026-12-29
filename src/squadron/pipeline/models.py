@@ -21,6 +21,10 @@ if TYPE_CHECKING:
 #: The value of a pipeline param that has no default: the caller must give one.
 REQUIRED_PARAM = "required"
 
+#: The ``outputs`` key of an action that succeeded without doing its work. Its value is
+#: truthy: the reason, or ``True``.
+SKIPPED_KEY = "skipped"
+
 
 @dataclass
 class ValidationError:

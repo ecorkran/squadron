@@ -183,12 +183,12 @@ usageByModel:
 
 ## Task 5 — One skip marker (D6)
 
-- [ ] **5.1 Implement**
-  - [ ] Move `SKIPPED_KEY` from `actions/dispatch.py` to `pipeline/models.py`. Replace `SKIPPED_OUTPUT` of
+- [x] **5.1 Implement**
+  - [x] Move `SKIPPED_KEY` from `actions/dispatch.py` to `pipeline/models.py`. Replace `SKIPPED_OUTPUT` of
         `branch_ops.py` with it. Update every importer
-  - [ ] `latest_review` in `actions/review_outputs.py` passes over a review result with a truthy marker
-- [ ] **5.2 Test in `tests/pipeline/actions/test_review_outputs.py`**
-  - [ ] A skipped review after a real one: the real one is returned. Only skipped ones: `None`
+  - [x] `latest_review` in `actions/review_outputs.py` passes over a review result with a truthy marker
+- [x] **5.2 Test in `tests/pipeline/actions/test_review_outputs.py`**
+  - [x] A skipped review after a real one: the real one is returned. Only skipped ones: `None`
 
 **Commit**: `refactor: use one skip marker for pipeline actions`
 

@@ -86,6 +86,7 @@ from squadron.pipeline.failure_kind import (
 from squadron.pipeline.git_ops import GitEnvironmentError
 from squadron.pipeline.models import (
     DISPATCH_MODEL_KEY,
+    SKIPPED_KEY,
     ActionContext,
     ActionResult,
     ValidationError,
@@ -389,9 +390,8 @@ class DispatchFeedback(StrEnum):
     REVIEW = "review"
 
 
-# Outputs a dispatch that kept its existing artifact carries. The artifact post-condition
+# ``SKIPPED_KEY`` values of a dispatch that kept its existing artifact. The artifact post-condition
 # and the revision stamp read them: the artifact exists by construction, so neither applies.
-SKIPPED_KEY = "skipped"
 SKIPPED_ARTIFACT_EXISTS = "artifact exists"
 SKIPPED_BRANCH_HAS_WORK = "branch has work"
 

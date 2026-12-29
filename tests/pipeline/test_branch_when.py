@@ -7,9 +7,9 @@ from unittest.mock import MagicMock
 import pytest
 
 from squadron.pipeline.actions.branch import BranchAction, parse_when
-from squadron.pipeline.branch_ops import MERGED_OUTPUT, SKIPPED_OUTPUT
+from squadron.pipeline.branch_ops import MERGED_OUTPUT
 from squadron.pipeline.loader import load_pipeline
-from squadron.pipeline.models import ActionContext, StepConfig
+from squadron.pipeline.models import SKIPPED_KEY, ActionContext, StepConfig
 from squadron.pipeline.prompt_renderer import (
     _render_branch,  # pyright: ignore[reportPrivateUsage]
 )
@@ -73,7 +73,7 @@ async def test_action_with_when_false_skips_without_touching_git() -> None:
     result = await BranchAction().execute(_context({"op": "merge", "slice": "105", "when": "false"}))
 
     assert result.success
-    assert result.outputs == {SKIPPED_OUTPUT: True}
+    assert result.outputs == {SKIPPED_KEY: True}
     assert MERGED_OUTPUT not in result.outputs
 
 

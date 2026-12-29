@@ -15,7 +15,6 @@ from squadron.pipeline.branch_ops import (
     BRANCH_OUTPUT,
     FAILURE_OUTPUT,
     MERGED_OUTPUT,
-    SKIPPED_OUTPUT,
     TARGET_OUTPUT,
     BranchFailure,
     MergeFailedError,
@@ -30,7 +29,7 @@ from squadron.pipeline.git_ops import (
     SliceNotInPlanError,
     parse_slice_index,
 )
-from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
+from squadron.pipeline.models import SKIPPED_KEY, ActionContext, ActionResult, ValidationError
 from squadron.pipeline.steps.branch import OP_PARAM, WHEN_PARAM, BranchOp
 
 _logger = logging.getLogger(__name__)
@@ -84,9 +83,7 @@ class BranchAction:
             return self._failure(str(exc))
         if not enabled:
             _logger.info("branch %s for slice %d skipped: when is false", op, slice_index)
-            return ActionResult(
-                success=True, action_type=self.action_type, outputs={SKIPPED_OUTPUT: True}
-            )
+            return ActionResult(success=True, action_type=self.action_type, outputs={SKIPPED_KEY: True})
 
         try:
             # git and cf run as subprocesses; keep them off the event loop.
