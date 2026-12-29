@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.11] - 20261229
+
 ### Added
 - A pipeline merges a slice only when its code is the code that was reviewed and your project's own checks passed on it. List the commands under `checks.commands` in the project's `.squadron.toml` and commit the file; `checks.timeout_s` (1800) bounds each one. A project without commands still merges, with a warning. See [docs/PIPELINES.md](docs/PIPELINES.md#checks).
 - `P6`, `P56`, `P456`, `implement` and `implement-plan` get what a merge lacks before they give up: they bring the target in, run the checks, review only the code no review has read, and send failed checks and findings to a fix. `merge-attempts` (3) limits the rounds. When they run out the target is unchanged, and the run pauses or the batch item is flagged. See [docs/PIPELINES.md](docs/PIPELINES.md#the-merge-loop).

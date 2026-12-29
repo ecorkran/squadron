@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261228
+dateUpdated: 20261229
 ---
 
 # Development Log
@@ -10,6 +10,12 @@ dateUpdated: 20261228
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261229
+
+### Release 0.26.11
+
+- **Contents:** slice 204 (a merge needs code that was reviewed and that passed the project's own checks), with its follow-ups in PRs 456 and 457; #328 (issue text by outsiders stays away from the fix agent); #442 (unreadable frontmatter is sent back once).
 
 ## 20261228
 
