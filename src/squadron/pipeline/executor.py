@@ -92,6 +92,15 @@ from squadron.pipeline.loop_config import (
 )
 from squadron.pipeline.loop_ledger import LoopCommitLedger, claim_actions, start_ledger
 from squadron.pipeline.loop_resolve import ResolveError, final_review, has_notes, resolve_step
+from squadron.pipeline.loop_rules import (
+    accept_completes_loop,
+    exhaust_reason,
+    failed_dispatch_error,
+    first_failure,
+    is_failed_checks,
+    loop_is_on,
+    round_ending_error,
+)
 from squadron.pipeline.models import (
     REQUIRED_PARAM,
     ActionContext,
@@ -1373,12 +1382,26 @@ async def _execute_step_once(
     )
 
 
-def _loop_accept_decision_result(
-    *, step: Any, merged_params: dict[str, object], start: int
+async def _loop_accept_decision_result(
+    *,
+    step: Any,
+    loop_config: LoopConfig,
+    merged_params: dict[str, object],
+    prior_outputs: dict[str, ActionResult],
+    cwd: str,
+    start: int,
 ) -> StepResult | None:
     """``--decision accept`` (slice 197 D9, #246): the loop counts as met and accepted,
-    with no rounds run, at whatever round it would have started or resumed."""
+    with no rounds run, at whatever round it would have started or resumed.
+
+    None when there is no such decision, and for a loop that waits on ``action.success``:
+    its review is accepted and its rounds still run (slice 204 D7)."""
     if merged_params.get(ACCEPT_DECISION) is not True:
+        return None
+    # The accept goes on the review file, where Context Forge gates on it (#404).
+    await asyncio.to_thread(record_decision_accept, prior_outputs, cwd)
+    if not accept_completes_loop(loop_config):
+        _logger.info("loop step %s: review accepted by decision; running round %d", step.name, start)
         return None
     _logger.info("loop step %s: accepted by decision at round %d; 0 rounds run", step.name, start)
     return StepResult(
@@ -1388,6 +1411,27 @@ def _loop_accept_decision_result(
         action_results=[],
         iteration=0,
         accepted=True,
+    )
+
+
+def _loop_when_result(step: Any, resolved_config: dict[str, object]) -> StepResult | None:
+    """The result of a loop its ``when`` keeps from running, else None (slice 204 D6)."""
+    try:
+        if loop_is_on(resolved_config):
+            return None
+    except ValueError as exc:
+        _logger.error("loop step %s: %s", step.name, exc)
+        status, error = ExecutionStatus.FAILED, f"loop {step.name}: {exc}"
+    else:
+        _logger.info("loop step %s: when is false; 0 rounds run", step.name)
+        status, error = ExecutionStatus.COMPLETED, None
+    return StepResult(
+        step_name=step.name,
+        step_type=step.step_type,
+        status=status,
+        action_results=[],
+        iteration=0,
+        error=error,
     )
 
 
@@ -1422,14 +1466,6 @@ def _loop_failure_status(loop_config: LoopConfig) -> ExecutionStatus:
             return ExecutionStatus.SKIPPED
 
 
-def _failed_dispatch_error(inner_result: StepResult) -> str | None:
-    """The error of a dispatch action that failed in *inner_result*, else ``None``."""
-    for action_result in inner_result.action_results:
-        if action_result.action_type == ActionType.DISPATCH and not action_result.success:
-            return action_result.error or "dispatch failed with no error text"
-    return None
-
-
 def _loop_exhaust_result(
     *,
     step: Any,
@@ -1455,19 +1491,14 @@ def _loop_exhaust_result(
             accepted=True,
             exhausted=True,
         )
-    status = _loop_failure_status(loop_config)
-    final = last_with_verdict(action_results)
-    reason = f"loop exhausted at {final.verdict if final is not None else 'no verdict'}"
-    if loop_config.accept_if is not None:
-        reason += f" (accept: {loop_config.accept_if.value})"
     return StepResult(
         step_name=step.name,
         step_type=step.step_type,
-        status=status,
+        status=_loop_failure_status(loop_config),
         action_results=action_results,
         prior_rounds=prior_rounds,
         iteration=max_iter,
-        error=reason,
+        error=exhaust_reason(loop_config, action_results),
         exhausted=True,
     )
 
@@ -1660,11 +1691,14 @@ async def _execute_loop_step(
             start_iteration=start_iteration,
             loop_max=loop_config.max,
         )
-    if accepted := _loop_accept_decision_result(
-        step=step, merged_params=merged_params, start=start_iteration
+    if accepted := await _loop_accept_decision_result(
+        step=step,
+        loop_config=loop_config,
+        merged_params=merged_params,
+        prior_outputs=prior_outputs,
+        cwd=cwd,
+        start=start_iteration,
     ):
-        # The accept goes on the review file, where Context Forge gates on it (#404).
-        await asyncio.to_thread(record_decision_accept, prior_outputs, cwd)
         return accepted
     if skipped := _loop_skip_result(
         step=step, loop_config=loop_config, prior_outputs=prior_outputs, start=start_iteration
@@ -1789,6 +1823,8 @@ async def _execute_loop_body(
     collapsed into one commit when the loop completes. The collapse never changes
     the loop's status.
     """
+    if (not_run := _loop_when_result(step, resolved_config)) is not None:
+        return not_run
     loop_config = parse_loop_config(resolved_config)
     commit_params = _loop_commit_params(loop_config, resolved_config, merged_params, start_iteration)
     ledger: LoopCommitLedger | None = None
@@ -1950,7 +1986,7 @@ async def _resolve_final_notes(
         runs_dir=runs_dir,
     )
     actions = list(dispatch_result.action_results)
-    if (dispatch_error := _failed_dispatch_error(dispatch_result)) is not None:
+    if (dispatch_error := failed_dispatch_error(dispatch_result.action_results)) is not None:
         return failed(f"resolve dispatch failed: {dispatch_error}", actions)
     commit_result = await _loop_closing_commit(
         commit_params=commit_params,
@@ -2133,11 +2169,14 @@ async def _run_loop_rounds(
             start_iteration=start_iteration,
             loop_max=loop_config.max,
         )
-    if accepted := _loop_accept_decision_result(
-        step=step, merged_params=merged_params, start=start_iteration
+    if accepted := await _loop_accept_decision_result(
+        step=step,
+        loop_config=loop_config,
+        merged_params=merged_params,
+        prior_outputs=prior_outputs,
+        cwd=cwd,
+        start=start_iteration,
     ):
-        # The accept goes on the review file, where Context Forge gates on it (#404).
-        await asyncio.to_thread(record_decision_accept, prior_outputs, cwd)
         return accepted
     if skipped := _loop_skip_result(
         step=step, loop_config=loop_config, prior_outputs=prior_outputs, start=start_iteration
@@ -2266,17 +2305,9 @@ async def _run_loop_rounds(
                     iteration=iteration,
                     error=_item_failure_reason(inner_result),
                 )
-            # A failed dispatch ends the loop (issue 200): that round changed nothing, so
-            # a later review must not be allowed to satisfy `until` or `accept_if`. Any
-            # other FAILED inner step is transient and the round continues.
-            if (dispatch_error := _failed_dispatch_error(inner_result)) is not None:
-                _logger.error(
-                    "loop %s round %d: %s dispatch failed: %s; ending the loop",
-                    step.name,
-                    iteration,
-                    inner_result.step_name,
-                    dispatch_error,
-                )
+            if (ended := round_ending_error(inner_result.action_results)) is not None:
+                why = f"loop {step.name} round {iteration}: {inner_result.step_name} {ended}"
+                _logger.error("%s; ending the loop", why)
                 return StepResult(
                     step_name=step.name,
                     step_type=step.step_type,
@@ -2284,8 +2315,7 @@ async def _run_loop_rounds(
                     action_results=iteration_action_results,
                     prior_rounds=list(earlier_rounds),
                     iteration=iteration,
-                    error=f"loop {step.name} round {iteration}: "
-                    f"{inner_result.step_name} dispatch failed: {dispatch_error}",
+                    error=why,
                 )
 
         # This iteration's body outputs become the next iteration's "prior
@@ -2688,7 +2718,7 @@ def _pre_flag(item: dict[str, object], flagged: set[int]) -> tuple[str | None, F
 
 def _flag_kind(final: StepResult) -> FlagKind:
     """The flag kind of an item whose body ended on *final*, FAILED or PAUSED (197 D7)."""
-    failed = next((r for r in final.action_results if not r.success), None)
+    failed = first_failure(final.action_results)
     branch_failure = (
         failed.outputs.get(FAILURE_OUTPUT)
         if failed is not None and failed.action_type == ActionType.BRANCH
@@ -2700,6 +2730,9 @@ def _flag_kind(final: StepResult) -> FlagKind:
         return FlagKind.STEP_FAILED
     if final.status is ExecutionStatus.PAUSED:
         return FlagKind.PAUSED
+    # Checked before exhausted: no accept covers failed checks (slice 204 D7).
+    if is_failed_checks(failed):
+        return FlagKind.STEP_FAILED
     if final.exhausted:
         return FlagKind.REVIEW_UNRESOLVED
     if branch_failure == BranchFailure.CONFLICT:

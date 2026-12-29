@@ -2368,3 +2368,113 @@ async def test_review_failing_on_a_usage_limit_pauses_the_loop_at_that_round(
     if stamped:
         assert result.status == ExecutionStatus.PAUSED
         assert result.step_results[0].iteration == 2
+
+
+# ---------------------------------------------------------------------------
+# Slice 204 D6 — `when`, a failed branch action, the message of an action.success loop
+# ---------------------------------------------------------------------------
+
+
+async def _run_actions_loop(
+    config: dict[str, object],
+    actions: dict[str, list[ActionResult]],
+    params: dict[str, object] | None = None,
+) -> tuple[StepResult, dict[str, MagicMock]]:
+    """A loop whose body runs each of *actions* once a round, in order."""
+    mocks = {name: _mock_action(results) for name, results in actions.items()}
+    for name in actions:
+        register_step_type(f"_lb204_{name}", _mock_step_type([(name, {})]))
+    body: list[dict[str, object]] = [{f"_lb204_{name}": {}} for name in actions]
+    result = await execute_pipeline(
+        _pipeline([_loop_step("merge", {"until": "action.success", **config, "steps": body})]),
+        params or {},
+        resolver=MagicMock(),
+        cf_client=MagicMock(),
+        _action_registry=dict(mocks),
+    )
+    return result.step_results[0], mocks
+
+
+def _failed(action_type: str, error: str, **outputs: object) -> ActionResult:
+    return ActionResult(success=False, action_type=action_type, outputs=dict(outputs), error=error)
+
+
+@pytest.mark.parametrize(
+    ("when", "rounds"),
+    [({"when": "false"}, 0), ({"when": False}, 0), ({"when": "true"}, 1), ({}, 1)],
+)
+@pytest.mark.asyncio
+async def test_when_turns_a_loop_off(
+    caplog: pytest.LogCaptureFixture, when: dict[str, object], rounds: int
+) -> None:
+    with caplog.at_level(logging.INFO, logger="squadron.pipeline.executor"):
+        step, mocks = await _run_actions_loop(
+            {"max": 2, **when}, {"checks": [_action_result(True, "checks")]}
+        )
+
+    assert (step.status, step.iteration, step.error) == (ExecutionStatus.COMPLETED, rounds, None)
+    assert mocks["checks"].execute.await_count == rounds
+    skipped = ("INFO", "loop step merge: when is false; 0 rounds run")
+    assert (skipped in [(r.levelname, r.getMessage()) for r in caplog.records]) is (rounds == 0)
+
+
+@pytest.mark.asyncio
+async def test_an_unresolved_when_fails_the_loop(caplog: pytest.LogCaptureFixture) -> None:
+    step, mocks = await _run_actions_loop(
+        {"max": "nonsense", "when": "{merge}"}, {"checks": [_action_result(True, "checks")]}
+    )
+
+    assert step.status == ExecutionStatus.FAILED
+    assert step.error is not None and "'when' must be true or false, got '{merge}'" in step.error
+    assert ("ERROR", "loop step merge: 'when' must be true or false, got '{merge}'") in [
+        (r.levelname, r.getMessage()) for r in caplog.records
+    ]
+    mocks["checks"].execute.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("on_exhaust", "expected"),
+    [("fail", ExecutionStatus.FAILED), ("checkpoint", ExecutionStatus.PAUSED)],
+)
+@pytest.mark.asyncio
+async def test_a_failed_branch_ends_the_round_and_the_loop(
+    on_exhaust: str, expected: ExecutionStatus
+) -> None:
+    conflict = _failed("branch", "a.py conflicts", failure="conflict")
+    step, mocks = await _run_actions_loop(
+        {"max": 3, "on_exhaust": on_exhaust}, {"branch": [conflict], "checks": []}
+    )
+
+    assert (step.status, step.iteration, step.exhausted) == (expected, 1, False)
+    assert step.error is not None and "branch failed: a.py conflicts" in step.error
+    mocks["checks"].execute.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_merge_the_gate_refused_goes_to_the_next_round() -> None:
+    refused = _failed("branch", "not reviewed", failure="gate")
+    step, mocks = await _run_actions_loop(
+        {"max": 3}, {"branch": [refused, _action_result(True, "branch")]}
+    )
+
+    assert (step.status, step.iteration) == (ExecutionStatus.COMPLETED, 2)
+    assert mocks["branch"].execute.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_unfinished_tasks_pause_the_loop_whatever_on_exhaust_says() -> None:
+    waiting = _failed("branch", "1 unchecked task item", failure="unfinished_tasks")
+    waiting.awaits_human = True
+    step, _ = await _run_actions_loop({"max": 3, "on_exhaust": "fail"}, {"branch": [waiting]})
+
+    assert (step.status, step.iteration) == (ExecutionStatus.PAUSED, 1)
+
+
+@pytest.mark.asyncio
+async def test_an_exhausted_action_success_loop_names_the_first_failure() -> None:
+    checks = [_failed("checks", "checks failed: `pytest` (exit code 1)")] * 2
+    refused = [_failed("branch", "not merged: no passing checks", failure="gate")] * 2
+    step, _ = await _run_actions_loop({"max": 2}, {"checks": checks, "branch": refused})
+
+    assert (step.status, step.exhausted) == (ExecutionStatus.FAILED, True)
+    assert step.error == "loop exhausted: checks: checks failed: `pytest` (exit code 1)"

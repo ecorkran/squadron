@@ -271,29 +271,30 @@ usageByModel:
 The decisions are functions in the new `pipeline/loop_rules.py` that take action results and the loop
 config; `executor.py` calls them.
 
-- [ ] **9.1 `when` on a `loop:` step**
-  - [ ] Move `parse_when` from `actions/branch.py` to `steps/branch.py`, beside `WHEN_PARAM`; its message no
+- [x] **9.1 `when` on a `loop:` step**
+  - [x] Move `parse_when` from `actions/branch.py` to `steps/branch.py`, beside `WHEN_PARAM`; its message no
         longer says "branch"
-  - [ ] `steps/loop.py` accepts `when` with the type check the branch step makes
-  - [ ] `_execute_loop_body` reads it before anything else: `false` completes with no rounds and an INFO line;
+  - [x] `steps/loop.py` accepts `when` with the type check the branch step makes
+  - [x] `_execute_loop_body` reads it before anything else: `false` completes with no rounds and an INFO line;
         an invalid value gives a FAILED result naming it
-  - [ ] Test in `tests/pipeline/test_executor_loop_body.py`: `false`, `true`, absent, and an unresolved
+  - [x] Test in `tests/pipeline/test_executor_loop_body.py`: `false`, `true`, absent, and an unresolved
         `{param}`
-- [ ] **9.2 A failed `branch` action ends the loop**
-  - [ ] Add `BranchFailure.GATE`. After the failed-dispatch rule, a failed `branch` action ends the loop with
+- [x] **9.2 A failed `branch` action ends the loop**
+  - [x] Add `BranchFailure.GATE`. After the failed-dispatch rule, a failed `branch` action ends the loop with
         `_loop_failure_status`, unless its failure is `GATE`. An `awaits_human` result has already paused the
         loop by then
-  - [ ] Test: a conflict ends the round and the loop, as PAUSED or FAILED by `on_exhaust`; `GATE` goes on to the
+  - [x] Test: a conflict ends the round and the loop, as PAUSED or FAILED by `on_exhaust`; `GATE` goes on to the
         next round; unfinished tasks pause
-- [ ] **9.3 The message of an exhausted `action.success` loop** names the first failed action's error
-  - [ ] Test: a round with failed checks and a refused merge names the checks
-- [ ] **9.4 `--decision accept` on an `action.success` loop** stamps the review and runs the resumed round, in
+- [x] **9.3 The message of an exhausted `action.success` loop** names the first failed action's error
+  - [x] Test: a round with failed checks and a refused merge names the checks
+- [x] **9.4 `--decision accept` on an `action.success` loop** stamps the review and runs the resumed round, in
       both loop paths. Loops that wait on a verdict are unchanged
-  - [ ] Test in `tests/pipeline/test_loop_accept.py`: the file gets `pmAccepted` and the round runs
-- [ ] **9.5 `_flag_kind`:** a failed `checks` action as the first failure gives `STEP_FAILED`, tested before
+  - [x] Test in `tests/pipeline/test_loop_accept.py`: the file gets `pmAccepted` and the round runs
+- [x] **9.5 `_flag_kind`:** a failed `checks` action as the first failure gives `STEP_FAILED`, tested before
       `exhausted` and after the PAUSED test
-  - [ ] Test: that case, and a loop exhausted on a `GATE` refusal stays `REVIEW_UNRESOLVED`
-- [ ] Success: `tests/pipeline` passes. Note any test whose assertion these rules reverse
+  - [x] Test: that case, and a loop exhausted on a `GATE` refusal stays `REVIEW_UNRESOLVED`
+- [x] Success: `tests/pipeline` passes. Note any test whose assertion these rules reverse
+- Decided: an accept stamps the review and then asks whether it also completes the loop, in one helper both loop paths call. No existing test changed what it asserts.
 
 **Commit**: `feat: let a loop drive a merge`
 

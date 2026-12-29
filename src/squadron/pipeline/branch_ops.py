@@ -59,6 +59,7 @@ class BranchFailure(StrEnum):
     # A merge refused because the slice's work is unfinished or cannot be verified (D6, #212):
     # the run pauses for a person instead of failing.
     UNFINISHED_TASKS = "unfinished_tasks"
+    GATE = "gate"  # ``merge_gate`` found problems a merge loop's next round can answer (204 D5)
     OTHER = "other"  # any other item failure (refused merge, missing design file, …)
 
 

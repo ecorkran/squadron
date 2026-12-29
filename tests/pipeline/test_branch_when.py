@@ -6,14 +6,14 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from squadron.pipeline.actions.branch import BranchAction, parse_when
+from squadron.pipeline.actions.branch import BranchAction
 from squadron.pipeline.branch_ops import MERGED_OUTPUT
 from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.models import SKIPPED_KEY, ActionContext, StepConfig
 from squadron.pipeline.prompt_renderer import (
     _render_branch,  # pyright: ignore[reportPrivateUsage]
 )
-from squadron.pipeline.steps.branch import BranchStepType
+from squadron.pipeline.steps.branch import BranchStepType, parse_when
 
 _CODE_PIPELINES = ("P6", "implement", "P456", "P56", "implement-plan")
 

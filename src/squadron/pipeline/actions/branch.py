@@ -30,23 +30,9 @@ from squadron.pipeline.git_ops import (
     parse_slice_index,
 )
 from squadron.pipeline.models import SKIPPED_KEY, ActionContext, ActionResult, ValidationError
-from squadron.pipeline.steps.branch import OP_PARAM, WHEN_PARAM, BranchOp
+from squadron.pipeline.steps.branch import OP_PARAM, WHEN_PARAM, BranchOp, parse_when
 
 _logger = logging.getLogger(__name__)
-_WHEN_VALUES = {"true": True, "false": False}
-
-
-def parse_when(value: object) -> bool:
-    """Whether a branch op runs: absent means yes; otherwise ``true`` or ``false``.
-
-    Raises ValueError for anything else, including an unresolved ``{param}``.
-    """
-    if value is None or isinstance(value, bool):
-        return value is not False
-    enabled = _WHEN_VALUES.get(str(value).strip().lower())
-    if enabled is None:
-        raise ValueError(f"branch '{WHEN_PARAM}' must be true or false, got {value!r}")
-    return enabled
 
 
 class BranchAction:

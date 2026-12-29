@@ -16,7 +16,7 @@ from squadron.pipeline.actions.review_outputs import ReviewOutputKey
 from squadron.pipeline.control_params import ACCEPT_DECISION
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, execute_pipeline
 from squadron.pipeline.loop_accept import PM_ACCEPTED_KEY, stamp_pm_acceptance
-from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
+from squadron.pipeline.models import SKIPPED_KEY, ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.state import StateManager
 from squadron.pipeline.steps import register_step_type
 
@@ -82,16 +82,18 @@ def _mock_action(results: list[ActionResult]) -> MagicMock:
     return action
 
 
-def _pipeline() -> PipelineDefinition:
+def _pipeline(until: str = "review.pass") -> PipelineDefinition:
+    """A loop with a body of a review, and for ``action.success`` a merge after it."""
+    actions = ["review"] if until == "review.pass" else ["review", "branch"]
     step_type = MagicMock()
-    step_type.expand.return_value = [("review", {})]
+    step_type.expand.return_value = [(action, {}) for action in actions]
     register_step_type("_la_review", step_type)
     loop = StepConfig(
         step_type="loop",
         name="revise",
         config={
             "max": _MAX_ROUNDS,
-            "until": "review.pass",
+            "until": until,
             "on_exhaust": "checkpoint",
             "steps": [{"_la_review": {}}],
         },
@@ -100,9 +102,14 @@ def _pipeline() -> PipelineDefinition:
 
 
 async def _execute(
-    sm: StateManager, run_id: str, registry: dict[str, object], *, params: dict[str, object] | None
+    sm: StateManager,
+    run_id: str,
+    registry: dict[str, object],
+    *,
+    params: dict[str, object] | None,
+    until: str = "review.pass",
 ) -> PipelineResult:
-    definition = _pipeline()
+    definition = _pipeline(until)
     resume = params is not None
     start_from = sm.first_unfinished_step(run_id, definition) if resume else None
     result = await execute_pipeline(
@@ -138,3 +145,71 @@ async def test_resume_with_accept_stamps_the_paused_loops_review(tmp_path: Path)
     assert frontmatter is not None
     assert frontmatter["verdict"] == "FAIL"
     assert PM_ACCEPTED_KEY in frontmatter
+
+
+@pytest.mark.asyncio
+async def test_accept_on_an_action_success_loop_stamps_and_runs_the_round(tmp_path: Path) -> None:
+    """Slice 204 D7: the accept settles the review, and the merge is still to do."""
+    path = _review_file(tmp_path, "review.md", "FAIL")
+    failed = _review("FAIL", {ReviewOutputKey.REVIEW_FILE: str(path)})
+    refused = ActionResult(
+        success=False, action_type="branch", outputs={"failure": "gate"}, error="verdict FAIL"
+    )
+    skipped = ActionResult(success=True, action_type="review", outputs={SKIPPED_KEY: "reviewed"})
+    merged = ActionResult(success=True, action_type="branch", outputs={})
+    sm = StateManager(runs_dir=tmp_path / "runs")
+    run_id = sm.init_run("accept", {})
+    actions = {
+        "review": _mock_action([failed] * _MAX_ROUNDS),
+        "branch": _mock_action([refused] * _MAX_ROUNDS),
+    }
+    first = await _execute(sm, run_id, dict(actions), params=None, until="action.success")
+    assert first.status == ExecutionStatus.PAUSED
+
+    merge = _mock_action([merged])
+    result = await _execute(
+        sm,
+        run_id,
+        {"review": _mock_action([skipped]), "branch": merge},
+        params={ACCEPT_DECISION: True},
+        until="action.success",
+    )
+
+    frontmatter = read_frontmatter(path)
+    assert frontmatter is not None and PM_ACCEPTED_KEY in frontmatter
+    assert result.status == ExecutionStatus.COMPLETED
+    assert (result.step_results[0].iteration, result.step_results[0].accepted) == (2, False)
+    merge.execute.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_accept_on_a_step_with_an_action_success_loop_runs_it(tmp_path: Path) -> None:
+    """The per-step ``loop:`` path follows the same rule."""
+    path = _review_file(tmp_path, "review.md", "FAIL")
+    step_types = {"_la_prior": "review", "_la_merge": "branch"}
+    for name, action in step_types.items():
+        step_type = MagicMock()
+        step_type.expand.return_value = [(action, {})]
+        register_step_type(name, step_type)
+    loop: dict[str, object] = {"max": 2, "until": "action.success"}
+    steps = [
+        StepConfig(step_type="_la_prior", name="review", config={}),
+        StepConfig(step_type="_la_merge", name="merge", config={"loop": loop}),
+    ]
+    merge = _mock_action([ActionResult(success=True, action_type="branch", outputs={})])
+
+    result = await execute_pipeline(
+        PipelineDefinition(name="accept", description="t", params={}, steps=steps),
+        {ACCEPT_DECISION: True},
+        resolver=MagicMock(),
+        cf_client=MagicMock(),
+        _action_registry={
+            "review": _mock_action([_review("FAIL", {ReviewOutputKey.REVIEW_FILE: str(path)})]),
+            "branch": merge,
+        },
+    )
+
+    frontmatter = read_frontmatter(path)
+    assert frontmatter is not None and PM_ACCEPTED_KEY in frontmatter
+    assert result.step_results[-1].iteration == 1
+    merge.execute.assert_awaited_once()

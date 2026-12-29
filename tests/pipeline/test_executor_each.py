@@ -752,6 +752,9 @@ class TestFlagKinds:
         assert _record(result, "1").branch == "1-slice.one"
 
 
+_FAILED_CHECKS = ActionResult(success=False, action_type="checks", outputs={}, error="checks failed")
+
+
 def _step(status: ExecutionStatus, actions: list[ActionResult], exhausted: bool = False) -> StepResult:
     return StepResult(
         step_name="s", step_type="t", status=status, action_results=actions, exhausted=exhausted
@@ -768,6 +771,13 @@ def _step(status: ExecutionStatus, actions: list[ActionResult], exhausted: bool 
         (_step(ExecutionStatus.FAILED, [_fail("no arch 999")]), "step_failed"),
         # Slice 945 D6: the run pauses, but the item still failed its step.
         (_step(ExecutionStatus.PAUSED, [_branch_failure("unfinished_tasks")]), "step_failed"),
+        # Slice 204 D6: no accept covers failed checks; a refused merge can be accepted.
+        (
+            _step(ExecutionStatus.FAILED, [_FAILED_CHECKS, _branch_failure("gate")], exhausted=True),
+            "step_failed",
+        ),
+        (_step(ExecutionStatus.PAUSED, [_FAILED_CHECKS], exhausted=True), "paused"),
+        (_step(ExecutionStatus.FAILED, [_branch_failure("gate")], exhausted=True), "review_unresolved"),
     ],
 )
 def test_flag_kind_classifies_the_final_step(final: StepResult, kind: str) -> None:

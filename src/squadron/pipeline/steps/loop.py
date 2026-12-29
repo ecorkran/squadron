@@ -22,6 +22,7 @@ from squadron.pipeline.loop_config import (
 from squadron.pipeline.loop_resolve import RESOLVE_KEY, RESOLVE_STEP_NAME
 from squadron.pipeline.models import StepConfig, ValidationError
 from squadron.pipeline.steps import StepTypeName, get_step_type, register_step_type
+from squadron.pipeline.steps.branch import WHEN_PARAM, when_errors
 from squadron.pipeline.steps.utils import any_step_needs_context_forge, unpack_inner_steps
 from squadron.review.rounds.scope import ROUND_SCOPE_KEY, RoundScope
 
@@ -39,6 +40,7 @@ _KNOWN_KEYS = frozenset(
         "strategy",
         "commit_each_iteration",
         RESOLVE_KEY,
+        WHEN_PARAM,
         "steps",
     }
 )
@@ -115,6 +117,7 @@ class LoopStepType:
         errors: list[ValidationError] = []
         cfg = config.config
         step_type = self.step_type
+        errors.extend(when_errors(config))
 
         # max: required positive integer (bool is a subclass of int — reject it).
         # A {param} placeholder is checked when it resolves at run time (D6).

@@ -26,8 +26,32 @@ OP_PARAM = "op"
 # Optional arch index: cf is aligned to it before the branch action (197 D6).
 PLAN_PARAM = "plan"
 # Optional on/off switch, usually a pipeline param (``when: "{merge}"``): "true" or "false".
+# A ``loop:`` step takes it too.
 WHEN_PARAM = "when"
 _ALLOWED_KEYS = frozenset({OP_PARAM, SLICE_PARAM, PLAN_PARAM, WHEN_PARAM})
+_WHEN_VALUES = {"true": True, "false": False}
+
+
+def parse_when(value: object) -> bool:
+    """Whether a step with ``when`` runs: absent means yes; otherwise ``true`` or ``false``.
+
+    Raises ValueError for anything else, including an unresolved ``{param}``.
+    """
+    if value is None or isinstance(value, bool):
+        return value is not False
+    enabled = _WHEN_VALUES.get(str(value).strip().lower())
+    if enabled is None:
+        raise ValueError(f"'{WHEN_PARAM}' must be true or false, got {value!r}")
+    return enabled
+
+
+def when_errors(config: StepConfig) -> list[ValidationError]:
+    """A ``when`` of the wrong type. A string is checked at run time, once it is resolved."""
+    when = config.config.get(WHEN_PARAM)
+    if when is None or isinstance(when, str | bool):
+        return []
+    message = f"'{WHEN_PARAM}' must be true or false"
+    return [ValidationError(field=WHEN_PARAM, message=message, action_type=config.step_type)]
 
 
 class BranchStepType:
@@ -59,9 +83,7 @@ class BranchStepType:
             # The implement step has aligned cf by the time a merge runs.
             errors.append(self._error(PLAN_PARAM, f"'{PLAN_PARAM}' applies to enter only"))
 
-        when = cfg.get(WHEN_PARAM)
-        if when is not None and not isinstance(when, str | bool):
-            errors.append(self._error(WHEN_PARAM, f"'{WHEN_PARAM}' must be true or false"))
+        errors.extend(when_errors(config))
 
         for key in sorted(set(cfg) - _ALLOWED_KEYS):
             errors.append(
