@@ -76,6 +76,7 @@ from squadron.pipeline.background_review import ReviewType
 from squadron.pipeline.review_job import ReviewFailureKind
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.recipes.pr_judge import JudgeError, Judgement
+from squadron.review.config_only import template_for_config_only
 from squadron.review.default_reviewer import PR_JUDGE_MODEL
 from squadron.review.git_utils import EmptyScopeError, assert_reviewable_scope
 from squadron.review.models import ReviewResult
@@ -431,6 +432,8 @@ def review_pr(
     # three-dot merge-base form.
     diff = fetched.diff_range
 
+    if code_template is not None:
+        code_template = template_for_config_only(code_template, diff, checkout_cwd)
     exclude_patterns = code_template.diff_exclude_patterns if code_template else None
 
     # D2: always against the checkout, regardless of whether a worktree exists —
@@ -545,6 +548,7 @@ def review_pr(
             persist=persist,
             changed_files=tuple(fetched.changed_paths),
             caller_rules=caller_rules,
+            template=code_template,
         )
 
     def _saved_path() -> Path | None:

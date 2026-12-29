@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `sq review pr` refused a pull request with no source files, such as one that only changes a CI workflow or a dependency pin. It now reviews the config files (`*.yml`, `*.yaml`, `*.toml`, `*.json`) of such a pull request. One that changes only documents, lockfiles, data or images is still refused.
+
 ## [0.26.12] - 20261229
 
 ### Fixed

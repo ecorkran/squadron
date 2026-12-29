@@ -195,6 +195,8 @@ sq review pr 116 --json --judge
 sq review pr 116 --from pr-116-review.code.json --judge --judge-model opus --post --dry-run
 ```
 
+The reviewer gets the diff without config, document, lock, data and image files. When that leaves nothing, the pull request's config files (`*.yml`, `*.yaml`, `*.toml`, `*.json`) are reviewed instead; a pull request with none of those either is refused.
+
 The CLI prints the chosen reviews-directory location and its source (`--reviews-dir`, `review.external_reviews_dir`, or the project default).
 
 The artifact is named `pr-{number}-review.{type}.md` in the project's `project-documents/user/reviews/` or the built-in `~/.config/squadron/reviews/<host>/<owner>/<repo>/`, since both belong to one repository. When the directory comes from `--reviews-dir` or `review.external_reviews_dir`, it can hold reviews from several repositories, so the name gains the repository: `pr-{number}-review.{type}.{owner}-{repo}.md`. `--json` uses the same names with `.json`.

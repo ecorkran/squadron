@@ -31,8 +31,10 @@ from squadron.codehost.worktree import ScratchWorktree, WorktreeCreationError
 from squadron.config.manager import set_config
 from squadron.core.process_runner import ProcessResult
 from squadron.review.default_reviewer import CODE_REVIEW_MODEL, CODE_REVIEW_RECIPE
+from squadron.review.git_utils import changed_paths
 from squadron.review.persistence import REVIEWS_DIR
 from squadron.review.reviews_dir import ReviewsDirRule
+from squadron.review.templates import ReviewTemplate
 from tests.codehost.fake_runner import FakeProcessRunner
 from tests.conftest import run_test_git
 from tests.providers.sdk.scripted_client import ScriptedClient
@@ -430,18 +432,48 @@ def test_a_command_recipe_s_review_file_claims_no_rules(
     assert any(line.startswith(RAN_LINE) for line in lines)
 
 
-@pytest.mark.parametrize("changed", ["notes.md", "config.yaml"])
-def test_a_command_recipe_makes_no_call_for_a_diff_with_no_code(
+def _pull_request_changes(repo: Path, *files: str) -> None:
+    """Make the pull request's only change *files*."""
+    # The fake GitHub config lies in the repository and is itself a config file.
+    with (repo / ".git" / "info" / "exclude").open("a") as exclude:
+        exclude.write("/gh/\n")
+    run_test_git(repo, "reset", "-q", "--hard", "HEAD~1")
+    commit_files(repo, *files)
+    run_test_git(repo, "update-ref", local_ref("origin", 83, RefRole.HEAD), "HEAD")
+
+
+def test_a_config_only_pull_request_is_reviewed_for_its_config(
+    cli_runner: CliRunner,
+    patched_host: dict[str, object],
+    captured_review: list[dict[str, object]],
+    pr_review_repo: Path,
+) -> None:
+    """A CI and dependency change was refused: the template hides every file in it."""
+    _pull_request_changes(pr_review_repo, "ci.yml", "pyproject.toml", "uv.lock", "CHANGELOG.md")
+    _arm(patched_host)
+
+    result = cli_runner.invoke(app, [*_PARITY_BASE, "--no-save"])
+
+    assert captured_review, f"review was never invoked: {result.output}"
+    (call,) = captured_review
+    template, args = call["template"], call["args"]
+    assert isinstance(template, ReviewTemplate) and isinstance(args, tuple)
+    hidden = template.diff_exclude_patterns or []
+    # The prompt's git command and the reviewer's diff must leave out the same files.
+    assert args[1]["diff_exclude_patterns"].split(",") == hidden
+    shown = changed_paths(args[1]["diff"], str(pr_review_repo), hidden)
+    assert shown == ["ci.yml", "pyproject.toml"]
+
+
+@pytest.mark.parametrize("changed", ["notes.md", "uv.lock"])
+def test_a_command_recipe_makes_no_call_for_a_diff_with_nothing_to_review(
     cli_runner: CliRunner,
     patched_host: dict[str, object],
     worktree_is_the_checkout: Path,
     monkeypatch: pytest.MonkeyPatch,
     changed: str,
 ) -> None:
-    repo = worktree_is_the_checkout
-    run_test_git(repo, "reset", "-q", "--hard", "HEAD~1")
-    commit_files(repo, changed)
-    run_test_git(repo, "update-ref", local_ref("origin", 83, RefRole.HEAD), "HEAD")
+    _pull_request_changes(worktree_is_the_checkout, changed)
     client = ScriptedClient().install(monkeypatch)
     _arm(patched_host)
 
@@ -449,6 +481,22 @@ def test_a_command_recipe_makes_no_call_for_a_diff_with_no_code(
 
     assert result.exit_code == 1 and "Error" in result.output
     assert client.options == []
+
+
+def test_a_command_recipe_reviews_a_config_only_pull_request(
+    cli_runner: CliRunner,
+    patched_host: dict[str, object],
+    worktree_is_the_checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _pull_request_changes(worktree_is_the_checkout, "config.yaml")
+    client = ScriptedClient(answered(findings=[])).install(monkeypatch)
+    _arm(patched_host)
+
+    result = cli_runner.invoke(app, ["review", "pr", "83", "--no-save", "--model", RECIPE])
+
+    assert result.exit_code == 0, result.output
+    assert len(client.queries) == 1
 
 
 def test_no_rules_suppresses_rules_content(
