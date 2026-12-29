@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-456-review.code.md",
+  "review_sha256": "4b040873ba2607b060e4ba25ac379b8dfcd8046fe86d1edd132e230b2418461f",
+  "reviewed_sha": "70ab9b75c17a6e1e0f407d382cc4aa26235aee96",
+  "judged_at": "2026-12-29T05:10:53Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 3,
+    "prompt_tokens": 29986,
+    "cached_tokens": 14029,
+    "cache_write_tokens": 15953,
+    "completion_tokens": 768,
+    "reasoning_tokens": null,
+    "duration_seconds": 7.111190249968786,
+    "cost_usd": 0.0733348,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "True: `merge_gate.py:117` accepts any line starting `Checks: `, so a hand-made or agent-made merge saying `Checks: failed` passes the already-merged path (`sq _branch merge` and `update`) without a matching check record. It takes an off-format or imitated line on a bypass merge, and review and behind-target problems still apply; match only the two forms `evidence_lines` writes, and don't claim this stops a deliberately forged line."
+    }
+  ]
+}
