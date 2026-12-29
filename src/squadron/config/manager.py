@@ -7,11 +7,17 @@ import shutil
 import sys
 import tomllib
 from pathlib import Path
-from typing import Final, overload
+from typing import Final, cast, overload
 
 import tomli_w
 
-from squadron.config.keys import CONFIG_KEYS
+from squadron.config.keys import CHECKS_COMMANDS_KEY, CONFIG_KEYS
+from squadron.core.process_runner import (
+    ProcessCwdNotFoundError,
+    ProcessNotFoundError,
+    ProcessTimedOutError,
+    SubprocessRunner,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -170,6 +176,73 @@ def get_open_unit_interval_config(key: str, cwd: str = ".") -> float:
     if not 0 < value < 1:
         raise ValueError(f"{key} must be greater than 0 and less than 1, got {value!r}")
     return value
+
+
+# ``git check-ignore -q`` exits 0 for an ignored path and 1 for any other.
+_NOT_IGNORED = 1
+_GIT_TIMEOUT_S = 30
+
+
+def read_check_commands(cwd: str = ".") -> list[str]:
+    """The project's check commands (slice 204 D3); empty when none are configured.
+
+    Reads the two files itself, because the merged config would hide which one set the key:
+    only the project's own file may, and only when git does not ignore it, so that every
+    checkout has the same commands. A project that sets nothing never fails here.
+
+    Raises:
+        ValueError: the key or its file is unusable. The message names both.
+    """
+    user_path = user_config_path()
+    if _check_commands_value(user_path) is not None:
+        raise ValueError(
+            f"{CHECKS_COMMANDS_KEY} is set in {user_path}, where it would run in every project; "
+            f"move it to the project's {PROJECT_CONFIG_FILE}"
+        )
+    path = project_config_path(cwd)
+    value = _check_commands_value(path)
+    if value is None:
+        return []
+    items = cast("list[object]", value) if isinstance(value, list) else None
+    if items is None or not all(isinstance(item, str) and item.strip() for item in items):
+        raise ValueError(
+            f"{CHECKS_COMMANDS_KEY} in {path} must be a list of non-empty strings, got {value!r}"
+        )
+    _refuse_ignored(path)
+    return [str(item) for item in items]
+
+
+def _check_commands_value(path: Path) -> object:
+    try:
+        data = _read_toml(path)
+    except (OSError, ValueError) as exc:  # a TOML or a decoding error is a ValueError
+        raise ValueError(f"{CHECKS_COMMANDS_KEY} cannot be read from {path}: {exc}") from exc
+    table, _, _ = CHECKS_COMMANDS_KEY.partition(".")
+    if table in data:
+        # Without quotes TOML reads a dotted key as a table, which no config key is. The
+        # commands would be missing without a word.
+        raise ValueError(
+            f'{path} has a table "{table}"; write the key in quotes: "{CHECKS_COMMANDS_KEY}" = [...]'
+        )
+    return data.get(CHECKS_COMMANDS_KEY)
+
+
+def _refuse_ignored(path: Path) -> None:
+    """Raise ``ValueError`` when git ignores *path*, or cannot say."""
+    argv = ["git", "check-ignore", "-q", path.name]
+    try:
+        done = SubprocessRunner().run(argv, cwd=str(path.parent), timeout=_GIT_TIMEOUT_S)
+    except (ProcessNotFoundError, ProcessCwdNotFoundError, ProcessTimedOutError) as exc:
+        raise ValueError(f"{CHECKS_COMMANDS_KEY}: git cannot say if {path} is ignored: {exc}") from exc
+    if done.returncode == 0:
+        raise ValueError(
+            f"{CHECKS_COMMANDS_KEY} is set in {path}, which git ignores, so other checkouts would "
+            f"have no checks; remove it from .gitignore and commit the file"
+        )
+    if done.returncode != _NOT_IGNORED:
+        raise ValueError(
+            f"{CHECKS_COMMANDS_KEY}: git cannot say if {path} is ignored: {done.stderr.strip()}"
+        )
 
 
 def set_config(

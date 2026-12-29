@@ -194,48 +194,50 @@ usageByModel:
 
 ## Task 6 — Configured check commands (D3)
 
-- [ ] **6.1 Add the keys in `config/keys.py`:** `checks.commands` (type `list`, default `None`) and
+- [x] **6.1 Add the keys in `config/keys.py`:** `checks.commands` (type `list`, default `None`) and
       `checks.timeout_s` (int, default 1800)
-- [ ] **6.2 Add `read_check_commands(cwd)` in `config/manager.py`**
-  - [ ] It reads the project file and the user file separately and returns a `list[str]`, empty when unset
-  - [ ] `ValueError` naming the key and the file for: a value that is not a list of non-empty strings, a value
+- [x] **6.2 Add `read_check_commands(cwd)` in `config/manager.py`**
+  - [x] It reads the project file and the user file separately and returns a `list[str]`, empty when unset
+  - [x] `ValueError` naming the key and the file for: a value that is not a list of non-empty strings, a value
         in the user file, and a project file that `git check-ignore` reports as ignored ("commit it"). Only a
         set key is checked, so a project without commands never fails here
-  - [ ] When git cannot answer `check-ignore`, `ValueError` with git's message
-- [ ] **6.3 Test in `tests/config/test_manager.py`**
-  - [ ] A string, a list with a number, an empty string in the list: an error naming the key
-  - [ ] Set in a `.squadron.toml` that git ignores: an error saying to commit the file
-  - [ ] Set in the user file: an error naming that file
-  - [ ] `sq config set checks.commands x` is refused with "Unsupported config type"; `sq config list` prints the
+  - [x] When git cannot answer `check-ignore`, `ValueError` with git's message
+- [x] **6.3 Test in `tests/config/test_manager.py`**
+  - [x] A string, a list with a number, an empty string in the list: an error naming the key
+  - [x] Set in a `.squadron.toml` that git ignores: an error saying to commit the file
+  - [x] Set in the user file: an error naming that file
+  - [x] `sq config set checks.commands x` is refused with "Unsupported config type"; `sq config list` prints the
         key
+- Decided: `checks.commands` without quotes is a TOML table that no reader sees, so the reader refuses a `checks` table instead of finding no commands.
 
 ## Task 7 — Running the checks and their record (D3, D4)
 
-- [ ] **7.1 Implement `pipeline/checks.py`**
-  - [ ] `ChecksStatus`, `CommandResult` and `ChecksRecord` as in D4
-  - [ ] `run_checks(cwd, runner)`: takes the tree, runs every command in order through the `ProcessRunner`,
+- [x] **7.1 Implement `pipeline/checks.py`**
+  - [x] `ChecksStatus`, `CommandResult` and `ChecksRecord` as in D4
+  - [x] `run_checks(cwd, runner)`: takes the tree, runs every command in order through the `ProcessRunner`,
         takes the tree again and returns the record and its error text. Each entry is split with `shlex.split`;
         an entry that cannot be split counts as not started
-  - [ ] An output tail is a fixed number of lines, defined once
-  - [ ] A code file that differs afterwards makes the status `failed` and the error names the files. Those the
+  - [x] An output tail is a fixed number of lines, defined once
+  - [x] A code file that differs afterwards makes the status `failed` and the error names the files. Those the
         tree taken before does not have go into the record's `created_files`
-  - [ ] No commands: `passed` with an empty list
-  - [ ] `write_record` and `read_record` on `{git dir}/squadron-checks.json`. Write a temporary file in the same
+  - [x] No commands: `passed` with an empty list
+  - [x] `write_record` and `read_record` on `{git dir}/squadron-checks.json`. Write a temporary file in the same
         directory and replace the target, so a kill leaves the old record or the new one. A missing, unreadable
         or invalid file reads as `None`
-  - [ ] `reusable(record, commands, tree, cwd)`: `passed`, the same commands and `same_code`
-  - [ ] Logs as in the failure table: WARNING for a non-zero exit and for a timeout, ERROR for a command that
+  - [x] `reusable(record, commands, tree, cwd)`: `passed`, the same commands and `same_code`
+  - [x] Logs as in the failure table: WARNING for a non-zero exit and for a timeout, ERROR for a command that
         cannot start, naming the command and `checks.commands`
-- [ ] **7.2 Test in `tests/pipeline/test_checks.py`,** with real small commands in a temporary repository
-  - [ ] All commands run after one fails; exit codes and tails are recorded, and a WARNING names the failed
+- [x] **7.2 Test in `tests/pipeline/test_checks.py`,** with real small commands in a temporary repository
+  - [x] All commands run after one fails; exit codes and tails are recorded, and a WARNING names the failed
         command and its exit code
-  - [ ] A timeout: `started` true, `exit_code` `None`, the WARNING `timed out after N s`. A missing program:
+  - [x] A timeout: `started` true, `exit_code` `None`, the WARNING `timed out after N s`. A missing program:
         `started` false, the ERROR with the command and `checks.commands`
-  - [ ] A command writes to a tracked file: `failed`, naming the file. One that creates an untracked file: the
+  - [x] A command writes to a tracked file: `failed`, naming the file. One that creates an untracked file: the
         same, and the file is in `created_files`. One that leaves only ignored files: `passed`
-  - [ ] Reuse: the same code after a commit of the same content is reusable; changed commands, changed code and
+  - [x] Reuse: the same code after a commit of the same content is reusable; changed commands, changed code and
         a failed record are not
-  - [ ] A damaged record file reads as no record
+  - [x] A damaged record file reads as no record
+- Decided: `run_checks` also takes the commands and the timeout, so the action reads the configuration once.
 
 **Commit**: `feat: run the project's configured checks and record the result`
 

@@ -97,6 +97,16 @@ def differing_code_files(
     return [path for path in done.stdout.split("\0") if path]
 
 
+def missing_files(tree: str, files: Sequence[str], cwd: str) -> list[str] | None:
+    """Those of ``files`` that ``tree`` does not have; ``None`` when git cannot list it."""
+    root = find_git_root(cwd)
+    entries = _tree_entries(tree, frozenset(files), root) if root is not None else None
+    if entries is None:
+        return None
+    present = {entry.partition("\t")[2] for entry in entries}
+    return [path for path in files if path not in present]
+
+
 def same_code(tree_a: str, tree_b: str, cwd: str) -> bool:
     """Whether both trees hold the same code; an unknown counts as different."""
     return differing_code_files(tree_a, tree_b, cwd) == []

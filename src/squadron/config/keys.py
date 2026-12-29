@@ -19,6 +19,11 @@ class ConfigKey:
 FOREGROUND_IDLE_TIMEOUT_KEY = "pipeline.foreground_idle_timeout_s"
 RUN_HEARTBEAT_INTERVAL_KEY = "pipeline.run_heartbeat_interval_s"
 CF_CLI_TIMEOUT_KEY = "cf.cli_timeout_s"
+# Slice 204 D3: a project's own lint, type and test commands. The list is read with
+# squadron.config.manager.read_check_commands, never from the merged config: only the
+# project's committed file may set it.
+CHECKS_COMMANDS_KEY = "checks.commands"
+CHECKS_TIMEOUT_KEY = "checks.timeout_s"
 CODEX_PERSIST_THREADS_KEY = "codex.persist_threads"
 BENCHMARK_AUTH_PROBE_TIMEOUT_KEY = "benchmark.auth_probe_timeout_s"
 BENCHMARK_INSTALL_TIMEOUT_KEY = "benchmark.install_timeout_s"
@@ -793,6 +798,25 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
             "Largest judge prompt, in characters (about 100k tokens at four per token), "
             "'sq benchmark judge' will send. A slice case whose longest pair prompt is "
             "over it is not judged and is counted as over size; nothing is truncated."
+        ),
+    ),
+    CHECKS_COMMANDS_KEY: ConfigKey(
+        name=CHECKS_COMMANDS_KEY,
+        type_=list,
+        default=None,
+        description=(
+            "The commands that must pass before a slice is merged (lint, types, tests), as "
+            "a list in the project's committed .squadron.toml. Edit the file; "
+            "'sq config set' cannot write a list."
+        ),
+    ),
+    CHECKS_TIMEOUT_KEY: ConfigKey(
+        name=CHECKS_TIMEOUT_KEY,
+        type_=int,
+        default=1800,
+        description=(
+            "Wall-clock cap in seconds on each command of checks.commands. A command "
+            "that reaches it is stopped and counts as failed."
         ),
     ),
     "codex.turn_timeout_s": ConfigKey(
