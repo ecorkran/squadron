@@ -372,3 +372,27 @@ The `checks:` step, `branch: { op: update }`, `accept` on `branch: merge`, `roun
 - Finding-shaped matches — inside fences: 0
 - Finding-shaped matches — in findings section: 21
 - Finding-shaped matches — surviving validation: 21
+
+## Resolution
+
+- F001: changed. D5's gate takes the target-side ref as a parameter, and `update` leaves the checkout on the target when the branch is already merged, so the existing return fires. The resume test case covers both checkouts.
+- F002: changed. D7 now says the executor commits the stamp only for a loop with `commit_each_iteration` (`executor.py:1827`), and that the merge loop's next `update` commits it. Added the test case for a kill between accept and `update`.
+- F003: changed. D6, the failure table and the test case now say a refused commit raises `GitEnvironmentError` and ends the run. It is not mapped to an item failure, because the next batch item could not leave the slice branch with that file uncommitted.
+- F004: changed. D2 sets `earlier_end` and `this_end` to the two ends of the round range. `earlier_end` is the synthetic tree, not the reviewed tree as suggested: measuring from the reviewed tree would still include the target's changes.
+- F005: changed. D6 names one marker, `SKIPPED_KEY`, moved to `pipeline/models.py`, and says why `loop_resolve.py` and `parent_conflict.py` are not affected.
+- F006: changed. D6's `feedback: merge` reads `pmAccepted` from the review file, as the gate does.
+- F007: changed. Rule 2 exempts results that wait on a person. The same rule wrongly said a conflict stops the single-slice pipelines as failed; under `on_exhaust: checkpoint` they pause, and it now says so.
+- F008: changed. `reviewedTree` is passed to `save_review_result` as a parameter, and `ReviewResult` does not change.
+- F009: changed in part. Cut the file-size and check-output points, `ChecksStatus.NOT_CONFIGURED` and walkthrough step 7, and reduced Value to one sentence, which the slice design guide requires. Kept `checks.timeout_s`, because suite length differs by project and a constant could fail every merge of a slow one. Kept the note on the binding rule's copies, which answers an earlier review's finding.
+- F010: changed. Removed the sentence.
+- F011: deferred to the task breakdown. The CHANGELOG entry should also cover loop rules 3 and 4.
+- F012: deferred to the task breakdown. The run already fails safely; the gate task should report `SavedReviewError` as a problem.
+- F013: rejected. A missing review file has no usable `reviewedTree`, and D2 then reviews the whole slice instead of skipping.
+- F014: changed in part. Corrected the statement about the 180 exception. The helper's name is left to the task breakdown.
+- F015: no change. The component list already has `steps/branch.py` and `config/keys.py` as changed, and once the key is registered `sq config set` gives the quoted error.
+- F016: deferred to the task breakdown. The CHANGELOG entry should tell existing clones to move their untracked `.squadron.toml` before pulling.
+- F017: no change. I ran the pathspec in this repository: git accepts `:(top)` and the exclusions work.
+- F018: no change. The key is written only when a tree is supplied, like the other optional keys, so the fixture does not change.
+- F019: no change needed (pass).
+- F020: no change needed (pass).
+- F021: no change needed (pass).
