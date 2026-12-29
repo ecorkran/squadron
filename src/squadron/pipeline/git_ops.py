@@ -201,6 +201,18 @@ def merge_commit_of(tip: str, target: str, *, cwd: str) -> str | None:
     return None
 
 
+def commit_message(commit: str, *, cwd: str) -> str:
+    """The whole message of ``commit``.
+
+    Raises:
+        GitStateUnknownError: git cannot read it.
+    """
+    shown = _checked_git(
+        ["log", "-1", "--format=%B", commit], cwd, f"cannot read the message of {commit}"
+    )
+    return shown.stdout
+
+
 def merged_slice_branches(
     entries: Sequence[SliceEntry],
     target: str,
