@@ -2,7 +2,8 @@
 wrote its expected artifact this run.
 
 Also decides the follow-up a phase step gets before that check can pause the run on
-its text (``artifact_reprompt``, audit 2026-12-22 F12); the dispatch action sends it.
+its text, or fail it on unreadable frontmatter (``artifact_reprompt``, audit 2026-12-22
+F12 and #442); the dispatch action sends it.
 
 Migrated from squadron.pipeline.executor (slice 909), unchanged in
 behavior. The "dispatch post-condition" log prefix is asserted by existing
@@ -15,10 +16,11 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
-from squadron.documents.frontmatter import read_frontmatter
+from squadron.documents.frontmatter import frontmatter_problem
 from squadron.events import EventType, register_event_action
 from squadron.events.builtin.artifact_paths import dispatch_artifact_paths, dispatch_scope
 from squadron.events.contexts import EventContext, PostActionContext
@@ -69,14 +71,13 @@ def _frontmatter_failure(
     the dispatch fails here and the damaged file is not committed or reviewed.
     """
     try:
-        readable = read_frontmatter(full_path) is not None
+        problem = frontmatter_problem(full_path.read_text(encoding="utf-8"), rel_path)
     except (OSError, UnicodeDecodeError) as exc:
         return _fail(f"could not read {kind.value} artifact at {rel_path}: {exc}")
-    if readable:
+    if problem is None:
         return None
     return _fail(
-        f"{kind.value} artifact at {rel_path} has no readable YAML frontmatter: the block "
-        "must open and close with a `---` line and parse to a mapping",
+        f"{kind.value} artifact at {rel_path} has no readable YAML frontmatter: {problem}",
         FailureKind.ARTIFACT_INVALID,
     )
 
@@ -111,13 +112,15 @@ def _check_dispatch_artifact_written(
     cwd: str,
     run_started_at: datetime,
 ) -> _PostConditionFailure | None:
-    """Verify one of *paths* was written this run with frontmatter that still parses.
+    """Verify at least one of *paths* was written this run, and that the frontmatter of
+    each one written still parses.
 
     Returns None if the post-condition is satisfied, else the failure. Every failure
     mode fails closed and is logged at WARNING — never a silent pass.
     """
 
     base_dir = Path(cwd) if cwd else Path(".")
+    written = False
     for rel_path in paths:
         full_path = base_dir / rel_path
         try:
@@ -127,8 +130,12 @@ def _check_dispatch_artifact_written(
         except OSError as exc:
             return _fail(f"could not verify {kind.value} artifact at {rel_path}: {exc}")
         if mtime >= run_started_at:
-            return _frontmatter_failure(kind, rel_path, full_path)
+            written = True
+            if (failure := _frontmatter_failure(kind, rel_path, full_path)) is not None:
+                return failure
 
+    if written:
+        return None
     return _fail(
         f"phase dispatch completed but no {kind.value} artifact was written "
         f"for {scope} (expected one of: {', '.join(paths)})",
@@ -172,20 +179,56 @@ def _dispatch_artifact_post_condition_error(
     )
 
 
-#: Follow-up turns a phase step that wrote no artifact gets before the run pauses on
-#: its final text. An implement step is held to its task file instead (#293).
+class ArtifactDefect(StrEnum):
+    """What a phase step's session is sent back to put right."""
+
+    MISSING = "wrote no artifact"
+    UNREADABLE_FRONTMATTER = "wrote frontmatter that does not parse"
+
+
+@dataclass(frozen=True)
+class ArtifactReprompt:
+    """A follow-up for the step's session, and the defect it is about."""
+
+    defect: ArtifactDefect
+    prompt: str
+
+
+#: Follow-up turns a phase step gets for each ``ArtifactDefect`` before the
+#: post-condition judges it: a missing artifact then pauses the run on the agent's final
+#: text, unreadable frontmatter fails it. An implement step is held to its task file
+#: instead (#293).
 MAX_ARTIFACT_REPROMPTS: Final = 1
 
 
-def _wrote_since(paths: list[str], cwd: str, since: datetime) -> bool:
-    """Whether any of *paths* was modified at or after *since*, to the whole second."""
+def _written_since(paths: list[str], cwd: str, since: datetime) -> list[str]:
+    """Those of *paths* modified at or after *since*, to the whole second."""
     floor = since.replace(microsecond=0)
     base_dir = Path(cwd) if cwd else Path(".")
+    written: list[str] = []
     for rel_path in paths:
         full_path = base_dir / rel_path
         if full_path.is_file() and datetime.fromtimestamp(full_path.stat().st_mtime, tz=UTC) >= floor:
-            return True
-    return False
+            written.append(rel_path)
+    return written
+
+
+def _frontmatter_reprompt(written: list[str], cwd: str) -> ArtifactReprompt | None:
+    """The follow-up naming each of *written* whose frontmatter does not parse (#442)."""
+    problems: list[str] = []
+    for rel_path in written:
+        problem = frontmatter_problem((Path(cwd) / rel_path).read_text(encoding="utf-8"), rel_path)
+        if problem is not None:
+            problems.append(f"{rel_path}: {problem}")
+    if not problems:
+        return None
+    listing = "\n\n".join(problems)
+    return ArtifactReprompt(
+        ArtifactDefect.UNREADABLE_FRONTMATTER,
+        f"The YAML frontmatter you wrote cannot be read:\n\n{listing}\n\n"
+        "Correct the frontmatter and change nothing else in the document. Quote a value "
+        "that holds ` #` or `: `.",
+    )
 
 
 def artifact_reprompt(
@@ -197,19 +240,20 @@ def artifact_reprompt(
     cwd: str,
     dispatch_began: datetime,
     in_loop: bool,
-) -> str | None:
-    """The follow-up for a dispatch that wrote no *kind* artifact; None when it needs none.
+) -> ArtifactReprompt | None:
+    """The follow-up for a dispatch that wrote no *kind* artifact, or one whose
+    frontmatter does not parse; None when it needs none.
 
-    None when the dispatch wrote one of the expected files, and when the files cannot
-    be resolved: the post-condition reports that error itself. A round of a loop that
+    None when the files cannot be resolved or read: the post-condition reports that error
+    itself. A round of a loop that
     left an existing document alone is not sent back either, because the document may
     have been written earlier in the run, which the post-condition accepts.
     """
     try:
         scope = dispatch_scope(slice_param, plan_param).label
         paths = dispatch_artifact_paths(kind, slice_param, plan_param, cf_client, cwd)
-        if _wrote_since(paths, cwd, dispatch_began):
-            return None
+        if written := _written_since(paths, cwd, dispatch_began):
+            return _frontmatter_reprompt(written, cwd)
         untouched = any((Path(cwd) / path).is_file() for path in paths)
     except (ContextForgeError, ValueError, TypeError, OSError) as exc:
         # Not swallowed: the post-condition resolves the same paths when the action
@@ -218,10 +262,11 @@ def artifact_reprompt(
         return None
     if untouched and in_loop:
         return None
-    return (
+    return ArtifactReprompt(
+        ArtifactDefect.MISSING,
         f"You wrote no {kind.value} file for {scope}. Decide the open point yourself and "
         "write the file. End on a question only when going on needs "
-        f"{block_reasons_sentence()}; say which."
+        f"{block_reasons_sentence()}; say which.",
     )
 
 

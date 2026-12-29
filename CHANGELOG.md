@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A design, task or architecture file written with frontmatter that does not parse no longer fails the run straight away: the agent is sent the parser's error once to correct it. If the run still fails, the message says what is wrong and on which line (#442).
+
 ## [0.26.10] - 20261227
 
 ### Security

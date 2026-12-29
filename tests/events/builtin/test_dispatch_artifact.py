@@ -14,6 +14,7 @@ import pytest
 
 from squadron.events import EventType
 from squadron.events.builtin.dispatch_artifact import (
+    _check_dispatch_artifact_written,  # pyright: ignore[reportPrivateUsage]
     _dispatch_artifact_post_condition_error,  # pyright: ignore[reportPrivateUsage]
 )
 from squadron.events.contexts import PostActionContext
@@ -279,6 +280,44 @@ async def test_an_artifact_whose_frontmatter_is_not_closed_fails_the_dispatch(
     assert str(_ARCH) in (outcome.result.error or "")
     assert "frontmatter" in (outcome.result.error or "")
     assert any("dispatch post-condition" in r.getMessage() for r in caplog.records)
+
+
+async def test_invalid_yaml_in_the_frontmatter_is_reported_with_the_parsers_error(
+    tmp_path: Path,
+) -> None:
+    """An unquoted ` #` starts a comment, so the folded line after it no longer parses (#442)."""
+    _write_arch_text(
+        tmp_path,
+        "---\ndocType: architecture\nprojectState: released; #424 fixed. 389 shipped the\n"
+        "  keep-or-drop judge\n---\n\n# Architecture\n",
+    )
+
+    outcome = await _run_binding(_QUESTION_BINDING, _plan_context(tmp_path), 5)
+
+    assert outcome.result is not None
+    assert outcome.result.metadata[FAILURE_KIND_KEY] == FailureKind.ARTIFACT_INVALID.value
+    error = outcome.result.error or ""
+    assert "not valid YAML" in error
+    assert f'"{_ARCH}", line 4' in error
+
+
+def test_every_file_written_this_run_is_checked(tmp_path: Path) -> None:
+    """A split task breakdown's second part is held to the same rule as its first (#442)."""
+    names = ["100-tasks.a-1.md", "100-tasks.a-2.md"]
+    (tmp_path / names[0]).write_text(_VALID_ARCH)
+    (tmp_path / names[1]).write_text(_UNCLOSED_ARCH)
+
+    failure = _check_dispatch_artifact_written(
+        kind=ArtifactKind.TASKS,
+        scope="slice 100",
+        paths=names,
+        cwd=str(tmp_path),
+        run_started_at=datetime.now(tz=UTC) - timedelta(minutes=1),
+    )
+
+    assert failure is not None
+    assert failure.kind is FailureKind.ARTIFACT_INVALID
+    assert names[1] in failure.message
 
 
 async def test_an_artifact_with_readable_frontmatter_passes(tmp_path: Path) -> None:
