@@ -334,27 +334,27 @@ config; `executor.py` calls them.
 
 ## Task 11 — The merge gate (D5)
 
-- [ ] **11.1 Test support:** `tests/pipeline/merge_support.py` with a slice repository on its branch (design,
+- [x] **11.1 Test support:** `tests/pipeline/merge_support.py` with a slice repository on its branch (design,
       checked task file, code), a writer for a review file with a verdict, tree and optional `pmAccepted`, and a
       writer for a check record. Reuse the `_cf()` shape of `test_branch_merge.py`
-- [ ] **11.2 Implement `pipeline/merge_gate.py`.** It does not import `branch_ops`
-  - [ ] `GateProblemKind` (`StrEnum`: review, unreviewed, verdict, checks, behind) and `GateProblem(kind,
+- [x] **11.2 Implement `pipeline/merge_gate.py`.** It does not import `branch_ops`
+  - [x] `GateProblemKind` (`StrEnum`: review, unreviewed, verdict, checks, behind) and `GateProblem(kind,
         message)`
-  - [ ] `merge_problems(slice, target, accept, cwd, cf_client)` lists D5's problems. B is the slice branch's
+  - [x] `merge_problems(slice, target, accept, cwd, cf_client)` lists D5's problems. B is the slice branch's
         tip. The file is named as in 10.2; the verdict is compared with `LoopCondition.met_by_verdict`.
         `accept=None` leaves the verdict out
-  - [ ] `GATE_PROBLEMS_OUTPUT`: the action output key that holds the kinds of a refused merge, as strings
-  - [ ] An unreadable review file (`SavedReviewError`), an invalid `checks.commands` (`ValueError`) and a
+  - [x] `GATE_PROBLEMS_OUTPUT`: the action output key that holds the kinds of a refused merge, as strings
+  - [x] An unreadable review file (`SavedReviewError`), an invalid `checks.commands` (`ValueError`) and a
         comparison git cannot make are problems, not exceptions
-  - [ ] The unreviewed problem names up to three files and `sq review code <slice>`. The behind problem names
+  - [x] The unreviewed problem names up to three files and `sq review code <slice>`. The behind problem names
         `sq _branch update`
-  - [ ] `evidence_lines(slice, cwd, cf_client)`: the two lines of the merge commit, with `Checks: none
+  - [x] `evidence_lines(slice, cwd, cf_client)`: the two lines of the merge commit, with `Checks: none
         configured` for an empty record and `, accepted by the PM` for a file with `pmAccepted`
-- [ ] **11.3 Test in `tests/pipeline/test_merge_gate.py`**
-  - [ ] No problem for a reviewed and checked branch, also after a commit of only documents
-  - [ ] One test per problem kind and per cause in 11.2, and several problems at once
-  - [ ] An accepted FAIL with unchanged code has no problem; with failed checks it has the checks problem
-  - [ ] The evidence lines for PASS, an accepted FAIL, and no commands
+- [x] **11.3 Test in `tests/pipeline/test_merge_gate.py`**
+  - [x] No problem for a reviewed and checked branch, also after a commit of only documents
+  - [x] One test per problem kind and per cause in 11.2, and several problems at once
+  - [x] An accepted FAIL with unchanged code has no problem; with failed checks it has the checks problem
+  - [x] The evidence lines for PASS, an accepted FAIL, and no commands
 
 **Commit**: `feat: add the merge gate`
 

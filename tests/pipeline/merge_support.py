@@ -17,6 +17,7 @@ from squadron.config.keys import CHECKS_COMMANDS_KEY
 from squadron.config.manager import PROJECT_CONFIG_FILE
 from squadron.documents.frontmatter import update_frontmatter
 from squadron.integrations.context_forge import ProjectInfo, SliceEntry, TaskEntry
+from squadron.pipeline.checks import ChecksRecord, ChecksStatus, CommandResult, write_record
 from squadron.review.models import ReviewFinding, ReviewResult, Verdict
 from squadron.review.persistence import REVIEWS_DIR, TASKS_DIR, SliceInfo, save_review_result
 from squadron.review.saved_review import PM_ACCEPTED_KEY
@@ -152,3 +153,19 @@ def python_check(code: str) -> str:
 def configure_checks(repo: Path, *commands: str) -> None:
     """Set the project's check commands, uncommitted."""
     write(repo, {PROJECT_CONFIG_FILE: f"{json.dumps(CHECKS_COMMANDS_KEY)} = {json.dumps(commands)}\n"})
+
+
+def write_checks(repo: Path, *commands: str, tree_id: str | None = None, exit_code: int = 0) -> None:
+    """Record that ``commands`` ran on ``tree_id``, by default the tip's tree."""
+    results = [
+        CommandResult(command=c, exit_code=exit_code, started=True, error=None, output_tail="")
+        for c in commands
+    ]
+    failed = commands and exit_code != 0
+    record = ChecksRecord(
+        status=ChecksStatus.FAILED if failed else ChecksStatus.PASSED,
+        tree=tree_id or tree(repo),
+        commands=results,
+        created_files=[],
+    )
+    write_record(record, str(repo))
