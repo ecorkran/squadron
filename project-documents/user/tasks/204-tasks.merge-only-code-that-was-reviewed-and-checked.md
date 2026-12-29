@@ -157,26 +157,27 @@ usageByModel:
 
 ## Task 4 — The review action records the tree (D1)
 
-- [ ] **4.1 Decide the tree in `actions/review_rounds.py`**
-  - [ ] `REVIEWED_TREE_KEY = "reviewed_tree"`, a result metadata key
-  - [ ] A function that returns the tree to record, or `None`. It applies only to the `code` template, with the
+- [x] **4.1 Decide the tree in `actions/review_rounds.py`**
+  - [x] `REVIEWED_TREE_KEY = "reviewed_tree"`, a result metadata key
+  - [x] A function that returns the tree to record, or `None`. It applies only to the `code` template, with the
         slice resolved and no `diff` or `files` in the step's params
-  - [ ] First round, or `round_scope: whole`: the range's end tree
-  - [ ] Later round: `None` when the earlier result has no tree. When a code file the template hides differs
+  - [x] First round, or `round_scope: whole`: the range's end tree
+  - [x] Later round: `None` when the earlier result has no tree. When a code file the template hides differs
         between the earlier tree and the end, or git cannot say, the earlier tree. Else the end tree. The hidden
         files are the difference of two `differing_code_files` calls, one with
         `also_exclude=template.diff_exclude_patterns`
-- [ ] **4.2 Carry it in `actions/review.py`**
-  - [ ] Call it in `_review` after the round plan and before any reviewer; keep the value in `_PartSettings`,
+- [x] **4.2 Carry it in `actions/review.py`**
+  - [x] Call it in `_review` after the round plan and before any reviewer; keep the value in `_PartSettings`,
         also in the settings `_unreviewed_round` builds
-  - [ ] `_save_part` passes it to the slice save; `_part_result` puts it in the metadata
-  - [ ] A provider failure file gets no key
-- [ ] **4.3 Test in `tests/pipeline/actions/test_review_reviewed_tree.py`** (new)
-  - [ ] The review ran on uncommitted work and the round commit followed: no unreviewed files
-  - [ ] A later round that changed only `*.py`: its own tree. One that changed `pyproject.toml`: the earlier
+  - [x] `_save_part` passes it to the slice save; `_part_result` puts it in the metadata
+  - [x] A provider failure file gets no key
+- [x] **4.3 Test in `tests/pipeline/actions/test_review_reviewed_tree.py`** (new)
+  - [x] The review ran on uncommitted work and the round commit followed: no unreviewed files
+  - [x] A later round that changed only `*.py`: its own tree. One that changed `pyproject.toml`: the earlier
         tree, also when nothing else changed and no reviewer ran
-  - [ ] A step with its own `diff`, and one with `files`: no tree
-  - [ ] An earlier result without a tree: the later round has none
+  - [x] A step with its own `diff`, and one with `files`: no tree
+  - [x] An earlier result without a tree: the later round has none
+- Decided: files outside the project's directory count as hidden too, because a diff with exclusions run there leaves them out. The test repository (`tests/pipeline/merge_support.py`, 11.1) starts here.
 
 **Commit**: `feat: record the reviewed tree in pipeline code reviews`
 

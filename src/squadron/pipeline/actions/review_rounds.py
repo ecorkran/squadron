@@ -16,19 +16,26 @@ from squadron.pipeline.actions.review_outputs import latest_review
 from squadron.pipeline.models import ActionContext, ActionResult
 from squadron.recipes.model_ref import template_takes_diff
 from squadron.review.addressed.models import concern_plus, read_findings
+from squadron.review.code_content import differing_code_files, project_prefix, range_end_tree
 from squadron.review.git_utils import EmptyScopeCase, EmptyScopeError, changed_paths, run_git
 from squadron.review.models import ReviewResult
 from squadron.review.rounds.changed_lines import range_end, round_exclusions
 from squadron.review.rounds.earlier import EARLIER_FINDINGS_INPUT, render_earlier_findings
 from squadron.review.rounds.gating_scope import apply_gating_scope
 from squadron.review.rounds.scope import ROUND_SCOPE_KEY, RoundScope
-from squadron.review.templates import ReviewTemplate
+from squadron.review.templates import BuiltinReviewTemplate, ReviewTemplate
 
 _logger = logging.getLogger(__name__)
 
 #: Review result metadata: the sha the review's diff range ends at (954 D5). The next
 #: review's round range starts here; run state stores it, so a resumed run finds it.
 RANGE_END_KEY = "review_range_end"
+
+#: Review result metadata: the git tree the review vouches for (204 D1), as its file has it.
+REVIEWED_TREE_KEY = "reviewed_tree"
+
+# The params with which a step chooses its own subject instead of the slice's whole range.
+_OWN_SUBJECT_PARAMS = ("diff", "files")
 
 
 class RoundScopeError(Exception):
@@ -220,3 +227,55 @@ def resolve_round(
         round_range=round_range,
         reviewable_files=tuple(files),
     )
+
+
+def reviewed_tree(
+    context: ActionContext, template: ReviewTemplate, whole_range: str, plan: RoundPlan | None
+) -> str | None:
+    """The tree a code review of a resolved slice vouches for, or ``None`` to record none (204 D1).
+
+    Taken before the reviewer runs. A review of the step's own ``diff`` or ``files`` did not
+    read the whole slice. A later round vouches for its end only when the earlier review
+    vouched for something and nothing the round leaves out of its diff changed since;
+    otherwise it keeps the earlier tree, so what it did not show counts as unreviewed.
+    """
+    if template.name != BuiltinReviewTemplate.CODE:
+        return None
+    if any(context.params.get(key) is not None for key in _OWN_SUBJECT_PARAMS):
+        return None
+    earlier: str | None = None
+    if plan is not None and plan.earlier is not None:
+        earlier = recorded_tree(plan.earlier)
+        if earlier is None:
+            return None
+    end = range_end_tree(whole_range, context.cwd)
+    if end is None:
+        _logger.warning(
+            "review: git gave no tree for the end of %s; the review is saved without its tree",
+            whole_range,
+        )
+        return None
+    if earlier is not None and _hidden_code_changed(earlier, end, template, context.cwd):
+        return earlier
+    return end
+
+
+def recorded_tree(review: ActionResult) -> str | None:
+    """The tree a review result's metadata says it vouches for."""
+    tree = review.metadata.get(REVIEWED_TREE_KEY)
+    return tree if isinstance(tree, str) and tree else None
+
+
+def _hidden_code_changed(earlier: str, end: str, template: ReviewTemplate, cwd: str) -> bool:
+    """Whether code a later round does not show differs between two trees; unknown is yes.
+
+    A diff with exclusions also leaves out what lies outside ``cwd``.
+    """
+    changed = differing_code_files(earlier, end, cwd)
+    if not changed:
+        return changed is None
+    shown = differing_code_files(earlier, end, cwd, also_exclude=template.diff_exclude_patterns or [])
+    prefix = project_prefix(cwd)
+    if shown is None or prefix is None:
+        return True
+    return any(path not in shown or not path.startswith(prefix) for path in changed)
