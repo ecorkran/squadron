@@ -78,6 +78,26 @@ def test_slice_branch_with_design_and_tasks(tmp_path: Path) -> None:
     assert result.diff_stat == "a.py | 2 +-"
 
 
+def test_items_of_every_task_file_are_read_in_order(tmp_path: Path) -> None:
+    tasks_dir = tmp_path / "project-documents" / "user" / "tasks"
+    tasks_dir.mkdir(parents=True)
+    files = ["385-tasks.create-a-pr-1.md", "385-tasks.create-a-pr-2.md"]
+    (tasks_dir / files[0]).write_text("- [x] one\n- [ ] two")
+    (tasks_dir / files[1]).write_text("- [x] three\n")
+    entry = SliceEntry(
+        index=385, name="Create a PR", design_file=None, status="in_progress", retroactive=False
+    )
+    cf_client = _cf_client(slices=[entry], tasks=[TaskEntry(index=385, files=files)])
+
+    items = gather_commits_and_slice(
+        cf_client, base="main", head=SLICE_BRANCH, cwd=str(tmp_path)
+    ).slice.task_items
+
+    assert items is not None
+    assert items.checked == ("one", "three")
+    assert items.unchecked == ("two",)
+
+
 def test_slice_branch_cf_does_not_know_degrades_with_warning(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -180,6 +200,32 @@ def test_ancestor_of_head_but_outside_range_is_not_selected(git_repo: Path) -> N
     assert result is not None
     assert result.reviewed_sha == in_range_sha
     assert result.verdict == Verdict.CONCERNS
+
+
+def test_a_split_review_reports_its_worst_part(git_repo: Path) -> None:
+    reviews_dir = git_repo / "project-documents" / "user" / "reviews"
+    reviews_dir.mkdir(parents=True)
+    subprocess.run(["git", "branch", "base-branch"], cwd=git_repo, capture_output=True, check=True)
+    sha = commit(git_repo, "a.txt", "the tasks")
+    for name, verdict in (
+        ("385-review.tasks.this-slice.part-1", "PASS"),
+        ("385-review.tasks.this-slice.part-2", "FAIL"),
+        ("385-review.tasks.this-slice.part-3", "CONCERNS"),
+    ):
+        (reviews_dir / f"{name}.md").write_text(f"---\nreviewedSha: {sha}\nverdict: {verdict}\n---\n")
+
+    result = find_latest_in_range_review(
+        base="base-branch",
+        head="main",
+        cwd=str(git_repo),
+        host=HOST,
+        owner=OWNER,
+        repository=REPOSITORY,
+    )
+
+    assert result is not None
+    assert result.verdict == Verdict.FAIL
+    assert result.path.name == "385-review.tasks.this-slice.part-2.md"
 
 
 def test_no_reviews_at_all_returns_none(git_repo: Path) -> None:

@@ -24,6 +24,7 @@ from squadron.review.git_utils import (
     run_git,
 )
 from squadron.review.models import Verdict
+from squadron.review.parts import VERDICT_RANK, unsplit_stem
 from squadron.review.persistence import TASKS_DIR, CfClientProtocol, SliceInfo, resolve_slice_info
 from squadron.review.reviews_dir import resolve_reviews_dir
 
@@ -134,6 +135,8 @@ def find_latest_in_range_review(
     ancestor branch is an ancestor of head but not in the range, so it never
     qualifies. This is what keeps a neighboring slice's review off this PR.
 
+    A split review counts as one: its verdict is the worst of the parts of that sha.
+
     An artifact with unreadable frontmatter is skipped with a WARNING naming the file.
     Older reviews carry no ``reviewedSha``; they are skipped with one WARNING giving
     their count, and each file's name at DEBUG.
@@ -168,7 +171,13 @@ def find_latest_in_range_review(
         verdict = _parse_verdict(frontmatter.get("verdict"))
 
         index = in_range_shas.index(sha)
-        if index > best_index:
+        is_worse_part = (
+            best is not None
+            and index == best_index
+            and unsplit_stem(path.stem) == unsplit_stem(best.path.stem)
+            and VERDICT_RANK[verdict] > VERDICT_RANK[best.verdict]
+        )
+        if index > best_index or is_worse_part:
             best_index = index
             best = ReviewProvenance(path=path, verdict=verdict, reviewed_sha=sha)
 
@@ -231,18 +240,23 @@ def _read_design_text(info: SliceInfo, cwd: str) -> str | None:
 
 
 def _read_task_items(info: SliceInfo, cwd: str) -> TaskItems | None:
-    """Read and parse the slice's first task file, or None when absent/unreadable."""
+    """The items of all the slice's task files, in order, or None when any is unreadable.
+
+    None rather than the readable part: half a breakdown would misstate what is done.
+    """
     if not info["task_files"]:
         return None
-    path = Path(cwd) / TASKS_DIR / info["task_files"][0]
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        _logger.warning(
-            "sq pr create: slice %d's task file %s could not be read; "
-            "leaving the design file as the only 'why' input",
-            info["index"],
-            path,
-        )
-        return None
-    return parse_task_items(text)
+    texts: list[str] = []
+    for name in info["task_files"]:
+        path = Path(cwd) / TASKS_DIR / name
+        try:
+            texts.append(path.read_text(encoding="utf-8"))
+        except OSError:
+            _logger.warning(
+                "sq pr create: slice %d's task file %s could not be read; "
+                "leaving the design file as the only 'why' input",
+                info["index"],
+                path,
+            )
+            return None
+    return parse_task_items("\n".join(texts))

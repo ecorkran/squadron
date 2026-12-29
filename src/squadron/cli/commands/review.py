@@ -131,6 +131,7 @@ from squadron.review.rules import (
 from squadron.review.run_cost import RunCost
 from squadron.review.save_target import ArchTarget, SliceTarget
 from squadron.review.saved_review import code_review_path
+from squadron.review.stale_parts import archive_stale_parts
 from squadron.review.table_cells import NO_VALUE
 from squadron.review.task_gate_files import TaskFileReadError, gate_task_files
 from squadron.review.template_inputs import missing_input_files
@@ -1486,7 +1487,8 @@ def review_tasks(
 
     slice_info: SliceInfo | None = None
     task_file_paths: list[str] = []
-    if input_file.isdigit():
+    whole_breakdown = input_file.isdigit()
+    if whole_breakdown:
         slice_info = _resolve_slice_number(input_file)
         if not slice_info["task_files"]:
             raise printed_failure(
@@ -1520,6 +1522,7 @@ def review_tasks(
     verbosity = _resolve_verbosity(verbose)
 
     results: list[tuple[str, ReviewResult]] = []
+    saved: list[Path] = []
     # Seeded with the least-serious outcome; each part's own outcome is folded
     # in, so the run reports the worst thing that happened to any part.
     outcome = SaveOutcome.SUPPRESSED
@@ -1596,6 +1599,13 @@ def review_tasks(
         # Every part is saved before the next runs: the reviews have already been
         # paid for, so a later part's failure must not cost this one.
         outcome = _worst_outcome(outcome, persist.run(result))
+        saved += persist.paths
+
+    if whole_breakdown and len(saved) == len(parts):
+        for stale in archive_stale_parts(saved):
+            _report_console(output == OutputMode.JSON).print(
+                f"[dim]Archived {escape(stale.name)}, a review of an earlier split[/dim]"
+            )
 
     _exit_on(Verdict(worst_verdict(str(r.verdict) for _, r in results)), outcome)
 

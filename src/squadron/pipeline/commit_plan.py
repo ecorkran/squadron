@@ -12,14 +12,14 @@ import os
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from squadron.documents.frontmatter import read_frontmatter
 from squadron.integrations.context_forge import architecture_doc_path
 from squadron.pipeline.git_ops import GitEnvironmentError, SliceNotInPlanError
 from squadron.review.code_content import DEVLOG_FILE as DEVLOG_FILE
 from squadron.review.git_utils import run_git
-from squadron.review.parts import worst_verdict
+from squadron.review.parts import unsplit_stem, worst_verdict
 from squadron.review.persistence import (
     ARCHIVE_SUBDIR,
     REVIEWS_DIR,
@@ -156,6 +156,17 @@ class SubjectPaths:
             for prefix in self.archive_prefixes
         )
 
+    def is_replaced_part(self, repo_path: str) -> bool:
+        """Whether ``repo_path`` is a review of the target under an earlier split of its document."""
+        path = PurePosixPath(repo_path)
+        return path.suffix == ".md" and any(
+            c.is_review
+            and c.repo_path != repo_path
+            and PurePosixPath(c.repo_path).parent == path.parent
+            and unsplit_stem(PurePosixPath(c.repo_path).stem) == unsplit_stem(path.stem)
+            for c in self.candidates
+        )
+
     def is_artifact(self, repo_path: str) -> bool:
         """Whether ``repo_path`` is the target's artifact itself (not a review, plan or DEVLOG)."""
         return any(c.is_artifact and c.repo_path == repo_path for c in self.candidates)
@@ -192,8 +203,8 @@ def subject_paths(target: CommitTarget, cwd: Path, cf_client: CfClientProtocol) 
     prefixes: list[str] = []
     for review in (c for c in candidates if c.is_review):
         directory, _, filename = review.repo_path.rpartition("/")
-        prefixes.append(f"{directory}/{ARCHIVE_SUBDIR}/{filename.removesuffix('.md')}")
-    return SubjectPaths(root, candidates, tuple(prefixes))
+        prefixes.append(f"{directory}/{ARCHIVE_SUBDIR}/{unsplit_stem(filename.removesuffix('.md'))}")
+    return SubjectPaths(root, candidates, tuple(dict.fromkeys(prefixes)))
 
 
 def slice_plan_paths(plan_index: int, cwd: Path) -> SubjectPaths:
@@ -282,18 +293,19 @@ def staged_verdict(review_files: Sequence[Path]) -> str | None:
 
 
 def _archived_reviews(subject: SubjectPaths, dirty: dict[str, _Dirty], cwd: Path) -> list[_Candidate]:
-    """Dirty archive copies of the reviews this commit covers.
+    """Dirty archive copies of the reviews this commit covers, and the old parts they replace.
 
     Saving a review archives the one it replaces under ``archive/``, with a timestamp in
     the name for older generations, so the exact names cannot be computed. They are
-    matched against what git reports as changed, and travel with their review.
+    matched against what git reports as changed, and travel with their review. So does
+    the removal of a part an earlier split left (``archive_stale_parts``).
     """
     return [
         _Candidate(
             path=Path(os.path.relpath(subject.root / repo_path, cwd)).as_posix(), repo_path=repo_path
         )
         for repo_path in sorted(dirty)
-        if subject.is_archived_review(repo_path)
+        if subject.is_archived_review(repo_path) or subject.is_replaced_part(repo_path)
     ]
 
 

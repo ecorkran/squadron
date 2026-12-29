@@ -7,7 +7,7 @@ import itertools
 import pytest
 
 from squadron.review.models import Verdict
-from squadron.review.parts import ReviewPart, review_parts, worst_verdict
+from squadron.review.parts import ReviewPart, review_parts, review_stems, unsplit_stem, worst_verdict
 
 _ORDER = [Verdict.PASS, Verdict.CONCERNS, Verdict.UNKNOWN, Verdict.FAIL]
 
@@ -27,6 +27,13 @@ class TestReviewParts:
     def test_empty_raises(self) -> None:
         with pytest.raises(ValueError, match="no input paths"):
             review_parts([])
+
+
+def test_every_part_of_a_review_has_the_same_unsplit_stem() -> None:
+    stem = "161-review.tasks.summary-step"
+    assert {unsplit_stem(s) for s in review_stems(stem, ["a-1.md", "a-2.md"])} == {stem}
+    assert unsplit_stem(stem) == stem
+    assert unsplit_stem("161-review.tasks.part-time") == "161-review.tasks.part-time"
 
 
 class TestWorstVerdict:
