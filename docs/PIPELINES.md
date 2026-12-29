@@ -649,7 +649,7 @@ Reviewed: PASS, tree 4f2a9c1
 Checks: 4 passed, tree 4f2a9c1
 ```
 
-A branch that is already merged, for example because an agent merged it itself, is held to the same facts, as the code was just before that merge. With them the step succeeds and does nothing; without them it fails and says the slice was merged without proof that it was reviewed and checked. Nothing is reverted.
+A branch that is already merged, for example because an agent merged it itself, is held to the same facts, as the code was just before that merge. The `Checks:` line of its merge commit is proof of the checks, so running them later on other code takes nothing away. With them the step succeeds and does nothing; without them it fails and says the slice was merged without proof that it was reviewed and checked. Nothing is reverted.
 
 #### The merge loop
 

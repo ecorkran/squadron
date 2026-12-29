@@ -15,6 +15,7 @@ from squadron.config.manager import read_check_commands
 from squadron.pipeline.checks import ChecksRecord, ChecksStatus, read_record, reusable
 from squadron.pipeline.git_ops import (
     branch_behind_count,
+    commit_message,
     merge_commit_of,
     read_integration_target,
     slice_branch_name,
@@ -34,6 +35,7 @@ GATE_PROBLEMS_OUTPUT = "gate_problems"
 
 _NAMED_FILES = 3  # unreviewed files a message names
 _SHORT_TREE = 7
+_CHECKS_PREFIX = "Checks: "  # starts a merge commit's line about its checks
 
 
 class GateProblemKind(StrEnum):
@@ -98,7 +100,9 @@ def merged_branch_problems(
     """What was missing when slice ``slice_index``'s branch, which is merged, was merged.
 
     ``merge_problems`` against the target as it was just before the merge commit. Without
-    such a commit nobody can tell what was merged, which is a problem of its own.
+    such a commit nobody can tell what was merged, which is a problem of its own. A merge
+    commit that states its checks proves them: only a merge this gate let through does, and
+    the check record may describe other code by now, as each run overwrites it.
 
     Raises:
         ValueError, ContextForgeError, GitEnvironmentError: as ``merge_problems``.
@@ -109,7 +113,10 @@ def merged_branch_problems(
     if merge is None:
         message = f"{target} has no merge commit for {branch}, so what was merged is unknown"
         return [GateProblem(GateProblemKind.REVIEW, message)]
-    return merge_problems(slice_index, f"{merge}^1", accept, cwd, cf_client)
+    problems = merge_problems(slice_index, f"{merge}^1", accept, cwd, cf_client)
+    if any(line.startswith(_CHECKS_PREFIX) for line in commit_message(merge, cwd=cwd).splitlines()):
+        return [problem for problem in problems if problem.kind is not GateProblemKind.CHECKS]
+    return problems
 
 
 def _review_problem(slice_index: int, why: str) -> GateProblem:
@@ -191,5 +198,5 @@ def evidence_lines(slice_index: int, cwd: str, cf_client: CfClientProtocol) -> l
     )
     return [
         f"Reviewed: {review['verdict']}{accepted}, tree {review['reviewed_tree'][:_SHORT_TREE]}",
-        f"Checks: {checks}",
+        f"{_CHECKS_PREFIX}{checks}",
     ]

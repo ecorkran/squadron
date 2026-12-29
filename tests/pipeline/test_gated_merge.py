@@ -147,6 +147,28 @@ class TestMerged:
         assert result.outputs[MERGED_OUTPUT] == MergeOutcome.ALREADY
         assert _head(repo) == merged
 
+    def test_already_merged_stands_after_checks_ran_on_other_code(self, repo: Path) -> None:
+        assert _merge(repo).success
+        commit(repo, {"other.py": "x = 1\n"})
+        write_checks(repo, *COMMANDS)
+
+        result = _merge(repo)
+
+        assert result.success, result.error
+        assert result.outputs[MERGED_OUTPUT] == MergeOutcome.ALREADY
+
+    def test_a_hand_made_merge_needs_a_check_record_of_its_code(self, repo: Path) -> None:
+        commit(repo, {}, "the review")
+        run_test_git(repo, "checkout", "-q", "main")
+        run_test_git(repo, "merge", "-q", "--no-ff", "-m", "merge by hand", BRANCH)
+        commit(repo, {"other.py": "x = 1\n"})
+        write_checks(repo, *COMMANDS)
+
+        result = _merge(repo)
+
+        assert not result.success
+        assert "the code changed since the checks passed" in (result.error or "")
+
     def test_already_merged_judges_the_verdict(self, repo: Path) -> None:
         write_review(repo, Verdict.CONCERNS, reviewed_tree=tree(repo))
         assert _merge(repo).success
