@@ -23,8 +23,8 @@ def archive_stale_parts(saved: Sequence[Path]) -> list[Path]:
     ``saved`` is every file one run wrote. Call only when the run covered the whole
     breakdown and saved every part: after a partial run the older files are still the
     best record there is. Only files of the format it wrote are moved: a ``--json`` run
-    leaves no markdown review to take an old one's place. Returns the files moved; one that could not be is logged and
-    left in place.
+    leaves no markdown review to take an old one's place. Returns the files moved; one that could
+    not be is logged and left in place.
     """
     if not saved:
         return []

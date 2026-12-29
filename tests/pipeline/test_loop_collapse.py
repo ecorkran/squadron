@@ -18,6 +18,7 @@ from squadron.pipeline.loop_collapse import (
     check_collapse,
     collapse_loop_commits,
     collapse_message,
+    collapse_scope,
     write_collapse,
 )
 from squadron.pipeline.loop_ledger import LoopCommitLedger
@@ -220,6 +221,11 @@ def test_a_failing_git_command_is_git_failed_with_the_command_text(
 # ---------------------------------------------------------------------------
 
 
+def _message(repo: Path, ledger: LoopCommitLedger) -> str:
+    target, subject = collapse_scope(_loop_params(), str(repo), _cf())
+    return collapse_message(ledger, target, subject, str(repo))
+
+
 def _round(repo: Path, design_text: str, verdict: str) -> str:
     return _commit(
         repo,
@@ -234,7 +240,7 @@ def test_a_collapse_that_includes_the_phase_commit_reads_as_an_add(temp_git_repo
     last = _round(temp_git_repo, "v3\n", "PASS")
     ledger = LoopCommitLedger(base_sha=base, tip_sha=last, commit_count=3)
 
-    message = collapse_message(ledger, _loop_params(), str(temp_git_repo), _cf())
+    message = _message(temp_git_repo, ledger)
 
     assert message == "docs: add slice 105 design (review: PASS)"
 
@@ -248,7 +254,7 @@ def test_a_collapse_of_rounds_over_an_existing_document_reads_as_a_revise(
     last = _round(temp_git_repo, "v3\n", "PASS")
     ledger = LoopCommitLedger(base_sha=base, tip_sha=last, commit_count=2)
 
-    message = collapse_message(ledger, _loop_params(), str(temp_git_repo), _cf())
+    message = _message(temp_git_repo, ledger)
 
     assert message == "docs: revise slice 105 design (review: PASS)"
 
@@ -260,7 +266,7 @@ def test_the_verdict_is_the_final_reviews_not_the_first(temp_git_repo: Path) -> 
     last = _round(temp_git_repo, "v3\n", "CONCERNS")
     ledger = LoopCommitLedger(base_sha=base, tip_sha=last, commit_count=2)
 
-    message = collapse_message(ledger, _loop_params(), str(temp_git_repo), _cf())
+    message = _message(temp_git_repo, ledger)
 
     assert message.endswith("(review: CONCERNS)")
 
@@ -274,7 +280,7 @@ def test_files_outside_the_documents_scope_do_not_change_the_message(
     last = _round(temp_git_repo, "v3\n", "PASS")
     ledger = LoopCommitLedger(base_sha=base, tip_sha=last, commit_count=2)
 
-    message = collapse_message(ledger, _loop_params(), str(temp_git_repo), _cf())
+    message = _message(temp_git_repo, ledger)
 
     assert message == "docs: revise slice 105 design (review: PASS)"
 
@@ -286,7 +292,7 @@ def test_the_message_never_reads_the_replaced_commit_messages(temp_git_repo: Pat
     last = _round(temp_git_repo, "v3\n", "PASS")
     ledger = LoopCommitLedger(base_sha=base, tip_sha=last, commit_count=2)
 
-    message = collapse_message(ledger, _loop_params(), str(temp_git_repo), _cf())
+    message = _message(temp_git_repo, ledger)
 
     assert "999" not in message
 
@@ -301,7 +307,7 @@ def test_the_collapse_keeps_the_writers_named_on_the_replaced_commits(temp_git_r
     last = _round(temp_git_repo, "v5\n", "PASS")
     ledger = LoopCommitLedger(base_sha=base, tip_sha=last, commit_count=4)
 
-    message = collapse_message(ledger, _loop_params(), str(temp_git_repo), _cf())
+    message = _message(temp_git_repo, ledger)
 
     assert message == (
         "docs: revise slice 105 design (review: PASS)\n\n"
@@ -394,6 +400,35 @@ def test_a_refusal_logs_one_warning_and_leaves_history(
     assert _head(temp_git_repo) == operator
     assert [r.levelno for r in caplog.records] == [logging.WARNING]
     assert "left 3 commits uncollapsed" in caplog.records[0].getMessage()
+
+
+@pytest.mark.parametrize(
+    "path", ["project-documents/user/architecture/100-slices.plan-name.md", "DEVLOG.md", "mine.txt"]
+)
+def test_a_commit_someone_else_made_during_an_action_is_not_swallowed(
+    temp_git_repo: Path, path: str
+) -> None:
+    """#375: the ledger counts it, since the action's HEAD stamps span it."""
+    base = _head(temp_git_repo)
+    _commit(temp_git_repo, {DESIGN_FILE: "v1\n"})
+    foreign = _commit(temp_git_repo, {path: "by hand\n"}, "docs: change the plan by hand")
+    last = _round(temp_git_repo, "v2\n", "PASS")
+    ledger = LoopCommitLedger(base_sha=base, tip_sha=last, commit_count=3)
+
+    result = _collapse(temp_git_repo, ledger)
+
+    assert result.outcome is CollapseOutcome.REFUSED
+    assert foreign in result.reason
+    assert _head(temp_git_repo) == last
+
+
+def test_a_commit_of_only_the_review_is_the_loops_own(temp_git_repo: Path) -> None:
+    base = _head(temp_git_repo)
+    _commit(temp_git_repo, {DESIGN_FILE: "v1\n"})
+    last = _commit(temp_git_repo, {DESIGN_REVIEW: "---\nverdict: PASS\n---\n"})
+    ledger = LoopCommitLedger(base_sha=base, tip_sha=last, commit_count=2)
+
+    assert _collapse(temp_git_repo, ledger).outcome is CollapseOutcome.COLLAPSED
 
 
 def test_nothing_to_collapse_logs_nothing(

@@ -69,6 +69,8 @@ class CfToolSpec:
         required: Squadron parameter names that must be present and non-blank. Parameters
             outside this set are optional and are forwarded only when supplied.
         param_descriptions: Squadron parameter name -> JSON Schema description.
+        defaults_from: Parameter -> the parameter whose value it takes when only that one is
+            supplied. Both must be in ``arg_map``.
     """
 
     name: str
@@ -77,6 +79,7 @@ class CfToolSpec:
     arg_map: dict[str, str] = field(default_factory=lambda: {})
     required: tuple[str, ...] = ()
     param_descriptions: dict[str, str] = field(default_factory=lambda: {})
+    defaults_from: dict[str, str] = field(default_factory=lambda: {})
 
 
 CF_TOOL_SPECS: tuple[CfToolSpec, ...] = (
@@ -118,10 +121,19 @@ CF_TOOL_SPECS: tuple[CfToolSpec, ...] = (
             "instruction": CF_ARG_INSTRUCTION,
         },
         param_descriptions={
-            "phase": "Optional ephemeral phase override for this build only.",
+            "phase": (
+                "Optional ephemeral phase override for this build only, as the full phase "
+                "name, e.g. 'Phase 5: Task Breakdown'. Also selects that phase's prompt."
+            ),
             "slice": "Optional ephemeral slice override for this build only.",
-            "instruction": "Optional extra instruction text to include in the built context.",
+            "instruction": (
+                "Optional name of the prompt to build when it is not the phase's own, e.g. "
+                "'custom-instruction'. Not free text. Omit it to get the phase's prompt."
+            ),
         },
+        # context-forge picks the prompt by instruction, and overriding the phase alone
+        # leaves the stored instruction, so the prompt could be another phase's.
+        defaults_from={"instruction": "phase"},
     ),
     CfToolSpec(
         name=CF_PROMPT_GET_NAME,
@@ -172,10 +184,19 @@ def _missing_required(spec: CfToolSpec, args: dict[str, object]) -> str | None:
 def _map_arguments(spec: CfToolSpec, args: dict[str, object]) -> dict[str, object]:
     """Translate supplied squadron arguments into context-forge argument names.
 
-    Absent optional parameters are omitted entirely rather than sent as ``None``, so an
-    unspecified override never reads as an explicit blank to context-forge.
+    Absent, null and blank optional parameters are omitted entirely, so an unspecified
+    override never reads as an explicit blank to context-forge. A parameter in
+    ``defaults_from`` takes its source's value when only the source is supplied.
     """
-    return {cf_name: args[param] for param, cf_name in spec.arg_map.items() if param in args}
+    supplied = {
+        param: value
+        for param, value in args.items()
+        if value is not None and not (isinstance(value, str) and not value.strip())
+    }
+    for param, source in spec.defaults_from.items():
+        if param not in supplied and source in supplied:
+            supplied[param] = supplied[source]
+    return {cf_name: supplied[param] for param, cf_name in spec.arg_map.items() if param in supplied}
 
 
 def _server_params(cwd: Path) -> StdioServerParameters:

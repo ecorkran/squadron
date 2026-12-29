@@ -172,6 +172,12 @@ class SubjectPaths:
         """Whether ``repo_path`` is the target's artifact itself (not a review, plan or DEVLOG)."""
         return any(c.is_artifact and c.repo_path == repo_path for c in self.candidates)
 
+    def is_artifact_or_review(self, repo_path: str) -> bool:
+        """Whether ``repo_path`` is the target's artifact or a review of it, archived ones included."""
+        return any(
+            c.repo_path == repo_path and (c.is_artifact or c.is_review) for c in self.candidates
+        ) or self.is_archived_review(repo_path)
+
     def artifact_repo_paths(self) -> list[str]:
         """The target's artifact files, as the repository root names them."""
         return [c.repo_path for c in self.candidates if c.is_artifact]
