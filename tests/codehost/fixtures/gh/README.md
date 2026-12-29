@@ -30,7 +30,7 @@ the wire.
 | `issue-is-pull-request.json` | `ISSUE_QUERY`, number 83 | `__typename` is `PullRequest` |
 | `issue-not-found.json` | `ISSUE_QUERY`, number 99999 | GraphQL `NOT_FOUND`; `gh` exits 1 and writes this to stdout |
 
-The `issue-*` files (slice 422) were captured 20261107 on `ecorkran/squadron` with the command in the comment above `ISSUE_QUERY` in `github_queries.py`.
+The `issue-*` files (slice 422) were captured 20261107 (`author`, `authorAssociation` and `viewerDidAuthor` added from a second capture on 20261228) on `ecorkran/squadron` with the command in the comment above `ISSUE_QUERY` in `github_queries.py`.
 
 ## Caveat: the populated `reviewThreads` fixture
 

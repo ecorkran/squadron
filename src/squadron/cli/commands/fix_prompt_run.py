@@ -22,6 +22,9 @@ from squadron.pipeline.fix_keys import (
     COMMIT_TO_VALUES,
     ISSUE_FILE_PARAM,
     ISSUE_PARAM,
+    OUTSIDE_TEXT_PARAM,
+    OUTSIDE_TEXT_VALUES,
+    OutsideText,
 )
 from squadron.pipeline.git_ops import GitEnvironmentError
 from squadron.pipeline.models import ActionContext
@@ -39,12 +42,18 @@ def fix_prompt_run(
     commit_to: str = typer.Option(
         ..., "--commit-to", help=f"Where the fix commits: {'|'.join(COMMIT_TO_VALUES)}."
     ),
+    outside_text: str = typer.Option(
+        OutsideText.REFUSE.value,
+        "--outside-text",
+        help=f"Issue text by people outside the project: {'|'.join(OUTSIDE_TEXT_VALUES)}.",
+    ),
 ) -> None:
     """[hidden] Check a fix may start and print its prompt."""
     params: dict[str, object] = {
         ISSUE_PARAM: issue,
         ISSUE_FILE_PARAM: issue_file,
         COMMIT_TO_PARAM: commit_to,
+        OUTSIDE_TEXT_PARAM: outside_text,
     }
     if io_dir is not None:
         params[RUN_IO_DIR] = io_dir

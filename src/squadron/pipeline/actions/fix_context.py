@@ -35,9 +35,13 @@ from squadron.pipeline.fix_keys import (
     ISSUE_PARAM,
     ISSUE_SOURCE_KEY,
     ISSUE_TEXT_SHA256_KEY,
+    LEFT_OUT_COMMENTERS_KEY,
+    OUTSIDE_TEXT_PARAM,
+    OUTSIDE_TEXT_VALUES,
     START_BRANCH_KEY,
     START_HEAD_KEY,
     CommitTo,
+    OutsideText,
 )
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
 
@@ -83,6 +87,12 @@ class FixContextAction:
         except ValueError:
             allowed = ", ".join(COMMIT_TO_VALUES)
             return self._refuse(f"commit-to must be one of {allowed}, got {raw_commit_to!r}")
+        raw_outside = str(params.get(OUTSIDE_TEXT_PARAM) or OutsideText.REFUSE.value)
+        try:
+            outside_text = OutsideText(raw_outside)
+        except ValueError:
+            allowed = ", ".join(OUTSIDE_TEXT_VALUES)
+            return self._refuse(f"{OUTSIDE_TEXT_PARAM} must be one of {allowed}, got {raw_outside!r}")
 
         if (problem := self._dirty_tree(context.cwd)) is not None:
             return self._refuse(problem)
@@ -99,6 +109,7 @@ class FixContextAction:
                 str(params.get(ISSUE_FILE_PARAM) or ""),
                 Path(io_dir(params, context.cwd)),
                 context.cwd,
+                outside_text,
             )
         except IssueTextError as exc:
             # Logged where it was raised and carries the cause; here it is only reported.
@@ -112,6 +123,7 @@ class FixContextAction:
                 ISSUE_NUMBER_KEY: issue_number,
                 ISSUE_SOURCE_KEY: issue.source.value,
                 ISSUE_TEXT_SHA256_KEY: issue.sha256,
+                LEFT_OUT_COMMENTERS_KEY: list(issue.left_out_commenters),
                 START_HEAD_KEY: head,
                 START_BRANCH_KEY: branch,
                 COMMIT_TO_KEY: commit_to.value,

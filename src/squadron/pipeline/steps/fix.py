@@ -19,6 +19,8 @@ from squadron.pipeline.fix_keys import (
     COMMIT_TO_VALUES,
     ISSUE_FILE_PARAM,
     ISSUE_PARAM,
+    OUTSIDE_TEXT_PARAM,
+    OUTSIDE_TEXT_VALUES,
 )
 from squadron.pipeline.models import StepConfig, ValidationError
 from squadron.pipeline.producer_only import config_without_keys
@@ -27,7 +29,9 @@ from squadron.pipeline.steps.phase import RULES_STEP_PARAM
 
 MODEL_KEY = "model"
 REVIEW_KEY = "review"
-_ALLOWED_KEYS = frozenset({ISSUE_PARAM, MODEL_KEY, ISSUE_FILE_PARAM, COMMIT_TO_PARAM, REVIEW_KEY})
+_ALLOWED_KEYS = frozenset(
+    {ISSUE_PARAM, MODEL_KEY, ISSUE_FILE_PARAM, COMMIT_TO_PARAM, OUTSIDE_TEXT_PARAM, REVIEW_KEY}
+)
 # A value that is exactly one ``{name}`` token is a param still to be bound (the loader
 # validates before params are bound); the resolved value is checked when the action runs.
 _PLACEHOLDER = re.compile(r"\{[A-Za-z0-9_.\-]+\}")
@@ -80,11 +84,11 @@ class FixStepType:
                 parse_issue_ref(str(cfg[ISSUE_PARAM]))
             except ValueError as exc:
                 errors.append(self._error(ISSUE_PARAM, str(exc)))
-        commit_to = cfg.get(COMMIT_TO_PARAM)
-        if commit_to is not None and not _is_placeholder(commit_to):
-            if commit_to not in COMMIT_TO_VALUES:
-                allowed = list(COMMIT_TO_VALUES)
-                errors.append(self._error(COMMIT_TO_PARAM, f"'{commit_to}' is not one of {allowed}"))
+        choices = ((COMMIT_TO_PARAM, COMMIT_TO_VALUES), (OUTSIDE_TEXT_PARAM, OUTSIDE_TEXT_VALUES))
+        for key, allowed in choices:
+            value = cfg.get(key)
+            if value is not None and not _is_placeholder(value) and value not in allowed:
+                errors.append(self._error(key, f"'{value}' is not one of {list(allowed)}"))
         errors.extend(self._validate_issue_file(cfg))
         model = cfg.get(MODEL_KEY)
         if model is not None and not isinstance(model, str):
@@ -117,8 +121,9 @@ class FixStepType:
             ISSUE_PARAM: cfg[ISSUE_PARAM],
             COMMIT_TO_PARAM: cfg[COMMIT_TO_PARAM],
         }
-        if ISSUE_FILE_PARAM in cfg:
-            context_params[ISSUE_FILE_PARAM] = cfg[ISSUE_FILE_PARAM]
+        for key in (ISSUE_FILE_PARAM, OUTSIDE_TEXT_PARAM):
+            if key in cfg:
+                context_params[key] = cfg[key]
         actions: list[tuple[str, dict[str, object]]] = [
             (ActionType.FIX_CONTEXT, context_params),
             # RULES_STEP_PARAM marks the dispatch as a write step (Codex runs it

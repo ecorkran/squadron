@@ -230,3 +230,44 @@ def test_a_next_page_without_a_cursor_is_reported_as_drift() -> None:
     cli, _ = host_with([(GH_GRAPHQL, ok(json.dumps(payload)))])
     with pytest.raises(HostResponseMalformedError, match="endCursor"):
         cli.get_issue(LOCATOR, 304)
+
+
+# --- who wrote it (#328) ---
+
+
+@pytest.mark.parametrize(
+    ("association", "viewer", "insider"),
+    [
+        ("OWNER", False, True),
+        ("MEMBER", False, True),
+        ("COLLABORATOR", False, True),
+        ("CONTRIBUTOR", False, False),
+        ("FIRST_TIME_CONTRIBUTOR", False, False),
+        ("NONE", False, False),
+        ("NONE", True, True),
+    ],
+)
+def test_an_insider_was_let_in_by_the_owner_or_is_the_signed_in_user(
+    association: str, viewer: bool, insider: bool
+) -> None:
+    payload = fixture_json("issue-never-edited.json")
+    node = issue_node(payload)
+    for written in (node, node["comments"]["nodes"][1]):
+        written["authorAssociation"] = association
+        written["viewerDidAuthor"] = viewer
+    cli, _ = host_with([(GH_GRAPHQL, ok(json.dumps(payload)))])
+
+    snapshot = cli.get_issue(LOCATOR, 304)
+
+    assert snapshot.author_login == "ecorkran"
+    assert snapshot.by_insider is insider
+    assert [comment.by_insider for comment in snapshot.comments] == [True, insider]
+
+
+def test_a_response_that_does_not_say_who_wrote_it_counts_as_an_outsiders() -> None:
+    payload = fixture_json("issue-never-edited.json")
+    del issue_node(payload)["authorAssociation"]
+    del issue_node(payload)["viewerDidAuthor"]
+    cli, _ = host_with([(GH_GRAPHQL, ok(json.dumps(payload)))])
+
+    assert cli.get_issue(LOCATOR, 304).by_insider is False

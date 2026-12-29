@@ -66,9 +66,10 @@ query($owner:String!,$name:String!,$number:Int!,$commentsCursor:String,$renamesC
       __typename
       ... on Issue {
         number title body createdAt lastEditedAt
+        author{login} authorAssociation viewerDidAuthor
         comments(first:100,after:$commentsCursor){
           pageInfo{hasNextPage endCursor}
-          nodes{author{login} body createdAt lastEditedAt}
+          nodes{author{login} authorAssociation viewerDidAuthor body createdAt lastEditedAt}
         }
         timelineItems(itemTypes:[RENAMED_TITLE_EVENT],first:100,after:$renamesCursor){
           pageInfo{hasNextPage endCursor}

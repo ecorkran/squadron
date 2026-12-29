@@ -6,6 +6,8 @@ params:
   model: sonnet
   issue-file: ""
   commit-to: target
+  # "use" also gives the agent text by people who are not owners, members or collaborators.
+  outside-text: refuse
   # review-model, max-revisions and the thresholds match implement.yaml.
   review-model: sonnet-high-behavior
   max-revisions: "2"
@@ -19,6 +21,7 @@ steps:
       model: "{model}"
       issue-file: "{issue-file}"
       commit-to: "{commit-to}"
+      outside-text: "{outside-text}"
       review: { template: code, model: "{review-model}" }
   # No commit_each_iteration: it takes its scope from a slice or plan, which a fix has
   # not, and it commits after the review, leaving each revision out of the next review.
