@@ -1,0 +1,36 @@
+{
+  "review_file": "pr-454-review.code.md",
+  "review_sha256": "c44c68deda1f823b380fcf2a1ca424929d5678e6f6e21dd2358080ed169bdfb8",
+  "reviewed_sha": "24b4a1389a7b287d6703a63f7cca225ba6440c1a",
+  "judged_at": "2026-12-29T01:38:11Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 4,
+    "prompt_tokens": 43717,
+    "cached_tokens": 20262,
+    "cache_write_tokens": 23451,
+    "completion_tokens": 1196,
+    "reasoning_tokens": null,
+    "duration_seconds": 11.60001412499696,
+    "cost_usd": 0.1088082,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "A tasks step with several task files can leave a later part with broken frontmatter after the one follow-up, and the post-condition judges only the first file with `mtime >= run_started_at`, so the broken part passes to commit and review. The first-file check predates this change, but the new docs promise the run fails; it is only reached on multi-part task steps where the agent also fails to correct the file."
+    },
+    {
+      "id": "F002",
+      "answer": "SKIP",
+      "reason": "`yaml` does raise a plain `ValueError` for an impossible date, but the old `read_frontmatter` path let it escape the same way, so the change does not make it worse. It also needs a far-fetched value such as `2026-02-30` in agent-written frontmatter."
+    }
+  ]
+}

@@ -3,8 +3,8 @@ docType: slice-plan
 parent: 260-arch.non-sdk-agent-tool-use-openai-compatible-agentic-loop.md
 project: squadron
 dateCreated: 20260505
-dateUpdated: 20261210
-status: complete
+dateUpdated: 20261228
+status: in_progress
 ---
 
 # Slice Plan: Non-SDK Agent Tool Use (OpenAI-Compatible Agentic Loop)
@@ -74,6 +74,8 @@ Which bounds become configurable (i.e. move into `limits.py` alongside `GREP_TIM
 
 8. [x] **(268) Non-SDK Models in Plan Batch Pipelines — Tool Groups and Self-Contained Revise Prompts** *(added 20260927)* — Slices 261–267 made a single tool-enabled non-SDK dispatch work. Slice 195's `slices-plan` and `tasks-plan` still can't run on a non-SDK model (e.g. `kimi3`): their design/tasks and `revise` steps declare no `allowed_tools`, so the model gets no way to write the artifact, and slice 909's post-condition flags every slice. Three gaps, one outcome: `sq run slices-plan 900 -p model=kimi3` designs slices. **(a) Tool groups.** `allowed_tools` accepts only exact names today, and users have no way to discover them. Add named groups: `read` (`read_file`, `list_files`, `grep`), `write` (`write_file`), `shell` (`bash`), expanded at load time so validation and tool telemetry still see concrete names. SDK profiles already translate canonical names at the config edge (267, #75), so groups need no per-provider expansion. Add a `sq tools` command listing groups and tools with a one-line description each. **(b) Self-contained revise prompt.** `feedback: review` (195 D8) sends only the findings and "Revise `<file>` in place" (`dispatch.py` `_resolve_feedback_prompt`). That works on the SDK session path, where the design conversation is still in context, but gives a stateless non-SDK agent nothing to revise from. Embed the file under revision plus the slice's architecture and slice plan, as `cf build --embed` does for the design step (`cf_op.py`), so revise works on any model, with or without tools. The design step already sends the `cf build` prompt verbatim, with `--embed` for non-SDK models; no change there. **(c) Pipelines take a non-SDK model.** A non-SDK `model` param works on `slices-plan` and `tasks-plan` without editing the YAML. *(Revised 20261210 in the slice design, D5: the pipelines declare no `allowed_tools`. Since commit `d2de17d7` a write step that declares none gets the default tool set on a provider that runs squadron tools, and a step that does declare tools fails on the SDK session path, so declaring them would break the default models. The slice pins this with a test.)* Out of scope: persistent context across batch items. It is deliberately absent; each item starting clean is the intended behavior (confirmed 20260927). Acceptance is one small live run, not suite-green: a scratch slice plan with a single slice, in a throwaway project the run creates and discards, run through `sq run slices-plan` with a non-SDK model profile. It passes when the model writes the design, revises it in place against its review, and the batch report shows the passed/accepted/flagged counts. No real initiative is planned for this, and no task list waits on it. This is also the live demo 263 never ran. Tests: group expansion and unknown-group rejection at load; `sq tools` output; revise prompt contains the embedded file and parent docs; both pipelines validate with a non-SDK model param. Dependencies: [263, 267, 195]. Risk: Medium (live model quality is only provable by a live run). Effort: 3/5
 
+9. [ ] **(269) Contain the Bash Tool with an OS Sandbox** *(added 20261228)* — [#213](https://github.com/ecorkran/squadron/issues/213). Write steps on OpenAI-compatible models get `bash` by default (slice 945). The file tools stay inside the project directory, but `bash` only starts there: it can read and write anywhere the user can, and reach the network. Run it inside the operating system's own sandbox, as Codex and Claude Code do: `sandbox-exec` (Seatbelt) on macOS and bubblewrap or Landlock on Linux, with writes limited to the project directory and a temp directory. The project's own tests, package manager and git must still work inside it, including in a git worktree, whose git directory is outside the project directory. Design decides: whether the network is denied by default and how a project that needs it says so; what happens on a machine with no sandbox (it must be visible, never silently unconfined); which files outside the project stay readable, credentials above all; and how a step or a profile opts out. Out of scope: filtering command strings, which is not containment; Windows; and the Claude and Codex providers, which bring their own. Replays can use it afterwards (420, Future Work 2). Dependencies: [261, 263]. Risk: Med (a sandbox that is too tight breaks steps that work today). Effort: 3/5
+
 ---
 
 ## Slice Sequencing Notes
@@ -99,7 +101,7 @@ Which bounds become configurable (i.e. move into `limits.py` alongside `GREP_TIM
 
 ## Out of Scope
 
-- **Sandboxing depth for `bash`** beyond CWD restriction (env scrubbing, network deny, pid-namespace isolation). Tracked as future work; documented in arch §Bash scope.
+- **Sandboxing depth for `bash`** beyond CWD restriction, in slices 261 to 268. Slice 269 adds it.
 - **Automatic message-history truncation/summarization** when the token budget is approached. The initial implementation returns a budget-exceeded error to the model so it can finalize; truncation is deferred.
 - **Streaming intermediate tool-call turns to the executor.** Final turn only at this stage; future orchestration may lift the loop boundary.
 - **Tool-use for the SDK path.** The Claude SDK already has full tool support via `claude_code` preset and `bypassPermissions` — that path is not modified.
