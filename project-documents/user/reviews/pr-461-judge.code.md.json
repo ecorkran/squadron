@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-461-review.code.md",
+  "review_sha256": "fc32307d70f31d077d7a9cf41a8faff3714cbb2408f8989652fbf9b8405026dd",
+  "reviewed_sha": "cf859e67337e424bf310a52945879abe8a56e081",
+  "judged_at": "2026-12-29T23:14:05Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 4,
+    "prompt_tokens": 43167,
+    "cached_tokens": 29794,
+    "cache_write_tokens": 13367,
+    "completion_tokens": 849,
+    "reasoning_tokens": null,
+    "duration_seconds": 8.534966625040397,
+    "cost_usd": 0.06533850000000001,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "True: `_map_arguments` tests only for key presence and the bridge forwards arguments unchanged, so a model on `cf_build_context` sending `phase` with `\"instruction\": \"\"` or `null` skips the new default and may still get another phase's prompt, or a rejected call (context-forge's handling is unverified). It's no worse than before the change and needs the model to send an explicit empty value, so it shouldn't hold the merge; dropping blank and null optional values before applying defaults closes it."
+    }
+  ]
+}
