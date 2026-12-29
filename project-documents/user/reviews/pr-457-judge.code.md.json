@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-457-review.code.md",
+  "review_sha256": "80ad38d8ec9f0a9d45c27b2b80bad26fc9a50771b963e9cf494fb545e0122a6f",
+  "reviewed_sha": "297607265031952c510263302a74953585f4258e",
+  "judged_at": "2026-12-29T10:19:19Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 9,
+    "prompt_tokens": 103855,
+    "cached_tokens": 62547,
+    "cache_write_tokens": 41302,
+    "completion_tokens": 1835,
+    "reasoning_tokens": null,
+    "duration_seconds": 14.540613457967993,
+    "cost_usd": 0.19179269999999998,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "The claim holds: `_execute_each_step` flattens every item's actions into one list (`executor.py:2647`), so in an `implement-plan` batch (`on_item_failure: continue`), an item held by failed checks and followed by a passing one leaves `checks.status: \"passed\"` in `sq runs wait --json` and `check_run`. The merge stays held and the batch report still flags the item, so only this diagnostic is wrong, and only for multi-item batch runs."
+    }
+  ]
+}
