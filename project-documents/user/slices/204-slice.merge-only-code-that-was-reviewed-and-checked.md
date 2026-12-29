@@ -11,20 +11,21 @@ interfaces: []
 dateCreated: 20261228
 dateUpdated: 20261229
 status: not_started
-turns: 47
-promptTokens: 3308147
-cachedTokens: 3022324
-cacheWriteTokens: 285785
-completionTokens: 48958
-durationSeconds: 424.2
-costUsd: 3.870449
-usageRounds: 1
-pricedRounds: 1
+turns: 64
+promptTokens: 5811819
+cachedTokens: 5416392
+cacheWriteTokens: 395367
+completionTokens: 73810
+durationSeconds: 624.8
+costUsd: 5.723604
+usageRounds: 2
+pricedRounds: 2
 usageByModel:
   claude-opus-5-6:
-    rounds: 1
-    costUsd: 3.8704492999999998
-    completionTokens: 48958
+    rounds: 2
+    costUsd: 5.723604
+    completionTokens: 73810
+revision_number: 1
 ---
 
 # Slice Design: merge-only-code-that-was-reviewed-and-checked
@@ -38,11 +39,11 @@ After this slice, a merge needs two facts about the code on the slice branch:
 1. **Reviewed.** Every code file the branch would bring to the target is as the last code review read it, and that review's verdict is good enough or accepted by the Project Manager (PM).
 2. **Checked.** The project's configured commands passed on exactly this code, with the target's latest commits merged in.
 
-When either fact is missing, the merge step gets it: it reruns the checks, reviews only the difference, and has the implementing model fix what they find, within a bounded number of attempts.
+When either fact is missing, the pipeline's merge loop gets it: it reruns the checks, reviews only the difference, and has the implementing model fix what they find, within a bounded number of attempts.
 
 ## Value
 
-- Code that changed after its review (a close-out edit, a hand edit during a pause) no longer merges unread.
+- Code that changed after its review (a hand edit during a pause, a late fix) no longer merges unread.
 - A red test suite no longer merges because the agent said it was green.
 - A slice that is green alone but red with the target's newer commits is caught before the merge.
 - The merge commit states what was reviewed and checked.
@@ -51,13 +52,9 @@ When either fact is missing, the merge step gets it: it reruns the checks, revie
 
 ### Included
 
-- `reviewedTree` in the frontmatter of slice code reviews.
-- `checks.commands` and `checks.timeout_s` config keys, a `checks` action and a `checks` step type.
-- The merge step: catch-up with the target, checks, review of the difference, fix attempts, comparison, merge.
-- The five pipelines that implement and merge a slice: `P6`, `P56`, `P456`, `implement`, `implement-plan`.
-- Prompt-only equivalents: `sq _checks` and `sq _branch update`.
-- This repository's own `checks.commands` in `.squadron.toml`.
-- `docs/PIPELINES.md`, the config reference and the CHANGELOG.
+- The reviewed tree in slice code reviews, the check commands and their record, and the comparison before a merge.
+- A merge loop in the five pipelines that implement and merge a slice: `P6`, `P56`, `P456`, `implement`, `implement-plan`.
+- The prompt-only equivalents, this repository's own `checks.commands`, `docs/PIPELINES.md` and the CHANGELOG.
 
 ### Excluded
 
@@ -71,15 +68,16 @@ When either fact is missing, the merge step gets it: it reruns the checks, revie
 ### Prerequisites
 
 - **196, 197** (complete): the branch steps, `_catch_up`, `git_ops`, the shared body of the code pipelines.
-- **954** (complete): the later review round. It reviews `earlier end..this end`, carries the open findings and saves over the same review file. This is the "review only the difference" the merge needs.
+- **954** (complete): the later review round. It carries the open findings and saves over the same review file, which the difference review reuses. Its own range (`earlier end..this end`) would include the target's files after a catch-up, so the difference review supplies its own (D2).
 - No new packages.
 
 ### Interfaces Required
 
-- `review/git_utils.py`: `_snapshot_working_tree` (made public), `changed_paths`, `resolve_slice_diff_range`.
-- `pipeline/actions/review_rounds.py`: `resolve_round`, `stamp_range_end`.
+- `review/git_utils.py`: `_snapshot_working_tree` (renamed `snapshot_working_tree`), `resolve_slice_diff_range`, `_find_merge_commit`. `changed_paths` is not used: it follows renames and reads paths from the current directory. It stays as it is for its callers.
+- `pipeline/actions/review_rounds.py`: `RoundPlan`, `later_round_inputs`; `review_round_finish.finish_later_round`.
 - `pipeline/branch_ops.py`: `_catch_up`, `_require_checked_tasks`, `merge_slice_branch`.
-- `pipeline/executor.py`: `_execute_loop_step`, the `loop:` sub-field any step may carry.
+- `core/process_runner.py`: `SubprocessRunner`.
+- The `loop:` step (194), whose rounds already see earlier results and restore them on resume.
 
 ## Architecture
 
@@ -87,55 +85,55 @@ When either fact is missing, the merge step gets it: it reruns the checks, revie
 
 ```
 review/
-  code_content.py            NEW     which files count as code; compare two trees; unreviewed paths;
+  code_content.py            NEW     the excluded paths; compare two trees; unreviewed files;
                                      the base tree of a difference review (D1, D2)
   git_utils.py               CHANGED snapshot_working_tree is public
   models.py, persistence.py, saved_review.py
                              CHANGED reviewedTree on the result, in the file and in the reader (D1)
+  rounds/scope.py            CHANGED RoundScope.UNREVIEWED (D2)
 pipeline/
   checks.py                  NEW     run the configured commands; read and write the record (D3, D4)
   merge_gate.py              NEW     merge_problems(): the one answer to "may this branch merge?" (D5)
   actions/checks.py          NEW     ChecksAction
-  steps/checks.py            NEW     `checks:` step type, one checks action
-  steps/branch.py            CHANGED merge takes review, accept and fix; expands to five actions (D6)
-  branch_ops.py              CHANGED update_slice_branch(); merge_slice_branch() calls the gate;
-                                     merge message lines
-  actions/branch.py          CHANGED `update` op
+  steps/checks.py            NEW     `checks:` step, one checks action; used by the merge loop
+  steps/branch.py            CHANGED `op: update`; merge requires `accept` (D6)
+  branch_ops.py              CHANGED merge_slice_branch() takes `accept` and calls the gate; merge message
+                             NEW     update_slice_branch(), around _catch_up
+  actions/branch.py          CHANGED runs `update`; reads `accept` and passes it to the merge
+  commit_plan.py             CHANGED imports DEVLOG_FILE from review/code_content.py
   actions/review.py, review_rounds.py, review_outputs.py
-                             CHANGED `unreviewed_only`; range end stamped on every slice code review;
-                                     accepted findings are not carried (D2, D7)
+                             CHANGED the difference review; the tree stamp; skipped reviews (D1, D2)
   actions/dispatch.py        CHANGED `feedback: merge` (D6)
-  executor.py                CHANGED `when` on any action; a step's `loop:` rounds see earlier rounds;
-                                     exhaust reason; accept on a merge step; flag kind (D6, D7)
-  prompt_renderer.py         CHANGED renders the merge step's commands (D9)
+  executor.py, steps/loop.py CHANGED four loop rules (D6)
+  prompt_renderer.py         CHANGED renders one pass of the merge loop (D9)
 config/keys.py, manager.py   CHANGED checks keys; list-of-strings type (D3)
 cli/commands/checks_run.py   NEW     `sq _checks`
-cli/commands/branch_run.py   CHANGED `update`
+cli/commands/branch_run.py   CHANGED `update`; `merge --accept`
 cli/commands/review.py       CHANGED stamps reviewedTree for `sq review code <slice>`
-data/pipelines/              CHANGED the five pipelines
+data/pipelines/              CHANGED the five pipelines; the branch comments in example.yaml
 ```
 
 ### Data Flow
 
-One attempt of the merge step on slice 105:
+One round of the merge loop on slice 105:
 
 ```
 1 dispatch  feedback: merge     nothing to answer → skipped, no model call
-2 branch    op: update          commit what the fix left uncommitted
+2 branch    op: update          clear an interrupted merge; already merged? → gate now (D5)
+                                commit what the fix left uncommitted (D6)
                                 tasks all checked? else pause, as today
                                 target moved → merge target into the slice branch
 3 checks                        a passing record for this code and these commands → reused
                                 else run each command, write the record
-                                any failure → the attempt ends here
-4 review    unreviewed_only     no unreviewed files → skipped
-                                else review only the difference, save over the review file
+4 review    round_scope:        no unreviewed files → skipped
+            unreviewed          else review only the difference, save over the review file
 5 branch    op: merge           commit the review file
-                                merge_problems() empty → merge --no-ff, else the attempt fails
+                                merge_problems() empty → merge --no-ff, else refuse
 ```
 
-A failed attempt starts the next one. Its dispatch then has the failed command's output, or the review's findings, to answer.
+A failed check does not end the round, so one fix gets the command output and the review findings together. The gate refuses the merge either way, and the next round's dispatch answers what failed.
 
-The usual run makes one attempt: actions 1 and 4 are skipped, action 3 runs the commands once, action 5 merges.
+The usual run makes one round: 1 and 4 are skipped, 3 runs the commands once, 5 merges.
 
 ### State Management
 
@@ -154,11 +152,11 @@ Status: decided
 
 - A review and a check run each record a **git tree**: the whole working tree at that moment, from the scratch-index snapshot that reviews already take (#395), or the tree of the commit when nothing is uncommitted.
 - Two trees hold the same code when `git diff --name-only --no-renames` between them lists nothing outside the excluded paths.
-- **Excluded paths:** everything under `project-documents/` (`DOCS_ROOT`) and the root `DEVLOG.md` (`DEVLOG_FILE`). The slice plan named only the first, but the devlog step commits `DEVLOG.md` at the repository root after the review, so without the second no merge would ever match. The list is defined once, in `code_content.py`.
-- Pathspecs are anchored at the repository root, so a project in a subdirectory compares the whole repository.
+- **Excluded paths** (every other file is a *code file* below): everything under `project-documents/` (`DOCS_ROOT`) and the root `DEVLOG.md` (`DEVLOG_FILE`). The devlog step commits `DEVLOG.md` at the repository root after the review, so without it no merge would ever match. The set is defined in `code_content.py`. `DEVLOG_FILE` moves there and `commit_plan.py` imports it, so `review/` does not import from `pipeline/`. Two other lists stay separate because they answer other questions: `round_exclusions()` (what a round measures) and the template's `diff_exclude_patterns` (what the reviewer is not shown).
+- The comparison is a new function in `code_content.py`. Its pathspecs are anchored at the repository root, so a project in a subdirectory compares the whole repository.
 - **A tree that git no longer has** (an uncommitted snapshot can be pruned by `git gc`), or a diff git cannot compute, counts as different and logs a WARNING. The cost is a repeated review or check, never a wrong merge.
-- **`reviewedTree` is written only when the review covered the whole slice:** its range came from `resolve_slice_diff_range`, or it is a later round that follows such a review. A review of an explicit `--diff` or of listed files does not get the key. Otherwise `sq review code 105 --diff HEAD~1` would mark the whole slice as reviewed.
-- The tree is taken when the range is resolved, not when the file is saved, so it is what the reviewer was sent. `reviewedSha` is unchanged.
+- **How the tree is taken:** `git rev-parse <end>^{tree}`, where `<end>` is the right side of the review's range. That works for a commit, a branch and a snapshot tree. It is taken when the range is resolved, not when the file is saved, so it is what the reviewer was sent: in `ReviewAction._review` for every slice code review, whatever its `round_scope`, and in `sq review code` where it calls `resolve_slice_diff_range`. It travels on the review result and in the action result's metadata. `reviewedSha` is unchanged.
+- **It is written only when the review covered the whole slice:** the range came from `resolve_slice_diff_range`, or the review is a later round and the earlier result's metadata has a reviewed tree. A review of an explicit `--diff` or of listed files does not get the key. Otherwise `sq review code 105 --diff HEAD~1` would mark the whole slice as reviewed.
 - Rejected: hashing file contents ourselves. Git trees already do this and can be diffed, which D2 needs.
 
 ### D2 — Unreviewed files when the target has been merged in
@@ -169,9 +167,17 @@ Catching up brings the target's changes into the branch. They were reviewed with
 - With R the reviewed tree, B the branch and T the target: **unreviewed = files that differ between R and B, and also differ between T and B**, without the excluded paths.
 - A file that is identical on the target contributes nothing to the merge, so it needs no review. The rule gives the same answer before and after the catch-up, and after a resume between the two.
 - A file that both sides changed is listed and reviewed. That is intended: nobody has read the combined version.
-- **The difference review's range** runs from a synthetic tree to B. The synthetic tree is B with each unreviewed file put back to its version in R (or removed if R lacks it), built in a scratch index. The diff then shows exactly the unreviewed files, and the rest of the review code needs no path filter.
-- With no usable `reviewedTree` (an older review file, a provider failure, a pruned tree) the whole slice is reviewed.
-- Files that the code template hides from the reviewer (`*.md`, `*.yaml`, `*.toml`, lock files) take the existing "nothing reviewable changed" path: no reviewer runs and the new tree is recorded. The checks still cover them.
+- **`round_scope: unreviewed`** is the difference review. It does not call `resolve_round`, whose range runs from R and would show the target's files. It builds its own `RoundPlan`: the earlier review, `reviewable_files` from the unreviewed files, and a range from a synthetic tree to B. The synthetic tree is B with each unreviewed file put back to its version in R (or removed if R lacks it), built in a scratch index, so the range shows exactly the unreviewed files. The rest of the later round is 954's.
+- **One outcome for each case:**
+
+| Unreviewed files | What happens | Verdict |
+|---|---|---|
+| none | skipped, no file written | the saved review stands |
+| only files the template hides from the reviewer (`*.md`, `*.yaml`, `*.toml`, lock files) | 954's "nothing reviewable changed" path: no reviewer, file saved with the new tree | the earlier findings still open |
+| any other | review of the difference, file saved with the new tree | new findings and the earlier ones still open |
+
+- After a PM acceptance there are no earlier findings in the last two rows (D7).
+- With no usable `reviewedTree` (an older review file, a provider failure, a pruned tree), or no matching earlier review in run state, the whole slice is reviewed.
 
 ### D3 — Where the commands are configured
 Status: decided
@@ -189,13 +195,14 @@ Status: decided
 ```
 
 - One ordered list. Separate lint, types and tests keys were rejected: this project alone needs two lint commands, and nothing reads the kind.
-- Each entry is split like a shell line and run without a shell, in the run's directory, as `pipeline.on_pause_command` is.
+- Each entry is split like a shell line and run without a shell, in the run's directory, through the existing `SubprocessRunner`. It already bounds the call, stops the whole process group on timeout and tells a missing program from a timeout. A command that timed out has no output to show.
 - All commands run even after one fails, so one fix round sees every failure.
-- `checks.timeout_s` bounds each command. On timeout the whole process group is stopped and the command counts as failed.
-- Config gains a list-of-strings type. `sq config set checks.commands` takes a TOML array; a value that is not a list of non-empty strings raises an error naming the key.
+- `checks.timeout_s` bounds each command. A timeout counts as failed.
+- Config gains a list-of-strings type. `sq config set --project checks.commands '["uv run pytest"]'` writes it. The value is parsed as a TOML array. Without `--project` the command refuses this key, because a user-level list would run in every project.
+- `load_config` does not check types, so a new typed reader checks the value when the checks run. Anything but a list of non-empty strings, or a list set in the user file, raises `ValueError` naming the key and file.
 - The branch's own `.squadron.toml` applies. A slice that weakens it changes a code file, so the change is in the diff.
 
-**A project with no commands** still merges, because a project without tests is legitimate and failing would stop every existing project at its next run. It is made visible in four places: a WARNING before the first step spends anything, a WARNING from the checks action, the status `not_configured` in the action's outputs and record, and the line `Checks: none configured` in the merge commit.
+**A project with no commands** still merges, because a project without tests is legitimate and failing would stop every existing project at its next run. It is made visible in three places: a WARNING from the checks action, the status `not_configured` in the action's outputs and record, and the line `Checks: none configured` in the merge commit.
 
 ### D4 — What a check run records, and when it is reused
 Status: decided
@@ -206,30 +213,27 @@ class ChecksStatus(StrEnum):
     FAILED = "failed"
     NOT_CONFIGURED = "not_configured"
 
-@dataclass(frozen=True)
-class CommandResult:
+class CommandResult(BaseModel):
     command: str
     exit_code: int | None      # None: timed out or could not start; error says which
     error: str | None
-    duration_s: float
-    output_tail: str           # last lines of stdout and stderr together
+    output_tail: str           # last lines of stdout, then of stderr
 
-@dataclass(frozen=True)
-class ChecksRecord:
+class ChecksRecord(BaseModel):
     status: ChecksStatus
     tree: str
-    commands: tuple[CommandResult, ...]
+    commands: list[CommandResult]
 ```
 
-- The file is read through a Pydantic model. A missing, unreadable or invalid file means "no record".
+- A missing, unreadable or invalid file means "no record".
 - **Reused** only when it is `passed`, its commands equal the configured ones, and its tree holds the same code as the branch (D1). A failed record is never reused: the rerun may follow a fix outside the tree, such as a started service.
-- **Commands must not change code.** The tree is taken before and after. If the code differs, the status is `failed` and the error names the changed files; otherwise the record would describe code that no command saw.
+- **Commands must not change code.** The tree is taken before and after. If a code file differs (D1), the status is `failed` and the error names the changed files; otherwise the record would describe code that no command saw.
 - The action fails when the status is `failed`. Subprocesses run off the event loop.
 
 ### D5 — One gate decides
 Status: decided
 
-`merge_gate.merge_problems(slice, accept, cwd, cf_client)` returns the reasons the branch may not merge, empty when it may. `merge_slice_branch` calls it just before the checkout of the target; nothing else decides. It lists a problem when:
+`merge_gate.merge_problems(slice, accept, cwd, cf_client)` returns the reasons the branch may not merge, empty when it may. `merge_slice_branch` gains a required `accept` parameter and calls the gate just before the checkout of the target; nothing else decides. Its one production caller is `BranchAction`, which serves both the pipelines and `sq _branch merge`. It lists a problem when:
 
 - the slice has no code review file, or the file records a provider failure or has no usable `reviewedTree`;
 - unreviewed files remain (up to three are named);
@@ -237,7 +241,9 @@ Status: decided
 - there is no check record for this code and these commands with status `passed` or `not_configured`;
 - the target has commits the branch lacks. With none missing, the merge result equals the branch, so checks on the branch are checks of the merged result.
 
-**A branch that is already merged** (an agent merged it itself, or a run died just after the merge) succeeds only if the gate has nothing to say. The target's side is then the merge commit's first parent. If there is no merge commit, or a problem is found, the step fails and says the slice was merged without review or checks. Nothing is reverted.
+**A branch that is already merged** (an agent merged it itself, or a run died just after the merge) has no commits the target lacks. `update` tests this first, before any catch-up could hide it, and asks the gate at once, with the first parent of the merge commit (`_find_merge_commit`) as the target's side. With nothing to report it succeeds, and the later steps find nothing to do. With a problem, or no merge commit found, it fails, says the slice was merged without review or checks, and ends the loop, so no later step can supply the missing proof afterwards. `merge_slice_branch`'s existing "already merged" return makes the same call. Nothing is reverted.
+
+**An interrupted merge.** A kill during a merge leaves `MERGE_HEAD`. `update` runs `git merge --abort` and logs a WARNING when the merge is between this slice's branch and the target, in either direction, and returns to the slice branch. Any other merge in progress is refused, as today.
 
 **The merge commit** gets two lines below the subject, before any `Closes` lines:
 
@@ -248,60 +254,73 @@ Checks: 4 passed, tree 4f2a9c1
 
 The first reads `FAIL, accepted by the PM` for an accepted review.
 
-### D6 — The merge step gets the missing facts itself
+### D6 — A merge loop gets the missing facts itself
 Status: decided
 
 ```yaml
-- branch:
-    op: merge
+- loop:
+    name: merge
     when: "{merge}"
-    accept: "{accept-threshold}"
-    review: { template: code, model: "{review-model}" }
-    fix: { model: "{model}" }
-    loop: { max: "{merge-attempts}", until: action.success, on_exhaust: checkpoint }
+    max: "{merge-attempts}"
+    until: action.success
+    on_exhaust: checkpoint
+    steps:
+      - dispatch: { name: fix, model: "{model}", feedback: merge }
+      - branch: { op: update }
+      - checks:
+      - review: { template: code, model: "{review-model}", slice: "{slice}", round_scope: unreviewed }
+      - branch: { op: merge, accept: "{accept-threshold}" }
 ```
 
-- The step expands to the five actions in Data Flow. The two branch ops make the commits themselves, on the slice branch only, with the writer trailers other pipeline commits carry; a separate commit action would refuse to run on a branch that is already merged (D5). `loop:` is the existing sub-field, so rounds, pauses and resume are the executor's.
-- New param `merge-attempts: "3"` in the five pipelines: one attempt and at most two fix rounds. `implement-plan` uses `on_exhaust: fail`, as its revise loop does.
-- **`review` and `accept` are required on a merge.** Without them the step cannot review a difference. Custom pipelines that merge fail validation until they add both; the error shows the lines to add. This is a deliberate break, as 196 made for `branch: enter`, and is called out in the CHANGELOG. `fix` and `loop` are optional: without them there is one attempt.
-- **`feedback: merge`** builds the dispatch prompt from the last attempt: each failed command with its exit code and output tail, and the review's findings when its verdict is below `accept` and not accepted. With neither, the action succeeds as skipped and no model is called. A command that could not start is left out, because no code change fixes it.
-- **Existing behavior that has to change:**
-  - A step's `loop:` rounds do not see each other's results today. They now do, in execution order, as the rounds of a `loop:` step already do. A resume above round 1 restores them too.
-  - The exhaust message for a loop that waits on `action.success` names the failed action's error, not a review verdict.
-  - `when` is honored by the executor for any action, so `merge=false` skips all five. The step then does nothing, as today.
-  - `latest_review` ignores a skipped review result, so a skipped action 4 does not hide the real review.
-  - In a batch, a conflict stays `branch_conflict` and failed checks are `step_failed`, both decided before `review_unresolved`. The batch report format is unchanged.
-- A conflict, or a target that moved again during the checks, uses up an attempt without a model call.
+- It is an ordinary `loop:` step, so rounds, pauses, resume and the feedback from round to round are the ones 194 built.
+- **The review model** is each pipeline's code reviewer: `{review-model}` in `P6`, `implement` and `implement-plan`, `{code-review-model}` in `P56` and `P456`. `implement-plan` also passes `slice: "{slice.index}"` and uses `on_exhaust: fail`, as its revise loop does.
+- New param `merge-attempts: "3"` in the five pipelines: one attempt and at most two fix rounds.
+- **`accept` is required on a merge.** The gate cannot judge a verdict without it. Custom pipelines that merge fail validation until they add it, and need the `checks` step and a code review before the merge to pass the gate. The error points to the loop above in `docs/PIPELINES.md`. This is a deliberate break, as 196 made for `branch: enter`, and is called out in the CHANGELOG.
+- **`feedback: merge`** builds the dispatch prompt from the last round: each failed command with its exit code and output tail, and the review's findings when its verdict is below `accept` and not accepted. With neither, no model is called and the action is skipped. A command that could not start is left out, because no code change fixes it.
+- **What `update` commits:** code files, plus this slice's own documents (names starting with `{index}-` under `project-documents/user/`), with the writer trailers other pipeline commits carry. Anything else that is dirty stops the run with the paths, as today. `merge` commits only the slice's code review file and its archived copies.
+- **A skipped action succeeds.** That holds for the dispatch, the checks and the review, so a round that had nothing to do meets `action.success`.
+- **Four loop rules change in the executor:**
+  1. `when` on a `loop:` step: `false` completes it with no rounds. `merge=false` then does nothing, as today.
+  2. A failed `branch` action ends the loop at once, as a failed dispatch does, unless the gate refused the merge (new `BranchFailure.GATE`). A conflict is not retried.
+  3. When a loop that waits on `action.success` runs out of rounds, its message names the failed action's error, not a review verdict.
+  4. `--decision accept` does not complete a loop that waits on `action.success` (D7).
+- In a batch, failed checks are flagged `step_failed`. A conflict stays `branch_conflict`, and a refused merge is `review_unresolved`. The report format is unchanged.
+- `latest_review` ignores a skipped review result, so a skipped review does not hide the real one.
+- The architecture kept grammar changes to 194–197. The plan entry the PM added asks for a check step and a comparing merge, so 180-arch now names this slice, its additions and the second catch-up.
+- Rejected: one `branch: merge` step that expands to all five actions. It needs its own way to pass results between rounds.
 - Rejected: checks inside the revise loop. They would run every round, and the merge would still have to compare and rerun for a target that moved.
 - Rejected: merging first and undoing on failure. The target must never hold unchecked code.
 
 ### D7 — What a PM acceptance covers
 Status: decided
 
-- `--decision accept` stamps `pmAccepted` on the review file, which also names `reviewedTree`. The acceptance covers **that review of that code**.
+- `--decision accept` stamps `pmAccepted` on the review file and changes nothing else in it. The file already has the `reviewedTree` its review wrote, so the acceptance covers **that review of that code**.
 - Code that changes afterwards is unreviewed and gets a difference review. The accepted findings are closed: they are not carried into it, and its verdict comes from the difference alone.
 - **An acceptance never covers checks.** Failed checks have no `accept`. The PM can fix the code, change `checks.commands`, or merge by hand.
-- `--decision accept` on a paused merge step stamps the review, then runs the attempts. Today it would mark the loop complete, and the run would end as successful with nothing merged.
+- `--decision accept` on the paused merge loop stamps the review, then runs the resumed round. Today's rule would mark the loop complete, and the run would end as successful with nothing merged. The CLI already allows accept on any `loop:` step.
 
 ### D8 — Resume
 Status: decided
 
-- Nothing saved is trusted by age or run id, only by content. A resumed merge step reuses a passing check record and the review file when the code is still the same, and redoes only what is not.
-- Uncommitted edits made during a pause are committed on the slice branch by action 2, then checked and reviewed as unreviewed code.
+- Nothing saved is trusted by age or run id, only by content. A resumed merge loop reuses a passing check record and the review file when the code is still the same, and redoes only what is not.
+- Code edits left uncommitted during a pause are committed by `update`, then checked and reviewed as unreviewed code.
 
 ### D9 — Prompt-only mode
 Status: decided
 
-Prompt-only mode does not render loops (#145), so it gets one attempt and no fix dispatch. The step renders `sq _branch update`, `sq _checks` and `sq _branch merge --accept …`. When unreviewed files remain, `sq _branch merge` exits 1, names them and says to run `sq review code <slice>` and commit its file first.
+Prompt-only mode does not render loops (#145). Left alone, a merge inside a loop would never happen there. A loop that waits on `action.success` is therefore rendered once, as a single attempt: `sq _branch update`, `sq _checks` and `sq _branch merge --accept …`. The fix dispatch and the difference review are left out. When unreviewed files remain, `sq _branch merge` exits 1, names them and says to run `sq review code <slice>`, which reviews the whole slice, and commit its file first. Other loops stay unrendered.
 
 ### Failure modes
 
 | What happens | Result | Signal |
 |---|---|---|
-| A command exits non-zero | attempt fails, model fixes | WARNING with command and exit code |
-| A command hangs | process group stopped at `checks.timeout_s`, counts as failed | WARNING `timed out after N s` |
-| A command cannot start | attempt fails, no fix dispatch for it | ERROR naming the command and `checks.commands` |
+| A command exits non-zero | the gate refuses, the next round's model fixes | WARNING with command and exit code |
+| A command hangs | stopped at `checks.timeout_s`, counts as failed | WARNING `timed out after N s` |
+| A command cannot start | the gate refuses, no fix dispatch for it | ERROR naming the command and `checks.commands` |
 | The check record cannot be written | the action fails; the gate would find no record | ERROR with the path |
+| The provider fails in the difference review | its failure file replaces the review file, which is archived; the gate refuses; the next round has nothing to fix and reviews the whole slice | ERROR, as today |
+| The provider fails in the fix dispatch | the loop ends: pause, or flag in a batch | ERROR, as today |
+| `reviewedTree` is missing or not a tree | whole-slice review in the same round | WARNING |
 | git times out during a comparison | treated as different (D1) | WARNING |
 | Catch-up or merge times out or leaves an unknown state | `GitStateUnknownError` ends the run, as today | ERROR |
 
@@ -309,19 +328,19 @@ Prompt-only mode does not render loops (#145), so it gets one attempt and no fix
 
 ### Provides to Other Slices
 
-- The `checks` step type, usable in any pipeline, and `checks.commands` as the one place a project names its commands.
+- `checks.commands` as the one place a project names its commands.
 - `reviewedTree` in slice code reviews and in `sq review show --json`.
 
 ### Consumes from Other Slices
 
 - 954's later round. If the earlier review is not in run state, 954 already falls back to a whole review with a WARNING.
-- 197's shared pipeline body. The test that keeps the five pipelines in step covers the new merge step.
+- 197's shared pipeline body. The test that keeps the five pipelines in step covers the merge loop.
 
 ## Success Criteria
 
 ### Functional Requirements
 
-1. A P6 run whose code does not change after its review makes one attempt, calls no extra model, runs the commands once and merges.
+1. A P6 run whose code does not change after its review makes one round, calls no extra model, runs the commands once and merges.
 2. A code change committed after the review is reviewed alone before the merge. The new review file names the merged code.
 3. A failing command goes to the implementing model with its output. The merge happens only after the commands pass.
 4. When fix attempts run out, the single-slice pipelines pause and `implement-plan` flags the item. The target is unchanged.
@@ -334,18 +353,29 @@ Prompt-only mode does not render loops (#145), so it gets one attempt and no fix
 
 - The gate, the comparison and the synthetic tree are tested against real temporary git repositories.
 - Tests assert the log line of each row in the failure table that logs.
+- These existing tests change with the behavior they pin:
+
+| File under `tests/` | Change |
+|---|---|
+| `pipeline/test_branch_merge.py` | pass `accept`; the fixture gains a review file and a check record; the exact-message test gains the two lines; "already merged" needs both facts |
+| `cli/test_branch_run.py` | the merge test passes `--accept` and gains the same two files |
+| `pipeline/test_branch_composition.py` | the same, for its merge |
+| `pipeline/steps/test_branch.py`, `pipeline/test_branch_when.py`, `pipeline/test_known_keys.py`, `pipeline/fixtures/pipelines/slice.yaml` | merge configs gain `accept` |
+| `pipeline/test_builtin_pipelines.py` | `implement-plan`'s pinned params and body; the merge loop's review model |
+| `pipeline/test_code_pipelines_branching.py`, `pipeline/test_implement_plan.py` | the merge is inside a loop; fakes for `checks` |
+| `review/rounds/test_changed_lines.py` | imports `snapshot_working_tree` |
 - `ruff format`, `ruff check` and `pyright` are clean, and the full suite passes.
-- `docs/PIPELINES.md` describes the merge step, the `checks` step and the custom-pipeline change.
+- `docs/PIPELINES.md` describes the merge loop, the `checks` step and the custom-pipeline change.
 
 ### Verification Walkthrough
 
 The `sq` commands with a leading underscore, the config keys and the test files named here do not exist until this slice is built.
 
-1. The pipelines load and show the new merge step:
+1. The pipelines load and show the merge loop:
    ```bash
    uv run sq run P6 204 --dry-run
    ```
-   Expected: exit 0, with the merge step last before the summary.
+   Expected: exit 0, with the `merge` loop last before the summary.
 
 2. The checks run and leave a record:
    ```bash
@@ -378,7 +408,7 @@ The `sq` commands with a leading underscore, the config keys and the test files 
 
 6. The merge gate, end to end in temporary repositories with a scripted model:
    ```bash
-   uv run pytest -q tests/pipeline/test_merge_gate.py tests/pipeline/test_merge_step.py \
+   uv run pytest -q tests/pipeline/test_merge_gate.py tests/pipeline/test_merge_loop.py \
      tests/pipeline/test_code_pipelines_branching.py tests/pipeline/test_implement_plan.py
    ```
    Expected: all pass. They cover functional requirements 1 to 8.
@@ -403,14 +433,17 @@ The `sq` commands with a leading underscore, the config keys and the test files 
 - A check command leaves only ignored files such as caches: status `passed`.
 - `checks.commands` changed since the record: the commands run again.
 - `checks.commands` is a string or holds a number in `.squadron.toml`: an error naming the key.
-- First attempt fails its checks, second passes: one fix dispatch, one merge commit.
+- `sq config set checks.commands` without `--project`: refused, nothing written.
+- A stray planning document is dirty when the merge loop resumes: the run stops and names it.
+- First round fails its checks, second passes: one fix dispatch, one merge commit.
 - The difference review is FAIL, then PASS after a fix: merged, with the earlier finding shown as closed.
-- Resume after attempts ran out on failed checks: the fix dispatch gets the saved failure output.
+- Resume after rounds ran out on failed checks: the fix dispatch gets the saved failure output.
 - Resume after a kill between the catch-up and the merge: the target's files are not reviewed.
 - Resume after a kill just after the merge: succeeds without a second merge commit.
 - The agent merged the slice branch itself before the review: the step fails and says so.
-- Unchecked tasks at the merge step: the run pauses before any command runs.
-- A catch-up conflict in `implement-plan`: the item is flagged `branch_conflict`.
+- A kill during `git merge` on the target: the resume aborts it and merges once.
+- Unchecked tasks when the merge loop starts: the run pauses before any command runs.
+- A catch-up conflict in `implement-plan`: the item is flagged `branch_conflict` after one round.
 
 ## Risk Assessment
 
@@ -432,14 +465,14 @@ Effort: 3/5. Each step leaves the pipelines working:
 
 1. `code_content.py` and `reviewedTree` in both review paths. Nothing reads it yet.
 2. Config keys, `checks.py`, the `checks` action and step, `sq _checks`.
-3. Executor changes from D6, each with its own test, before anything depends on them.
-4. The difference review (`unreviewed_only`, the synthetic tree, accepted findings) and `feedback: merge`.
-5. `merge_gate.py`, the `update` op and the merge step's expansion, together with the five pipelines, since the new required keys would break them otherwise.
+3. The four loop rules from D6, each with its own test, before anything depends on them.
+4. The difference review (`round_scope: unreviewed`) and `feedback: merge`.
+5. `merge_gate.py`, the `update` op and the required `accept`, together with the five pipelines, which would fail validation otherwise.
 6. Prompt-only rendering, `.squadron.toml`, docs and CHANGELOG.
 
 ### Special Considerations
 
 - The run that implements this slice merges with the installed `sq`, not the new code.
 - `executor.py`, `actions/review.py` and `actions/dispatch.py` are already far over the file size guideline. New logic goes into the new modules, with only calls added there.
-- The merge step's dispatch carries the revise loop's rule that the slice design and task file are binding. The prompt text is one constant, not a copy in each pipeline.
+- `feedback: merge` opens with the revise loop's rule that the slice design and task file are binding. The text is one constant, not a copy in each pipeline.
 - Check output goes into run state and into a model prompt. Only the tail is kept, and the record stays in the git directory.
