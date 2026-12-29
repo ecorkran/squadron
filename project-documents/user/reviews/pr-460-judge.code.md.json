@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-460-review.code.md",
+  "review_sha256": "e94b49a97ba66eb5c1dc0ffad9eab48c7df9a1994998ecaf3738baa0a0d5bd41",
+  "reviewed_sha": "33048817fc4ae150de256c3c776f3c05120cb81b",
+  "judged_at": "2026-12-29T18:06:00Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 3,
+    "prompt_tokens": 29407,
+    "cached_tokens": 15397,
+    "cache_write_tokens": 14006,
+    "completion_tokens": 752,
+    "reasoning_tokens": null,
+    "duration_seconds": 6.550693958997726,
+    "cost_usd": 0.06565019999999999,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "True: the narrowed list un-hides every `*.json` and `*.yaml`, so a `sq review pr` run on a PR with no source files sends `package-lock.json`, `pnpm-lock.yaml` or JSON data to the reviewer, which wastes spend or cuts the diff and contradicts the \"lockfiles and data stay hidden\" statements in `config_only.py` and `CHANGELOG.md`. It only reaches PRs that were previously refused outright, so it need not hold the merge; keep known lockfiles excluded and correct the wording (the `requirements.txt` refusal is consistent with the documented `*.txt` behavior and needs no change)."
+    }
+  ]
+}
