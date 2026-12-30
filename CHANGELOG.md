@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Architecture reviews now walk the design as the person who runs it, as slice reviews already do: how each state ends, what happens when a cap or timeout is reached, what is written where and what removes it, and whether anything waits on a person or on real use (#318).
+
 ## [0.26.15] - 20261230
 
 ### Fixed
