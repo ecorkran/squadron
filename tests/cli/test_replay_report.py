@@ -108,6 +108,23 @@ def test_the_table_has_every_column_the_original_row_and_the_footer(store: Metro
     assert "warning: the judge's model (claude-opus-5-5) is also a contestant's model" in result.output
 
 
+def test_a_parent_conflict_replay_is_named_under_the_table(store: MetrologyStore) -> None:
+    _fill(store)
+    assert "parent document" not in runner.invoke(app, ["replay", "report"], env=_WIDE).output
+    store.write_replay(
+        make_replay(
+            alias="opus",
+            model="claude-opus-5-5",
+            created_at=_T0 + timedelta(minutes=4),
+            outcome=ReplayOutcome.PARENT_CONFLICT,
+        )
+    )
+
+    result = runner.invoke(app, ["replay", "report"], env=_WIDE)
+
+    assert "1 of 3 paused on a conflict with the parent document" in result.output
+
+
 def test_a_config_under_the_floor_is_marked(store: MetrologyStore) -> None:
     _fill(store)  # min_n is 3; haiku has 3 valid pairs, opus 3, original 3 -> raise the floor
     with patch("squadron.cli.commands.replay_common.get_typed_config", return_value=4):

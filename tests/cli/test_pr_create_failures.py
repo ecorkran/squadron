@@ -19,8 +19,8 @@ import pytest
 from typer.testing import CliRunner, Result
 
 from squadron.cli.app import app
+from squadron.codehost.git_refs import GIT_QUERY_TIMEOUT_SECONDS
 from squadron.codehost.github_cli import HOST_COMMAND_TIMEOUT_SECONDS
-from squadron.codehost.remotes import GIT_QUERY_TIMEOUT_SECONDS
 from squadron.core.process_runner import ProcessTimedOutError
 from tests.cli.pr_create_support import (
     CREATE_CALL,

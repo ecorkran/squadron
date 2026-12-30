@@ -32,7 +32,13 @@ from squadron.codehost.worktree import (
 )
 from squadron.core import file_lock
 from squadron.core.process_lock import ProcessLock
-from squadron.core.process_runner import ProcessResult, ProcessTimedOutError
+from squadron.core.process_runner import (
+    ProcessCwdNotFoundError,
+    ProcessNotFoundError,
+    ProcessResult,
+    ProcessStartError,
+    ProcessTimedOutError,
+)
 from tests.codehost.fake_runner import FakeProcessRunner, UnscriptedCallError
 
 CHECKOUT_CWD = "/repo"
@@ -1069,3 +1075,110 @@ def test_enter_wraps_oserror_from_claim_write_as_creation_error(
     assert excinfo.value.path == expected_path
     assert isinstance(excinfo.value.__cause__, PermissionError)
     assert not expected_claim.exists()
+
+
+# ---------------------------------------------------------------------------
+# Issue #350: a git or ps that cannot run is a worktree error, never a traceback
+# ---------------------------------------------------------------------------
+
+_OWN_PS = ["ps", "-o", "lstart=", "-p", str(os.getpid())]
+_ADD = ["git", "worktree", "add", "--detach"]
+_PROCESS_FAILURE_CASES = [
+    pytest.param(ProcessTimedOutError(["x"], 30), id="timed-out"),
+    pytest.param(ProcessNotFoundError("x"), id="not-found"),
+    pytest.param(ProcessCwdNotFoundError("/gone"), id="cwd-gone"),
+    pytest.param(ProcessStartError("permission denied"), id="not-startable"),
+]
+
+
+@pytest.mark.parametrize("failure", _PROCESS_FAILURE_CASES)
+@pytest.mark.parametrize("failing_call", ["ps", "add"])
+def test_enter_reports_a_process_that_cannot_run_as_a_creation_error(
+    tmp_path: Path, failing_call: str, failure: Exception
+) -> None:
+    root = tmp_path / "worktrees"
+    script: list[tuple[Sequence[str], ProcessResult | Exception]] = (
+        [(_OWN_PS, failure)] if failing_call == "ps" else [(_OWN_PS, _ps_ok()), (_ADD, failure)]
+    )
+    sw = ScratchWorktree(
+        FakeProcessRunner(script),
+        _record(),
+        "refs/x",
+        "run1",
+        CHECKOUT_CWD,
+        root=root,
+        fetch_submodules=True,
+    )
+
+    with pytest.raises(WorktreeCreationError) as excinfo:
+        sw.__enter__()
+
+    assert excinfo.value.__cause__ is failure
+    assert not (root / "github.com-acme-widgets-83-run1.claim").exists()
+
+
+@pytest.mark.parametrize("failure", _PROCESS_FAILURE_CASES)
+def test_sweep_leaves_a_worktree_alone_when_its_owner_cannot_be_checked(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, failure: Exception
+) -> None:
+    root = tmp_path / "worktrees"
+    _write_lock(root / "wt", pid=4242, started_at=_lstart_epoch())
+    runner = FakeProcessRunner(
+        [
+            (["ps", "-o", "lstart=", "-p", "4242"], failure),
+            (["git", "worktree", "prune"], _worktree_add_ok()),
+        ]
+    )
+
+    sweep_orphans(runner, CHECKOUT_CWD, root)
+
+    assert (root / "wt").is_dir()
+    assert "4242" in caplog.text
+
+
+@pytest.mark.parametrize("failure", _PROCESS_FAILURE_CASES)
+def test_sweep_does_not_raise_when_git_cannot_run(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, failure: Exception
+) -> None:
+    root = tmp_path / "worktrees"
+    (root / "wt").mkdir(parents=True)
+    runner = FakeProcessRunner(
+        [(["git", "worktree", "remove"], failure), (["git", "worktree", "prune"], failure)]
+    )
+
+    sweep_orphans(runner, CHECKOUT_CWD, root)
+
+    assert not (root / "wt").exists()
+    assert "prune" in caplog.text
+
+
+@pytest.mark.parametrize("failure", _PROCESS_FAILURE_CASES)
+def test_a_submodule_init_that_cannot_run_is_reported_and_removes_the_worktree(
+    tmp_path: Path, failure: Exception
+) -> None:
+    root = tmp_path / "worktrees"
+    expected_path = root / "github.com-acme-widgets-83-run1"
+
+    class _CreatingRunner(FakeProcessRunner):
+        def run(self, argv: Sequence[str], **kwargs: object) -> ProcessResult:  # type: ignore[override]
+            if list(argv[:3]) == _ADD[:3]:
+                expected_path.mkdir(parents=True)
+            return super().run(argv, **kwargs)  # type: ignore[arg-type]
+
+    runner = _CreatingRunner(
+        [
+            (_OWN_PS, _ps_ok()),
+            (_ADD, _worktree_add_ok()),
+            (["git", "submodule", "update"], failure),
+            (["git", "worktree", "remove"], _worktree_add_ok()),
+        ]
+    )
+    sw = ScratchWorktree(
+        runner, _record(), "refs/x", "run1", CHECKOUT_CWD, root=root, fetch_submodules=True
+    )
+
+    with pytest.raises(worktree.WorktreeError) as excinfo:
+        sw.__enter__()
+
+    assert excinfo.value.__cause__ is failure
+    assert not expected_path.exists()

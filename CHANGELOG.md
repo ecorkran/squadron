@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Architecture reviews now walk the design as the person who runs it, as slice reviews already do: how each state ends, what happens when a cap or timeout is reached, what is written where and what removes it, and whether anything waits on a person or on real use (#318).
 
+### Fixed
+- `sq review pr` now reports a worktree creation error with the cause when `git worktree add` or `ps` times out or cannot be run, instead of crashing with a traceback. Cleaning up old review worktrees no longer stops the review when one of them cannot be checked (#350).
+- `sq replay` no longer counts a run that paused on a conflict with the parent document as a failure of the model under test. It gets its own outcome, `parent_conflict`, left out of the failed and accepted counts and named under the `sq replay report` table (#409). Replays recorded before this keep their old outcome.
+
 ## [0.26.15] - 20261230
 
 ### Fixed

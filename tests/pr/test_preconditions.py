@@ -7,9 +7,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from squadron.codehost.errors import HostCommandTimeoutError
-from squadron.codehost.git_refs import GIT_FETCH_TIMEOUT_SECONDS
+from squadron.codehost.git_refs import GIT_FETCH_TIMEOUT_SECONDS, GIT_QUERY_TIMEOUT_SECONDS
 from squadron.codehost.models import RepositoryLocator
-from squadron.codehost.remotes import GIT_QUERY_TIMEOUT_SECONDS
 from squadron.core.process_runner import ProcessResult, ProcessTimedOutError
 from squadron.pr.preconditions import (
     HeadBranchDivergedError,

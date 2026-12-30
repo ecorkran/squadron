@@ -71,6 +71,22 @@ class ProcessTimedOutError(Exception):
         self.timeout = timeout
 
 
+class ProcessStartError(OSError):
+    """The system refused to start the process: no permission, too many open files, ...
+
+    An ``OSError`` still, so a caller that already handles those is unaffected.
+    """
+
+
+#: Every way ``ProcessRunner.run`` fails to return a result.
+PROCESS_FAILURES = (
+    ProcessNotFoundError,
+    ProcessCwdNotFoundError,
+    ProcessTimedOutError,
+    ProcessStartError,
+)
+
+
 class ProcessRunner(Protocol):
     """Runs a child process to completion under a wall-clock bound."""
 
@@ -92,7 +108,8 @@ class ProcessRunner(Protocol):
 
         Raises ``ProcessNotFoundError`` if the executable is missing,
         ``ProcessCwdNotFoundError`` if ``cwd`` is given and does not exist,
-        and ``ProcessTimedOutError`` if it outlives ``timeout``.
+        ``ProcessTimedOutError`` if it outlives ``timeout``, and
+        ``ProcessStartError`` if the system refuses to start it.
         ``ProcessCwdNotFoundError`` signals a configuration error and is
         meant to surface — no caller is obliged to handle it.
         """
@@ -152,6 +169,9 @@ class SubprocessRunner:
                 raise ProcessCwdNotFoundError(cwd) from exc
             _logger.warning("process not found: %s", " ".join(argv))
             raise ProcessNotFoundError(argv[0]) from exc
+        except OSError as exc:
+            _logger.warning("process could not be started: %s: %s", " ".join(argv), exc)
+            raise ProcessStartError(f"could not start {argv[0]}: {exc}") from exc
 
         try:
             stdout, stderr = proc.communicate(input=stdin, timeout=timeout)

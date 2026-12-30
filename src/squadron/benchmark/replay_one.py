@@ -40,10 +40,8 @@ from squadron.benchmark.replay_records import (
     write_record,
 )
 from squadron.core.process_runner import (
-    ProcessCwdNotFoundError,
-    ProcessNotFoundError,
+    PROCESS_FAILURES,
     ProcessResult,
-    ProcessTimedOutError,
 )
 from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_enums import ReplayArm
@@ -77,7 +75,7 @@ def _git(deps: ReplayOneDeps, tree: Path, *args: str) -> ProcessResult | str:
     """The finished ``git`` call, or why it could not finish (missing, timed out, no cwd)."""
     try:
         return deps.process_runner.run(["git", *args], cwd=str(tree), timeout=deps.git_timeout_s)
-    except (ProcessNotFoundError, ProcessCwdNotFoundError, ProcessTimedOutError) as exc:
+    except PROCESS_FAILURES as exc:
         return f"git {' '.join(args)}: {exc}"
 
 

@@ -180,6 +180,7 @@ def _config_row(
     label: str, group: list[ProducerReplay], tally: Tally, result: BTFit, min_n: int
 ) -> ConfigRow:
     failed = sum(r.outcome is ReplayOutcome.FAILED for r in group)
+    parent_conflicts = sum(r.outcome is ReplayOutcome.PARENT_CONFLICT for r in group)
     accepted = [r for r in group if r.outcome is ReplayOutcome.ACCEPTED]
     costs = [r.cost_usd for r in group if r.cost_usd is not None]
     rounds = [r.rounds for r in accepted if r.rounds is not None]
@@ -190,7 +191,8 @@ def _config_row(
         n=len(group),
         failed=failed,
         accepted=len(accepted),
-        accepted_of=len(group) - failed,
+        accepted_of=len(group) - failed - parent_conflicts,
+        parent_conflicts=parent_conflicts,
         median_rounds=_median(rounds),
         median_cost_usd=_median(costs),
         priced=sum(r.priced[0] for r in group),
@@ -218,6 +220,7 @@ def _original_row(tally: Tally, result: BTFit) -> ConfigRow:
         failed=0,
         accepted=0,
         accepted_of=0,
+        parent_conflicts=0,
         median_rounds=None,
         median_cost_usd=None,
         priced=0,
