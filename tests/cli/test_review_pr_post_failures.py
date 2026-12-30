@@ -58,20 +58,20 @@ def _hermetic_pr_repo(pr_review_repo: Path) -> None:
 #: on a real run, so nothing follows it in the script.
 _SITE_SCRIPT_PREFIXES: dict[str, list[tuple[list[str], ProcessResult | Exception]]] = {
     "identity": [],
-    "discovery": [(["gh", "api", "user"], _ok(_fixture("user.json")))],
+    "discovery": [(["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json")))],
     "head_read": [
-        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json"))),
         (["gh", "api", "--paginate"], _ok(_comments_page())),
     ],
     "write": [
-        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json"))),
         (["gh", "api", "--paginate"], _ok(_comments_page())),
         (["gh", "api", "graphql"], _ok(_pr_resolve_payload())),
     ],
 }
 
 _SITE_FAILING_CALL: dict[str, list[str]] = {
-    "identity": ["gh", "api", "user"],
+    "identity": ["gh", "api", "graphql", "-f"],
     "discovery": ["gh", "api", "--paginate"],
     "head_read": ["gh", "api", "graphql"],
     "write": ["gh", "api", "-X", "POST"],
@@ -139,7 +139,7 @@ def test_every_post_path_call_carries_the_host_timeout(
 ) -> None:
     _arm(
         patched_host,
-        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json"))),
         (["gh", "api", "--paginate"], _ok(_comments_page())),
         (["gh", "api", "graphql"], _ok(_pr_resolve_payload())),
         (
@@ -166,7 +166,7 @@ def test_save_succeeded_write_failed_leaves_the_artifact_in_place(
     """A failed post must never touch what the save step already wrote."""
     _arm(
         patched_host,
-        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json"))),
         (["gh", "api", "--paginate"], _ok(_comments_page())),
         (["gh", "api", "graphql"], _ok(_pr_resolve_payload())),
         (["gh", "api", "-X", "POST"], _fail(1, '{"status":"500","message":"boom"}')),

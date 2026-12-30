@@ -14,7 +14,7 @@ the wire.
 |---|---|---|
 | `pr83-resolve.json` | `gh api graphql` PR query | PR 83, MERGED, cross-repository |
 | `repo.json` | `gh api repos/ecorkran/squadron` | `default_branch` is `main` |
-| `user.json` | `gh api user` | operator identity |
+| `viewer.json` | `gh api graphql -f query='query{viewer{login}}'` | operator identity |
 | `branch-404.json` | `gh api repos/.../branches/no-such-branch-xyz` | REST 404; carries `"status": "404"` as a **string** |
 | `pr83-reviewthreads.json` | `gh api graphql` reviewThreads | the **empty** case |
 | `reviewthreads-populated.json` | `gh api graphql` reviewThreads | see caveat below |

@@ -17,6 +17,8 @@ def operation(arguments: list[str]) -> str:
     """What the call is for, by the names of ``Call`` in ``code_host.py``."""
     joined = " ".join(arguments)
     if "graphql" in arguments:
+        if "viewer{" in joined:
+            return "user"
         if "reviewThreads" in joined:
             return "discussions"
         return "branch" if "headRefName:$branch" in joined else "resolve"
@@ -24,7 +26,7 @@ def operation(arguments: list[str]) -> str:
         return "update"
     if "POST" in arguments:
         return "threads" if "/reviews" in joined else "post"
-    return "comments" if "/comments" in joined else "user"
+    return "comments"
 
 
 def main() -> int:
@@ -65,7 +67,7 @@ def response(called: str, body: str | None, pull_request: dict[str, object]) -> 
     elif called == "branch":
         found = {"pullRequests": {"nodes": [{"number": pull_request["number"]}]}}
     elif called == "user":
-        return {"login": "me"}
+        return {"data": {"viewer": {"login": "me"}}}
     elif called == "comments":
         return []
     elif called == "threads":

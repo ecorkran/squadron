@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `sq review pr --post --inline` and `sq pr create` work with a GitHub App's installation token in `GH_TOKEN`, so a review can be posted as the app. A second run updates the app's own summary and does not repeat its threads. With a token in `GH_TOKEN` or `GITHUB_TOKEN`, repositories on a `ghe.com` host are recognized without a `gh auth login` (#459).
+
 ## [0.26.14] - 20261229
 
 ### Fixed

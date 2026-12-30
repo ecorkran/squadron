@@ -44,7 +44,7 @@ def _missing_on_host(repo: Path, branch: str = HEAD_BRANCH) -> Script:
         (["git", "remote"], ok("origin\n")),
         (["git", "remote", "get-url"], ok("https://github.com/ecorkran/squadron.git\n")),
         (["git", "rev-parse", "--abbrev-ref", "HEAD"], ok(f"{branch}\n")),
-        (["gh", "api", "user"], ok(gh_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], ok(gh_fixture("viewer.json"))),
         (["git", "rev-parse", "HEAD"], ok(f"{local_head_sha(repo)}\n")),
         (_branch_call(branch), fail(1, stdout=gh_fixture("branch-404.json"))),
         (DEFAULT_BRANCH_CALL, ok(gh_fixture("repo.json"))),

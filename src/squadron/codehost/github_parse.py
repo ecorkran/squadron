@@ -58,6 +58,23 @@ def require(payload: Mapping[str, Any], key: str, argv: Sequence[str]) -> Any:
     return payload[key]
 
 
+#: GraphQL's type for an app as an author, and the suffix REST and ``viewer`` give its login.
+_BOT_TYPENAME = "Bot"
+_BOT_LOGIN_SUFFIX = "[bot]"
+
+
+def author_login(node: Mapping[str, Any]) -> str:
+    """The login of a GraphQL node's author, or empty when the account was deleted.
+
+    GraphQL names an app's author ``name``; REST and ``viewer`` name it ``name[bot]``. An
+    app gets the suffix here, so one login compares equal wherever it was read (#459).
+    """
+    login = _nested_str(node, "author", "login")
+    if not login or _nested_str(node, "author", "__typename") != _BOT_TYPENAME:
+        return login
+    return login if login.endswith(_BOT_LOGIN_SUFFIX) else f"{login}{_BOT_LOGIN_SUFFIX}"
+
+
 def require_str(payload: Mapping[str, Any], key: str, argv: Sequence[str]) -> str:
     """Read a required field as text."""
     return str(require(payload, key, argv))
@@ -118,7 +135,7 @@ def to_resolved(node: Mapping[str, Any], locator: RepositoryLocator) -> Resolved
         title=str(node.get("title") or ""),
         body=str(node.get("body") or ""),
         state=state,
-        author_login=_nested_str(node, "author", "login"),
+        author_login=author_login(node),
         base_sha=require_str(node, "baseRefOid", argv),
         # An answer that does not say is taken for a fork, which is the careful case.
         is_cross_repository=node.get("isCrossRepository") is not False,
@@ -155,7 +172,7 @@ def to_discussions(threads: Mapping[str, Any]) -> list[ReviewDiscussion]:
                 ReviewDiscussion(
                     path=str(comment.get("path") or ""),
                     line=int(comment.get("line") or 0),
-                    author_login=_nested_str(comment, "author", "login"),
+                    author_login=author_login(comment),
                     body=str(comment.get("body") or ""),
                     url=str(comment.get("url") or ""),
                 )
@@ -199,7 +216,7 @@ def to_issue_comment(node: Mapping[str, Any]) -> IssueComment:
     argv = ("gh", "graphql")
     return IssueComment(
         # A deleted account's comments carry a null author.
-        author_login=_nested_str(node, "author", "login") or DELETED_AUTHOR_LOGIN,
+        author_login=author_login(node) or DELETED_AUTHOR_LOGIN,
         by_insider=_by_insider(node),
         body=str(node.get("body") or ""),
         created_at=to_timestamp(node, "createdAt", argv),
@@ -218,7 +235,7 @@ def to_issue_snapshot(
     return IssueSnapshot(
         locator=locator,
         number=require_int(issue, "number", argv),
-        author_login=_nested_str(issue, "author", "login") or DELETED_AUTHOR_LOGIN,
+        author_login=author_login(issue) or DELETED_AUTHOR_LOGIN,
         by_insider=_by_insider(issue),
         title=require_str(issue, "title", argv),
         body=require_str(issue, "body", argv),

@@ -107,7 +107,7 @@ def test_no_marked_comments_posts(
 ) -> None:
     _arm(
         patched_host,
-        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json"))),
         (["gh", "api", "--paginate"], _ok(_comments_page())),
         (["gh", "api", "graphql"], _ok(_pr_resolve_payload())),
         (
@@ -138,7 +138,7 @@ def test_only_the_operators_own_pull_request_is_posted_without_the_no_approval_l
 ) -> None:
     _arm(
         patched_host,
-        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json"))),
         (["gh", "api", "--paginate"], _ok(_comments_page())),
         (["gh", "api", "graphql"], _ok(_pr_resolve_payload(author=author))),
         *([(["gh", "api", "graphql"], _ok(threads_page()))] if inline else []),
@@ -155,7 +155,7 @@ def test_two_consecutive_posts_by_the_same_login_update(
     """First run posts; second finds its own comment and updates it."""
     _arm(
         patched_host,
-        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json"))),
         (
             ["gh", "api", "--paginate"],
             _ok(_comments_page(_comment(7, "ecorkran", f"prior {_MARKER}", "2026-01-01T00:00:00Z"))),
@@ -180,7 +180,7 @@ def test_another_logins_marked_comment_is_not_updated(
     """A marked comment by another login: post_comment runs, no PATCH to its id."""
     _arm(
         patched_host,
-        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json"))),
         (
             ["gh", "api", "--paginate"],
             _ok(
@@ -211,7 +211,7 @@ def test_a_deleted_accounts_marked_comment_is_reported_without_a_blank_author(
     """A comment with no user object at all is still reported legibly, not as a blank name."""
     _arm(
         patched_host,
-        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json"))),
         (
             ["gh", "api", "--paginate"],
             _ok(
@@ -239,7 +239,7 @@ def test_several_of_my_own_updates_earliest_and_reports_rest(
     """Supplied out of chronological order: update the earliest, report the rest."""
     _arm(
         patched_host,
-        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json"))),
         (
             ["gh", "api", "--paginate"],
             _ok(
@@ -270,14 +270,16 @@ def test_identity_refusal_exits_one_with_no_calls_after_identity(
 ) -> None:
     _arm(
         patched_host,
-        (["gh", "api", "user"], _ok(json.dumps({"login": ""}))),
+        (["gh", "api", "graphql", "-f"], _ok(json.dumps({"data": {"viewer": {"login": ""}}}))),
     )
     result = cli_runner.invoke(app, [*_PARITY_BASE, "--post"])
 
     assert result.exit_code == 1
     runner = _runner_of(patched_host)
     calls = runner.calls
-    identity_index = next(i for i, call in enumerate(calls) if call.argv[:3] == ("gh", "api", "user"))
+    identity_index = next(
+        i for i, call in enumerate(calls) if call.argv[:4] == ("gh", "api", "graphql", "-f")
+    )
     assert calls[identity_index + 1 :] == []
 
 
@@ -287,7 +289,7 @@ def test_save_failed_post_succeeded_exits_one_for_save(
     """D6: the post is not gated on the save outcome."""
     _arm(
         patched_host,
-        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json"))),
         (["gh", "api", "--paginate"], _ok(_comments_page())),
         (["gh", "api", "graphql"], _ok(_pr_resolve_payload())),
         (
@@ -317,7 +319,7 @@ def test_dry_run_stdout_equals_the_real_posts_body(
 ) -> None:
     _arm(
         patched_host,
-        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json"))),
         (["gh", "api", "--paginate"], _ok(_comments_page())),
         (["gh", "api", "graphql"], _ok(_pr_resolve_payload())),
     )
@@ -327,7 +329,7 @@ def test_dry_run_stdout_equals_the_real_posts_body(
 
     _arm(
         patched_host,
-        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json"))),
         (["gh", "api", "--paginate"], _ok(_comments_page())),
         (["gh", "api", "graphql"], _ok(_pr_resolve_payload())),
         (
@@ -359,7 +361,7 @@ def test_moved_head_includes_the_staleness_line(
     """The live head differs from what was reviewed: the comment says so."""
     _arm(
         patched_host,
-        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json"))),
         (["gh", "api", "--paginate"], _ok(_comments_page())),
         (["gh", "api", "graphql"], _ok(_pr_resolve_payload(head_sha=_MOVED_HEAD))),
         (
@@ -381,7 +383,7 @@ def test_unmoved_head_has_no_staleness_line(
     """The live head still matches what was reviewed: no staleness line anywhere."""
     _arm(
         patched_host,
-        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json"))),
         (["gh", "api", "--paginate"], _ok(_comments_page())),
         (["gh", "api", "graphql"], _ok(_pr_resolve_payload(head_sha=HEAD_SHA))),
     )
@@ -402,7 +404,7 @@ def test_head_read_failure_refuses_the_post_with_no_write(
     """
     _arm(
         patched_host,
-        (["gh", "api", "user"], _ok(_fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], _ok(_fixture("viewer.json"))),
         (["gh", "api", "--paginate"], _ok(_comments_page())),
         (["gh", "api", "graphql"], _fail(1, stdout='{"status":"500","message":"boom"}')),
     )
