@@ -91,6 +91,7 @@ def _request(ref: RecipeRef, review: CliRecipeReview, cwd: str) -> RecipeReviewR
         changed_files=review.changed_files,
         cwd=Path(cwd),
         slow_after_s=get_positive_int_config(REVIEW_RECIPE_STAGE_SLOW_KEY, cwd),
+        reviewer_effort=ref.reviewer_effort,
     )
 
 

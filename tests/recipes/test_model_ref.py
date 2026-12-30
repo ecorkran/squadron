@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from squadron.core.models import Effort
 from squadron.models import aliases
 from squadron.models.aliases import ModelAlias
 from squadron.recipes.model_ref import (
@@ -342,3 +343,62 @@ def test_a_usable_judge_alias_has_no_reason(
 
     assert unusable_alias_reason("judge", alias) is None
     assert missing_key_reason("judge", alias) is None
+
+
+# --- An effort asked for in this review (slice 958 D5) ------------------------------------
+
+
+def _shipped_ref(name: str, effort: Effort | None, template: str | None = "code") -> object:
+    return resolve_review_model_ref(
+        name,
+        profile_source=False,
+        search_dirs=production_recipe_dirs(REPO_ROOT),
+        template=None if template is None else builtin_template(template),
+        has_diff=True,
+        explicit_profile=None,
+        no_tools=False,
+        effort=effort,
+    )
+
+
+@pytest.mark.parametrize("template", ["code", None])
+def test_an_effort_one_reviewer_does_not_take_refuses_the_recipe(
+    monkeypatch: pytest.MonkeyPatch, template: str | None
+) -> None:
+    monkeypatch.setattr(aliases, "load_builtin_aliases", REAL_BUILTIN_ALIASES)
+    with pytest.raises(ReviewModelError, match="does not take effort 'medium'") as raised:
+        _shipped_ref("ember-deepseek", Effort.medium, template)
+    message = str(raised.value)
+    assert "recipe 'ember-deepseek': reviewer deepseek4-flash" in message
+    assert not isinstance(raised.value, aliases.EffortRefusedError)
+
+
+@pytest.mark.parametrize("effort", [Effort.low, None])
+def test_the_ref_carries_the_asked_effort(
+    monkeypatch: pytest.MonkeyPatch, effort: Effort | None
+) -> None:
+    monkeypatch.setattr(aliases, "load_builtin_aliases", REAL_BUILTIN_ALIASES)
+    ref = _shipped_ref("ember-deepseek", effort)
+    assert isinstance(ref, RecipeRef)
+    assert ref.reviewer_effort is effort
+
+
+def test_combs_are_not_checked_against_the_asked_effort(
+    dirs: list[Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``comb-1`` has no ``effort_levels``; only the reviewers get the level."""
+    reviewers: dict[str, ModelAlias] = {
+        name: {**TEST_ALIASES[name], "effort_levels": (Effort.low,)} for name in ("rev-a", "rev-b")
+    }
+    monkeypatch.setattr(aliases, "load_builtin_aliases", lambda: {**TEST_ALIASES, **reviewers})
+    ref = resolve_review_model_ref(
+        "duo",
+        profile_source=False,
+        search_dirs=dirs,
+        template=builtin_template("code"),
+        has_diff=True,
+        explicit_profile=None,
+        no_tools=False,
+        effort=Effort.low,
+    )
+    assert isinstance(ref, RecipeRef)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import logging
 from datetime import UTC, datetime
@@ -12,6 +13,7 @@ from typing import Any
 import pytest
 
 from squadron.core.finding_categories import ReviewCategory
+from squadron.core.models import Effort
 from squadron.metrology.content_sidecars import ContentSidecars, SidecarKind
 from squadron.metrology.errors import MetrologyIdentityError, MetrologyStoreError
 from squadron.metrology.models import RECORD_TYPE_RECIPE_REVIEW
@@ -321,3 +323,21 @@ def test_split_over_the_record_reproduces_the_runners_gating_set(
     assert unknown_stage.outcome is not StageOutcome.OK and [
         f.title for f in unknown_stage.findings
     ] == ["b-gate"]
+
+
+def test_an_asked_effort_does_not_change_the_recipes_hash(recipe: Recipe, tmp_path: Path) -> None:
+    """The recipe is the same; the merged review shows the level (slice 958 D5, D8)."""
+    hashes: set[str] = set()
+    for effort in (None, Effort.low):
+        sink = FakeRecipeSink()
+        request = _request(recipe, ScriptedReviewCall(_script()), tmp_path)
+        request = dataclasses.replace(
+            request, call=dataclasses.replace(request.call, reviewer_effort=effort)
+        )
+        output = asyncio.run(
+            run_recipe_review(request, save=Saver([], None), sink=sink, context=CONTEXT)
+        )
+        assert output.result.effort is effort
+        ((record, _raw),) = sink.writes
+        hashes.add(record.recipe_hash)
+    assert len(hashes) == 1

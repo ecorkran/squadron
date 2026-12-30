@@ -22,6 +22,7 @@ import dataclasses
 from collections import Counter
 from collections.abc import Iterable
 
+from squadron.core.models import Effort
 from squadron.core.tool_calls import ToolCallRecord
 from squadron.metrology.recall_run_models import CombVerdict, RecallFinding, StageKind, StageOutcome
 from squadron.recipes.dedupe import RunKey, RunSources, merge_group, representative, run_key
@@ -60,6 +61,8 @@ VERIFY_CONFIRMED_WORD = "confirmed"
 VERIFY_DISPUTED_WORD = "disputed"
 #: The heading over the not-gating and disputed tables, after the stage table (437 D6).
 NOT_GATING_HEADING = "### Not gating"
+#: Under the stage table when the review was asked to run at a level (slice 958 D8).
+REVIEWER_EFFORT_LINE = "Reviewer effort for this review: {effort}."
 _NOT_GATING_COLUMNS = ("Reviewer", "Category", "Severity", "Location", "Title")
 _DISPUTED_COLUMNS = (*_NOT_GATING_COLUMNS, "Disputed by")
 
@@ -218,9 +221,14 @@ def _command_lines(outcome: RecipeOutcome) -> list[str]:
     return lines
 
 
-def render_stage_section(outcome: RecipeOutcome, recipe_name: str, verdict: Verdict) -> str:
-    """The review file's "Recipe" section: one row per stage, what each command reviewer ran,
-    the not-gating tables, then failures."""
+def render_stage_section(
+    outcome: RecipeOutcome,
+    recipe_name: str,
+    verdict: Verdict,
+    reviewer_effort: Effort | None = None,
+) -> str:
+    """The review file's "Recipe" section: one row per stage, the effort asked for in this
+    review, what each command reviewer ran, the not-gating tables, then failures."""
     lines = [
         RECIPE_SECTION_HEADING,
         "",
@@ -240,6 +248,8 @@ def render_stage_section(outcome: RecipeOutcome, recipe_name: str, verdict: Verd
             _cost(stage),
         )
         lines.append("| " + " | ".join(cells) + " |")
+    if reviewer_effort is not None:
+        lines += ["", REVIEWER_EFFORT_LINE.format(effort=reviewer_effort.value)]
     lines.extend(_command_lines(outcome))
     lines.extend(_not_gating_tables(outcome))
     failed = [s for s in outcome.stages if s.outcome is not StageOutcome.OK]
@@ -272,14 +282,16 @@ def merge_recipe(
     input_files: dict[str, str],
     *,
     sends_rules: bool = True,
+    reviewer_effort: Effort | None = None,
 ) -> ReviewResult:
     """One ``ReviewResult`` for the whole recipe: kept findings, verdict, summed usage.
 
-    *sends_rules* is the recipe's own (``Recipe.sends_rules``).
+    *sends_rules* is the recipe's own (``Recipe.sends_rules``). *reviewer_effort* is the
+    level asked for in this review; without one the review names no level (958 D8).
     """
     findings, finding_reviewers = merged_findings(outcome)
     verdict = merged_verdict(findings, outcome.complete)
-    section = render_stage_section(outcome, recipe_name, verdict)
+    section = render_stage_section(outcome, recipe_name, verdict, reviewer_effort)
     totals = stage_totals(outcome.stages)
     results = [stage.result for stage in outcome.stages if stage.result is not None]
     return ReviewResult(
@@ -297,6 +309,7 @@ def merge_recipe(
         tool_calls=_stage_tool_calls(results),
         injected_files=next((r.injected_files for r in results if r.injected_files is not None), None),
         usage=totals.tokens,
+        effort=reviewer_effort,
         recipe=RecipeReviewInfo(
             name=recipe_name,
             complete=outcome.complete,

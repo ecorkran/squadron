@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from squadron.core.models import Effort
 from squadron.metrology.errors import MetrologyIdentityError, MetrologyStoreError
 from squadron.metrology.identity import derive_project_id, template_behavior_hash
 from squadron.metrology.recall_run_models import StageConfig
@@ -76,11 +77,12 @@ def recipe_review_request(
     changed_files: Sequence[str],
     cwd: Path,
     slow_after_s: float,
+    reviewer_effort: Effort | None = None,
 ) -> RecipeReviewRequest:
     """The request both entry points build: stages call ``run_review_with_profile`` (or
     ``run_command_review`` for a reviewer with ``command``), combs ``call_comb``, the dedupe
     stage ``call_dedupe``. *options* are the caller's own
-    review-call options (rules, tools, ...)."""
+    review-call options (rules, tools, ...); *reviewer_effort* is the ref's."""
     call = RecipeReviewCall(
         template=template,
         inputs=inputs,
@@ -89,6 +91,7 @@ def recipe_review_request(
         comb_call=call_comb,
         dedupe_call=call_dedupe,
         command_call=run_command_review,
+        reviewer_effort=reviewer_effort,
     )
     return RecipeReviewRequest(
         recipe=recipe,
@@ -211,6 +214,7 @@ async def run_recipe_review(
             template.name,
             request.input_files,
             sends_rules=request.recipe.sends_rules,
+            reviewer_effort=request.call.reviewer_effort,
         )
     except asyncio.CancelledError:
         _logger.warning("recipe %s: cancelled; writing the aborted record", request.recipe.name)

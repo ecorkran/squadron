@@ -11,12 +11,13 @@ from __future__ import annotations
 import difflib
 import os
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from squadron.core.models import Effort
 from squadron.models.aliases import (
     UnknownModelAliasError,
+    effort_refusal,
     get_all_aliases,
     model_allows_tools,
     model_effort,
@@ -64,6 +65,9 @@ class RecipeRef:
 
     recipe: Recipe
     path: Path
+    #: The level asked for in this review: every reviewer gets it, no other stage does
+    #: (slice 958 D5). ``None`` leaves each reviewer its alias's own.
+    reviewer_effort: Effort | None = None
 
 
 ReviewModelRef = AliasRef | RecipeRef
@@ -112,9 +116,10 @@ def _refuse(recipe: Recipe, reason: str) -> ReviewModelError:
     return ReviewModelError(f"recipe '{recipe.name}': {reason}")
 
 
-def check_recipe_members(recipe: Recipe) -> None:
-    """Every reviewer, comb, dedupe and verifier alias must pass ``require_known_model``, and
-    a command reviewer's must be able to run it; else raise naming it with its role."""
+def check_recipe_members(recipe: Recipe, effort: Effort | None = None) -> None:
+    """Every reviewer, comb, dedupe and verifier alias must pass ``require_known_model``, a
+    command reviewer's must be able to run it, and every reviewer must take an asked
+    *effort* (slice 958 D5); else raise naming it with its role."""
     roles: list[tuple[str, tuple[str, ...]]] = [("reviewer", recipe.reviewers), ("comb", recipe.combs)]
     if recipe.dedupe is not None:
         roles.append(("dedupe", (recipe.dedupe,)))
@@ -127,12 +132,17 @@ def check_recipe_members(recipe: Recipe) -> None:
                 raise _refuse(recipe, f"{role} '{alias}': {exc}") from exc
     for reviewer in recipe.reviewers:
         command = recipe.command(reviewer)
-        if command is not None and (reason := _command_alias_reason(reviewer, command)) is not None:
+        reason = None if command is None else _command_alias_reason(reviewer, command, effort)
+        if reason is not None:
             raise _refuse(recipe, reason)
+        if effort is not None and (refusal := effort_refusal(reviewer, effort)) is not None:
+            raise _refuse(recipe, f"reviewer {refusal}")
 
 
-def _command_alias_reason(reviewer: str, command: str) -> str | None:
-    """Why *reviewer*'s alias cannot run the Claude Code *command*, or ``None`` (957 D2)."""
+def _command_alias_reason(reviewer: str, command: str, effort: Effort | None) -> str | None:
+    """Why *reviewer*'s alias cannot run the Claude Code *command*, or ``None`` (957 D2).
+
+    An asked *effort* is the level the command would run at, in place of the alias's."""
     runs = f"reviewer '{reviewer}' runs Claude Code's /{command}"
     _, profile_name = resolve_model_alias(reviewer)
     try:
@@ -143,8 +153,10 @@ def _command_alias_reason(reviewer: str, command: str) -> str | None:
         return f"{runs} and needs an alias on a Claude SDK profile, not '{profile_name}'"
     if not model_allows_tools(reviewer):
         return f"{runs}, which reads the diff with tools, but the alias has tool_use = false"
-    if model_effort(reviewer) in (None, Effort.none):
-        return f"{runs} and needs an alias that sets an effort level"
+    if effort is Effort.none:
+        return f"{runs} and needs an effort level; '{effort}' was asked for"
+    if effort is None and model_effort(reviewer) in (None, Effort.none):
+        return f"{runs} and needs an alias that sets an effort level, or a review that asks for one"
     return None
 
 
@@ -239,16 +251,18 @@ def validate_recipe_review(
     explicit_profile: str | None,
     no_tools: bool,
     caller_rules: bool = False,
+    effort: Effort | None = None,
 ) -> None:
     """Raise ``ReviewModelError`` naming the recipe and member when the recipe cannot run
     as this review: unknown member alias, ``pool: true``, judge template, combs, verifiers,
     a category filter or a no-tools reviewer with no diff, a verifier with no tools or no
-    key, a command reviewer that cannot run here, an explicit profile, or a tool-less review.
+    key, a command reviewer that cannot run here, an asked *effort* a reviewer does not take,
+    an explicit profile, or a tool-less review.
 
     *caller_rules* says the caller gave rules of its own, which a command would not get;
     rules squadron finds by itself are not that (957 D2)."""
     recipe = ref.recipe
-    check_recipe_members(recipe)
+    check_recipe_members(recipe, effort)
     if recipe.pool:
         raise _refuse(
             recipe,
@@ -286,14 +300,16 @@ def resolve_review_model_ref(
     explicit_profile: str | None,
     no_tools: bool,
     caller_rules: bool = False,
+    effort: Effort | None = None,
 ) -> ReviewModelRef:
     """The one entry point every site uses: classify *name*, then refuse a recipe that
     cannot run as this review. With no *template* (it is not known yet, or a placeholder),
-    only the recipe's member aliases are checked."""
+    only the recipe's member aliases are checked. An asked *effort* is checked against a
+    recipe's reviewers and returned on the ref; for one model the caller checks it."""
     ref = classify_review_model(name, profile_source=profile_source, search_dirs=search_dirs)
     if isinstance(ref, RecipeRef):
         if template is None:
-            check_recipe_members(ref.recipe)
+            check_recipe_members(ref.recipe, effort)
         else:
             validate_recipe_review(
                 ref,
@@ -302,5 +318,7 @@ def resolve_review_model_ref(
                 explicit_profile=explicit_profile,
                 no_tools=no_tools,
                 caller_rules=caller_rules,
+                effort=effort,
             )
+        return replace(ref, reviewer_effort=effort)
     return ref

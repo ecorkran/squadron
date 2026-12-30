@@ -23,6 +23,7 @@ from squadron.recipes.recipe_merge import (
     INCOMPLETE_UNKNOWN_NOTE,
     NOT_GATING_HEADING,
     RECIPE_SECTION_HEADING,
+    REVIEWER_EFFORT_LINE,
     merge_recipe,
 )
 from squadron.recipes.recipe_outcome import (
@@ -616,3 +617,31 @@ def test_a_version_the_cli_did_not_report_is_said_to_be_missing() -> None:
     (line,) = _command_lines(_command_stage(run=CommandRun("code-review", Effort.high, None)))
 
     assert line.endswith("(Claude Code version not reported).")
+
+
+# --- An effort asked for in this review (slice 958 D8) ------------------------------------
+
+
+def _effort_merge(effort: Effort | None) -> ReviewResult:
+    outcome = RecipeOutcome(
+        stages=(stage(StageKind.REVIEW, "rev-a"),), reviewers=(), complete=True, planned=()
+    )
+    return merge_recipe(outcome, "r", "code", {}, reviewer_effort=effort)
+
+
+def test_an_asked_effort_is_on_the_result_and_under_the_stage_table() -> None:
+    result = _effort_merge(Effort.low)
+
+    assert result.effort is Effort.low
+    assert result.recipe is not None
+    lines = result.recipe.stage_section.splitlines()
+    assert lines[-1] == "Reviewer effort for this review: low."
+    assert (lines[-2], lines[-3][:1]) == ("", "|")
+    assert "effort: low" in format_review_markdown(result, "code").splitlines()
+
+
+def test_without_an_asked_effort_the_review_names_none() -> None:
+    result = _effort_merge(None)
+
+    assert result.effort is None
+    assert REVIEWER_EFFORT_LINE.split("{")[0] not in result.raw_output

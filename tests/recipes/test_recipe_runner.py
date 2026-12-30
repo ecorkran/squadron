@@ -16,12 +16,14 @@ from squadron.metrology.recall_run_models import CombVerdict, StageKind, StageOu
 from squadron.project_rules.render import RULES_SEPARATOR
 from squadron.recipes.comb_call import COMB_ALLOWED_TOOLS, ReviewCall, call_comb
 from squadron.recipes.dedupe import DedupeCall, call_dedupe
-from squadron.recipes.recipe import Recipe, ReviewerOptions
+from squadron.recipes.recipe import Recipe, ReviewerOptions, load_recipe
 from squadron.recipes.recipe_outcome import RecipeOutcome, RecipeProgress
 from squadron.recipes.recipe_runner import RecipeReviewCall, run_recipe
+from squadron.recipes.recipe_search import shipped_recipes_dir
 from squadron.recipes.stage_config import builtin_template, plan_recipe, planned_stages
 from squadron.review.models import ReviewResult, Severity, Verdict
 from squadron.review.templates import ReviewTemplate
+from tests.pipeline.actions.line_pass_support import line_pass_script, verified_script
 from tests.recipes.conftest import RECIPE_ALIASES
 from tests.recipes.support import (
     Scripted,
@@ -31,6 +33,7 @@ from tests.recipes.support import (
     provider_error_with_spend,
     review_finding,
     review_result,
+    run_scripted,
 )
 
 LOGGER = "squadron.recipes.recipe_runner"
@@ -568,3 +571,59 @@ def test_a_dedupe_recipe_without_a_dedupe_call_raises_before_any_call(
     with pytest.raises(ValueError, match="dedupe"):
         _run(deduped, scripted, tmp_path)
     assert scripted.calls == []
+
+
+# --- An effort asked for in this review goes to the reviewers only (slice 958 D5) -----------
+
+
+def _efforts(name: str, script: dict[str, list[Scripted]], cwd: Path) -> list[tuple[str, str | None]]:
+    """(alias, effort) of every call a shipped recipe makes at ``low``."""
+    recipe = load_recipe(shipped_recipes_dir() / f"{name}.yaml")
+    scripted = ScriptedReviewCall(script)
+    outcome = run_scripted(recipe, scripted, cwd, reviewer_effort=Effort.low)
+    assert outcome.complete
+    return sorted((c.alias, c.effort) for c in scripted.calls)
+
+
+def test_the_dedupe_call_on_a_reviewers_alias_keeps_that_alias_level(tmp_path: Path) -> None:
+    """``haiku`` is a reviewer and the dedupe model of ``haiku-line-pass``."""
+    recipe = load_recipe(shipped_recipes_dir() / "haiku-line-pass.yaml")
+    scripted = ScriptedReviewCall(line_pass_script())
+
+    run_scripted(recipe, scripted, tmp_path, reviewer_effort=Effort.low)
+
+    assert [(c.alias, c.template, c.effort) for c in scripted.calls] == [
+        ("haiku-xhigh", "code", Effort.low),
+        ("haiku", "code", Effort.low),
+        ("haiku", "dedupe", None),
+    ]
+
+
+def test_combs_keep_their_alias_level(tmp_path: Path) -> None:
+    keep = [comb(("F1", "KEEP"))]
+    script = {"haiku-xhigh": [review_result([A1])], "sol": [review_result([B1])], "luna-r": keep}
+
+    assert _efforts("haiku-sol-luna", script, tmp_path) == [
+        ("haiku-xhigh", Effort.low),
+        ("luna-r", None),
+        ("luna-r", None),
+        ("sol", Effort.low),
+    ]
+
+
+def test_verifiers_keep_their_alias_level(tmp_path: Path) -> None:
+    assert _efforts("haiku-line-pass-verified", verified_script(), tmp_path) == [
+        ("haiku", Effort.low),
+        ("haiku-xhigh", Effort.low),
+        ("opus-high", Effort.high),
+        ("sol-r", None),
+    ]
+
+
+def test_without_an_asked_effort_each_reviewer_keeps_its_own(recipe: Recipe, tmp_path: Path) -> None:
+    scripted = ScriptedReviewCall(_script())
+    run_scripted(recipe, scripted, tmp_path)
+    assert {c.alias: c.effort for c in scripted.calls if c.alias.startswith("rev")} == {
+        "rev-a": Effort.high,
+        "rev-b": None,
+    }

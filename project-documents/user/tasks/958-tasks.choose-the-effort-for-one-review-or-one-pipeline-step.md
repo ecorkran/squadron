@@ -90,28 +90,28 @@ usageByModel:
 
 ## Task 4 — Recipes send the level to their reviewers
 
-- [ ] **4.1 The ref and its checks** (`recipes/model_ref.py`, D5)
-  - [ ] `RecipeRef.reviewer_effort: Effort | None = None`
-  - [ ] `resolve_review_model_ref`, `validate_recipe_review` and `check_recipe_members` take `effort=None`. With a level, every reviewer goes through `effort_refusal`, and a refusal is raised through `_refuse` as a `ReviewModelError` that names the recipe and the reviewer, like the other member checks. Every caller already handles that type; `EffortRefusedError` is not raised here. Combs, dedupe and verifiers are not checked
-  - [ ] `_command_alias_reason` checks the asked level when there is one, else the alias's, against "none or not set"
-  - [ ] The returned `RecipeRef` carries the level
-- [ ] **4.2 The review stages** (`recipes/recipe_runner.py`, `recipes/recipe_review.py`)
-  - [ ] `RecipeReviewCall.reviewer_effort: Effort | None = None`; `recipe_review_request` takes it and sets it
-  - [ ] `_run_reviewer` sends it in place of `model.effort` when it is not `None`. The plan and `stage_model` do not change
-- [ ] **4.3 What the review shows** (`recipes/recipe_merge.py`, D8)
-  - [ ] `merge_recipe` takes `reviewer_effort=None`, sets it as `ReviewResult.effort`, and `render_stage_section` adds `Reviewer effort for this review: {level}.` under the stage table. `run_recipe_review` passes the call's level
-  - [ ] Without a level the section and the result are as before
-- [ ] **4.4 Both entry points pass the ref's level**
-  - [ ] `_request` in `cli/commands/review_recipe.py` and `run_recipe_part` in `pipeline/actions/review_recipe.py`
-  - [ ] `recipe_usage_record` takes `effort=None` and stores the value; both of its calls in `run_recipe_part`, the aborted one included, pass the ref's level
-- [ ] **4.5 Tests**
-  - [ ] `test_model_ref.py`: `ember-deepseek` at `medium` is refused and names `deepseek4-flash`; at `low` the ref carries the level
-  - [ ] `test_command_reviewer.py`: `claude-code-review` at `none` is refused; at `low` the command line starts `/code-review low`; a command reviewer whose alias sets no level runs with an asked one and is refused without
-  - [ ] `test_recipe_runner.py`: `haiku-line-pass` at `low` gives both reviewers `low`, and the dedupe call on `haiku` gets no level. `haiku-sol-luna` and `haiku-line-pass-verified` at `low`: the comb and the verifiers keep their aliases' levels
-  - [ ] `test_recipe_merge.py`: the result's effort and the added line with a level, neither without
-  - [ ] `tests/pipeline/actions/test_review_recipe.py`: the usage record's effort with and without a level
-  - [ ] The recipe hash is the same with and without a level
-  - [ ] Effort: 3
+- [x] **4.1 The ref and its checks** (`recipes/model_ref.py`, D5)
+  - [x] `RecipeRef.reviewer_effort: Effort | None = None`
+  - [x] `resolve_review_model_ref`, `validate_recipe_review` and `check_recipe_members` take `effort=None`. With a level, every reviewer goes through `effort_refusal`, and a refusal is raised through `_refuse` as a `ReviewModelError` that names the recipe and the reviewer, like the other member checks. Every caller already handles that type; `EffortRefusedError` is not raised here. Combs, dedupe and verifiers are not checked
+  - [x] `_command_alias_reason` checks the asked level when there is one, else the alias's, against "none or not set"
+  - [x] The returned `RecipeRef` carries the level
+- [x] **4.2 The review stages** (`recipes/recipe_runner.py`, `recipes/recipe_review.py`)
+  - [x] `RecipeReviewCall.reviewer_effort: Effort | None = None`; `recipe_review_request` takes it and sets it
+  - [x] `_run_reviewer` sends it in place of `model.effort` when it is not `None`. The plan and `stage_model` do not change
+- [x] **4.3 What the review shows** (`recipes/recipe_merge.py`, D8)
+  - [x] `merge_recipe` takes `reviewer_effort=None`, sets it as `ReviewResult.effort`, and `render_stage_section` adds `Reviewer effort for this review: {level}.` under the stage table. `run_recipe_review` passes the call's level
+  - [x] Without a level the section and the result are as before
+- [x] **4.4 Both entry points pass the ref's level**
+  - [x] `_request` in `cli/commands/review_recipe.py` and `run_recipe_part` in `pipeline/actions/review_recipe.py`
+  - [x] `recipe_usage_record` takes `effort=None` and stores the value; both of its calls in `run_recipe_part`, the aborted one included, pass the ref's level
+- [x] **4.5 Tests**
+  - [x] `test_model_ref.py`: `ember-deepseek` at `medium` is refused and names `deepseek4-flash`; at `low` the ref carries the level
+  - [x] `test_command_reviewer.py`: `claude-code-review` at `none` is refused; at `low` the command line starts `/code-review low`; a command reviewer whose alias sets no level runs with an asked one and is refused without
+  - [x] `test_recipe_runner.py`: `haiku-line-pass` at `low` gives both reviewers `low`, and the dedupe call on `haiku` gets no level. `haiku-sol-luna` and `haiku-line-pass-verified` at `low`: the comb and the verifiers keep their aliases' levels
+  - [x] `test_recipe_merge.py`: the result's effort and the added line with a level, neither without
+  - [x] `tests/pipeline/actions/test_review_recipe.py`: the usage record's effort with and without a level
+  - [x] The recipe hash is the same with and without a level
+  - [x] Effort: 3
 
 **Commit**: `feat: send an asked effort to a recipe's reviewers`
 

@@ -23,7 +23,9 @@ from squadron.recipes.recipe_runner import RecipeReviewCall, run_recipe
 from squadron.recipes.stage_config import builtin_template, plan_recipe
 from squadron.review.command_review.run import run_command_review
 from squadron.review.models import ReviewResult, Verdict
+from tests.providers.sdk.scripted_client import ScriptedClient
 from tests.recipes.support import ScriptedReviewCall, review_finding, review_result
+from tests.review.command_review.support import RANGE, answered
 
 _COMMAND = ReviewerOptions(command="code-review")
 _ALIASES: dict[str, ModelAlias] = {
@@ -153,7 +155,13 @@ def test_production_requests_run_the_command_review(tmp_path: Path) -> None:
 # --- What the recipe refuses (D2) ---------------------------------------------------------
 
 
-def _resolve(tmp_path: Path, alias: str, template: str | None = "code", **flags: bool) -> RecipeRef:
+def _resolve(
+    tmp_path: Path,
+    alias: str,
+    template: str | None = "code",
+    effort: Effort | None = None,
+    **flags: bool,
+) -> RecipeRef:
     (tmp_path / "r.yaml").write_text(
         f"name: r\nreviewers: [{alias}]\nreviewer_options:\n  {alias}: {{command: code-review}}\n"
     )
@@ -166,6 +174,7 @@ def _resolve(tmp_path: Path, alias: str, template: str | None = "code", **flags:
         explicit_profile=None,
         no_tools=False,
         caller_rules=flags.get("caller_rules", False),
+        effort=effort,
     )
     assert isinstance(ref, RecipeRef)
     return ref
@@ -223,3 +232,52 @@ def test_the_callers_rules_refuse_no_other_recipe(tmp_path: Path) -> None:
         caller_rules=True,
     )
     assert isinstance(ref, RecipeRef)
+
+
+# --- An effort asked for in this review (slice 958 D5) ------------------------------------
+
+
+@pytest.mark.parametrize("template", ["code", None], ids=["review", "pipeline load"])
+@pytest.mark.parametrize("alias", ["no-effort", "zero-effort"])
+def test_an_asked_effort_lets_an_alias_without_one_run_the_command(
+    tmp_path: Path, alias: str, template: str | None
+) -> None:
+    assert _resolve(tmp_path, alias, template, effort=Effort.low).reviewer_effort is Effort.low
+
+
+@pytest.mark.parametrize("alias", ["cmd", "no-effort"])
+def test_the_command_is_refused_at_none(tmp_path: Path, alias: str) -> None:
+    with pytest.raises(ReviewModelError, match="needs an effort level; 'none' was asked for"):
+        _resolve(tmp_path, alias, effort=Effort.none)
+
+
+def test_the_asked_effort_is_the_one_on_the_command_line(
+    changed_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = ScriptedClient(answered(findings=[])).install(monkeypatch)
+    recipe = _recipe("cmd")
+    request = recipe_review_request(
+        recipe,
+        template=builtin_template("code"),
+        inputs={"diff": RANGE, "cwd": str(changed_repo)},
+        options={},
+        changed_files=["totals.py"],
+        cwd=changed_repo,
+        slow_after_s=60,
+        reviewer_effort=Effort.low,
+    )
+
+    outcome = asyncio.run(
+        run_recipe(
+            recipe,
+            call=request.call,
+            plan=plan_recipe(recipe, request.call.template),
+            changed_files=request.changed_files,
+            cwd=changed_repo,
+            slow_after_s=60,
+            progress=RecipeProgress(),
+        )
+    )
+
+    assert client.queries[0].startswith("/code-review low ")
+    assert outcome.stages[0].effort_sent is Effort.low
