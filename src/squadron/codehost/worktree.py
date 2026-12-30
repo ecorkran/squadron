@@ -38,7 +38,7 @@ from squadron.core.process_lock import (
     is_orphan,
     read_lock,
 )
-from squadron.core.process_runner import ProcessRunner, ProcessTimedOutError
+from squadron.core.process_runner import PROCESS_FAILURES, ProcessRunner, ProcessTimedOutError
 
 _logger = logging.getLogger(__name__)
 
@@ -139,6 +139,18 @@ def _unlink_claim(path: Path) -> None:
         _logger.warning("Failed to remove worktree claim %s: %s", path, exc)
 
 
+def _may_be_in_use(runner: ProcessRunner, lock: ProcessLock | None) -> bool:
+    """Whether *lock* names an owner that is alive, or that ``ps`` could not be asked about."""
+    if lock is None:
+        return False
+    try:
+        return not is_orphan(runner, lock)
+    except PROCESS_FAILURES as exc:
+        # Not evidence that the owner is gone: leave its worktree for a later sweep.
+        _logger.warning("Could not check whether process %d is still running: %s", lock.pid, exc)
+        return True
+
+
 def sweep_orphans(runner: ProcessRunner, checkout_cwd: str, root: Path | None = None) -> None:
     """Remove worktrees whose owning process is gone. Never raises.
 
@@ -166,10 +178,10 @@ def sweep_orphans(runner: ProcessRunner, checkout_cwd: str, root: Path | None = 
         # live worktree always shows at least one of the two. Lock-first let the
         # handoff fall between the reads, and a live worktree read as an orphan.
         claim = read_lock(_claim_path(entry))
-        if claim is not None and not is_orphan(runner, claim):
+        if _may_be_in_use(runner, claim):
             continue  # live creator, still setting up
         lock = read_lock(entry / _LOCK_FILENAME)
-        if lock is not None and not is_orphan(runner, lock):
+        if _may_be_in_use(runner, lock):
             continue  # live owner, matching pid and start time — leave it alone
 
         reason = "no readable/parseable lock" if lock is None else "owner process is gone"
@@ -181,9 +193,9 @@ def sweep_orphans(runner: ProcessRunner, checkout_cwd: str, root: Path | None = 
                     cwd=checkout_cwd,
                     timeout=GIT_QUERY_TIMEOUT_SECONDS,
                 )
-        except ProcessTimedOutError:
+        except PROCESS_FAILURES as exc:
             _logger.warning(
-                "Timed out removing orphaned worktree %s via git; will unlink directly", entry
+                "git could not remove orphaned worktree %s; will unlink directly: %s", entry, exc
             )
         except MetadataLockError as exc:
             # sweep_orphans never raises. Abandon the whole sweep, prune included: the next
@@ -206,8 +218,8 @@ def sweep_orphans(runner: ProcessRunner, checkout_cwd: str, root: Path | None = 
             runner.run(
                 ["git", "worktree", "prune"], cwd=checkout_cwd, timeout=GIT_QUERY_TIMEOUT_SECONDS
             )
-    except ProcessTimedOutError:
-        _logger.warning("'git worktree prune' timed out after sweeping orphans")
+    except PROCESS_FAILURES as exc:
+        _logger.warning("'git worktree prune' failed after sweeping orphans: %s", exc)
     except MetadataLockError as exc:
         # sweep_orphans never raises; a skipped prune is retried by the next sweep.
         _logger.warning("Could not take the git metadata lock for 'git worktree prune': %s", exc.detail)
@@ -290,13 +302,14 @@ class ScratchWorktree:
         # lock write, the directory is real but unlocked, and a concurrent run's sweep
         # would read it as an unclaimed orphan and remove it mid-setup. The claim closes
         # that window from the outside, since `add` will not accept an existing directory.
-        # An unwritable root or claim path is a failed creation too: route the raw OSError
-        # to WorktreeCreationError so callers' `except WorktreeError` handles it (#363).
+        # An unwritable root or claim path (#363), or a `ps` that cannot run (#350), is a
+        # failed creation too: raise WorktreeCreationError so callers' `except WorktreeError`
+        # handles it.
         try:
             self._root.mkdir(parents=True, exist_ok=True)
             lock = _current_process_lock(self._runner)
             _write_claim(claim_path, lock)
-        except OSError as exc:
+        except (OSError, *PROCESS_FAILURES) as exc:
             _logger.error("Could not prepare worktree root %s for %s: %s", self._root, path, exc)
             _unlink_claim(claim_path)
             raise WorktreeCreationError(path, str(exc)) from exc
@@ -327,6 +340,10 @@ class ScratchWorktree:
                 exc.detail,
                 fix_hint=_metadata_lock_fix_hint(exc),
             ) from exc
+        except PROCESS_FAILURES as exc:
+            _logger.error("Could not run 'git worktree add' for %s: %s", path, exc)
+            _unlink_claim(claim_path)
+            raise WorktreeCreationError(path, str(exc)) from exc
         except BaseException:
             # The claim outlives this process only as sweepable litter; drop it eagerly so
             # a failed creation leaves nothing behind. Re-raised immediately.
@@ -395,8 +412,10 @@ class ScratchWorktree:
                     cwd=self._checkout_cwd,
                     timeout=GIT_QUERY_TIMEOUT_SECONDS,
                 )
-        except ProcessTimedOutError:
-            _logger.warning("Timed out removing worktree %s; may require manual cleanup", path)
+        except PROCESS_FAILURES as exc:
+            _logger.warning(
+                "git could not remove worktree %s; may require manual cleanup: %s", path, exc
+            )
         except MetadataLockError as exc:
             # _remove never raises: fall through to the direct removal below, the same as a
             # git-side timeout (929 D4).

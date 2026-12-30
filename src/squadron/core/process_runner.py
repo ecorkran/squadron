@@ -71,6 +71,10 @@ class ProcessTimedOutError(Exception):
         self.timeout = timeout
 
 
+#: Every way ``ProcessRunner.run`` fails to return a result.
+PROCESS_FAILURES = (ProcessNotFoundError, ProcessCwdNotFoundError, ProcessTimedOutError)
+
+
 class ProcessRunner(Protocol):
     """Runs a child process to completion under a wall-clock bound."""
 

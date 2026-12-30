@@ -12,10 +12,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from squadron.codehost.errors import CodeHostError, HostCommandTimeoutError
-from squadron.codehost.git_refs import GIT_FETCH_TIMEOUT_SECONDS
+from squadron.codehost.git_refs import GIT_FETCH_TIMEOUT_SECONDS, GIT_QUERY_TIMEOUT_SECONDS
 from squadron.codehost.models import RepositoryLocator
 from squadron.codehost.protocol import CodeHost
-from squadron.codehost.remotes import GIT_QUERY_TIMEOUT_SECONDS
 from squadron.core.process_runner import ProcessNotFoundError, ProcessResult, ProcessTimedOutError
 
 #: A push moves data over the network, as a fetch does; the query bound is too tight.

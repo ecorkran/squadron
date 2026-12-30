@@ -22,10 +22,11 @@ from rich.table import Table
 
 from squadron.cli.commands.cwd_resolution import resolve_repo_cwd
 from squadron.codehost.errors import RENDERED_BY_CALLER, CodeHostError, TargetUnresolvableError
+from squadron.codehost.git_refs import GIT_QUERY_TIMEOUT_SECONDS
 from squadron.codehost.github_cli import build_github_host
 from squadron.codehost.models import FetchedRange, RepositoryLocator, ResolvedPullRequest
 from squadron.codehost.protocol import CodeHost
-from squadron.codehost.remotes import GIT_QUERY_TIMEOUT_SECONDS, list_remotes, select_remote
+from squadron.codehost.remotes import list_remotes, select_remote
 from squadron.codehost.targets import PullRequestTarget, parse_target
 from squadron.core.process_runner import ProcessRunner, SubprocessRunner
 from squadron.integrations.context_forge import ContextForgeClient
