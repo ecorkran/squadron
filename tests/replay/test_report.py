@@ -121,6 +121,18 @@ def test_replay_columns_match_hand_values() -> None:
     assert (haiku.priced, haiku.llm_actions) == (2, 4)  # k of m priced
 
 
+def test_a_parent_conflict_replay_is_neither_failed_nor_accepted() -> None:
+    replays, _ = _fixture()
+    config = {"alias": "opus", "model": _OPUS_MODEL}
+    paused = _r(6, "s177", 177, config, outcome=ReplayOutcome.PARENT_CONFLICT, rounds=2)
+
+    opus = _row(_build(replays=[*replays, ("r6", paused)]), "opus")
+
+    assert (opus.n, opus.failed, opus.accepted, opus.accepted_of) == (4, 1, 2, 2)
+    assert opus.parent_conflicts == 1
+    assert opus.median_rounds == 2.0  # accepted replays only
+
+
 def test_pairwise_record_pairs_and_counts() -> None:
     report = _build()
 
