@@ -26,6 +26,8 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from squadron.core.models import Effort
 from squadron.models.aliases import (
+    EffortRefusedError,
+    effort_refusal,
     get_all_aliases,
     model_allows_tools,
     model_effort,
@@ -64,28 +66,34 @@ class ResolvedModel(NamedTuple):
     allows_tools: bool = True
     # Slice 924 D4: the alias's per-request output budget; None sends no budget.
     max_output_tokens: int | None = None
-    # Slice 931 D1, D11: the alias's reasoning effort; None sends none.
+    # Slice 931 D1, D11: the reasoning effort; None sends none. The alias's, or the level
+    # asked for in its place (slice 958 D1).
     effort: Effort | None = None
     # Slice 175 D3, D4: the alias name, for pricing and usage records. None when the
     # name resolved was a bare model id rather than an alias.
     alias: str | None = None
 
 
-def _resolved(alias: str, *, profile_source: bool = False) -> ResolvedModel:
+def _resolved(
+    alias: str, *, profile_source: bool = False, effort: Effort | None = None
+) -> ResolvedModel:
     """Resolve an alias to a :class:`ResolvedModel`, capability included.
 
     The capability is read here, while the alias name is still known — this is
     the last point at which it can be. A name that is no alias, no known model id
-    and has no profile source raises ``UnknownModelAliasError`` (#175 backstop).
+    and has no profile source raises ``UnknownModelAliasError`` (#175 backstop). An
+    asked ``effort`` the model does not take raises ``EffortRefusedError`` (slice 958).
     """
     require_known_model(alias, profile_source=profile_source)
+    if effort is not None and (refusal := effort_refusal(alias, effort)) is not None:
+        raise EffortRefusedError(refusal)
     model_id, profile = resolve_model_alias(alias)
     return ResolvedModel(
         model_id,
         profile,
         model_allows_tools(alias),
         model_max_output_tokens(alias),
-        model_effort(alias),
+        model_effort(alias) if effort is None else effort,
         alias if alias in get_all_aliases() else None,
     )
 
@@ -182,12 +190,16 @@ class ModelResolver:
         step_model: str | None = None,
         *,
         profile_source: bool | None = None,
+        effort: Effort | None = None,
     ) -> ResolvedModel:
         """Resolve as :meth:`resolve` does, keeping the alias's capability.
 
         ``profile_source`` overrides the run-level value for this call only, so a
         review step can pass the profile source its own template and config give
         it (#184). ``None`` uses the run's value.
+
+        ``effort`` is a level someone asked for. It takes the place of the alias's, and
+        one the model does not take raises ``EffortRefusedError`` (slice 958 D1).
 
         The capability can only be read while the alias name is still known:
         ``resolve_model_alias`` collapses a name to a model id, and several
@@ -201,8 +213,8 @@ class ModelResolver:
                 continue
             if candidate.startswith(POOL_PREFIX):
                 pool_name = candidate.removeprefix(POOL_PREFIX)
-                return self._resolve_pool(pool_name, action_model, step_model, effective_source)
-            return _resolved(candidate, profile_source=effective_source)
+                return self._resolve_pool(pool_name, action_model, step_model, effective_source, effort)
+            return _resolved(candidate, profile_source=effective_source, effort=effort)
 
         raise ModelResolutionError(
             "No model could be resolved: all cascade levels are None. "
@@ -215,6 +227,7 @@ class ModelResolver:
         action_model: str | None,
         step_model: str | None,
         profile_source: bool,
+        effort: Effort | None,
     ) -> ResolvedModel:
         """Resolve a pool name to a :class:`ResolvedModel`.
 
@@ -241,7 +254,7 @@ class ModelResolver:
             action_type=action_model or step_model or "",
         )
         alias = self._pool_backend.select(pool_name, context)
-        result = _resolved(alias, profile_source=profile_source)
+        result = _resolved(alias, profile_source=profile_source, effort=effort)
 
         if self._on_pool_selection is not None:
             from squadron.pipeline.intelligence.pools.models import PoolSelection

@@ -10,10 +10,12 @@ import pytest
 from squadron.core.models import Effort
 from squadron.models.aliases import (
     UnknownModelAliasError,
+    effort_refusal,
     get_all_aliases,
     load_builtin_aliases,
     load_user_aliases,
     model_effort,
+    model_effort_levels,
     model_max_output_tokens,
     require_known_model,
     resolve_model_alias,
@@ -339,6 +341,141 @@ def test_only_fixed_effort_builtins_set_effort() -> None:
         name: alias["effort"] for name, alias in load_builtin_aliases().items() if "effort" in alias
     }
     assert with_effort == FIXED_EFFORT_BUILTINS
+
+
+# ---------------------------------------------------------------------------
+# effort_levels (slice 958 D3)
+# ---------------------------------------------------------------------------
+
+
+def _write_aliases(tmp_path: Path, body: str) -> Path:
+    toml_file = tmp_path / "models.toml"
+    toml_file.write_text(body)
+    return toml_file
+
+
+def test_effort_levels_are_read_back(tmp_path: Path) -> None:
+    toml_file = _user_aliases(tmp_path, 'effort_levels = ["none", "low"]')
+
+    with patch("squadron.models.aliases.models_toml_path", return_value=toml_file):
+        assert model_effort_levels("budgeted") == (Effort.none, Effort.low)
+
+
+@pytest.mark.parametrize("raw", ['"low"', '["hgh"]', '["low", "hgh"]', "[3]"])
+def test_invalid_effort_levels_are_skipped_whole_with_a_warning(
+    tmp_path: Path, raw: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    toml_file = _user_aliases(tmp_path, f"effort_levels = {raw}")
+
+    with (
+        patch("squadron.models.aliases.models_toml_path", return_value=toml_file),
+        caplog.at_level("WARNING", logger="squadron.models.aliases"),
+    ):
+        assert "effort_levels" not in load_user_aliases()["budgeted"]
+    (message,) = [r.getMessage() for r in caplog.records]
+    assert "Skipping effort_levels for alias 'budgeted'" in message
+    assert str(toml_file) in message
+    assert "none, low, medium, high, xhigh" in message
+
+
+@pytest.mark.parametrize(("body", "expected"), [("effort_levels = []", ()), ("", None)])
+def test_empty_effort_levels_differ_from_absent(
+    tmp_path: Path, body: str, expected: tuple[Effort, ...] | None
+) -> None:
+    toml_file = _user_aliases(tmp_path, body)
+
+    with patch("squadron.models.aliases.models_toml_path", return_value=toml_file):
+        assert model_effort_levels("budgeted") == expected
+
+
+def test_effort_levels_come_from_another_alias_of_the_model(tmp_path: Path) -> None:
+    """The alias's own list, else the user's file, else the shipped one."""
+    toml_file = _write_aliases(
+        tmp_path,
+        """
+[aliases.plain-sonnet]
+profile = "sdk"
+model = "claude-sonnet-5-6"
+
+[aliases.my-glm]
+profile = "openrouter"
+model = "z-ai/glm-5.3"
+effort_levels = ["medium"]
+
+[aliases.my-other-glm]
+profile = "openrouter"
+model = "z-ai/glm-5.3"
+""",
+    )
+
+    with patch("squadron.models.aliases.models_toml_path", return_value=toml_file):
+        shipped = load_builtin_aliases()
+        assert model_effort_levels("plain-sonnet") == shipped["sonnet"].get("effort_levels")
+        assert model_effort_levels("my-other-glm") == (Effort.medium,)
+        assert model_effort_levels("z-ai/glm-5.3") == (Effort.medium,)
+        assert model_effort_levels("glm53") == (Effort.low, Effort.high)
+
+
+def test_a_user_alias_that_hides_a_shipped_one_keeps_the_shipped_levels(tmp_path: Path) -> None:
+    toml_file = _write_aliases(
+        tmp_path, '[aliases.glm54]\nprofile = "openrouter"\nmodel = "z-ai/glm-5.4"\n'
+    )
+
+    with patch("squadron.models.aliases.models_toml_path", return_value=toml_file):
+        assert model_effort_levels("glm54") == (Effort.low, Effort.high)
+
+
+def test_effort_levels_of_an_id_no_alias_has_are_unknown() -> None:
+    assert model_effort_levels("claude-sonnet-5-6") is not None
+    assert model_effort_levels("no/such-model") is None
+
+
+def test_effort_refusal_texts(tmp_path: Path) -> None:
+    toml_file = _write_aliases(
+        tmp_path,
+        """
+[aliases.some]
+profile = "openrouter"
+model = "x/some"
+effort_levels = ["none", "low"]
+
+[aliases.nothing]
+profile = "openrouter"
+model = "x/nothing"
+effort_levels = []
+
+[aliases.unknown]
+profile = "openrouter"
+model = "x/unknown"
+""",
+    )
+
+    with patch("squadron.models.aliases.models_toml_path", return_value=toml_file):
+        assert effort_refusal("some", Effort.none) is None
+        assert effort_refusal("some", Effort.low) is None
+        assert (
+            effort_refusal("some", Effort.high)
+            == "some (x/some) does not take effort 'high'; it takes none, low"
+        )
+        assert effort_refusal("nothing", Effort.low) == "nothing (x/nothing) takes no effort level"
+        assert effort_refusal("unknown", Effort.low) == (
+            "squadron does not know which effort levels unknown (x/unknown) takes; "
+            f"set effort_levels on an alias of that model in {toml_file}"
+        )
+
+
+def test_shipped_effort_levels_are_valid_and_agree(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level("WARNING", logger="squadron.models.aliases"):
+        builtin = load_builtin_aliases()
+    assert caplog.records == []
+
+    by_model: dict[str, set[tuple[Effort, ...] | None]] = {}
+    for name, alias in builtin.items():
+        levels = alias.get("effort_levels")
+        by_model.setdefault(alias["model"], set()).add(levels)
+        if "effort" in alias:
+            assert alias["effort"] in (levels or ()), name
+    assert {model: lists for model, lists in by_model.items() if len(lists) > 1} == {}
 
 
 # ---------------------------------------------------------------------------

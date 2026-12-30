@@ -53,8 +53,12 @@ class ModelAlias(_ModelAliasRequired, total=False):
     # Slice 924 D4: absent means no budget is sent (the backend default applies).
     max_output_tokens: int
     # Slice 931 D1, D2: absent means no effort is sent (the backend default applies).
-    # The alias is the per-invocation and per-step selector; there is no --effort flag.
+    # An asked level (--effort, or a step's effort: key) replaces it for one review or
+    # one step (slice 958).
     effort: Effort
+    # Slice 958 D3: the levels the model takes; an asked level must be one of them. Absent
+    # means another alias of the same model may say (``model_effort_levels``); empty means none.
+    effort_levels: tuple[Effort, ...]
 
 
 def models_toml_path() -> Path:
@@ -92,7 +96,7 @@ def _extract_metadata(
 
     effort_val = table.get("effort")
     if effort_val is not None:
-        effort = _parse_effort(effort_val)
+        effort = parse_effort(effort_val)
         if effort is not None:
             alias["effort"] = effort
         else:
@@ -103,6 +107,20 @@ def _extract_metadata(
                 path,
                 ", ".join(Effort),
                 effort_val,
+            )
+
+    levels_val = table.get("effort_levels")
+    if levels_val is not None:
+        levels = _parse_effort_levels(levels_val)
+        if levels is not None:
+            alias["effort_levels"] = levels
+        else:
+            _logger.warning(
+                "Skipping effort_levels for alias '%s' in %s — expected a list of %s, got %r",
+                name,
+                path,
+                ", ".join(Effort),
+                levels_val,
             )
 
     cost_tier_val = table.get("cost_tier")
@@ -120,15 +138,24 @@ def _extract_metadata(
             alias["pricing"] = pricing
 
 
-def _parse_effort(raw: object) -> Effort | None:
+def parse_effort(raw: object) -> Effort | None:
     """``raw`` as an Effort, matched by value; ``None`` when it is not one."""
     if not isinstance(raw, str):
         return None
     try:
         return Effort(raw)
     except ValueError:
-        # Not in the vocabulary; the caller logs the skip with the alias and file.
+        # Not in the vocabulary; the caller says so, naming where the value came from.
         return None
+
+
+def _parse_effort_levels(raw: object) -> tuple[Effort, ...] | None:
+    """``raw`` as a list of levels; ``None`` when any part of it is not one."""
+    if not isinstance(raw, list):
+        return None
+    levels = [parse_effort(entry) for entry in cast(list[object], raw)]
+    known = tuple(level for level in levels if level is not None)
+    return known if len(known) == len(levels) else None
 
 
 def _extract_pricing(
@@ -318,6 +345,54 @@ def model_effort(name: str | None) -> Effort | None:
     if alias is None:
         return None
     return alias.get("effort")
+
+
+class EffortRefusedError(ValueError):
+    """An asked effort cannot be sent (slice 958 D1).
+
+    Not a ``ModelResolutionError``: the review action answers that one by trying the
+    default reviewer, which would hide the refusal.
+    """
+
+
+def unknown_effort_text(value: object) -> str:
+    """Why ``value`` is not an effort, with the levels that are."""
+    return f"unknown effort '{value}'; valid: {', '.join(Effort)}"
+
+
+def model_effort_levels(name: str) -> tuple[Effort, ...] | None:
+    """The levels an alias or model id takes, or ``None`` when no alias says (slice 958 D3).
+
+    The alias's own list counts first, then that of the first alias with the same model
+    id, the user's file before the shipped one. The shipped file is read apart from the
+    merged table, so a user alias that hides a shipped one still finds the shipped list.
+    """
+    user, shipped = load_user_aliases(), load_builtin_aliases()
+    own = user.get(name) or shipped.get(name)
+    if own is not None and "effort_levels" in own:
+        return own["effort_levels"]
+    model_id = own["model"] if own is not None else name
+    for alias in (*user.values(), *shipped.values()):
+        if alias["model"] == model_id and "effort_levels" in alias:
+            return alias["effort_levels"]
+    return None
+
+
+def effort_refusal(name: str, effort: Effort) -> str | None:
+    """Why the model ``name`` cannot run at an asked ``effort``, or ``None`` (slice 958 D3)."""
+    model_id, _ = resolve_model_alias(name)
+    label = name if name == model_id else f"{name} ({model_id})"
+    levels = model_effort_levels(name)
+    if levels is None:
+        return (
+            f"squadron does not know which effort levels {label} takes; "
+            f"set effort_levels on an alias of that model in {models_toml_path()}"
+        )
+    if not levels:
+        return f"{label} takes no effort level"
+    if effort not in levels:
+        return f"{label} does not take effort '{effort}'; it takes {', '.join(levels)}"
+    return None
 
 
 def price_usage(alias_name: str | None, usage: TokenUsage, warned: set[str]) -> float | None:

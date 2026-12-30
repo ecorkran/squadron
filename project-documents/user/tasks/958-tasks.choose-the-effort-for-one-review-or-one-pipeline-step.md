@@ -9,10 +9,10 @@ dependencies:
 - 484-background-reviews-and-review-tools
 - 941-review-and-revise-loop-from-sq-review-max
 - 957-claude-code-s-built-in-review-as-a-code-reviewer
-projectState: 0.26.15 released; slice 958 designed and reviewed, not started
+projectState: 0.26.15 released; slice 958 in implementation
 dateCreated: 20261230
 dateUpdated: 20261230
-status: not_started
+status: in_progress
 turns: 12
 promptTokens: 2629413
 cachedTokens: 2563784
@@ -50,41 +50,41 @@ usageByModel:
 
 ## Task 1 — `effort_levels` on aliases (`models/aliases.py`)
 
-- [ ] **1.1 The field and its parser** (D3)
-  - [ ] `_parse_effort` becomes `parse_effort`; its body does not change. `_parse_effort` in `pipeline/usage_capture.py` reads stored values and stays as it is, under its name
-  - [ ] `ModelAlias` gets an optional `effort_levels`, a tuple of `Effort`. `_extract_metadata` reads it
-  - [ ] A value that is not a list, or a list with an entry that is not a level, is skipped as a whole with a WARNING that names the alias, the file and the valid levels, in the style of the one for `effort`
-  - [ ] The comment on `effort` that says there is no `--effort` flag is replaced by one that names slice 958
-- [ ] **1.2 The lookup and the refusal**
-  - [ ] `model_effort_levels(name)` takes an alias or a model id and returns the list that counts, or `None`: the alias's own, else that of the first alias with the same model id that sets one, the user's file before the shipped one. It reads the shipped file too when a user alias of the same name hides the shipped alias
-  - [ ] `effort_refusal(name, effort)` returns `None`, or one of the three texts in the design: level not in the list, empty list, no list (with the path from `models_toml_path()`)
-  - [ ] An unknown-level text, `unknown effort '{value}'; valid: ...`, is built by one function from `Effort`, for the loader and the check
-  - [ ] `EffortRefusedError(ValueError)`. It is not a `ModelResolutionError` (D1)
-- [ ] **1.3 Tests** in `tests/models/test_aliases.py`
-  - [ ] A valid list; `"low"`; `["hgh"]`; `[]`; absent. The two bad ones log the warning and leave the field unset
-  - [ ] Lookup: own list; by model id from another alias; a user alias that replaces a shipped one and sets no list gets the shipped list; a literal model id; an unknown id gives `None`
-  - [ ] `effort_refusal`: each text, and `None` for a listed level, including `Effort.none`
-  - [ ] Effort: 2
+- [x] **1.1 The field and its parser** (D3)
+  - [x] `_parse_effort` becomes `parse_effort`; its body does not change. `_parse_effort` in `pipeline/usage_capture.py` reads stored values and stays as it is, under its name
+  - [x] `ModelAlias` gets an optional `effort_levels`, a tuple of `Effort`. `_extract_metadata` reads it
+  - [x] A value that is not a list, or a list with an entry that is not a level, is skipped as a whole with a WARNING that names the alias, the file and the valid levels, in the style of the one for `effort`
+  - [x] The comment on `effort` that says there is no `--effort` flag is replaced by one that names slice 958
+- [x] **1.2 The lookup and the refusal**
+  - [x] `model_effort_levels(name)` takes an alias or a model id and returns the list that counts, or `None`: the alias's own, else that of the first alias with the same model id that sets one, the user's file before the shipped one. It reads the shipped file too when a user alias of the same name hides the shipped alias
+  - [x] `effort_refusal(name, effort)` returns `None`, or one of the three texts in the design: level not in the list, empty list, no list (with the path from `models_toml_path()`)
+  - [x] An unknown-level text, `unknown effort '{value}'; valid: ...`, is built by one function from `Effort`, for the loader and the check
+  - [x] `EffortRefusedError(ValueError)`. It is not a `ModelResolutionError` (D1)
+- [x] **1.3 Tests** in `tests/models/test_aliases.py`
+  - [x] A valid list; `"low"`; `["hgh"]`; `[]`; absent. The two bad ones log the warning and leave the field unset
+  - [x] Lookup: own list; by model id from another alias; a user alias that replaces a shipped one and sets no list gets the shipped list; a literal model id; an unknown id gives `None`
+  - [x] `effort_refusal`: each text, and `None` for a listed level, including `Effort.none`
+  - [x] Effort: 2
 
 ## Task 2 — The shipped levels (`data/models.toml`)
 
-- [ ] **2.1 Add the lists**
-  - [ ] Every alias in D3's table gets its `effort_levels`; the seven in the "Unset" row get none. Aliases that share a model id get the same list
-  - [ ] The header documents the field, its sources and the date 20261230. Its sentence that only the Claude variants set `effort` and that others should define a variant is rewritten: a level for one review or step is chosen with `--effort` or `effort:`
-- [ ] **2.2 Tests**
-  - [ ] In `tests/models/test_aliases.py`: loading the shipped file logs no warning; every shipped alias with its own `effort` has that level in its list; shipped aliases with one model id have one list
-  - [ ] Pins of the header text (for example in `tests/cli/test_models_init.py`) updated
-  - [ ] Effort: 1
+- [x] **2.1 Add the lists**
+  - [x] Every alias in D3's table gets its `effort_levels`; the seven in the "Unset" row get none. Aliases that share a model id get the same list
+  - [x] The header documents the field, its sources and the date 20261230. Its sentence that only the Claude variants set `effort` and that others should define a variant is rewritten: a level for one review or step is chosen with `--effort` or `effort:`
+- [x] **2.2 Tests**
+  - [x] In `tests/models/test_aliases.py`: loading the shipped file logs no warning; every shipped alias with its own `effort` has that level in its list; shipped aliases with one model id have one list
+  - [x] Pins of the header text (for example in `tests/cli/test_models_init.py`) updated
+  - [x] Effort: 1
 
 ## Task 3 — The resolver takes an asked level (`pipeline/resolver.py`)
 
-- [ ] **3.1 `resolve_full(..., effort: Effort | None = None)`** (D1)
-  - [ ] An asked level replaces the alias's in `ResolvedModel.effort`, after `effort_refusal` for the winning name; a refusal raises `EffortRefusedError` with its text
-  - [ ] `_resolve_pool` gets the level too, and the picked member is checked
-  - [ ] Without the argument nothing changes. `resolve()` does not get it
-- [ ] **3.2 Tests** in `tests/pipeline/test_resolver.py` and `test_resolver_pools.py`
-  - [ ] An alias with its own level and one without, each with an asked level; no asked level; a level the model does not take; a pool pick; a bare model id, as a `fan_out` branch passes it
-  - [ ] Effort: 1
+- [x] **3.1 `resolve_full(..., effort: Effort | None = None)`** (D1)
+  - [x] An asked level replaces the alias's in `ResolvedModel.effort`, after `effort_refusal` for the winning name; a refusal raises `EffortRefusedError` with its text
+  - [x] `_resolve_pool` gets the level too, and the picked member is checked
+  - [x] Without the argument nothing changes. `resolve()` does not get it
+- [x] **3.2 Tests** in `tests/pipeline/test_resolver.py` and `test_resolver_pools.py`
+  - [x] An alias with its own level and one without, each with an asked level; no asked level; a level the model does not take; a pool pick; a bare model id, as a `fan_out` branch passes it
+  - [x] Effort: 1
 
 **Commit**: `feat: record each model's effort levels and check an asked one`
 

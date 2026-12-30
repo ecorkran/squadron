@@ -21,9 +21,17 @@
 #                reasoning effort sent on every request (reasoning_effort on an
 #                OpenAI-compatible agent, effort on the SDK; "none" disables
 #                reasoning). Absent means none is sent and the backend default
-#                applies. Only the fixed-effort Claude variants below set it; for any
-#                other model, define a variant such as glm-flash-low in
-#                ~/.config/squadron/models.toml.
+#                applies. To choose a level for one review or one pipeline step,
+#                use `sq review ... --effort LEVEL` or a step's `effort:` key.
+#   effort_levels (optional) — list of the levels above that the model takes;
+#                [] = it takes none. An asked level (`--effort`, `effort:`) that
+#                is not in the list is refused. Absent means the list of another
+#                alias with the same model id counts, yours before the built-in;
+#                with none anywhere, every asked level is refused. Built-in
+#                values were read 20261230 from Claude Code's own model list,
+#                https://openrouter.ai/api/v1/models, the Codex SDK's model
+#                list, and OpenAI's, Google's and Anthropic's model pages; aliases
+#                OpenRouter lists no levels for stay unset.
 #   [aliases.<name>.pricing]  (optional sub-table)
 #     input, output, cache_read, cache_write — USD per 1M tokens
 #
@@ -48,6 +56,7 @@
 [aliases.fable]
 profile = "sdk"
 model = "claude-fable-5-2"
+effort_levels = ["low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "subscription"
 notes = "Max sub"
@@ -55,6 +64,7 @@ notes = "Max sub"
 [aliases.opus]
 profile = "sdk"
 model = "claude-opus-5-6"
+effort_levels = ["low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "subscription"
 notes = "Max sub"
@@ -62,6 +72,7 @@ notes = "Max sub"
 [aliases.opus5]
 profile = "sdk"
 model = "claude-opus-5-5"
+effort_levels = ["low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "subscription"
 notes = "Max sub"
@@ -69,6 +80,7 @@ notes = "Max sub"
 [aliases.opus4]
 profile = "sdk"
 model = "claude-opus-4-6"
+effort_levels = ["none", "low", "medium", "high"]
 private = true
 cost_tier = "subscription"
 notes = "Max sub"
@@ -76,6 +88,7 @@ notes = "Max sub"
 [aliases.sonnet]
 profile = "sdk"
 model = "claude-sonnet-5-6"
+effort_levels = ["low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "subscription"
 notes = "Max sub"
@@ -83,6 +96,7 @@ notes = "Max sub"
 [aliases.sonnet5]
 profile = "sdk"
 model = "claude-sonnet-5-5"
+effort_levels = ["low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "subscription"
 notes = "Max sub"
@@ -90,6 +104,7 @@ notes = "Max sub"
 [aliases.sonnet4]
 profile = "sdk"
 model = "claude-sonnet-4-6"
+effort_levels = ["low", "medium", "high"]
 private = true
 cost_tier = "subscription"
 notes = "Max sub"
@@ -97,6 +112,7 @@ notes = "Max sub"
 [aliases.haiku]
 profile = "sdk"
 model = "claude-haiku-5-5"
+effort_levels = ["low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "subscription"
 notes = "Max sub"
@@ -107,6 +123,7 @@ notes = "Max sub"
 profile = "sdk"
 model = "claude-haiku-5-5"
 effort = "xhigh"
+effort_levels = ["low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "subscription"
 notes = "Max sub"
@@ -115,6 +132,7 @@ notes = "Max sub"
 profile = "sdk"
 model = "claude-sonnet-5-6"
 effort = "high"
+effort_levels = ["low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "subscription"
 notes = "Max sub"
@@ -123,6 +141,7 @@ notes = "Max sub"
 profile = "sdk"
 model = "claude-sonnet-5-5"
 effort = "high"
+effort_levels = ["low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "subscription"
 notes = "Max sub"
@@ -131,6 +150,7 @@ notes = "Max sub"
 profile = "sdk"
 model = "claude-opus-5-6"
 effort = "high"
+effort_levels = ["low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "subscription"
 notes = "Max sub"
@@ -139,6 +159,7 @@ notes = "Max sub"
 profile = "sdk"
 model = "claude-opus-5-5"
 effort = "high"
+effort_levels = ["low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "subscription"
 notes = "Max sub"
@@ -147,6 +168,7 @@ notes = "Max sub"
 profile = "sdk"
 model = "claude-fable-5-2"
 effort = "medium"
+effort_levels = ["low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "subscription"
 notes = "Max sub"
@@ -158,6 +180,7 @@ notes = "Max sub"
 [aliases.astra]
 profile = "openai-oauth"
 model = "gpt-6.3-astra"
+effort_levels = ["low", "medium", "high", "xhigh"]
 cost_tier = "subscription"
 private = true
 notes = "Frontier"
@@ -171,6 +194,7 @@ cache_write = 10.00
 [aliases.sol]
 profile = "openai-oauth"
 model = "gpt-6.2-sol"
+effort_levels = ["low", "medium", "high", "xhigh"]
 cost_tier = "subscription"
 private = true
 
@@ -183,6 +207,7 @@ cache_write = 2.50
 [aliases.luna]
 profile = "openai-oauth"
 model = "gpt-6-luna"
+effort_levels = ["low", "medium", "high", "xhigh"]
 cost_tier = "subscription"
 private = true
 
@@ -195,6 +220,7 @@ cache_write = 0.125
 [aliases.terra]
 profile = "openai-oauth"
 model = "gpt-6.1-terra"
+effort_levels = ["low", "medium", "high", "xhigh"]
 cost_tier = "subscription"
 private = true
 
@@ -209,6 +235,7 @@ cache_write = 1.25
 [aliases.gpt54]
 profile = "openai"
 model = "gpt-5.4"
+effort_levels = ["none", "low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "expensive"
 notes = "Frontier"
@@ -222,6 +249,7 @@ cache_write = 2.50
 [aliases.gpt54-mini]
 profile = "openai"
 model = "gpt-5.4-mini"
+effort_levels = ["none", "low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "moderate"
 notes = "Balanced"
@@ -235,6 +263,7 @@ cache_write = 0.75
 [aliases.codex]
 profile = "openai"
 model = "gpt-5.3-codex"
+effort_levels = ["low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "expensive"
 notes = "Code-specialized"
@@ -249,6 +278,7 @@ cache_write = 1.75
 [aliases.luna-r]
 profile = "openrouter"
 model = "openai/gpt-6-luna"
+effort_levels = ["none", "low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "cheap"
 
@@ -262,6 +292,7 @@ cache_write = 0.125
 [aliases.sol-r]
 profile = "openrouter"
 model = "openai/gpt-6.2-sol"
+effort_levels = ["low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "moderate"
 
@@ -278,6 +309,7 @@ cache_write = 2.50
 [aliases.gemini]
 profile = "gemini"
 model = "gemini-3.1-pro-preview-customtools"
+effort_levels = ["low", "medium", "high"]
 private = true
 cost_tier = "expensive"
 notes = "Preview"
@@ -294,6 +326,7 @@ cache_write = 2.00
 [aliases.neon]
 profile = "gemini"
 model = "gemini-4-neon"
+effort_levels = ["low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "expensive"
 notes = "Thinks at high by default"
@@ -309,6 +342,7 @@ cache_write = 3.00
 profile = "gemini"
 model = "gemini-4-neon"
 effort = "medium"
+effort_levels = ["low", "medium", "high", "xhigh"]
 private = true
 cost_tier = "moderate"
 notes = "Medium effort"
@@ -322,6 +356,7 @@ cache_write = 3.00
 [aliases.gemini-flash]
 profile = "gemini"
 model = "gemini-3.8-flash"
+effort_levels = ["low", "medium", "high"]
 private = true
 cost_tier = "cheap"
 notes = "Fast, cheap"
@@ -366,6 +401,7 @@ cache_write = 3.83
 [aliases.kimi3]
 profile = "openrouter"
 model = "moonshotai/kimi-k3.1-pro"
+effort_levels = ["none", "low", "high"]
 max_output_tokens = 131072
 private = true
 cost_tier = "high"
@@ -393,6 +429,7 @@ cache_write = 0.00
 [aliases.glm53]
 profile = "openrouter"
 model = "z-ai/glm-5.3"
+effort_levels = ["low", "high"]
 max_output_tokens = 131072
 private = true
 cost_tier = "moderate"
@@ -405,6 +442,7 @@ cache_read = 0.0765
 [aliases.glm-flash]
 profile = "openrouter"
 model = "z-ai/glm-5.3-flash"
+effort_levels = ["low", "high"]
 max_output_tokens = 128000
 private = true
 cost_tier = "cheap"
@@ -417,6 +455,7 @@ cache_read = 0.015
 [aliases.deepseek4]
 profile = "openrouter"
 model = "deepseek/deepseek-v4-pro"
+effort_levels = ["none", "high", "xhigh"]
 max_output_tokens = 384000
 private = true
 cost_tier = "moderate"
@@ -431,6 +470,7 @@ cache_write = 3.06
 [aliases.deepseek4-flash]
 profile = "openrouter"
 model = "deepseek/deepseek-v4.1-flash-1214"
+effort_levels = ["none", "low", "high"]
 max_output_tokens = 131072
 private = true
 cost_tier = "cheap"
@@ -469,6 +509,7 @@ cache_write = 0.14
 [aliases.minimax31-flash]
 profile = "openrouter"
 model = "minimax/minimax-m3.1-flash"
+effort_levels = ["low", "medium", "high", "xhigh"]
 max_output_tokens = 524288
 private = true
 cost_tier = "cheap"
@@ -481,6 +522,7 @@ cache_read = 0.0075
 [aliases.hy4]
 profile = "openrouter"
 model = "tencent/hy4"
+effort_levels = ["none", "low", "high"]
 max_output_tokens = 65536
 private = true
 cost_tier = "cheap"
@@ -505,6 +547,7 @@ cache_read = 0.003
 [aliases.grok47]
 profile = "openrouter"
 model = "x-ai/grok-4.7"
+effort_levels = ["low", "medium", "high", "xhigh"]
 max_output_tokens = 450000
 private = true
 cost_tier = "moderate"
@@ -533,6 +576,7 @@ cache_write = 0.47
 [aliases.qwen38]
 profile = "openrouter"
 model = "qwen/qwen3.8-2.4t-a95b"
+effort_levels = ["low", "medium", "xhigh"]
 max_output_tokens = 131072
 private = true
 cost_tier = "moderate"
@@ -547,6 +591,7 @@ cache_write = 6.00
 [aliases.qwen38-27b]
 profile = "openrouter"
 model = "qwen/qwen3.8-27b"
+effort_levels = ["none", "low", "medium", "xhigh"]
 max_output_tokens = 131072
 private = true
 cost_tier = "cheap"
@@ -561,6 +606,7 @@ cache_write = 2.20
 [aliases.muse]
 profile = "openrouter"
 model = "meta/muse-spark-1.3"
+effort_levels = ["low", "medium", "high", "xhigh"]
 max_output_tokens = 131072
 private = true
 cost_tier = "moderate"
@@ -574,6 +620,7 @@ cache_write = 4.25
 [aliases.muse-ember]
 profile = "openrouter"
 model = "meta/muse-ember-1.1"
+effort_levels = ["low", "medium", "high", "xhigh"]
 max_output_tokens = 131072
 private = true
 cost_tier = "cheap"
@@ -587,6 +634,7 @@ cache_read = 0.002
 [aliases.minimax4]
 profile = "openrouter"
 model = "minimax/minimax-m4"
+effort_levels = ["low", "medium", "high", "xhigh"]
 max_output_tokens = 131072
 private = true
 cost_tier = "moderate"
@@ -600,6 +648,7 @@ cache_read = 0.05
 [aliases.glm54]
 profile = "openrouter"
 model = "z-ai/glm-5.4"
+effort_levels = ["low", "high"]
 max_output_tokens = 131072
 private = true
 cost_tier = "moderate"
@@ -613,6 +662,7 @@ cache_read = 0.26
 [aliases.gemini4-hydrogen]
 profile = "openrouter"
 model = "google/gemini-4-hydrogen"
+effort_levels = ["low", "medium", "high", "xhigh"]
 max_output_tokens = 131072
 private = true
 cost_tier = "moderate"
