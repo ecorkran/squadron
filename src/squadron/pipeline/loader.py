@@ -325,7 +325,9 @@ def discover_pipelines(
                 # shape that fails PipelineSchema validation. One bad
                 # pipeline file must not stop the rest of the directory scan.
                 _logger.warning("Skipping invalid pipeline file: %s", yaml_path, exc_info=True)
-                broken.add(pipeline_name)
+                # A directory or a dangling link hides nothing: lookup by name skips it.
+                if yaml_path.is_file():
+                    broken.add(pipeline_name)
 
     return sorted((p for p in found.values() if p.name not in broken), key=lambda p: p.name)
 

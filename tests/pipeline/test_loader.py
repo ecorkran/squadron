@@ -210,6 +210,21 @@ class TestDiscoverPipelines:
         with pytest.raises(yaml.YAMLError):
             load_pipeline("p4", **dirs)
 
+    @pytest.mark.parametrize("kind", ["directory", "dangling link"])
+    def test_what_is_not_a_file_hides_no_pipeline(self, tmp_path: Path, kind: str) -> None:
+        proj = tmp_path / "project"
+        proj.mkdir()
+        if kind == "directory":
+            (proj / "p4.yaml").mkdir()
+        else:
+            (proj / "p4.yaml").symlink_to(tmp_path / "gone.yaml")
+        dirs = {"project_dir": proj, "user_dir": tmp_path / "user"}
+
+        by_name = {p.name: p for p in discover_pipelines(**dirs)}
+
+        assert by_name["p4"].source is PipelineSource.BUILT_IN
+        assert load_pipeline("p4", **dirs).name == "p4"
+
     def test_a_valid_project_file_wins_over_a_broken_user_file(self, tmp_path: Path) -> None:
         user, proj = tmp_path / "user", tmp_path / "project"
         user.mkdir()
