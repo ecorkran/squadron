@@ -6,6 +6,8 @@ one of these keys always came from a checkpoint resolution or an item-resume dec
 
 from __future__ import annotations
 
+from squadron.pipeline.step_effort import STEP_EFFORT_KEY
+
 # Instructions prepended to every dispatch prompt in scope (checkpoint resolution,
 # ``sq run --resume … --instructions``).
 OVERRIDE_INSTRUCTIONS = "override_instructions"
@@ -51,6 +53,7 @@ RESERVED_PARAMS: dict[str, str] = {
     RUN_PRODUCER_ONLY: "--producer-only",
     RUN_UNTIL: "--until",
     PARENT_CONFLICT_RULING: "--instructions (on a parent-conflict pause)",
+    STEP_EFFORT_KEY: "an 'effort:' key on the step",
 }
 
 

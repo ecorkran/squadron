@@ -146,46 +146,46 @@ usageByModel:
 
 No step writes the key yet; the tests here put it in the action's params.
 
-- [ ] **6.1 `pipeline/step_effort.py`**
-  - [ ] Constants for the step's key, `effort`, and the action's key, `step_effort`
-  - [ ] `asked_effort(config, key)` returns `None` for an absent key, `None` and an empty string; a level for a valid one; otherwise raises `EffortRefusedError` with the unknown-level text. An integer is not a level
-  - [ ] It imports only `core` and `models`
-  - [ ] `step_effort` joins `RESERVED_PARAMS` in `control_params.py`; its text says to use an `effort:` key on the step
-- [ ] **6.2 Dispatch** (`actions/dispatch.py`, D1, D4)
-  - [ ] `_dispatch_via_agent` and `_dispatch_via_session` pass `effort=` to `resolve_full` only when a level was asked
-  - [ ] `_dispatch_via_session` fails the step before `set_model` when the asked level is not the session's, with a message that names both. An alias's own mismatch still only warns
-  - [ ] `EffortRefusedError` joins the expected errors in `execute`: failed result, message, no traceback
-- [ ] **6.3 Review** (`actions/review.py`)
-  - [ ] Both `resolve_full` calls in `_resolve_alias` and the `resolve_review_model_ref` call in `_classify_recipe` get the level under the same condition
-  - [ ] `EffortRefusedError` joins the expected errors in `execute`. The `except ModelResolutionError` in `_resolve_alias` stays as narrow as it is
-- [ ] **6.4 Summary** (`actions/summary.py`)
-  - [ ] The resolve call gets the level; `EffortRefusedError` is caught there and becomes a failed result
-  - [ ] On the session path the same comparison as in dispatch, before the capture
-- [ ] **6.5 Tests**
-  - [ ] `asked_effort`: absent, `None`, `""`, each level, `"hgh"`, `3`. `-p step_effort=low` is refused as reserved
-  - [ ] Per action: the level reaches the `AgentConfig` or the session call; without the key the resolver is called as before (`test_review_action.py`, `test_dispatch.py` and `test_summary.py` pin that call and stay unchanged)
-  - [ ] Dispatch and summary: a level other than the session's fails before any call; an equal one runs without the mismatch warning
-  - [ ] An `allowed_tools: []` dispatch with a session at another level runs one-shot at its own level
-  - [ ] A review with a level and no model: the default reviewer runs at that level
-  - [ ] Per action: a refused level gives a failed result with the message and no logged traceback
-  - [ ] Effort: 3
+- [x] **6.1 `pipeline/step_effort.py`**
+  - [x] Constants for the step's key, `effort`, and the action's key, `step_effort`
+  - [x] `asked_effort(config, key)` returns `None` for an absent key, `None` and an empty string; a level for a valid one; otherwise raises `EffortRefusedError` with the unknown-level text. An integer is not a level
+  - [x] It imports only `core` and `models`
+  - [x] `step_effort` joins `RESERVED_PARAMS` in `control_params.py`; its text says to use an `effort:` key on the step
+- [x] **6.2 Dispatch** (`actions/dispatch.py`, D1, D4)
+  - [x] `_dispatch_via_agent` and `_dispatch_via_session` pass `effort=` to `resolve_full` only when a level was asked
+  - [x] `_dispatch_via_session` fails the step before `set_model` when the asked level is not the session's, with a message that names both. An alias's own mismatch still only warns
+  - [x] `EffortRefusedError` joins the expected errors in `execute`: failed result, message, no traceback
+- [x] **6.3 Review** (`actions/review.py`)
+  - [x] Both `resolve_full` calls in `_resolve_alias` and the `resolve_review_model_ref` call in `_classify_recipe` get the level under the same condition
+  - [x] `EffortRefusedError` joins the expected errors in `execute`. The `except ModelResolutionError` in `_resolve_alias` stays as narrow as it is
+- [x] **6.4 Summary** (`actions/summary.py`)
+  - [x] The resolve call gets the level; `EffortRefusedError` is caught there and becomes a failed result
+  - [x] On the session path the same comparison as in dispatch, before the capture
+- [x] **6.5 Tests**
+  - [x] `asked_effort`: absent, `None`, `""`, each level, `"hgh"`, `3`. `-p step_effort=low` is refused as reserved
+  - [x] Per action: the level reaches the `AgentConfig` or the session call; without the key the resolver is called as before (`test_review_action.py`, `test_dispatch.py` and `test_summary.py` pin that call and stay unchanged)
+  - [x] Dispatch and summary: a level other than the session's fails before any call; an equal one runs without the mismatch warning
+  - [x] An `allowed_tools: []` dispatch with a session at another level runs one-shot at its own level
+  - [x] A review with a level and no model: the default reviewer runs at that level
+  - [x] Per action: a refused level gives a failed result with the message and no logged traceback
+  - [x] Effort: 3
 
 ## Task 7 — `--prompt-only` commands carry the level (`pipeline/prompt_renderer.py`)
 
-- [ ] **7.1 Rendering** (D7)
-  - [ ] `_render_dispatch` and `_render_summary` pass an asked level to `resolve_full`, so the existing `--effort` in their commands shows it. An alias's own level is still printed when none was asked
-  - [ ] One function, here, says why an asked level cannot apply when a dispatch or summary would run in the user's session: its own `model` is a Claude model, or it names none. The renderer raises its text as `PromptOnlyUnsupportedError`, in `_render_dispatch` before the early return for no model. The check in 10.3 calls the same function
-  - [ ] `_render_review` adds `--effort` to the `sq review` command and passes the level to `_is_recipe_name`. With an asked level, a `ReviewModelError` there is raised as `PromptOnlyUnsupportedError`; without one it is logged as now
-- [ ] **7.2 The error is handled**
-  - [ ] `_render_prompt_only_step` in `cli/commands/run.py` prints `EffortRefusedError` like `PromptOnlyUnsupportedError` and exits 1, without a traceback
-  - [ ] The help text of `--effort` on `_dispatch-run` and `_summary-run` says it is the step's level or the alias's
-- [ ] **7.3 Tests** in `tests/pipeline/test_prompt_renderer.py`, with the action's config given directly
-  - [ ] Dispatch, summary and review commands with an asked level
-  - [ ] A dispatch on `neon-medium` without the key still has `--effort medium`
-  - [ ] Dispatch and summary on `sonnet`, and with no model: refused with a level, rendered as before without
-  - [ ] A review on `ember-deepseek` at `medium`: refused, no command
-  - [ ] `_render_prompt_only_step` with a refused level: exit 1 and the message
-  - [ ] Effort: 2
+- [x] **7.1 Rendering** (D7)
+  - [x] `_render_dispatch` and `_render_summary` pass an asked level to `resolve_full`, so the existing `--effort` in their commands shows it. An alias's own level is still printed when none was asked
+  - [x] One function, here, says why an asked level cannot apply when a dispatch or summary would run in the user's session: its own `model` is a Claude model, or it names none. The renderer raises its text as `PromptOnlyUnsupportedError`, in `_render_dispatch` before the early return for no model. The check in 10.3 calls the same function
+  - [x] `_render_review` adds `--effort` to the `sq review` command and passes the level to `_is_recipe_name`. With an asked level, a `ReviewModelError` there is raised as `PromptOnlyUnsupportedError`; without one it is logged as now
+- [x] **7.2 The error is handled**
+  - [x] `_render_prompt_only_step` in `cli/commands/run.py` prints `EffortRefusedError` like `PromptOnlyUnsupportedError` and exits 1, without a traceback
+  - [x] The help text of `--effort` on `_dispatch-run` and `_summary-run` says it is the step's level or the alias's
+- [x] **7.3 Tests** in `tests/pipeline/test_prompt_renderer.py`, with the action's config given directly
+  - [x] Dispatch, summary and review commands with an asked level
+  - [x] A dispatch on `neon-medium` without the key still has `--effort medium`
+  - [x] Dispatch and summary on `sonnet`, and with no model: refused with a level, rendered as before without
+  - [x] A review on `ember-deepseek` at `medium`: refused, no command
+  - [x] `_render_prompt_only_step` with a refused level: exit 1 and the message
+  - [x] Effort: 2
 
 **Commit**: `feat: let pipeline actions and prompt-only commands take an asked effort`
 

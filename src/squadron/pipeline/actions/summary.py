@@ -7,6 +7,7 @@ import time
 from typing import cast
 
 from squadron.core.models import Effort
+from squadron.models.aliases import EffortRefusedError
 from squadron.pipeline.actions import ActionType, register_action
 from squadron.pipeline.actions.tool_support import (
     DispatchRoute,
@@ -24,6 +25,7 @@ from squadron.pipeline.emit import (
 from squadron.pipeline.failure_kind import cost_cap_stamp, usage_limit_stamp
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
 from squadron.pipeline.resolver import ResolvedModel
+from squadron.pipeline.step_effort import require_session_effort, step_effort_argument
 from squadron.pipeline.summary_artifacts import (
     SummarySources,
     summary_sources,
@@ -276,11 +278,22 @@ async def _execute_summary(
     # the same default-allow absence means everywhere else (slice 266).
     model_allows_tools = True
     effort: Effort | None = None
-    if summary_model_alias:
-        resolved = context.resolver.resolve_full(action_model=summary_model_alias, step_model=None)
-        model_id, profile = resolved.model_id, resolved.profile
-        model_allows_tools = resolved.allows_tools
-        effort = resolved.effort
+    try:
+        if summary_model_alias:
+            resolved = context.resolver.resolve_full(
+                action_model=summary_model_alias,
+                step_model=None,
+                **step_effort_argument(context.params),
+            )
+            model_id, profile = resolved.model_id, resolved.profile
+            model_allows_tools = resolved.allows_tools
+            effort = resolved.effort
+        if is_sdk_profile(profile) and context.sdk_session is not None:
+            require_session_effort(context.params, context.step_name, context.sdk_session.effort)
+    except EffortRefusedError as exc:
+        # The message says what to change (slice 958 D1), so the step fails with it alone.
+        _logger.warning("%s: step %s: %s", action_type, context.step_name, exc)
+        return ActionResult(success=False, action_type=action_type, outputs={}, error=str(exc))
 
     # Validate: rotate emit is incompatible with non-SDK profiles.
     has_rotate = any(d.kind is EmitKind.ROTATE for d in emit_destinations)

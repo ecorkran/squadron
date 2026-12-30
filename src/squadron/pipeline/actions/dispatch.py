@@ -29,6 +29,7 @@ from squadron.core.tool_calls import TOOL_CALLS_KEY, read_summary
 from squadron.core.usage import UsageRecord
 from squadron.integrations.context_forge import ContextForgeError
 from squadron.metrology.preemption import read_fragment_body, read_fragment_header
+from squadron.models.aliases import EffortRefusedError
 from squadron.pipeline.actions import ActionType, register_action
 from squadron.pipeline.actions.cf_op import CfOperation
 from squadron.pipeline.actions.dispatch_io import (
@@ -99,6 +100,7 @@ from squadron.pipeline.parent_conflict import (
 )
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError, ResolvedModel
 from squadron.pipeline.sdk_session import DispatchStalledError
+from squadron.pipeline.step_effort import require_session_effort, step_effort_argument
 from squadron.pipeline.step_notice import with_pipeline_step_notice
 from squadron.pipeline.text_tail import tail_text
 from squadron.pipeline.usage_capture import (
@@ -521,7 +523,12 @@ class DispatchAction:
             # Not stamped with effort_sent: the effort is a local of the dispatch path
             # that raised, out of reach here (slice 420 D5).
             return self._provider_failure(context, exc, None, None)
-        except (ModelResolutionError, ModelPoolNotImplemented, KeyError) as exc:
+        except (
+            ModelResolutionError,
+            ModelPoolNotImplemented,
+            EffortRefusedError,
+            KeyError,
+        ) as exc:
             return ActionResult(
                 success=False,
                 action_type=self.action_type,
@@ -749,7 +756,10 @@ class DispatchAction:
         capture = require_capture(context.usage_capture, self.action_type)
         action_model = str(context.params["model"]) if "model" in context.params else None
         step_model = str(context.params["step_model"]) if "step_model" in context.params else None
-        resolved = context.resolver.resolve_full(action_model, step_model)
+        resolved = context.resolver.resolve_full(
+            action_model, step_model, **step_effort_argument(context.params)
+        )
+        require_session_effort(context.params, context.step_name, session.effort)
         model_id = resolved.model_id
 
         # Resolved before the model switch: a prompt file that cannot be read fails the
@@ -1241,7 +1251,9 @@ class DispatchAction:
         """Dispatch via a one-shot agent from the registry (existing path)."""
         action_model = str(context.params["model"]) if "model" in context.params else None
         step_model = str(context.params["step_model"]) if "step_model" in context.params else None
-        resolved = context.resolver.resolve_full(action_model, step_model)
+        resolved = context.resolver.resolve_full(
+            action_model, step_model, **step_effort_argument(context.params)
+        )
         model_id = resolved.model_id
         profile_name = self._agent_profile_name(context, resolved.profile)
 

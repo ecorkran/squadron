@@ -15,6 +15,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from squadron.core.models import Effort
 from squadron.models.aliases import UnknownModelAliasError
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.commit_plan import (
@@ -43,6 +44,7 @@ from squadron.pipeline.loop_rules import is_merge_loop
 from squadron.pipeline.merge_loop_render import CHECKS_INSTRUCTION, merge_loop_actions
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError
 from squadron.pipeline.resume_command import resume_command
+from squadron.pipeline.step_effort import STEP_EFFORT_KEY, asked_effort, step_effort_argument
 from squadron.pipeline.steps import StepTypeName, get_step_type
 from squadron.pipeline.steps.branch import ACCEPT_PARAM, WHEN_PARAM
 from squadron.pr.tasks import block_reasons_sentence
@@ -182,6 +184,32 @@ _DISPATCH_INTERNAL_PARAM_KEYS = frozenset(
 )
 
 
+def user_session_effort_refusal(effort: Effort, model: str | None, profile: str | None) -> str | None:
+    """Why ``effort`` cannot apply to a prompt-only dispatch or summary, or ``None``.
+
+    One on a Claude model, or naming no model, runs in the user's own Claude Code session,
+    whose level squadron cannot set (slice 958 D7).
+    """
+    if model is not None and not is_sdk_profile(profile):
+        return None
+    what = "a step that names no model" if model is None else f"'{model}'"
+    return (
+        f"effort {effort} cannot be set: in prompt-only mode {what} runs in your own Claude "
+        "Code session, whose effort squadron cannot change; run the pipeline with `sq run`"
+    )
+
+
+def _require_effort_applies(
+    config: dict[str, object], model: str | None = None, profile: str | None = None
+) -> None:
+    """Raise when the action asks for a level its place in the user's session cannot take."""
+    effort = asked_effort(config, STEP_EFFORT_KEY)
+    if effort is None:
+        return
+    if (refusal := user_session_effort_refusal(effort, model, profile)) is not None:
+        raise PromptOnlyUnsupportedError(refusal)
+
+
 def _render_dispatch(
     config: dict[str, object],
     params: dict[str, object],
@@ -204,13 +232,15 @@ def _render_dispatch(
     action_model = str(config["model"]) if config.get("model") else None
 
     if action_model is None:
+        _require_effort_applies(config)
         return ActionInstruction(
             action_type=ActionType.DISPATCH,
             instruction="Execute the work using the assembled context",
         )
 
-    resolved = resolver.resolve_full(action_model)
+    resolved = resolver.resolve_full(action_model, **step_effort_argument(config))
     model_id, profile = resolved.model_id, resolved.profile
+    _require_effort_applies(config, action_model, profile)
 
     if is_sdk_profile(profile):
         return ActionInstruction(
@@ -227,8 +257,8 @@ def _render_dispatch(
         if k not in _DISPATCH_INTERNAL_PARAM_KEYS
     ]
     param_str = (" " + " ".join(extra_params)) if extra_params else ""
-    # The command carries the resolved id, not the alias, so the alias's effort rides
-    # along explicitly or the CLI dispatch would drop it (slice 420 D4).
+    # The command carries the resolved id, not the alias, so the effort (the step's, else
+    # the alias's) rides along explicitly or the CLI dispatch would drop it (slice 420 D4).
     effort_str = f" --effort {resolved.effort.value}" if resolved.effort is not None else ""
     command = (
         f"sq _dispatch-run"
@@ -247,10 +277,11 @@ def _render_dispatch(
     )
 
 
-def _is_recipe_name(name: str, cwd: str) -> bool:
+def _is_recipe_name(name: str, cwd: str, effort: Effort | None = None) -> bool:
     """Whether *name* classifies as a recipe. Unknown names are left to the resolver
     (``profile_source=True`` stops classification judging them); a broken recipe or a
-    name that is both is logged and also left to it, since ``sq review`` refuses it."""
+    name that is both is logged and also left to it, since ``sq review`` refuses it.
+    With an asked ``effort``, what cannot run at it raises ``PromptOnlyUnsupportedError``."""
     try:
         ref = resolve_review_model_ref(
             name,
@@ -260,8 +291,11 @@ def _is_recipe_name(name: str, cwd: str) -> bool:
             has_diff=False,
             explicit_profile=None,
             no_tools=False,
+            effort=effort,
         )
     except ReviewModelError as exc:
+        if effort is not None:
+            raise PromptOnlyUnsupportedError(str(exc)) from exc
         _logger.warning("review action: %s", exc)
         return False
     return isinstance(ref, RecipeRef)
@@ -279,17 +313,21 @@ def _render_review(
     template_name = str(config.get("template", ""))
     review_model_alias = config.get("model")
     review_model_id: str | None = None
+    effort = asked_effort(config, STEP_EFFORT_KEY)
 
     # Keep the raw alias for the CLI command; resolve for the model field
     alias_str: str | None = None
     if review_model_alias is not None:
         alias_str = str(review_model_alias)
-    if alias_str is not None and _is_recipe_name(alias_str, cwd):
+    if alias_str is not None and _is_recipe_name(alias_str, cwd, effort):
         # A recipe has no single model; its name is the display model (slice 434, D2).
         review_model_id = alias_str
     elif alias_str is not None:
         try:
-            review_model_id, _ = resolver.resolve(alias_str)
+            if effort is None:
+                review_model_id, _ = resolver.resolve(alias_str)
+            else:
+                review_model_id = resolver.resolve_full(alias_str, effort=effort).model_id
         except (
             ModelResolutionError,
             ModelPoolNotImplemented,
@@ -314,6 +352,8 @@ def _render_review(
         cmd_parts.append(target)
     if alias_str:
         cmd_parts.extend(["--model", alias_str])
+    if effort is not None:
+        cmd_parts.extend(["--effort", effort.value])
     # Emit verbosity flag only when requested
     if verbosity == 1:
         cmd_parts.append("-v")
@@ -482,10 +522,13 @@ def _render_summary(
     model_switch: str | None = None
     command: str | None = None
 
-    if model_raw is not None:
+    if model_raw is None:
+        _require_effort_applies(config)
+    else:
         alias = str(model_raw)
-        resolved_model = resolver.resolve_full(alias)
+        resolved_model = resolver.resolve_full(alias, **step_effort_argument(config))
         model_id, profile = resolved_model.model_id, resolved_model.profile
+        _require_effort_applies(config, alias, profile)
 
         if is_sdk_profile(profile):
             model_switch = f"/model {alias}"
@@ -501,8 +544,8 @@ def _render_summary(
                 "--model",
                 model_id or alias,
             ]
-            # The command carries the resolved id, not the alias, so the alias's effort
-            # rides along explicitly or the CLI summary would drop it (slice 931 D11).
+            # The command carries the resolved id, not the alias, so the effort (the step's,
+            # else the alias's) rides along or the CLI summary would drop it (931 D11).
             if resolved_model.effort is not None:
                 cmd_parts.extend(["--effort", resolved_model.effort.value])
             for key, value in params.items():
