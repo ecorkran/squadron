@@ -36,6 +36,7 @@ from squadron.core.process_runner import (
     ProcessCwdNotFoundError,
     ProcessNotFoundError,
     ProcessResult,
+    ProcessStartError,
     ProcessTimedOutError,
 )
 from tests.codehost.fake_runner import FakeProcessRunner, UnscriptedCallError
@@ -1086,6 +1087,7 @@ _PROCESS_FAILURE_CASES = [
     pytest.param(ProcessTimedOutError(["x"], 30), id="timed-out"),
     pytest.param(ProcessNotFoundError("x"), id="not-found"),
     pytest.param(ProcessCwdNotFoundError("/gone"), id="cwd-gone"),
+    pytest.param(ProcessStartError("permission denied"), id="not-startable"),
 ]
 
 
@@ -1148,3 +1150,35 @@ def test_sweep_does_not_raise_when_git_cannot_run(
 
     assert not (root / "wt").exists()
     assert "prune" in caplog.text
+
+
+@pytest.mark.parametrize("failure", _PROCESS_FAILURE_CASES)
+def test_a_submodule_init_that_cannot_run_is_reported_and_removes_the_worktree(
+    tmp_path: Path, failure: Exception
+) -> None:
+    root = tmp_path / "worktrees"
+    expected_path = root / "github.com-acme-widgets-83-run1"
+
+    class _CreatingRunner(FakeProcessRunner):
+        def run(self, argv: Sequence[str], **kwargs: object) -> ProcessResult:  # type: ignore[override]
+            if list(argv[:3]) == _ADD[:3]:
+                expected_path.mkdir(parents=True)
+            return super().run(argv, **kwargs)  # type: ignore[arg-type]
+
+    runner = _CreatingRunner(
+        [
+            (_OWN_PS, _ps_ok()),
+            (_ADD, _worktree_add_ok()),
+            (["git", "submodule", "update"], failure),
+            (["git", "worktree", "remove"], _worktree_add_ok()),
+        ]
+    )
+    sw = ScratchWorktree(
+        runner, _record(), "refs/x", "run1", CHECKOUT_CWD, root=root, fetch_submodules=True
+    )
+
+    with pytest.raises(worktree.WorktreeError) as excinfo:
+        sw.__enter__()
+
+    assert excinfo.value.__cause__ is failure
+    assert not expected_path.exists()

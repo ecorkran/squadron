@@ -25,11 +25,9 @@ from typing import Protocol
 
 import squadron
 from squadron.core.process_runner import (
-    ProcessCwdNotFoundError,
-    ProcessNotFoundError,
+    PROCESS_FAILURES,
     ProcessResult,
     ProcessRunner,
-    ProcessTimedOutError,
 )
 from squadron.core.subprocess_text import TEXT_DECODING
 from squadron.metrology.errors import MetrologyStoreError
@@ -232,7 +230,7 @@ def _unresolved(deps: ReplayDeps, start: StartPoint, sandbox: Path) -> str | Non
     argv = ["cf", "set", "slice", str(start.slice_index)]
     try:
         result = deps.process_runner.run(argv, cwd=str(sandbox), timeout=_RESOLUTION_TIMEOUT_SECONDS)
-    except (ProcessNotFoundError, ProcessCwdNotFoundError, ProcessTimedOutError) as exc:
+    except PROCESS_FAILURES as exc:
         return (
             f"slice {start.slice_index} could not be resolved at start commit {start.start_sha}: {exc}"
         )

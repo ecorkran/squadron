@@ -386,6 +386,9 @@ class ScratchWorktree:
                 submodule_path,
             )
             raise SubmoduleTimeoutError(submodule_path, GIT_FETCH_TIMEOUT_SECONDS) from exc
+        except PROCESS_FAILURES as exc:
+            _logger.error("Could not run submodule init in %s: %s", path, exc)
+            raise SubmoduleUnfetchableError("(unknown submodule)", str(exc)) from exc
 
         if result.returncode != 0:
             submodule_path = (

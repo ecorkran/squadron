@@ -12,16 +12,12 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from squadron.core.process_runner import (
-    ProcessCwdNotFoundError,
-    ProcessNotFoundError,
+    PROCESS_FAILURES,
     ProcessResult,
     ProcessRunner,
-    ProcessTimedOutError,
 )
 
 _logger = logging.getLogger(__name__)
-
-_GIT_FAILURES = (ProcessNotFoundError, ProcessCwdNotFoundError, ProcessTimedOutError)
 
 
 class SliceHarnessError(Exception):
@@ -39,7 +35,7 @@ def git_result(
     argv = ["git", *args]
     try:
         return runner.run(argv, cwd=str(repo), timeout=timeout_s)
-    except _GIT_FAILURES as exc:
+    except PROCESS_FAILURES as exc:
         command = " ".join(argv)
         _logger.exception("%s failed in %s", command, repo)
         raise SliceHarnessError(f"{command}: {exc}") from exc
