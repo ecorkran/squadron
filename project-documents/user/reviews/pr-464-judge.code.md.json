@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-464-review.code.md",
+  "review_sha256": "cad166b23fb6db1a939d0ac46574e6a22b8bf7f7300485295abdedf7c5c31265",
+  "reviewed_sha": "1948ca376f33bb470c05ab2db6e2fa5e5d3cb144",
+  "judged_at": "2026-12-30T13:32:10Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 4,
+    "prompt_tokens": 74775,
+    "cached_tokens": 52011,
+    "cache_write_tokens": 22758,
+    "completion_tokens": 712,
+    "reasoning_tokens": null,
+    "duration_seconds": 7.506954709009733,
+    "cost_usd": 0.1050027,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "On `sq pr show` of a bot-authored PR such as Dependabot's, the new `[bot]` suffix reaches a Rich table cell unescaped (`pr.py:450`), and Rich reads `[bot]` as a style tag, so the terminal would show `dependabot` (from Rich's markup rules; not run here). The harm is cosmetic and limited to terminal output, and the fix is to wrap the value in the already-used `escape`."
+    }
+  ]
+}
