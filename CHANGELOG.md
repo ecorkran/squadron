@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.15] - 20261230
+
 ### Fixed
 - `sq review pr --post --inline` and `sq pr create` work with a GitHub App's installation token in `GH_TOKEN`, so a review can be posted as the app. A second run updates the app's own summary and does not repeat its threads. With a token in `GH_TOKEN` or `GITHUB_TOKEN`, repositories on a `ghe.com` host are recognized without a `gh auth login` (#459).
 - `sq pipelines list` showed the built-in pipeline when your own file of the same name was broken, although `sq run` would load your file and fail. That pipeline is now left off the list, and the warning names the broken file (#428).

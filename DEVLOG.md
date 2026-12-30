@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261229
+dateUpdated: 20261230
 ---
 
 # Development Log
@@ -10,6 +10,12 @@ dateUpdated: 20261229
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261230
+
+### Release 0.26.15
+
+- **Contents:** #459 (`sq review pr --post` and `sq pr create` work with a GitHub App's installation token; PR 464); #428 (`sq pipelines list` leaves out a pipeline whose file is broken; PR 465).
 
 ## 20261229
 
