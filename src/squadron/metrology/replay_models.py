@@ -32,6 +32,8 @@ class ReplayOutcome(StrEnum):
 
     ACCEPTED = "accepted"
     EXHAUSTED = "exhausted"
+    #: Paused for a ruling on a conflict with the parent document; no result for the config.
+    PARENT_CONFLICT = "parent_conflict"
     FAILED = "failed"
 
 

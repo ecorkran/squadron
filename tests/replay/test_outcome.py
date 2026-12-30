@@ -385,7 +385,16 @@ def test_a_not_converging_pause_at_exhaustion_is_exhausted() -> None:
     assert (reading.outcome, reading.rounds) == (ReplayOutcome.EXHAUSTED, _CAP + 1)
 
 
-def test_a_parent_conflict_pause_before_a_round_is_not_exhausted() -> None:
+def test_a_parent_conflict_pause_before_a_round_is_not_a_failure() -> None:
     reading = read_outcome(_paused_before_round_two(question="Which wins?", resume_round=2))
 
-    assert reading.outcome == ReplayOutcome.FAILED
+    assert (reading.outcome, reading.rounds) == (ReplayOutcome.PARENT_CONFLICT, 2)
+    assert (reading.failure_class, reading.failure_detail) == (None, None)
+
+
+def test_a_parent_conflict_pause_at_the_last_round_is_not_exhausted() -> None:
+    state = _paused_before_round_two(question="Which wins?", resume_round=2)
+    loop = state.completed_steps[-1].model_copy(update={"exhausted": True})
+    state = state.model_copy(update={"completed_steps": [*state.completed_steps[:-1], loop]})
+
+    assert read_outcome(state).outcome == ReplayOutcome.PARENT_CONFLICT

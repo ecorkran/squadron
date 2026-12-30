@@ -20,7 +20,8 @@ class ConfigRow:
     n: int  # replays of this config
     failed: int
     accepted: int
-    accepted_of: int  # n - failed
+    accepted_of: int  # n - failed - parent_conflicts
+    parent_conflicts: int  # paused for a ruling: neither failed nor accepted
     median_rounds: float | None  # accepted replays only
     median_cost_usd: float | None
     priced: int  # priced records over all replays

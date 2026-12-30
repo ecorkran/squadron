@@ -59,6 +59,13 @@ def _render_table(table: ReplayTable, console: Console) -> None:
     for row in table.rows:
         if row.strength is None and row.strength_reason is not None:
             console.print(Text(f"{row.label}: no strength - {row.strength_reason}"))
+        if row.parent_conflicts:
+            console.print(
+                Text(
+                    f"{row.label}: {row.parent_conflicts} of {row.n} paused on a conflict with the "
+                    "parent document; counted as neither failed nor accepted"
+                )
+            )
     for line in _footer(table):
         console.print(Text(line))
     console.print()
