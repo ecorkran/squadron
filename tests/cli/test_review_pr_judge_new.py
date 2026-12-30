@@ -313,7 +313,7 @@ def tools_host(
         monkeypatch,
         real_checkout,
         [
-            (["gh", "api", "user"], ok(fixture("user.json"))),
+            (["gh", "api", "graphql", "-f"], ok(fixture("viewer.json"))),
             (["gh", "api", "--paginate"], ok(comments_page())),
             (["gh", "api", "graphql"], ok(live_head)),
             (["gh", "api", "-X", "POST"], ok(json.dumps({"id": 1, "html_url": "https://x/c1"}))),

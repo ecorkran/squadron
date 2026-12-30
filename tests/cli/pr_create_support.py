@@ -104,7 +104,7 @@ def _site_calls(local_sha: str) -> dict[str, Script]:
             (["git", "remote", "get-url"], ok(f"https://{GITHUB}/ecorkran/squadron.git\n")),
             (["git", "rev-parse", "--abbrev-ref", "HEAD"], ok(f"{HEAD_BRANCH}\n")),
         ],
-        "identify_operator": [(["gh", "api", "user"], ok(gh_fixture("user.json")))],
+        "identify_operator": [(["gh", "api", "graphql", "-f"], ok(gh_fixture("viewer.json")))],
         "branch_exists": [
             (["git", "rev-parse", "HEAD"], ok(f"{local_sha}\n")),
             (

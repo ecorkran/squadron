@@ -42,10 +42,13 @@ from tests.cli.pr_post_support import (
     BASE_SHA,
     GITHUB,
     HEAD_SHA,
+    MARKER,
     MERGE_BASE,
     PARITY_BASE,
     RECORD,
     arm,
+    comment,
+    comments_page,
     fail,
     fixture,
     ok,
@@ -244,6 +247,33 @@ def test_a_thread_the_operator_already_has_for_the_finding_is_not_posted_again(
     assert len(runner_of(patched_host).write_calls()) == 1
     assert review_calls(patched_host) == []
     assert "Threads: 0 posted, 1 already on the pull request, 0 in the summary only" in result.output
+
+
+def test_a_second_run_as_an_app_updates_its_summary_and_repeats_no_thread(
+    cli_runner: CliRunner, patched_host: dict[str, object], set_result: SetResult
+) -> None:
+    """GraphQL names an app's thread author without the ``[bot]`` REST and viewer give (#459)."""
+    set_result(finding("missing guard", "src/a.py:1"))
+    app_login = "acme-reviews[bot]"
+    thread = thread_node(marked_body("missing guard"))
+    thread["comments"]["nodes"][0]["author"] = {"__typename": "Bot", "login": "acme-reviews"}
+    summary = comment(7, app_login, MARKER, "2026-12-01T00:00:00Z")
+    _identity, *reads = read_script(threads=threads_page(thread), summaries=comments_page(summary))
+    viewer = ok(json.dumps({"data": {"viewer": {"login": app_login}}}))
+    arm(
+        patched_host,
+        (["gh", "api", "graphql", "-f"], viewer),
+        *reads,
+        (["gh", "api", "-X", "PATCH"], ok(json.dumps({"id": 7, "html_url": "https://e/7"}))),
+    )
+
+    result = cli_runner.invoke(app, INLINE_ARGS)
+
+    assert result.exit_code == 0, result.output
+    (write,) = runner_of(patched_host).write_calls()
+    assert "PATCH" in write.argv
+    assert "Threads: 0 posted, 1 already on the pull request" in result.output
+    assert "left untouched" not in result.output
 
 
 def test_a_resolved_thread_still_counts_and_nothing_edits_a_thread(

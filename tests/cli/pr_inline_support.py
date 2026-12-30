@@ -93,7 +93,7 @@ def read_script(
 ) -> Script:
     """The four reads after resolution; the second graphql is the live head, the third threads."""
     return [
-        (["gh", "api", "user"], ok(fixture("user.json"))),
+        (["gh", "api", "graphql", "-f"], ok(fixture("viewer.json"))),
         (["gh", "api", "--paginate"], ok(summaries if summaries is not None else comments_page())),
         (["gh", "api", "graphql"], ok(pr_resolve_payload(live_head))),
         (["gh", "api", "graphql"], ok(threads if threads is not None else threads_page())),

@@ -157,7 +157,7 @@ def test_identity_refusal_exits_1_with_no_write(
 ) -> None:
     script = [
         *script_before("identify_operator", local_sha=""),
-        (["gh", "api", "user"], fail(stdout='{"message":"Bad credentials","status":"401"}')),
+        (["gh", "api", "graphql", "-f"], fail(stdout='{"message":"Bad credentials","status":"401"}')),
     ]
 
     result = _run(cli_runner, pr_create_host, script, pr_create_repo)

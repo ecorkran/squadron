@@ -34,7 +34,7 @@ from squadron.codehost.errors import (
     ReviewThreadsTruncatedError,
     TargetUnresolvableError,
 )
-from squadron.codehost.github_config import read_gh_hosts
+from squadron.codehost.github_config import gh_token_in_environment, read_gh_hosts
 from squadron.codehost.github_parse import (
     dig,
     dig_list,
@@ -50,6 +50,7 @@ from squadron.codehost.github_queries import (
     PR_FOR_BRANCH_QUERY,
     PR_QUERY,
     REVIEW_THREADS_QUERY,
+    VIEWER_QUERY,
 )
 from squadron.codehost.github_reviews import (
     REVIEW_REJECTED_STATUS,
@@ -92,6 +93,9 @@ MAX_DISCUSSION_PAGES = 10
 
 #: The one host recognized without a ``hosts.yml`` entry.
 DEFAULT_GITHUB_HOST = "github.com"
+
+#: Hosts under this domain take the same token variables as github.com.
+_GHE_COM_SUFFIX = ".ghe.com"
 
 #: ``gh`` exits 4 specifically for an authentication failure.
 _GH_AUTH_EXIT_CODE = 4
@@ -155,12 +159,16 @@ class GitHubCli:
     """Reads GitHub through the operator's ``gh``.
 
     ``hosts`` is the set this implementation answers for — built once by the
-    caller from ``gh``'s hosts file plus ``github.com``.
+    caller from ``gh``'s hosts file plus ``github.com``. ``serves_ghe_com`` adds every
+    subdomain of ``ghe.com``, which a token in the environment signs in to.
     """
 
-    def __init__(self, runner: ProcessRunner, hosts: frozenset[str]) -> None:
+    def __init__(
+        self, runner: ProcessRunner, hosts: frozenset[str], *, serves_ghe_com: bool = False
+    ) -> None:
         self._runner = runner
         self._hosts = hosts
+        self._serves_ghe_com = serves_ghe_com
 
     @property
     def runner(self) -> ProcessRunner:
@@ -176,7 +184,9 @@ class GitHubCli:
 
     def serves_host(self, hostname: str) -> bool:
         """Whether this implementation answers for ``hostname``."""
-        return hostname in self._hosts
+        return hostname in self._hosts or (
+            self._serves_ghe_com and hostname.lower().endswith(_GHE_COM_SUFFIX)
+        )
 
     def resolve_pull_request(
         self, locator: RepositoryLocator, target: PullRequestTarget, *, cwd: str
@@ -423,9 +433,8 @@ class GitHubCli:
         )
 
     def identify_operator(self, hostname: str) -> OperatorIdentity:
-        """Who the operator is authenticated as on ``hostname``."""
-        payload = self._rest(hostname, "user")
-        login = payload.get("login")
+        """Who the operator is authenticated as on ``hostname``: a person or an app."""
+        login = dig(self._graphql(hostname, VIEWER_QUERY), ("data", "viewer", "login"))
         if not login:
             raise OperatorUnidentifiedError(
                 f"gh returned no login for {hostname}",
@@ -757,4 +766,4 @@ def build_github_host(runner: ProcessRunner) -> GitHubCli:
     the host recognized without a ``hosts.yml`` entry.
     """
     hosts = frozenset({DEFAULT_GITHUB_HOST, *read_gh_hosts()})
-    return GitHubCli(runner, hosts)
+    return GitHubCli(runner, hosts, serves_ghe_com=gh_token_in_environment())
