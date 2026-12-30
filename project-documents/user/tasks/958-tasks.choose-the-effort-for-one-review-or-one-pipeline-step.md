@@ -271,15 +271,15 @@ No step writes the key yet; the tests here put it in the action's params.
 
 ## Task 12 — `--effort` with `--max`
 
-- [ ] **12.1 The composed pipeline** (`pipeline/review_revise.py`, D7)
-  - [ ] `build_review_revise_definition(kind, review_effort=None)` puts `effort` on the leading review step and on the review step in the loop's body, on the copies and never on the loaded pipeline
-- [ ] **12.2 The command** (`cli/commands/review_revise.py`, `review.py`)
-  - [ ] `effort` joins `MAX_SUPPORTED_OPTIONS`; `_run_revise_loop_if_requested` and `run_review_revise` pass the level on for `slice`, `tasks` and `code`
-- [ ] **12.3 Tests** in `tests/pipeline/test_review_revise.py` and `tests/cli/test_review_max_cli.py`
-  - [ ] With a level, both review steps have it and the revise step does not; without one, the definition is as before
-  - [ ] `--max 2 --effort low` reaches the builder for each of the three kinds
-  - [ ] A level the reviewer does not take is refused before the first review
-  - [ ] Effort: 1
+- [x] **12.1 The composed pipeline** (`pipeline/review_revise.py`, D7)
+  - [x] `build_review_revise_definition(kind, review_effort=None)` puts `effort` on the leading review step and on the review step in the loop's body, on the copies and never on the loaded pipeline
+- [x] **12.2 The command** (`cli/commands/review_revise.py`, `review.py`)
+  - [x] `effort` joins `MAX_SUPPORTED_OPTIONS`; `_run_revise_loop_if_requested` and `run_review_revise` pass the level on for `slice`, `tasks` and `code`
+- [x] **12.3 Tests** in `tests/pipeline/test_review_revise.py` and `tests/cli/test_review_max_cli.py`
+  - [x] With a level, both review steps have it and the revise step does not; without one, the definition is as before
+  - [x] `--max 2 --effort low` reaches the builder for each of the three kinds
+  - [x] A level the reviewer does not take is refused before the first review
+  - [x] Effort: 1
 
 **Commit**: `feat: accept --effort with sq review --max`
 

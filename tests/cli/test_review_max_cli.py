@@ -16,6 +16,7 @@ from squadron.cli.app import app
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.git_ops import GitEnvironmentError, SliceNotInPlanError
 from squadron.pipeline.loader import load_pipeline
+from squadron.pipeline.run_session import classify_for_run
 from squadron.review.templates import BuiltinReviewTemplate
 
 runner = CliRunner()
@@ -86,6 +87,32 @@ def test_each_command_routes_to_the_runner_with_its_kind(
     assert result.exit_code == 0, result.output
     args = run.call_args.args
     assert (args[0], args[1], args[2], args[3], args[4]) == (kind, "941", "sol", None, 3)
+
+
+@pytest.mark.parametrize("command", ["slice", "tasks", "code"])
+def test_an_asked_effort_reaches_both_reviews_of_each_kind(command: str, execute: AsyncMock) -> None:
+    with patch(f"{_REVISE}._require_branch_preconditions"):
+        result = _invoke(command, "941", "--max", "2", "--model", "sol", "--effort", "low")
+
+    assert result.exit_code == 0, result.output
+    review, loop = execute.await_args.args[0].steps
+    body = {name: config for step in loop.config["steps"] for name, config in step.items()}
+    assert (review.config["effort"], body["review"]["effort"]) == ("low", "low")
+    assert "effort" not in body["dispatch"]
+
+
+def test_an_effort_the_reviewer_does_not_take_is_refused_before_the_first_review(
+    execute: AsyncMock,
+) -> None:
+    with (
+        patch(f"{_REVISE}._require_branch_preconditions"),
+        patch(f"{_REVISE}.classify_for_run", classify_for_run),
+    ):
+        result = _invoke("slice", "941", "--max", "2", "--model", "sonnet", "--effort", "none")
+
+    assert result.exit_code == 1
+    assert "does not take effort 'none'" in " ".join(result.output.split())
+    execute.assert_not_awaited()
 
 
 def test_runner_exit_code_becomes_the_commands_exit_code() -> None:

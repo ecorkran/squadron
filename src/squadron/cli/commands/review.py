@@ -813,6 +813,7 @@ def _run_revise_loop_if_requested(
     slice_input: str | None,
     *,
     model: str | None,
+    effort: Effort | None,
     revise_model: str | None,
     max_rounds: int | None,
     cwd: str | None,
@@ -831,7 +832,15 @@ def _run_revise_loop_if_requested(
         raise typer.Exit(code=1)
     _resolve_verbosity(verbose)  # also attaches the agent log handlers
     raise typer.Exit(
-        run_review_revise(kind, str(slice_input), reviewer, revise_model, max_rounds, review_cwd)
+        run_review_revise(
+            kind,
+            str(slice_input),
+            reviewer,
+            revise_model,
+            max_rounds,
+            review_cwd,
+            review_effort=effort,
+        )
     )
 
 
@@ -1252,6 +1261,7 @@ def review_slice(
         BuiltinReviewTemplate.SLICE,
         input_file,
         model=model,
+        effort=effort,
         revise_model=revise_model,
         max_rounds=max_rounds,
         cwd=cwd,
@@ -1505,6 +1515,7 @@ def review_tasks(
         BuiltinReviewTemplate.TASKS,
         input_file,
         model=model,
+        effort=effort,
         revise_model=revise_model,
         max_rounds=max_rounds,
         cwd=cwd,
@@ -1692,6 +1703,7 @@ def review_code(
         slice_number,
         # --max needs a slice index, and a slice's diff range is what the recipe reviews.
         model=code_review_model(model, recipe_can_run=True),
+        effort=effort,
         revise_model=revise_model,
         max_rounds=max_rounds,
         cwd=cwd,

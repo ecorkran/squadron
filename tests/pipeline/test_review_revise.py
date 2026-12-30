@@ -10,6 +10,7 @@ from typing import cast
 import pytest
 
 import squadron.pipeline.review_revise as review_revise
+from squadron.core.models import Effort
 from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.loop_config import (
     NOT_CONVERGING_KEY,
@@ -82,6 +83,34 @@ def test_revise_dispatch_keeps_its_artifact(kind: BuiltinReviewTemplate) -> None
     loop = _loop(build_review_revise_definition(kind))
     dispatches = [s["dispatch"] for s in loop.config["steps"] if "dispatch" in s]
     assert dispatches == shipped
+
+
+@pytest.mark.parametrize("kind", list(REVISE_PIPELINE_BY_KIND))
+def test_an_asked_effort_is_on_both_reviews_and_nowhere_else(
+    kind: BuiltinReviewTemplate, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """958 D7: the reviewer's level holds in every round, and the reviser keeps its own."""
+    loaded = _shipped(REVISE_PIPELINE_BY_KIND[kind])
+    before = copy.deepcopy(loaded)
+    _serve(monkeypatch, loaded)
+    plain = build_review_revise_definition(kind)
+
+    review, loop = build_review_revise_definition(kind, Effort.low).steps
+
+    assert review.config == plain.steps[0].config | {"effort": "low"}
+    body = cast(list[dict[str, dict[str, object]]], loop.config["steps"])
+    plain_body = cast(list[dict[str, dict[str, object]]], plain.steps[1].config["steps"])
+    assert body == [
+        {"review": step["review"] | {"effort": "low"}} if "review" in step else step
+        for step in plain_body
+    ]
+    assert loaded == before
+
+
+def test_without_an_effort_no_step_has_one() -> None:
+    definition = build_review_revise_definition(BuiltinReviewTemplate.CODE)
+
+    assert "effort" not in repr([step.config for step in definition.steps])
 
 
 def test_code_kind_uses_the_named_loop_of_p6() -> None:
