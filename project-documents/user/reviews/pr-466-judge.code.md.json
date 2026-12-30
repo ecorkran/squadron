@@ -1,0 +1,36 @@
+{
+  "review_file": "pr-466-review.code.md",
+  "review_sha256": "7754ff6a24ba84f488d36013034aeefb0478be959022dd3a3f40a08ab6f52ed2",
+  "reviewed_sha": "29574ef77e2895dd415ff5f009adb2fffa5781d2",
+  "judged_at": "2026-12-30T20:41:55Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 4,
+    "prompt_tokens": 49375,
+    "cached_tokens": 18648,
+    "cache_write_tokens": 30723,
+    "completion_tokens": 1547,
+    "reasoning_tokens": null,
+    "duration_seconds": 12.64603124995483,
+    "cost_usd": 0.1402348,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "SKIP",
+      "reason": "`_init_submodules` does catch only timeouts, but this predates the change. The other two failures would need `git` or the new worktree to vanish just after `git worktree add` succeeded and `lock.json` was written, and a later sweep removes any leftover."
+    },
+    {
+      "id": "F002",
+      "answer": "SKIP",
+      "reason": "`SubprocessRunner.run` does let other `OSError`s through, so the new comment overstates the tuple's coverage. Those paths behaved the same before this change and need unusual host faults, such as a non-executable `git` or `ps`, or exhausted file descriptors."
+    }
+  ]
+}
