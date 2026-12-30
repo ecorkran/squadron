@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.14] - 20261229
+
 ### Fixed
 - After a task breakdown was split into a different number of files, the old reviews stayed beside the new ones and could still count against the slice or for it. A tasks review that covers the whole breakdown now moves them to `reviews/archive/` once every part is saved (#421, #351).
 - `sq pr create` read only the first file of a split task breakdown, and reported the first part's review verdict. It now reads every task file and reports the worst part's verdict (#422).

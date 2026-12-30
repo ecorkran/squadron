@@ -1280,7 +1280,7 @@ wheels = [
 
 [[package]]
 name = "squadron-ai"
-version = "0.26.13"
+version = "0.26.14"
 source = { editable = "." }
 dependencies = [
     { name = "certifi" },

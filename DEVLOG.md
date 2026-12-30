@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261229
 
+### Release 0.26.14
+
+- **Contents:** #375 (a loop's collapse leaves a commit made by someone else alone; PR 462); #351, #361, #421, #422, #423 (split tasks reviews: old parts archived, `sq pr create` reads every part; PR 463); `cf_build_context` selects the overridden phase's prompt (PR 461).
+
 ### Release 0.26.13
 
 - **Contents:** `sq review pr` reviews the config files of a pull request that has no source files, where it refused one (PR 460).
