@@ -83,6 +83,7 @@ Excluded:
 | `recipes/model_ref.py` | `resolve_review_model_ref(..., effort=None)` checks every reviewer and returns the level on `RecipeRef.reviewer_effort` (D5). |
 | `recipes/recipe_review.py`, `recipe_runner.py`, `recipe_merge.py` | Carry the level to the review stages (D5). The review file shows it (D8). |
 | `pipeline/steps/{dispatch,summary,review,phase,fix}.py` | Accept `effort` and forward it as `step_effort`. Three places build a review's config from named keys and need it added: `ReviewStepType.expand`, the phase step's `review:` block, and `_review_config` in `fix.py`. `fix` also needs it in `_ALLOWED_KEYS`. |
+| `pipeline/step_effort.py` (new) | The two key names and the one function that reads an asked level from a config. It imports no other pipeline module, so steps, actions, classification and the check can all use it. |
 | `pipeline/control_params.py` | `step_effort` is reserved. |
 | `pipeline/loader.py` | Refuses an unknown level, and the key where nothing reads it (D2). |
 | `pipeline/effort_check.py` (new) | Walks every step at every depth and collects every refusal (D4). |
@@ -125,7 +126,7 @@ An `effort` key where nothing reads it is an error in every run, not only with `
 
 **Params.** The loader fills a placeholder from the pipeline's own defaults, so `sq run --validate` checks a default. A `-p` value is checked before the run starts and is stored with the run, so a resume uses the same level. An empty string means "not set", so a pipeline can declare `effort: ""` and leave the choice to `-p`.
 
-**`-p effort=...` is refused where it would be ignored:** on a pipeline that declares no `effort` param, and on a plain `--resume`, which keeps the run's stored params and reads no `-p`. `--resume` with `--flagged` or `--item` applies `-p`, so there it is checked as in a new run.
+**`-p effort=...` is refused where it would be ignored:** on a pipeline that declares no `effort` param (the pre-run check of D4 finds this from the run's params), and on a plain `--resume` (with or without `--prompt-only --next`), which keeps the run's stored params and reads no `-p`. `--resume` with `--flagged` or `--item` applies `-p`, so there it is checked as in a new run.
 
 ### D3 — `models.toml` says which levels a model takes, and an unknown model is refused
 Status: decided
@@ -199,7 +200,7 @@ The step that opens the session is the row `session_effort` picks, and the check
 
 So a pipeline with several Claude steps puts the same level on each of them, which one `{effort}` param does. `compact` has no level of its own and runs at the session's. Where no step has the key, the first alias decides and today's warning stays.
 
-Not session steps, so free to use any level: reviews, steps on other providers, `allowed_tools: []` dispatches and `fan_out` branches, which both run one-shot. Classification counts the last two as Claude session steps today. When a session step has the key, `session_effort` skips them; without one, `session_effort` picks as it does now, for criterion (a).
+Not session steps, so free to use any level: reviews, steps on other providers, `allowed_tools: []` dispatches and `fan_out` branches, which both run one-shot. Classification counts the last two as Claude session steps today. When a session step has the key, `session_effort` skips them; without one, `session_effort` picks as it does now, for criterion (a). The lazy hook follows the same rule.
 
 Rejected: a new session for a step at another level, because later steps rely on the conversation it would lose.
 
@@ -209,7 +210,7 @@ Status: decided
 - **`--max`**: `--effort` sets the reviewer's level in every round, as `--model` sets the reviewer. `build_review_revise_definition` gets an optional `review_effort`, `None` by default so its existing callers do not change, and puts the key on the leading review and on the loop's review. `effort` joins `MAX_SUPPORTED_OPTIONS`, which refuses every option it does not list. The reviser is unchanged.
 - **`sq review pr --from`** refuses `--effort`, as it does `--model`: no review runs. `--judge` keeps its own level.
 - **`--background`** needs nothing: the worker runs the same command line.
-- **`--prompt-only`**: `sq review`, `sq _dispatch-run` and `sq _summary-run` commands carry the asked level. The two hidden commands send whatever level they are given, the alias's or the asked one, and check nothing: the check ran before the command was printed. A dispatch or summary on a Claude model, or a dispatch that names no model, runs in the user's own Claude Code session, whose level squadron cannot set, so an asked level there is refused before the run is created.
+- **`--prompt-only`**: `sq review`, `sq _dispatch-run` and `sq _summary-run` commands carry the asked level. The two hidden commands send whatever level they are given, the alias's or the asked one, and check nothing: the check ran before the command was printed. A dispatch or summary on a Claude model, or one that names no model, runs in the user's own Claude Code session, whose level squadron cannot set, so an asked level there is refused before the run is created.
 
 ### D8 — What review files and records show
 Status: decided
@@ -256,7 +257,10 @@ Messages, with the parts in braces filled in:
 | Model with no list | `squadron does not know which effort levels {name} ({model}) takes; set effort_levels on an alias of that model in {path}` |
 | Session conflict | `step '{step}' asks for effort {level}, but it shares the Claude session that step '{first}' opens at {session level}; one run's session has one level` |
 | Step without the key in a session a key changed | `step '{first}' opens the Claude session at effort {session level}, which would change step '{step}'; give it the same effort` |
-| Key nothing reads | `'effort' has no effect on a {type} step` |
+| Level or model without a value before the run | `step '{step}': effort '{value}' has no value before the run starts`, `step '{step}' asks for effort {level}, but its model '{model}' is not known before the run starts` |
+| `effort` param nothing declares | `pipeline '{name}' has no 'effort' param, so 'effort' would do nothing; add effort: to a step of a copy` |
+| `--effort` with no model to be found | `--effort needs a model; pass --model` |
+| Key nothing reads | `'effort' has no effect on a {type} step`, and for a `summary` with `restore: true` the same with that addition |
 
 An unknown `--effort` is Typer's own usage error, which lists the choices.
 
@@ -339,9 +343,9 @@ The option and the key do not exist yet; the output below is what each step must
    sq run {scratch}/prompt.yaml --prompt-only | jq -r '.actions[].command'
    ```
 
-   Expected: a `sq _dispatch-run` command with `--effort low`. With the model changed to `sonnet`, the command exits 1 and creates no run.
+   Expected: a `sq _dispatch-run` command with `--effort low`. With the model changed to `sonnet`, the command exits 1 and creates no run. The first command leaves a run record; `sq runs prune {run-id} --yes` removes it.
 
-6. **A live run with a param.** Write `live.yaml` with the param `effort: ""`, a `dispatch` step on `sonnet` with a one-line prompt and `effort: "{effort}"`, and a `review` step on `haiku-xhigh` without the key.
+6. **A live run with a param.** In a scratch git repository with one commit, write `live.yaml` with the param `effort: ""`, a `dispatch` step on `sonnet` with `effort: "{effort}"` whose prompt asks for a small `calc.py` and a commit of it, and a `review` step with the `code` template on `haiku-xhigh` without the key. The review names no slice, so it reads the commits the run made.
 
    ```bash
    sq run {scratch}/live.yaml -p effort=low
@@ -366,7 +370,8 @@ The option and the key do not exist yet; the output below is what each step must
 - `sq run --resume <id> -p effort=high`: refused. The same resume without `-p` uses the stored level.
 - `sq run P6 958 -p effort=low`: refused, because P6 declares no `effort` param.
 - `-p effort=hgh` on a pipeline that declares `effort: ""`: `--dry-run` and a real run exit 1, list the levels and create no run.
-- `effort: "{item.effort}"` inside an `each`: refused before the run, because it has no value yet.
+- `effort: "{item.effort}"` inside an `each`: refused before the run, because it has no value yet. The same for a literal level on `model: "{item.model}"`.
+- `effort:` on a `summary` with `restore: true`: refused by the loader.
 - A review step with `effort: low` and no model: the default reviewer runs at `low`.
 - A `--prompt-only` run at `low`, resumed with `sq run --resume` and `--model gemma4`: the dispatch, summary or review step fails with the message and no traceback.
 - `EffortRefusedError` while `--prompt-only` renders a step: exit 1 with the message and no traceback.
