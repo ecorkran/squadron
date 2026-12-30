@@ -252,6 +252,25 @@ def test_terminal_output_names_the_record_and_the_range(
 # --- The CLI-level half of the read-only proof ------------------------------
 
 
+def test_terminal_output_keeps_square_brackets(
+    cli_runner: CliRunner, patched_host: dict[str, object]
+) -> None:
+    """``[bot]`` and ``[wip]`` read as Rich style tags unless they are escaped."""
+    payload = json.loads(_fixture("pr83-resolve.json"))
+    node = payload["data"]["repository"]["pullRequest"]
+    node["author"] = {"__typename": "Bot", "login": "dependabot"}
+    node["title"] = "[wip] Bump a library"
+    script = _read_script(GITHUB)
+    index = next(i for i, (argv, _) in enumerate(script) if argv[:3] == ["gh", "api", "graphql"])
+    script[index] = (script[index][0], _ok(json.dumps(payload)))
+
+    result = _run(cli_runner, patched_host, ["pr", "show", "83"], script)
+
+    assert result.exit_code == 0, result.output
+    assert "dependabot[bot]" in result.stdout
+    assert "[wip] Bump a library" in result.stdout
+
+
 def test_write_calls_is_empty_across_a_whole_pr_show_run(
     cli_runner: CliRunner, patched_host: dict[str, object]
 ) -> None:
