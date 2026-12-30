@@ -252,8 +252,8 @@ sq review code 175 -v --model &lt;alias&gt;</pre>
             <li><code>-v</code> shows full findings; <code>--model</code> selects an alias.</li>
           </ul>
           <p>A slice number lets SQ resolve registered artifacts through CF; explicit paths also work.</p>
-          <pre>sq review resolve 175 -v --model &lt;alias&gt;</pre>
-          <p>After fixing findings, <code>resolve</code> records whether they were addressed without rewriting the original review.</p>
+          <pre>sq review show path/to/review.md</pre>
+          <p><code>show</code> prints a saved review. After fixing its findings, run the same review again to update the verdict.</p>
         </section>
       </div>
 
