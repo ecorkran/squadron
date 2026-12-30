@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from click.testing import Result
 from rich.console import Console
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from squadron.cli.app import app
 from squadron.cli.run_views import render_pipeline_listing
@@ -21,6 +21,7 @@ from squadron.pipeline.loader import (
     PipelineLocation,
     PipelineSource,
     load_pipeline,
+    project_pipelines_dir,
     resolve_pipeline,
 )
 from tests.cli.test_run_views import write_pipeline
@@ -99,10 +100,16 @@ class TestPlainListing:
         assert not _BOX_DRAWING & set("\n".join(_render(self.PIPELINES, verbose=True)))
 
     def test_verbose_shows_three_params_and_counts_the_rest(self) -> None:
-        params = {"slice": "required", "model": "sonnet", "review-model": "minimax", "x": "1", "y": "2"}
+        params = {
+            "slice": "required",
+            "model": "sonnet",
+            "review-model": "minimax31-flash",
+            "x": "1",
+            "y": "2",
+        }
         lines = _render([_info("loop", PipelineSource.PROJECT, params)], verbose=True)
 
-        assert lines[1].endswith("slice=required model=sonnet review-model=minimax +2")
+        assert lines[1].endswith("slice=required model=sonnet review-model=minimax31-flash +2")
 
     def test_verbose_with_few_params_has_no_suffix(self) -> None:
         lines = _render([_info("loop", PipelineSource.PROJECT, {"slice": "required"})], verbose=True)
@@ -222,16 +229,35 @@ class TestResolvePipeline:
 class TestListingShadowMarker:
     def test_shadowing_row_carries_the_marker_and_others_do_not(self) -> None:
         shadowing = PipelineInfo(
-            "p4", "p4 description", PipelineSource.USER, Path("/u/p4.yaml"), {}, PipelineSource.BUILT_IN
+            "p4",
+            "p4 description",
+            PipelineSource.USER,
+            Path("/u/p4.yaml"),
+            {},
+            (_info("p4", PipelineSource.BUILT_IN),),
         )
         plain = _info("other", PipelineSource.BUILT_IN)
 
         lines = _render([shadowing, plain])
 
-        assert [line for line in lines if "shadows built-in" in line] == [
-            next(line for line in lines if line.lstrip().startswith("p4"))
-        ]
-        assert not any("shadows" in line for line in lines if "other" in line)
+        (marked,) = [line for line in lines if "shadows built-in" in line]
+        assert marked.lstrip().startswith("p4")
+        assert not any("shadow" in line for line in lines if "other" in line)
+
+    def test_the_hidden_built_in_stays_in_its_group_marked_shadowed(self) -> None:
+        shadowing = PipelineInfo(
+            "p4",
+            "user copy",
+            PipelineSource.USER,
+            Path("/u/p4.yaml"),
+            {},
+            (_info("p4", PipelineSource.BUILT_IN),),
+        )
+
+        lines = _render([shadowing])
+
+        built_in_at = next(i for i, line in enumerate(lines) if "Built-in (1)" in line)
+        assert "shadowed by user" in lines[built_in_at + 1]
 
     def test_listing_without_shadows_has_no_extra_column(self) -> None:
         lines = _render([_info("alpha", PipelineSource.BUILT_IN)])
@@ -248,6 +274,92 @@ class TestListingShadowMarker:
         result = CliRunner().invoke(app, ["pipelines", "list"])
 
         assert any("shadows built-in" in line and "p4" in line for line in result.stdout.splitlines())
+
+
+class TestPipelinesJsonAndCwd:
+    """``--json`` and ``--cwd`` of ``list`` and ``show`` (slice 481 D9)."""
+
+    @pytest.fixture
+    def project(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        """A project with its own pipeline; the shell is in another directory."""
+        shell = tmp_path / "shell"
+        shell.mkdir()
+        monkeypatch.chdir(shell)
+        project = tmp_path / "project"
+        write_pipeline(project_pipelines_dir(project), "my-loop")
+        return project
+
+    @staticmethod
+    def _run(*args: object) -> Result:
+        return CliRunner().invoke(app, ["pipelines", *map(str, args)])
+
+    def test_list_has_the_projects_pipelines_and_the_names_of_the_table(self, project: Path) -> None:
+        listed = self._run("list", "--json", "--cwd", project)
+        table = self._run("list", "--cwd", project)
+
+        assert listed.exit_code == 0, listed.output
+        documents = json.loads(listed.stdout)
+        names = [document["name"] for document in documents]
+        assert names == sorted(names)
+        sources = {document["name"]: document["source"] for document in documents}
+        assert sources["my-loop"] == "project"
+        rows = [line.split()[0] for line in table.stdout.splitlines() if line.startswith("  ")]
+        assert sorted(rows) == names
+
+    def test_show_a_built_in(self, project: Path) -> None:
+        result = self._run("show", "P4", "--json")
+
+        document = json.loads(result.stdout)
+        assert set(document) == {"name", "description", "source", "params"}
+        assert (document["name"], document["source"]) == ("p4", "built-in")
+        assert [p["name"] for p in document["params"] if p["required"]] == ["slice"]
+        [listed] = [d for d in json.loads(self._run("list", "--json").stdout) if d["name"] == "p4"]
+        assert document == listed
+
+    def test_show_takes_the_projects_file_for_every_output(self, project: Path) -> None:
+        path = project_pipelines_dir(project) / "my-loop.yaml"
+
+        shown = json.loads(self._run("show", "my-loop", "--json", "--cwd", project).stdout)
+
+        assert shown["source"] == "project"
+        assert self._run("show", "my-loop", "--path", "--cwd", project).stdout.strip() == str(path)
+        assert self._run("show", "my-loop", "--cwd", project).stdout.endswith(path.read_text())
+        assert self._run("show", "my-loop").exit_code == 1
+
+    @pytest.mark.parametrize("content", [b"steps: [unclosed\n", b"steps: 3\n", b"\xff"])
+    def test_a_broken_file_is_an_error_and_never_the_built_in_it_hides(
+        self, project: Path, content: bytes
+    ) -> None:
+        path = project_pipelines_dir(project) / "p4.yaml"
+        path.write_bytes(content)
+
+        result = self._run("show", "p4", "--json", "--cwd", project)
+
+        assert result.exit_code == 1
+        assert result.stdout == ""
+        assert f"cannot load {path}" in result.stderr
+
+    def test_a_file_that_is_not_utf8_does_not_stop_the_list(self, project: Path) -> None:
+        (project_pipelines_dir(project) / "bad.yaml").write_bytes(b"\xff")
+
+        result = self._run("list", "--json", "--cwd", project)
+
+        assert result.exit_code == 0, result.output
+        names = [document["name"] for document in json.loads(result.stdout)]
+        assert "my-loop" in names
+        assert "bad" not in names
+
+    def test_a_path_is_not_a_name(self, project: Path) -> None:
+        path = project_pipelines_dir(project) / "my-loop.yaml"
+
+        assert self._run("show", path, "--json").exit_code == 1
+
+    def test_usage_errors(self, project: Path) -> None:
+        missing = project / "missing"
+
+        assert self._run("list", "--cwd", missing).exit_code == 2
+        assert self._run("show", "p4", "--cwd", missing).exit_code == 2
+        assert self._run("show", "p4", "--json", "--path").exit_code == 2
 
 
 class TestPipelinesCopy:
@@ -403,7 +515,12 @@ class TestListingColors:
 
     def test_shadowing_row_has_bold_name_dim_description_and_yellow_marker(self) -> None:
         row = PipelineInfo(
-            "p4", "the [p4] flow", PipelineSource.USER, Path("/u/p4.yaml"), {}, PipelineSource.BUILT_IN
+            "p4",
+            "the [p4] flow",
+            PipelineSource.USER,
+            Path("/u/p4.yaml"),
+            {},
+            (_info("p4", PipelineSource.BUILT_IN),),
         )
 
         line = next(ln for ln in self._styled([row]).splitlines() if "shadows" in ln)

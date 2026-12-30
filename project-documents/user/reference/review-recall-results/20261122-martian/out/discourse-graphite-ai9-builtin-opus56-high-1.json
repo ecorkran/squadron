@@ -1,0 +1,41 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Background jobs and emails can still show \"translation missing\" instead of falling back. `translate` lazily loads only `config.locale`, and the new `I18n.fallbacks.ensure_loaded!` is called only from `ApplicationController#set_locale`. Code that sets the locale elsewhere (`app/jobs/base.rb:151`, `I18n.with_locale` in `app/services/post_alerter.rb:138`, `lib/post_destroyer.rb:102`) never loads the site or English fallbacks.",
+   "description": "default_locale is `cs` and a Sidekiq process starts. `Jobs::Base` sets `I18n.locale = 'cs'`, so only the `cs` yml files are loaded. A job or mailer looks up a key that is untranslated in Czech. The fallback list is [:cs, :en], but `en` was never loaded, so the text comes out as \"translation missing: cs....\". For no-argument lookups that string is also stored in the LRU cache, so it persists even after `en` is loaded.",
+   "category": null,
+   "location": "lib/freedom_patches/translate_accelerator.rb:68"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Users can see fallback text in the wrong language after the site locale changes, or on another site of a multisite install. Fallback results now depend on `SiteSetting.default_locale`, but the translation cache key contains only the key, the current locale and the backend id.",
+   "description": "In a multisite process, site A has default_locale `de` and site B has `es`. A French user on site A requests a key missing from `fr`, and the German text is cached under key+fr. A French user on site B then gets the German text instead of Spanish. The same happens on a single site when an admin changes default_locale, until the entry is evicted or the process restarts.",
+   "category": null,
+   "location": "lib/freedom_patches/translate_accelerator.rb:72"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Pluralized strings can raise an error for a locale that has no plural rule of its own, because the rule lookup now falls back to the site locale's rule. `I18n::Backend::Pluralization` finds its rule with `I18n.t(:'i18n.plural.rule', locale: ...)`, which goes through this fallback list. `bs_BA` is a supported locale, but `config/locales/plurals.rb` defines only `:bs`.",
+   "description": "default_locale is `ru`, allow_user_locale is on, and a user picks `bs_BA`. The rule lookup for `bs_BA` returns the Russian rule, which gives `:few` for a count of 2. `server.bs_BA.yml` has no `few` entries, so `I18n.t('too_many_mentions', count: 2)` raises `I18n::InvalidPluralizationData` and the request fails. Before this change the production fallback went to English, whose one/other rule matches the file.",
+   "category": null,
+   "location": "config/initializers/i18n.rb:17"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A site whose settings failed to load can now raise `NoMethodError` on translation lookups. `SiteSetting.default_locale.to_sym` runs before `.compact`, so a nil default_locale crashes instead of being dropped. `05-site_settings.rb` deliberately swallows per-site refresh failures, and `refresh!` creates an empty settings hash before it queries the DB, so the setting then reads as nil.",
+   "description": "In a multisite install, one secondary database is briefly unavailable at boot. `SiteSetting.refresh!` raises after `current` has created `{}` for that site, and the initializer logs the error and continues. When the database returns, `SiteSetting.default_locale` is nil for that site, so uncached `I18n.t` calls there, and `set_locale`'s `ensure_loaded!`, raise \"undefined method `to_sym' for nil\".",
+   "category": null,
+   "location": "config/initializers/i18n.rb:17"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Pre-existing: a translation with an incomplete set of plural forms raises an error instead of falling back to the site locale or English. The Fallbacks module moves on only for missing translations or an invalid locale, while the Pluralization module raises `InvalidPluralizationData` when the needed form is absent.",
+   "description": "On a Czech (`cs`) site, a new user mentions more people than `newuser_max_mentions_per_post`, which defaults to 2. The Czech rule returns `:few` for 2, but `too_many_mentions_newuser` in `server.cs.yml` has only zero/one/other. `I18n.t` raises `InvalidPluralizationData`, so the user gets a server error instead of the validation message. `too_many_links` has the same gap with its default limit of 2.",
+   "category": null,
+   "location": "config/initializers/i18n.rb:9"
+  }
+ ],
+ "cost_usd": 0.6207646,
+ "duration_seconds": 236.2089500427246
+}

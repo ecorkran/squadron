@@ -1,0 +1,50 @@
+{
+ "case": "cal.com-ca10967",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: the Google update and delete fallbacks can never match, so a reference with no `externalCalendarId` sends `calendarId: undefined` on update, and on delete goes to `\"primary\"`, where a 404 is swallowed and the event stays. On create, destinations with a null `credentialId` now write to `\"primary\"` instead of the configured calendar."
+  ],
+  "1": [
+   "BLOCK",
+   "Choosing Google Meet with no event-type or user destination calendar gives `null` or `[]`, so `mainHostDestinationCalendar.integration` at `EventManager.ts:119` throws a TypeError and the booking fails. This is an ordinary configuration."
+  ],
+  "2": [
+   "BLOCK",
+   "Every new video reference is saved without a `credentialId`, so cancelling skips `deleteMeeting` (`handleCancelBooking.ts:491`) and leaves the meeting live. `updateLocation` also saves calendar references without `externalCalendarId` or `credentialId`, because `updateEvent` returns neither."
+  ],
+  "3": [
+   "FIX",
+   "For collective events whose members use CalDAV, Office365 or Lark, the service targets the organizer's calendar ID with the member's credential. The member's event is not created (CalDAV even reports success); members got no event before this change either, and the organizer's write is unaffected."
+  ],
+  "4": [
+   "FIX",
+   "A failure while loading users during booking is replaced by an unlogged generic 500, so the cause is lost, and Prisma known-request errors are reported as 400."
+  ],
+  "5": [
+   "BLOCK",
+   "The `slug` condition is inverted: with team billing disabled, an admin creating an organization gets one with no slug, and with billing enabled the slug is set immediately as well as `requestedSlug`. Only the admin organization-creation path reaches this."
+  ],
+  "6": [
+   "DROP",
+   "`eventType.users` comes from a Prisma relation select in `getEventTypesFromDB`, so it is always an array on this branch. Dynamic bookings take the other branch."
+  ],
+  "7": [
+   "FIX",
+   "An exception inside `updateAllCalendarEvents` (Prisma lookup, `getCalendar`, old-event delete) now becomes failed results with nothing logged, since `message` is built and never used."
+  ]
+ },
+ "cost_usd": 0.275492,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: the Google update and delete fallbacks can never match, so a reference with no `externalCalendarId` sends `calendarId: undefined` on update, and on delete goes to `\"primary\"`, where a 404 is swallowed and the event stays. On create, destinations with a null `credentialId` now write to `\"primary\"` instead of the configured calendar.\nF2: BLOCK \u2014 Choosing Google Meet with no event-type or user destination calendar gives `null` or `[]`, so `mainHostDestinationCalendar.integration` at `EventManager.ts:119` throws a TypeError and the booking fails. This is an ordinary configuration.\nF3: BLOCK \u2014 Every new video reference is saved without a `credentialId`, so cancelling skips `deleteMeeting` (`handleCancelBooking.ts:491`) and leaves the meeting live. `updateLocation` also saves calendar references without `externalCalendarId` or `credentialId`, because `updateEvent` returns neither.\nF4: FIX \u2014 For collective events whose members use CalDAV, Office365 or Lark, the service targets the organizer's calendar ID with the member's credential. The member's event is not created (CalDAV even reports success); members got no event before this change either, and the organizer's write is unaffected.\nF5: FIX \u2014 A failure while loading users during booking is replaced by an unlogged generic 500, so the cause is lost, and Prisma known-request errors are reported as 400.\nF6: BLOCK \u2014 The `slug` condition is inverted: with team billing disabled, an admin creating an organization gets one with no slug, and with billing enabled the slug is set immediately as well as `requestedSlug`. Only the admin organization-creation path reaches this.\nF7: DROP \u2014 `eventType.users` comes from a Prisma relation select in `getEventTypesFromDB`, so it is always an array on this branch. Dynamic bookings take the other branch.\nF8: FIX \u2014 An exception inside `updateAllCalendarEvents` (Prisma lookup, `getCalendar`, old-event delete) now becomes failed results with nothing logged, since `message` is built and never used."
+}

@@ -1,0 +1,96 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "D6 would mark successfully parsed reviews as \"Findings Not Parsed\"",
+   "description": "D6 and SC7 assume \"a PASS parsed with `fallback_used=True` (verdict read, findings not)\". The parser never produces that state. `parse_review_output` sets `fallback_used=True` in two places:\n- **Derived verdict** (`parsers.py:972-993`): the findings parsed and the verdict did not. `findings` is non-empty here.\n- **Mismatch** (`parsers.py:1023-1025`): the verdict is CONCERNS or FAIL and there are no findings.\n\nA PASS with `fallback_used=True` is therefore always the derived case, where findings did parse. Rendering the notice \"whenever `fallback_used` is set, after any findings\" would affect every derived-verdict review, truncated or not. Each would list its findings and then say \"no findings could be extracted from the model's response\". The terminal would print \"verdict parsed, findings did not\", which is the reverse of what happened. This slice exists to make artifacts true, so this regression has to be fixed first.\n\nFix: drop D6, SC7, and the matching rows in the Component table and step 3. The cap fires only on PASS, so it cannot hide the mismatch branch. If a derived verdict should be visible in the body, give it its own accurate wording.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:158-162"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Codex reviews of a truncated diff are always capped, with a false statement about tool use",
+   "description": "D4 reads `tool_calls_made is None` as \"no tools offered\" and counts it as zero. For Codex, `None` means \"not reported\":\n- `CodexProvider` declares `can_read_files=True` (`codex/provider.py:25`) and runs in a read-only sandbox.\n- `CodexAgent.handle_message` yields one Message with no metadata (`codex/agent.py:64-69`).\n\nEvery truncated Codex PASS therefore becomes CONCERNS with the text \"The model made no successful tool calls\", even if Codex read every changed file. That contradicts the plan's Part B (\"a truncated diff where the model did read files stays a normal verdict\"). It also breaks the design's own rule at line 216 that `None` is never replaced by a plausible value.\n\nFix: separate \"not offered\" from \"not reported\", for example by using the provider's `can_read_files` and the effective tool list. Then decide the not-reported case explicitly. If it still caps, the finding must say tool use was not reported.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:135"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The failed-call rule cannot work on the SDK path",
+   "description": "D4 and SC4 depend on `failed_tool_calls`, so that a model whose every read failed is still capped. The SDK agent increments that counter only when the stream message itself is a `ToolResultBlock`. The SDK parser instead delivers tool results inside `UserMessage.content` or `AssistantMessage.content`, and `ToolResultBlock` is not in the SDK's top-level `Message` union. I checked this in an installed copy of the SDK.\n\nOn real SDK runs the count therefore stays 0, and any attempted call counts as successful. `sonnet` on the `sdk` profile is the code template's default, so this is the main path. Existing tests hide it by yielding bare `ToolResultBlock` objects (`tests/providers/sdk/test_agent.py:919`).\n\nFix: count `is_error` blocks inside message content in `_translate_and_track`, a file this slice already changes. Test it with a real `UserMessage`.",
+   "location": "src/squadron/providers/sdk/agent.py:178-180"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "\"A pipeline stops for a human either way\" is false for most bundled code-review pipelines",
+   "description": "D4 justifies CONCERNS over failing the run because `ON_CONCERNS` pauses on it. `CheckpointTrigger.ON_FAIL` trips only on FAIL and UNKNOWN (`checkpoint.py:23`). The code-review steps in `implement.yaml`, `P6.yaml`, `slice.yaml` and `tasks.yaml` all use `checkpoint: on-fail`. In those pipelines the imposed CONCERNS goes straight through, and `sq review code` also exits 0 on CONCERNS (`cli/commands/review.py:398-414`). Only `review.yaml`, the pipeline the walkthrough uses, pauses.\n\nCapping to CONCERNS is a choice the plan allows. The design should correct the rationale and state that `on-fail` pipelines continue, with the evidence only in the artifact.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:137"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The synthetic finding has no location, which existing consumers treat as malformed",
+   "description": "Slice 904 requires a `location:` on every finding, with `unverified` as the explicit \"I don't know\" value. `_record_from_mapping` (`review/addressed/models.py:126-150`) logs a WARNING for a finding with no location and marks it `malformed`. That type's docstring calls such a finding \"unsettleable residue, which fails closed\". Both `sq review resolve` and the findings-addressed gate read findings through this function.\n\nFix: set `location=\"unverified\"`.\n\nThe design also does not mention that loop fix prompts include every finding from the prior review (`dispatch.py:391-400`). In a code-review loop with `until: review.pass`, the fixer would be told to address \"Diff truncated\", which no code change can fix. Say how that loop ends.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:152"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The finding gives the wrong cause and remedy when the total-injection limit dropped the diff",
+   "description": "D3 records a skipped diff as `injected_chars=0`, but D4 has only one message. It names `review.max_file_size_bytes` as the cause and tells the operator to raise it. In the D3 case the limit that applied was `review.max_total_injection_bytes`, so raising the per-file cap cannot help.\n\nThe advice can also cause the D3 case. With the default total of 500,000 (`config/keys.py:110`), raising the per-file cap above that turns a partly injected large diff into one that is skipped entirely.\n\nFix: when `injected_chars == 0`, use wording that names the total limit. In the normal case, tell the operator to keep the total limit above the per-file limit.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:139-150"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "D9's id capture leaves out the shipped `gemini` profile",
+   "description": "D9 and walkthrough step 6 rely on capturing real ids \"per configured profile (sdk, openai, openrouter, local)\" to catch false substitutions. `gemini` is also a built-in profile on the OpenAI-compatible provider (`profiles.py:61-67`) and has three shipped aliases in `models.toml`. If its endpoint returns a different id form, every Gemini review would report a substitution and log a WARNING, and the planned check would not find it.\n\nFix: add `gemini` to D9 and step 6. Step 6 also shows only `--model sonnet`, which exercises only the SDK profile, so list one alias per profile.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:185"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "A `git diff` that fails after the filename check has no defined record",
+   "description": "D2 defines `diff_injection` as `None` when there is no `diff` input, and otherwise always written. `_run_git_diff` can still return `None` on a git error after `_run_git_diff_filenames` succeeded (`review_client.py:515-521`). The model then sees no diff, there is no `total_chars` to record, and the result could look like \"no diff\". This is unlikely. The design has no Test Cases section, so add one with a line for this case and its expected result.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:117-119"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "The finding text is untrue when the capped PASS was itself derived",
+   "description": "The cap applies to any PASS, including one with `verdictSource: derived`. In that case \"The model's own verdict was PASS\" is false, because the model's verdict was never parsed. Replacing `DERIVED` with `IMPOSED` also removes that fact from the frontmatter. Word the sentence from the prior `verdict_source`, and add a Test Cases line.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:147-148"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "`_inject_file_contents` has one call site in `review_client`, not two",
+   "description": "Step 2 says to update \"its two `review_client` call sites\". The only call is at `review_client.py:154`; the other occurrence is the definition at line 336. The four test files listed are correct. In `test_review_client.py` the use is a patch whose `side_effect` returns a bare string (line 224), so it must return a tuple after this change.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:370"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "The metrology identity change is wider than D10 states",
+   "description": "D10 names only OpenAI-direct judges as changing identity. D9 also expects dated forms from OpenRouter, so those judges change too. Graduation matches `judge_config.model` exactly (`metrology/graduation.py:42-47`), so an existing graduation stops applying when the recorded id changes. State both consequences in D10 and the CHANGELOG.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:196"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Walkthrough step 5 depends on a config value it does not set",
+   "description": "Step 5 unsets the project key and expects `diffTruncated: false`. The shipped default is 100,000 characters (`config/keys.py:101`), not the 256,000 used in the design's examples. This slice's source and test diff could exceed 100,000. Set an explicit high value for the step instead of relying on the operator's user config.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:341-346"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Posted PR comments will not show a substitution",
+   "description": "`sq review pr --post` renders `result.model` through `_model_line`, which the Component table does not list. After this slice the comment will name the answering model with no sign that another was requested. Either add the `(requested Y)` suffix there or list the comment under Excluded.",
+   "location": "src/squadron/review/pr_comment.py:61-64"
+  }
+ ]
+}

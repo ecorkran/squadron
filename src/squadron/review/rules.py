@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
 from squadron.config.manager import get_config
+from squadron.integrations.context_forge import GUIDE_RULES_DIR
 from squadron.project_rules.frontmatter import (
+    RuleFrontmatter,
     RuleStep,
     effective_steps,
     load_rules_frontmatter,
@@ -16,10 +19,15 @@ from squadron.project_rules.frontmatter import (
     path_globs,
 )
 from squadron.project_rules.render import RULES_SEPARATOR
+from squadron.project_rules.selection import is_review_template_rule
 from squadron.review.git_utils import run_git
 from squadron.review.templates import user_templates_dir
 
 _logger = logging.getLogger(__name__)
+
+
+#: The review frontmatter key that holds a ``RulesSource``.
+RULES_SOURCE_FIELD = "rulesSource"
 
 
 class RulesSource(StrEnum):
@@ -41,6 +49,23 @@ class RulesSource(StrEnum):
     #: while rules demonstrably were.
     FILE = "file"
     NONE = "none"
+
+
+#: Where a project keeps its own rules, in resolution order.
+PROJECT_RULES_CANDIDATES = ("rules", ".claude/rules")
+
+
+def project_rules_dir(cwd: str) -> Path | None:
+    """The project's own rules directory under *cwd*, ``None`` when it has none.
+
+    Never consults config, flags or the user's home: the benchmark grading review (slice 425
+    D7) must see exactly the rules the graded tree carries, whoever runs it.
+    """
+    for candidate in PROJECT_RULES_CANDIDATES:
+        directory = Path(cwd) / candidate
+        if directory.is_dir():
+            return directory
+    return None
 
 
 def resolve_rules_dir(
@@ -70,11 +95,9 @@ def resolve_rules_dir(
         p = Path(config_rules_dir)
         return (p, RulesSource.CONFIG) if p.is_dir() else (None, RulesSource.NONE)
 
-    cwd_path = Path(cwd)
-    for candidate in ("rules", ".claude/rules"):
-        p = cwd_path / candidate
-        if p.is_dir():
-            return p, RulesSource.PROJECT
+    project_dir = project_rules_dir(cwd)
+    if project_dir is not None:
+        return project_dir, RulesSource.PROJECT
 
     user_rules = Path.home() / ".config" / "squadron" / "rules"
     if user_rules.is_dir():
@@ -150,14 +173,48 @@ def extract_diff_paths(
 
 @dataclass(frozen=True)
 class ReviewRules:
-    """Assembled review rules and the language rule files among them.
+    """Assembled review rules and the project rule files among them.
 
-    ``language_rules`` is written to review frontmatter as ``projectRules``
+    ``language_rules`` names the rule files sent to every review and those matched to
+    the files under review. It is written to review frontmatter as ``projectRules``
     (slice 935 D7).
     """
 
     content: str | None
     language_rules: list[str] = field(default_factory=list[str])
+
+
+def _is_always_on(name: str, fm: RuleFrontmatter) -> bool:
+    """Whether a rule file goes to every review: ``steps`` names review and it has no ``paths``.
+
+    It is opt-in. A file with neither key (workflow notes, or a language file matched by
+    its name) is not sent to every review.
+    """
+    return (
+        fm.paths is None
+        and fm.steps is not None
+        and RuleStep.REVIEW in fm.steps
+        and not is_review_template_rule(name)
+    )
+
+
+def guide_rules_dir(cwd: str) -> Path | None:
+    """The installed guide's rules directory under *cwd*, ``None`` when no guide is installed."""
+    directory = Path(cwd) / GUIDE_RULES_DIR
+    return directory if directory.is_dir() else None
+
+
+def _guide_always_on(
+    guide_dir: Path | None, rules_dir: Path | None, exclude: Collection[str]
+) -> list[Path]:
+    """The guide's rule files sent to every review, less names the project's own rules use."""
+    if guide_dir is None or guide_dir == rules_dir:
+        return []
+    return [
+        guide_dir / name
+        for name, fm in sorted(load_rules_frontmatter(guide_dir).items())
+        if name not in exclude and _is_always_on(name, fm)
+    ]
 
 
 def load_review_rules(
@@ -166,13 +223,17 @@ def load_review_rules(
     file_paths: list[str] | None = None,
     manual_rules_content: str | None = None,
     cwd: str | None = None,
+    guide_rules_dir: Path | None = None,
 ) -> ReviewRules:
     """Assemble review rules from all sources, in CLI-equivalent order.
 
     Combines, in order:
       1. Template rules (``review.md`` and ``review-{template_name}.md``)
       2. Manual override rules supplied by caller
-      3. Language-auto-detected rules matched against *file_paths*, limited to
+      3. Rules sent to every review (``steps`` names ``review`` and the file has no
+         ``paths``): the guide's from *guide_rules_dir*, then the project's. A project
+         file replaces the guide file of the same name.
+      4. Language-auto-detected rules matched against *file_paths*, limited to
          rules whose ``steps`` include ``review`` (slice 935 D3)
 
     ``content`` is ``None`` if no source produced anything. Single source of
@@ -186,26 +247,33 @@ def load_review_rules(
             rules_content = (
                 template_rules
                 if rules_content is None
-                else f"{template_rules}\n\n---\n\n{rules_content}"
+                else f"{template_rules}{RULES_SEPARATOR}{rules_content}"
             )
 
-    # Language auto-detection from changed/target files
-    language_rules: list[str] = []
-    if rules_dir is not None and file_paths:
-        relevant = {
-            name: fm
-            for name, fm in load_rules_frontmatter(rules_dir).items()
-            if RuleStep.REVIEW in effective_steps(fm)
-        }
-        auto_files = match_rules_files(file_paths, rules_dir, path_globs(relevant), cwd)
-        loaded = _read_rules(auto_files)
-        language_rules = [path.name for path, _ in loaded]
-        auto_content = RULES_SEPARATOR.join(content for _, content in loaded)
-        if auto_content:
+    # Rules sent to every review (the guide's, then the project's), then the project
+    # rules matching the files under review.
+    project_rules: list[str] = []
+    frontmatter = load_rules_frontmatter(rules_dir) if rules_dir is not None else {}
+    always = sorted(name for name, fm in frontmatter.items() if _is_always_on(name, fm))
+    selected = _guide_always_on(guide_rules_dir, rules_dir, exclude=frontmatter.keys())
+    if rules_dir is not None:
+        selected += [rules_dir / name for name in always]
+        if file_paths:
+            relevant = {
+                name: fm
+                for name, fm in frontmatter.items()
+                if name not in always and RuleStep.REVIEW in effective_steps(fm)
+            }
+            selected += match_rules_files(file_paths, rules_dir, path_globs(relevant), cwd)
+    if selected:
+        loaded = _read_rules(selected)
+        project_rules = [path.name for path, _ in loaded]
+        project_content = RULES_SEPARATOR.join(content for _, content in loaded)
+        if project_content:
             rules_content = (
-                auto_content
+                project_content
                 if rules_content is None
-                else f"{rules_content}{RULES_SEPARATOR}{auto_content}"
+                else f"{rules_content}{RULES_SEPARATOR}{project_content}"
             )
 
-    return ReviewRules(content=rules_content, language_rules=language_rules)
+    return ReviewRules(content=rules_content, language_rules=project_rules)

@@ -1,0 +1,304 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "V2 `getClientsWithPermission` returns the string \"Clients\" instead of client ids and never finds per-client permissions",
+      "description": "The method asks for resources of type `\"Clients\"` (`resourceStore.findByType(server, CLIENTS_RESOURCE_TYPE, ...)`) and adds `resource.getName()` to the result. Only the \"all clients\" resource has that type: `AdminPermissionsSchema.init` sets it at `server-spi-private/.../AdminPermissionsSchema.java:248-251`. Per-client resources are made by `getOrCreateResource` (`AdminPermissionsSchema.java:104`) through `resourceStore.create(...)`, which never calls `setType`. Two things go wrong:\n1. Per-client `map-roles*` permissions are never returned.\n2. If an all-clients permission is granted, the result contains the literal `\"Clients\"`. The only caller, `rest/admin-ui-ext/.../AvailableRoleMappingResource.java:229-230`, then runs `realm.getClientById(\"Clients\").getRolesStream()`. That client doesn't exist, so the call throws a NullPointerException and the endpoint returns a 500.\n\nThe V1 code works because it sets `resource.setType(\"Client\")` and strips a name prefix. V2 needs to match per-client resources and return client UUIDs. When the all-clients permission is granted, it should expand to every client or be handled separately. No test covers this path.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:125-145",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`canExchangeTo` now throws `UnsupportedOperationException` during token exchange when V2 is enabled",
+      "description": "`AbstractTokenExchangeProvider.java:276` calls `AdminPermissions.management(session, realm).clients().canExchangeTo(client, targetClient, token)`. `management()` returns `MgmtPermissionsV2` whenever `ADMIN_FINE_GRAINED_AUTHZ_V2` is on (`AdminPermissions.java:66-71`). `TOKEN_EXCHANGE` v1 has no feature dependency (`Profile.java:76`), so both can be enabled together. In that setup, an exchange to a different audience used to get a clean 403 and now crashes with a 500. Return `false` here, with a debug log, instead of throwing. The same applies to the other `throw new UnsupportedOperationException` overrides that runtime code can still reach.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:147-150",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Per-client V2 resources and permissions are left behind when a client is deleted",
+      "description": "The new `ADMIN_FINE_GRAINED_AUTHZ` guard is needed: without it, the V2 `setPermissionsEnabled` would throw on every client, role or group removal. But nothing replaces the cleanup under V2. The admin-permissions resource named after the deleted client's UUID, and the scope permissions that point at it, stay in the store. Add a V2 branch that handles `ClientRemovedEvent` by removing the resource and any permission orphaned by it. A comment explaining why the listener is V1-only would also help.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/AdminPermissions.java:77-96",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No migration for realms created before this change; `hasPermission` can throw a NullPointerException",
+      "description": "`AdminPermissionsSchema.init` returns early if the admin-permissions client already exists (`AdminPermissionsSchema.java:226-228`). Realms that turned V2 on before this change therefore have no `\"Clients\"` resource and no `configure`, `map-roles-client-scope` or `map-roles-composite` scopes. In those realms:\n- `getResourceTypeResource(...)` returns `null`, and `policyStore.findByResource(server, null)` at line 219 is called with that `null` resource.\n- Creating a per-client permission fails with `ModelException(\"No scopes found.\")` at `AdminPermissionsSchema.java:108`.\n\nAdd a null guard (`if (resource == null) return false;`), and either migrate the schema or make `init` fill in missing resource types and scopes.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:209-222",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`canView()` ignores an all-clients MANAGE grant",
+      "description": "`canView()` only checks `VIEW`. In the same class, `canView(ClientScopeModel)` (line 121) accepts `VIEW || MANAGE`, and `UserPermissionsV2.canView` accepts `VIEW, MANAGE`. `canList()`/`requireList()` depend on `canView()`, so an admin with only an all-clients MANAGE permission and no query role gets a 403 on `GET /clients`. `testManageAllClients` passes only because `myadmin` has the `query-users` role (`RealmAdminPermissionsConfig.java:34`), which hides this gap.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:85-88",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Dead code and copy-pasted evaluation logic in `ClientPermissionsV2`",
+      "description": "- Unused: `logger`, the private `getEvaluationContext(...)`, and the imports `Scope`, `ClientModelIdentity`, `DefaultEvaluationContext`, `EvaluationContext` and the static `TOKEN_EXCHANGE`.\n- The loop that matches a scope against `permission.getScopes()` appears three times (`hasPermission(ClientModel, String)`, `hasPermission(String)`, `hasGrantedPermission`), each with a slightly different signature. `Arrays.asList(scope)` builds a one-element list just to call `contains`.\n- `canView(ClientScopeModel)` runs the full policy evaluation twice: `hasPermission(VIEW) || hasPermission(MANAGE)`.\n\nUse one varargs helper, like `UserPermissionsV2.hasPermission(..., String... scopes)`.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:50,262-272",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Javadoc says \"Returns\" on `void` require methods",
+      "description": "`requireView()` and `requireViewClientScopes()` are `void`, but their Javadoc says \"Returns {@code true} if ...\". They should read \"Throws ForbiddenException if ... returns {@code false}\", like the other `require*` methods. The interface also mixes the imported `AdminRoles` with fully qualified `org.keycloak.models.AdminRoles` references.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionEvaluator.java:105-113",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tests miss key paths",
+      "description": "The new tests cover manage, configure and view for single and all clients, plus map-roles/composite. They do not cover:\n- `getClientsWithPermission` / available role mappings, which would have caught the FAIL above\n- `MAP_ROLES_CLIENT_SCOPE`\n- a NEGATIVE per-client permission overriding an all-clients grant\n- client deletion cleanup\n\nSome tests are also fragile or unclear:\n- `testManageOnlyOneClient` uses `getDefaultClientScopes().get(1)`, which assumes there are at least two default scopes.\n- `testViewAllClients` posts `create(null)`, which relies on the auth check running before the body is read.\n- Several `try { ...; fail(); } catch (Exception ex) { assertThat(ex, instanceOf(...)) }` blocks would be clearer as `assertThrows(ForbiddenException.class, ...)`.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/PermissionClientTest.java",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`getResourceName` has no Clients branch",
+      "description": "Users map to \"All users\" or a username. Client permissions fall through to `resource.getDisplayName()`, so the admin UI will show raw client UUIDs and \"Clients\" instead of the clientId and \"All clients\". There is also new trailing whitespace at line 53.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:304-326",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Mixed static and instance helpers in `AbstractPermissionTest`",
+      "description": "Most helpers were made `static` and take `ManagedClient client`, but both `createPermission(ManagedClient, String resourceId, ...)` overloads are still instance methods. Every caller passes the inherited `client` field back in anyway. Pick one style.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/AbstractPermissionTest.java:164-180",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Schema registration and client lookup",
+      "description": "`CLIENTS` is registered with the right scope set, and `resolveClient` accepts both UUID and clientId, matching how `resolveUser` handles users. `MgmtPermissionsV2.clients()` caches its instance the same way `users()` does.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:175-184",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "V2 `getClientsWithPermission` returns the string \"Clients\" instead of client ids and never finds per-client permissions",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:125-145",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`canExchangeTo` now throws `UnsupportedOperationException` during token exchange when V2 is enabled",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:147-150",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Per-client V2 resources and permissions are left behind when a client is deleted",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/AdminPermissions.java:77-96",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "No migration for realms created before this change; `hasPermission` can throw a NullPointerException",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:209-222",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`canView()` ignores an all-clients MANAGE grant",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:85-88",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Dead code and copy-pasted evaluation logic in `ClientPermissionsV2`",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:50,262-272",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Javadoc says \"Returns\" on `void` require methods",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionEvaluator.java:105-113",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Tests miss key paths",
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/PermissionClientTest.java",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`getResourceName` has no Clients branch",
+      "location": "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:304-326",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Mixed static and instance helpers in `AbstractPermissionTest`",
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/AbstractPermissionTest.java:164-180",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Schema registration and client lookup",
+      "location": "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:175-184",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36880",
+    "diff": "f7bd6818f9e64031c9c866a687f5e164c10ac69f...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:26:06.340024",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 15,
+  "injected": [],
+  "files_read": [
+    "services/src/main/java/org/keycloak/services/resources/admin/permissions/AdminPermissions.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissions.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/permissions/UserPermissionsV2.java",
+    "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java",
+    "services/src/main/java/org/keycloak/protocol/oidc/tokenexchange/AbstractTokenExchangeProvider.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/ClientResource.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/permissions/MgmtPermissionsV2.java",
+    "server-spi-private/src/main/java/org/keycloak/authorization/policy/evaluation/DefaultPolicyEvaluator.java",
+    "server-spi-private/src/main/java/org/keycloak/authorization/AuthorizationProvider.java"
+  ],
+  "searches": [
+    "grep canExchangeTo\\(|clients\\(\\)\\.(isPermissionsEnabled|getPermissions|setPermissionsEnabled|resource\\() in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36880/services/src/main/java",
+    "grep ADMIN_FINE_GRAINED_AUTHZ|TOKEN_EXCHANGE\\(|TOKEN_EXCHANGE_STANDARD in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36880/common/src/main/java/org/keycloak/common/Profile.java",
+    "grep getResourceTypeResource|findByResourceType in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36880",
+    "grep getClients\\(|canView\\(|canList\\(|getClientsWithPermission in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36880/services/src/main/java/org/keycloak/services/resources/admin/ClientsResource.java",
+    "grep getClientsWithPermission in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36880",
+    "grep myadmin|QUERY_|query- in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36880/tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 78806,
+  "diff_chars_injected": 78806,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 11,
+    "in_fences": 0,
+    "in_section": 11,
+    "surviving": 11
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 16,
+  "prompt_tokens": 609908,
+  "cached_tokens": 568106,
+  "cache_write_tokens": 41784,
+  "completion_tokens": 12673,
+  "reasoning_tokens": null,
+  "duration_seconds": 129.54865274997428,
+  "cost_usd": 0.7047801,
+  "cost_basis": "provider"
+}

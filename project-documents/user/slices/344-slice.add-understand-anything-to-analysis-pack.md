@@ -8,7 +8,7 @@ index: 344
 dependencies: [342]
 interfaces: []
 dateCreated: 20260628
-dateUpdated: 20260717
+dateUpdated: 20261209
 status: deprecated
 deprecationReason: >
   Superseded by Claude Code's native understand-anything marketplace plugin

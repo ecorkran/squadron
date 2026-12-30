@@ -1,0 +1,25 @@
+{
+ "case": "ollama-ollama-8938",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "The wording is inaccurate, since `num_ctx` from a Modelfile or request overrides the value with no cap. It has no behavior effect, and the `AsMap` description isn't currently shown in any help output because `serve` omits this variable and other commands list only `OLLAMA_HOST`."
+  ],
+  "1": [
+   "FIX",
+   "`ollama serve --help` uses the explicit list at `cmd/cmd.go:1309-1326`, which omits `OLLAMA_CONTEXT_LENGTH`, so users can't discover the new setting there. Add it, and word its description as the default context length rather than \"Maximum\", because adding it makes that text visible."
+  ],
+  "2": [
+   "FIX",
+   "With `OLLAMA_CONTEXT_LENGTH=0`, the log says \"context length is less than 0\", which is wrong, and it repeats on each `DefaultOptions()` call. Correct the message to say the value must be greater than zero; the constant and export cleanups are optional."
+  ]
+ },
+ "cost_usd": 0.0748512,
+ "raw_output": "F1: SKIP \u2014 The wording is inaccurate, since `num_ctx` from a Modelfile or request overrides the value with no cap. It has no behavior effect, and the `AsMap` description isn't currently shown in any help output because `serve` omits this variable and other commands list only `OLLAMA_HOST`.\nF2: FIX \u2014 `ollama serve --help` uses the explicit list at `cmd/cmd.go:1309-1326`, which omits `OLLAMA_CONTEXT_LENGTH`, so users can't discover the new setting there. Add it, and word its description as the default context length rather than \"Maximum\", because adding it makes that text visible.\nF3: FIX \u2014 With `OLLAMA_CONTEXT_LENGTH=0`, the log says \"context length is less than 0\", which is wrong, and it repeats on each `DefaultOptions()` call. Correct the message to say the value must be greater than zero; the constant and export cleanups are optional."
+}

@@ -1,0 +1,117 @@
+{
+ "review": "r04",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Layers cannot \"register themselves\" or plug in without server changes",
+   "description": "Line 329 says \"The server creates the environment; layers register themselves.\" Line 19 says layers \"plug in without server changes.\"\n\n`Environment` has no registration method (`src/migratory/environment/container.py:24-101`). It exposes only `__init__`, `bounds`, `query`, `pre_tick` and `post_tick`. The slice 500 design also says layers are composed at construction. The design has `server.py` pass a literal `layers={}` that nothing else holds.\n\nEvery layer slice (501, 502, 503, 505, 506) will therefore have to edit `server.py` to build its layer and add it to that dict. Fix the text to say so. No registration API is needed in this slice.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:329"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Post-tick writes have no path, and the trail-decay rationale is wrong",
+   "description": "The slice plan entry assigns \"Handle post-tick environment writes (e.g., stigmergic trail deposits)\". `step()` calls `post_tick()` with no arguments. The container dispatches only when `trail_deposits` or `threat_mutations` is not `None` (`container.py:98-101`), so this call does nothing, even after 505 and 506 register layers.\n\nLines 291 and 408 justify calling it with zero entities because \"trail decay\" must advance. `post_tick` does no decay. The 500 architecture puts decay in `pre_tick`.\n\nLine 196 says agent writes \"apply after evaluation\", but nothing collects or forwards them. Either:\n- define where `step()` gets deposits and mutations, or\n- state that this slice delivers only the call ordering, name the slice that supplies the arguments (this changes `step()`, contrary to line 19), and record that deferral in the slice plan.\n\nCorrect the decay rationale either way. Note also that a spy layer cannot observe `post_tick()`. The ordering test must spy on the `Environment` itself.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:291"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The `step()` sample skips `post_tick()` when there are no entities",
+   "description": "The sample returns early at lines 276-277, before `post_tick()`. This contradicts the note at line 291, line 408, and the other `step()` sample at lines 175-191. An implementer copying the \"Implementation Details\" version would get the wrong behavior.\n\nDelete this duplicate body, or make it match lines 175-191. Add a test case line: zero entities \u2192 `pre_tick` and `post_tick` are both called.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:272-289"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Grid resolution and layer selection config are dropped from the slice plan scope",
+   "description": "The slice plan entry assigns \"Server-side environment configuration (seed, grid resolution, layer selection) in YAML\". The design delivers only `seed`. Line 48 excludes grid resolution, and line 153 pushes layer selection to the layers without listing it under Excluded.\n\nDeferring both is reasonable while no layers exist. The design should say it is deferring assigned scope, name the slice that picks each item up (for example 501 or 507), and update the 304 entry to match. Otherwise no slice clearly owns them.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:153"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Environment context is not passed to `engine.tick()`",
+   "description": "The slice plan says \"Pass environment context to `SimulationManager` and `engine.tick()`\". The 500 architecture says the same. The design replaces the second part with constructor injection into forces, and `tick()` has no environment parameter (`src/migratory/engine/tick.py:13-20`).\n\nConstructor injection is the lighter choice and leaves the behavior engine's contract alone, so I recommend keeping it. The design should state that it departs from the plan, and the 304 entry should be amended to match.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:216"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "An environment-aware force as illustrated would crash the server once an entity leaves the world",
+   "description": "The example calls `self._environment.query(state.positions)`. `query` raises `ValueError` for the whole batch if any position is out of bounds (`container.py:54-56`, `bounds.py:54-59`).\n\nNothing keeps entities in bounds. `integration.py:42-44` only clamps speed, and the server has no wrap or clamp. The error would also propagate uncaught out of `TickLoop.run` (`tick.py:64`) and stop the server.\n\nThis slice registers no such force, so nothing breaks yet. But it claims to enable those forces (line 27). State how out-of-bounds positions are handled, or name the slice that must add boundary handling before the first environment-querying force.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:204-216"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The new required config field and `step()` signature break existing tests",
+   "description": "Line 244 adds `environment: EnvironmentConfig` with no default. This breaks the three direct `SimulationConfig(...)` constructions at `tests/test_server.py:44`, `:209` and `:328`. The design only accounts for the `step()` change.\n\nLine 410 says existing tests \"continue to work without modification\". That is false: all 10 `sm.step()` calls in `tests/test_simulation.py` need `tick_number`.\n\nGive the field a default (`= EnvironmentConfig()`) and correct line 410.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:244"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "No test verifies that behavior is preserved with the environment wired in",
+   "description": "Line 385 says preservation is \"verified via existing tests \u2014 entity movement tests pass unchanged\". Those tests cannot pass unchanged, because `step()` changes. They also build `SimulationManager` without an environment, so they never exercise the case in line 350.\n\nAdd a test case: same seeded entities and a `ConstantDrift` force, run with `environment=None` and with an empty `Environment` \u2192 identical positions and velocities.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:384-385"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Walkthrough steps 2 and 3 cannot verify what they claim",
+   "description": "- **Step 2:** it runs `--config config/default.yaml` to test an omitted section, but this slice adds the section to that file. Use `--config config/no-populations.yaml`, which has no `environment` section.\n- **Step 3:** it gives no command, and nothing logs or exposes the seed from a running server. Replace it with the config test (`uv run pytest tests/test_config.py`), or log the seed at startup.\n- **Steps 1 and 2:** \"Ctrl+C after a moment\" is an interactive action. `tests/test_main.py:69-70` already starts the server with the default config and sends SIGINT, so run `uv run pytest tests/test_main.py`. For step 2, add the same kind of test with the no-section config.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:368-382"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "The `environment` property cannot serve force construction as described",
+   "description": "Forces are a constructor argument of `SimulationManager`, so they must exist before its property can be read. `server.py` already has the local `environment` variable to pass to them. The property is still useful for the server test; only the stated reason is wrong.\n\nSimilarly, line 220 says an always-present environment avoids `None` checks, yet `step()` adds two.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:216"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "`WorldBounds` is not shared with the entity manager",
+   "description": "`EntityManager` holds a `WorldBoundsConfig` (`src/migratory_server/entities.py:23`), as does the snapshot builder. The new `WorldBounds` is a separate converted object used only by `Environment`.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:113"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Seasonal parameter description is inconsistent",
+   "description": "On a 0-1 cycle, `0.0` is the start, and nothing I checked defines it as \"mid-season\". Line 119 also lists a `_seasonal_parameter` attribute that neither code sample has; it is only a `step()` argument.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:198"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "A negative seed passes validation",
+   "description": "NumPy's `default_rng` rejects negative seeds, so a later layer slice would fail after config loading had succeeded. Add a test case line: `seed: -1` \u2192 `ConfigError`.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:249"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "An empty environment reports every position as impassable",
+   "description": "Zero-filled results mean `traversability=False` and `movement_cost=0` (`query_result.py:49-50`). This is existing slice 500 behavior. Future force authors should not read it as neutral.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:151"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "The 500 slice plan expects 507 before 304",
+   "description": "`500-slices.environment-layer.md:41` says the environment specification (507) \"must be stable before world server slice 304 integrates\". The design defers it, which is sensible with no layers, but that line should be updated.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:44"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Outside this slice: two profile weights are silently dropped from YAML",
+   "description": "`_validate_profile` never reads `leadership_weight` or `momentum_weight`, so both are always `0.0` whatever the YAML says. This is an existing bug in a file this slice edits. It does not affect the verdict.",
+   "location": "src/migratory_server/config.py:290-298"
+  }
+ ]
+}

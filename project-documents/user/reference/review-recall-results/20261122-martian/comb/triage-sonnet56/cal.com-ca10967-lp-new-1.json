@@ -1,0 +1,50 @@
+{
+ "case": "cal.com-ca10967",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "With a null `externalCalendarId`, the Google update and delete fallback can't match, so update sends no `calendarId` and delete targets `\"primary\"`, where a 404 is silently swallowed and the event stays. Destinations with a null `credentialId` also no longer match on create, so their events land in `\"primary\"`."
+  ],
+  "1": [
+   "FIX",
+   "A Google Meet booking where neither the event type nor the organizer has a destination calendar reaches `mainHostDestinationCalendar.integration` on `undefined`, and booking creation throws a TypeError."
+  ],
+  "2": [
+   "FIX",
+   "`create()` now saves video references without `credentialId`, so cancelling skips deleting the meeting. `updateLocation` reads `externalId` and `credentialId`, which `updateEvent` never returns, so editing a location writes references without them."
+  ],
+  "3": [
+   "FIX",
+   "In a COLLECTIVE booking with member destinations, CalDAV, Office365 and Lark use the organizer's `destinationCalendar[0]` with the member's credential, so member events fail or CalDAV reports success having written nothing. If the organizer has no destination, `?.push` on `null` also drops all member calendars."
+  ],
+  "4": [
+   "MENTION",
+   "The original error is discarded without a log and some status codes are questionable, but the request still fails visibly. The empty-list and non-array branches are far-fetched."
+  ],
+  "5": [
+   "FIX",
+   "The `slug` condition was inverted: with billing disabled the organization is created with no slug, and with billing enabled the slug is assigned immediately as well as stored as `requestedSlug`."
+  ],
+  "6": [
+   "DROP",
+   "`eventType.users` comes from a Prisma relation select or the default event, so it is an array. It is already iterated and used as one elsewhere."
+  ],
+  "7": [
+   "FIX",
+   "When a credential lookup or old-event deletion throws during a reschedule or update, the catch now builds `message` but never logs it, so the underlying error is lost silently."
+  ]
+ },
+ "cost_usd": 0.2132775,
+ "raw_output": "F1: FIX \u2014 With a null `externalCalendarId`, the Google update and delete fallback can't match, so update sends no `calendarId` and delete targets `\"primary\"`, where a 404 is silently swallowed and the event stays. Destinations with a null `credentialId` also no longer match on create, so their events land in `\"primary\"`.\nF2: FIX \u2014 A Google Meet booking where neither the event type nor the organizer has a destination calendar reaches `mainHostDestinationCalendar.integration` on `undefined`, and booking creation throws a TypeError.\nF3: FIX \u2014 `create()` now saves video references without `credentialId`, so cancelling skips deleting the meeting. `updateLocation` reads `externalId` and `credentialId`, which `updateEvent` never returns, so editing a location writes references without them.\nF4: FIX \u2014 In a COLLECTIVE booking with member destinations, CalDAV, Office365 and Lark use the organizer's `destinationCalendar[0]` with the member's credential, so member events fail or CalDAV reports success having written nothing. If the organizer has no destination, `?.push` on `null` also drops all member calendars.\nF5: MENTION \u2014 The original error is discarded without a log and some status codes are questionable, but the request still fails visibly. The empty-list and non-array branches are far-fetched.\nF6: FIX \u2014 The `slug` condition was inverted: with billing disabled the organization is created with no slug, and with billing enabled the slug is assigned immediately as well as stored as `requestedSlug`.\nF7: DROP \u2014 `eventType.users` comes from a Prisma relation select or the default event, so it is an array. It is already iterated and used as one elsewhere.\nF8: FIX \u2014 When a credential lookup or old-event deletion throws during a reschedule or update, the catch now builds `message` but never logs it, so the underlying error is lost silently."
+}

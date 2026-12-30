@@ -1,0 +1,85 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Calendar outage may not exit 4 as the epilog and docstrings promise",
+      "description": "`READ_EPILOG` says exit 4 covers \"the tick or production (calendar) database is unreachable\", and `tick_status_build.py`'s module docstring says \"A calendar or tick-database outage raises (\u2192 exit 4)\". But `_read_storage()` maps only `TickDatabaseUnreachable` to `EXIT_STORAGE`. A calendar outage is raised as `TickCalendarError` from `calendar_sessions` in `tick_status_build.py`, which wraps `psycopg.OperationalError` and `CalendarNotFoundError`. `run_mapped` sends that error through `exit_code_for`, and `TickCalendarError` is also used in the ingest planning path. If `exit_code_for` maps it to `EXIT_PREFLIGHT`, a calendar outage exits 1 rather than 4 for `status` and `coverage`. Please confirm the mapping in `tick_exit.py`. If it is preflight, add `TickCalendarError` to the `storage` tuple for the read verbs, or raise a storage-class error for unreachable calendars. The `storage=` tuple in `run_mapped` is the intended hook for this.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/manta_trading/cli/commands/tick_store_cmds.py#_read_storage",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Calendar outage may not exit 4 as the epilog and docstrings promise",
+      "location": "src/manta_trading/cli/commands/tick_store_cmds.py#_read_storage",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-data-225",
+    "diff": "09106ab48bda1b7397cfefa0145928a82e3056ac...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:56:44.551041",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 58349,
+  "diff_chars_injected": 58349,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 1,
+    "in_fences": 0,
+    "in_section": 1,
+    "surviving": 1
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 36646,
+  "cached_tokens": 36644,
+  "cache_write_tokens": 0,
+  "completion_tokens": 13102,
+  "reasoning_tokens": null,
+  "duration_seconds": 52.827280750032514,
+  "cost_usd": 0.00979554,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

@@ -1,0 +1,55 @@
+{
+ "case": "discourse-graphite-ai10",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "On any site with no stored `embed_category` row (every fresh install, since the default is never persisted), or whose value matches no category name, `[0]` on the empty result raises `IndexError`. `db:migrate` then aborts, so the uncategorized fallback is never reached."
+  ],
+  "1": [
+   "BLOCK",
+   "Upgrading sites whose entries carry a scheme or path (accepted by the old lookup) get them inserted verbatim, never matching `uri.host`, so embedding silently stops; stray `\\r` or spaces do the same. A `'` in the value breaks the migration, and the old setting is deleted in the same step."
+  ],
+  "2": [
+   "FIX",
+   "An admin adding a host with a longer TLD (`.online`, `.digital`), an IP or `localhost` is rejected, with no other way to add it now that the setting is gone. A host saved with a port, or a mixed-case request host, never matches in the embed check."
+  ],
+  "3": [
+   "FIX",
+   "Admin-only: updating or deleting an already-removed id (such as from a stale tab) hits `nil` and returns a 500 instead of a 404. Malformed requests with no `embeddable_host` or `host` also 500."
+  ],
+  "4": [
+   "SKIP",
+   "The row takes `host` and `category_id` from the save response. The blank badge arises only for uncategorized, whose badge is normally suppressed anyway, and the leftover buffer only shows the pre-normalized text on reopening, which re-saves to the same value."
+  ],
+  "5": [
+   "FIX",
+   "If an admin's host delete request fails, `destroyRecord()` rejects with no handler, so the row stays and no error message is shown."
+  ],
+  "6": [
+   "SKIP",
+   "The risk is latent: I found no current REST payload with a `*_ids` key that would trigger it other than the new `embeddable_host_ids`, which is side-loaded correctly."
+  ],
+  "7": [
+   "SKIP",
+   "These are test coverage and test quality points only, with no behavior effect."
+  ],
+  "8": [
+   "SKIP",
+   "The file contents are swapped, but Fabrication loads every file in `spec/fabricators`, so all the definitions still resolve. It is only a naming problem in test code."
+  ]
+ },
+ "cost_usd": 0.1755582,
+ "raw_output": "F1: BLOCK \u2014 On any site with no stored `embed_category` row (every fresh install, since the default is never persisted), or whose value matches no category name, `[0]` on the empty result raises `IndexError`. `db:migrate` then aborts, so the uncategorized fallback is never reached.\nF2: BLOCK \u2014 Upgrading sites whose entries carry a scheme or path (accepted by the old lookup) get them inserted verbatim, never matching `uri.host`, so embedding silently stops; stray `\\r` or spaces do the same. A `'` in the value breaks the migration, and the old setting is deleted in the same step.\nF3: FIX \u2014 An admin adding a host with a longer TLD (`.online`, `.digital`), an IP or `localhost` is rejected, with no other way to add it now that the setting is gone. A host saved with a port, or a mixed-case request host, never matches in the embed check.\nF4: FIX \u2014 Admin-only: updating or deleting an already-removed id (such as from a stale tab) hits `nil` and returns a 500 instead of a 404. Malformed requests with no `embeddable_host` or `host` also 500.\nF5: SKIP \u2014 The row takes `host` and `category_id` from the save response. The blank badge arises only for uncategorized, whose badge is normally suppressed anyway, and the leftover buffer only shows the pre-normalized text on reopening, which re-saves to the same value.\nF6: FIX \u2014 If an admin's host delete request fails, `destroyRecord()` rejects with no handler, so the row stays and no error message is shown.\nF7: SKIP \u2014 The risk is latent: I found no current REST payload with a `*_ids` key that would trigger it other than the new `embeddable_host_ids`, which is side-loaded correctly.\nF8: SKIP \u2014 These are test coverage and test quality points only, with no behavior effect.\nF9: SKIP \u2014 The file contents are swapped, but Fabrication loads every file in `spec/fabricators`, so all the definitions still resolve. It is only a naming problem in test code."
+}

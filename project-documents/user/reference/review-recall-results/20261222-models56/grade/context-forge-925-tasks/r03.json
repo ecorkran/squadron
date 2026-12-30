@@ -1,0 +1,152 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Task 13 relies on a `/timed out/i` network pattern that does not exist",
+   "description": "`NETWORK_ERROR_PATTERNS` contains `/connection timed out/i` and `/etimedout/i`, not `/timed out/i`. That is a wrong claim made in both the design (D10) and Task 13, which says \"the `/timed out/i` pattern already matches\". A message such as \"git \u2026 timed out after 60 seconds\" matches neither pattern. So `withNetworkErrorHint` would add no remediation text, and Task 14's assertion that `GUIDE_OFFLINE_REMEDIATION` is in the message would fail. Task 13 should either add a `/timed out/i` pattern (and say that `gitExec.test.ts`'s \"leaves unrelated messages unchanged\" case still holds) or word the message so it matches an existing pattern.",
+   "location": "packages/core/src/guides/gitExec.ts:20-30"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Task 11 breaks three existing `GuideDetector.test.ts` cases, and no task updates them",
+   "description": "location note: also lines 205-226\nThese submodule detection tests mock `gitExec` to throw for any argument except `describe`. Once `detect()` calls `checkSyncStatus()` (which returns `'error'` when `gitExec` throws) and then throws on `'error'` as Task 11 directs, these three tests reject:\n- \"detects submodule even when .git/ also exists\"\n- \"detects submodule method when .gitmodules contains path\"\n- \"uses operationPath for guidePath when provided\"\n\nTask 4 only renames `manual`, and Task 12 only adds tests. The file has no rule for mechanical test updates, so nothing covers these. Task 11 or 12 should update their mocks to answer `submodule status`.",
+   "location": "packages/core/tests/guides/GuideDetector.test.ts:68-114"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Real-git fixture tests are sent to files that mock `fs`, `gitExec` or the whole core barrel",
+   "description": "location note: also packages/cli/tests/commands/build.test.ts:9-20, packages/mcp-server/tests/contextTools.test.ts:20-32\n- **Wrong claim:** the task file says (lines 49\u201350) that `SubmoduleStrategy.test.ts` has \"an existing real-git temp-repo pattern\". It doesn't. That file uses `vi.mock` on `fs` and `gitExec` (`SubmoduleStrategy.test.ts:5-14`), and no guide test uses `mkdtemp`.\n- **Task 18** puts the `cloned()` / `out_of_sync` fixture cases in `GuideManager.test.ts`. That file mocks `fs`, `gitExec`, `GuideDetector` and `SubmoduleStrategy` at module level, so a real repo can't be created or detected there.\n- **Tasks 12 and 16** don't name a file. The obvious targets (`GuideDetector.test.ts`, `SubmoduleStrategy.test.ts`) have the same mocks.\n- **Task 21** (`build.test.ts`, `prompt.test.ts`, `setup-ide.test.ts`), **Task 23** (`contextTools.test.ts`, `guideTools.test.ts`) and **Task 24** (`guides.test.ts`) all mock `@context-forge/core/node`. There, a \"`cloned()` fixture\" either never reaches real `ensureCheckout()`, or the check (\"does not initialize\", \"directory unchanged\") only tests the mock.\n\nEach fixture test should go in a new, unmocked file (for example `packages/core/tests/guides/checkout.integration.test.ts`). The CLI and MCP tests should mock `ensureCheckout()` results instead of using the core-only fixture.",
+   "location": "packages/core/tests/guides/GuideManager.test.ts:6-46"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Tasks 20 and 22 break the existing CLI and MCP suites, whose core mocks have no `GuideManager`",
+   "description": "location note: also packages/cli/tests/commands/prompt.test.ts:10-22, packages/cli/tests/commands/setup-ide.test.ts:28-44, packages/mcp-server/tests/contextTools.test.ts:20-32\nThese files mock `@context-forge/core/node` with a fixed list of exports, and none of them includes `GuideManager`. After `ensureGuideReady()` / `ensureCheckout()` is wired in, `new GuideManager(...)` is `undefined` in every existing `build`, `prompt`, `setup-ide`, `context_build` and `prompt_*` test, so they all fail. No task or rule updates these mocks. The commit points at Tasks 21 and 23 say \"tests pass\", which can't be true as written. Tasks 20 and 22 should add a `GuideManager` mock (with `ensureCheckout` resolving `{ action: 'none' }`) to each affected test file.",
+   "location": "packages/cli/tests/commands/build.test.ts:9-20"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "`cf prompt get` reads the prompt file before the planned `ensureGuideReady` call",
+   "description": "Task 20 puts the call \"before the read\" at ~line 116. But line 114, `resolvePhaseInput(phase, opPath)`, already reads the prompt file through `getPhaseShorthands()` (`phaseShorthand.ts:22-23`) for shorthand input like `P6`. On a fresh clone, `cf prompt get P6` would fail with ENOENT before the guide is initialized. The call needs to go right after `opPath` is resolved (after line 111). The same applies to `prompt list`: `getPhaseShorthands` runs at line 65, so the call should come before line 60.",
+   "location": "packages/cli/src/commands/prompt.ts:114-116"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "`ensureCheckout()` via `detect()` adds an untimed `git ls-remote` to every read command",
+   "description": "Task 17 requires `ensureCheckout()` to get its state from `detector.detect()`. `detect()` always calls `fetchLatestVersion()`, which runs `git ls-remote --tags` against GitHub with no timeout. Today `cf build`, `cf prompt`, `context_build` and `prompt_*` make no network call. After this slice, every call to them does, including the in-sync case. Behind the blackholing proxy that D10 is meant to handle, every `cf build` would wait for the OS TCP timeout, not just the one-time auto-init.\n\nTask 17 should get the method and checkout state without the remote check. Options: a `detect()` option to skip `fetchLatestVersion`, or `detectMethod` plus `checkSyncStatus` directly. Task 18 should then assert that no `ls-remote` runs.",
+   "location": "packages/core/src/guides/GuideDetector.ts:89"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Task 15 contradicts itself on how `init()` gets its timeout",
+   "description": "Task 15 says three different things:\n- It gives the signature as `init(operationPath): Promise<{ commit }>`.\n- It says `init()` always runs with `{ timeoutMs: GUIDE_INIT_TIMEOUT_MS }`.\n- It also says to \"pass the timeout as an `init()` option\" so that `sync()` stays unbounded.\n\nTask 17 calls `init(operationPath)` with no option. Depending on how this is read, either the auto-init is unbounded (D10 not met) or `sync()` becomes bounded (D10 violated). Task 15 should give one signature, for example `init(path, opts?: { timeoutMs?: number })`, and Task 17 should pass `GUIDE_INIT_TIMEOUT_MS` explicitly.\n\nThere is also a related risk. The `sync()` test asserts `toHaveBeenCalledWith(['submodule','update','--init',PATH], worktreePath)` with exactly two arguments (`SubmoduleStrategy.test.ts:220-223`). If `init()` passes a third argument, even `undefined`, that test fails. Task 15 should say to omit the argument when there is no timeout.",
+   "location": "packages/core/src/guides/strategies/SubmoduleStrategy.ts:127"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The real-git fixture will fail on current git without `protocol.file.allow`",
+   "description": "Task 9 adds a local bare repo as a submodule. Since git 2.38.1, `git submodule add <local path>` and `git submodule update --init` refuse the file transport by default (\"transport 'file' not allowed\"). This affects `SubmoduleStrategy.init()` too, because it runs through `gitExec`, which can't pass `-c`.\n\nThe fixture has to set `protocol.file.allow=always` in a way that reaches the `gitExec` child processes (for example `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_0`/`GIT_CONFIG_VALUE_0` in `process.env` for the suite, or the host repo's config). It also needs a local `user.name`/`user.email` for its commits on CI. Without this, Tasks 9, 12, 16 and 18 fail on any recent git.",
+   "location": "unverified"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "`cf init --strategy bogus` would not fail as Task 27 expects",
+   "description": "Task 26 puts `normalizeGuideMethod(opts.strategy)` at the `guidesInstallAction` call (~line 118), inside the existing `try`, and says the failure handling stays the same. A thrown \"invalid strategy\" error would then be caught and printed as `warn('Guides install failed: \u2026')`, and the exit code would be 0. That happens after `git init` and project registration have already run. Task 27 expects it to fail \"with the valid-values message before any install\".\n\nSeparately, calling `normalizeGuideMethod(undefined)` when `--strategy` is omitted would throw (or fail to typecheck). Task 26 should check the flag only when it is given, at the start of the action, before `git init` (line 79), and let the error reach `handleError`.",
+   "location": "packages/cli/src/commands/init.ts:115-127"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The verification walkthrough runs `cf guides info` / `cf build` in a clone that is not registered",
+   "description": "Walkthrough step 1 clones to `/tmp/g925-clone` and runs `cf guides info` and `cf build` there. Project lookup only matches registered `projectPath`s or a git worktree of one, and a `git clone` is neither. Both commands would stop with \"No project specified and no registered project found at current path\", so Task 32 can't do steps 1\u20132 as written.\n\nTask 32 should register the clone first: `node packages/cli/dist/index.js init --lite --name g925-clone` (`--lite` skips installing guides). Step 5 cleanup should then also delete `g925-clone`.",
+   "location": "packages/cli/src/utils/project.ts:143-175"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "No test covers the `'error'` branch of the checkout state machine",
+   "description": "The design's Data Flow includes `'error' \u2192 throw`, and its Test Cases call for \"`ensureCheckout()` for each branch of the state machine\". Task 18 lists not installed, tarball, `in_sync`, `not_initialized`, `out_of_sync` and an `init()` rejection. Task 12 lists the three fixture states and tarball. Neither one tests that `checkSyncStatus()` returning `'error'` makes `detect()` / `ensureCheckout()` reject instead of returning `none`. A mocked case should be added to Task 12 or 18.",
+   "location": "packages/core/src/guides/GuideDetector.ts:159-161"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "No test covers the CLI deprecation warning for a config-sourced `manual`",
+   "description": "Success criterion (design line 193) says a shared config with `guide.git_strategy: manual` \"installs as tarball with the same warning\". Task 6 tests that core reports the alias, and Task 7 prints the warning in `guidesInstallAction()`. But Task 8 only tests the `--strategy manual` flag, and the walkthrough only uses the flag. Task 8 should add a `guides.test.ts` case where `mockInstall` returns the alias marker and stderr carries the warning.",
+   "location": "packages/cli/src/commands/guides.ts:80-93"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Task 7's grep success check can never pass",
+   "description": "`grep -rn \"manual\" packages/cli/src packages/mcp-server/src` also matches `'Could not determine install method. Run manually:'`. That line is neither the MCP enum entry nor deprecation text, so the check fails on unrelated code. Use a word-bounded or quoted pattern, for example `grep -rnw \"manual\"`.",
+   "location": "packages/cli/src/commands/update.ts:175"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "A user-facing message that recommends `--strategy manual` survives the rename sweep",
+   "description": "`'The submodule strategy requires a git repo. Use --strategy clone or --strategy manual instead.'` is in neither the design's rename list nor Task 3. Neither `grep \"'manual'\"` check (Task 3, Task 32) matches it, because `manual` isn't in quotes. After the slice, this error message would point users at the deprecated alias, which then prints a deprecation warning. Add it to Task 3.",
+   "location": "packages/core/src/guides/strategies/SubmoduleStrategy.ts:45"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "MCP `notices[]` has no defined place on text results, and `template_preview` is wired in without being mentioned",
+   "description": "- **Text results:** `context_build` and `prompt_get` return `textResult(...)`, not JSON. Task 22 says to \"append `message` to a `notices` array on the tool result without changing the primary payload shape\", but doesn't say where. Options are a non-standard top-level field (MCP clients may drop it) or a second `content` item. Task 23 can't assert a shape that hasn't been chosen.\n- **`template_preview`:** Task 22 puts the call before `createContextPipeline` at ~line 57, which is inside `generateContext()`. That function returns `Promise<string>` and is shared with `template_preview` (line 220). Its return type has to change to carry notices, which affects `template_preview` too. `template_preview` would also start auto-initializing even though it is annotated `readOnlyHint: true`, as `prompt_list` and `prompt_get` are.\n- **Worktrees:** Task 22 doesn't say which `operationPath` to pass for `worktree` calls.\n\nTask 22 should settle all three.",
+   "location": "packages/mcp-server/src/tools/contextTools.ts:26-65"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "New core exports are not added to `guides/index.ts`",
+   "description": "The barrel lists its exports explicitly. Task 1 adds `normalizeGuideMethod` to it, but Tasks 10, 17 and 28 don't say to export `CHECKOUT_STATE_LABELS`, `SubmoduleCheckoutState`, `EnsureCheckoutResult` or `GUIDE_MANAGED_NOTICE`. The CLI (Tasks 24, 28, 29) and the MCP server (Task 22) import these, so they would hit compile errors.",
+   "location": "packages/core/src/guides/index.ts:4-15"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "`resolveStrategy()` without a `configManager`, and the `ConfigKeys` name",
+   "description": "`configManager` is optional in the constructor. Task 5 removes the `'submodule'` literal but doesn't say what happens when there is no config manager: it should read `CONFIG_KEYS['guide.git_strategy'].default`. The exported constant is `CONFIG_KEYS` (`ConfigKeys.ts:17`), not `ConfigKeys` as Tasks 5 and 6 call it.\n\nTask 5's alias report also has to travel through `install()`'s return value, which is the only thing `guidesInstallAction` and `guide_install` see. That means a new `InstallResult` field, which will then appear in `guide_install`'s JSON. Worth stating explicitly.",
+   "location": "packages/core/src/guides/GuideManager.ts:185-197"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "Remediation text can appear twice",
+   "description": "`gitExec` already appends `GUIDE_OFFLINE_REMEDIATION` for network-shaped errors. Task 17 then appends it again on any `init()` failure. Append it only when it isn't already in the message.",
+   "location": "packages/core/src/guides/gitExec.ts:42-50"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "Killed or timed-out auto-init leaves a partial submodule state",
+   "description": "If SIGTERM interrupts `git submodule update --init` (the D10 timeout, or a user's Ctrl-C), a partial `.git/modules/<path>` can be left behind. In the usual case the gitlink still reports `-` and the next read retries. No task checks that the retry succeeds after a killed fetch. This is rare and loses no data.",
+   "location": "unverified"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "Task 32's final criterion depends on a PM review",
+   "description": "\"PM reviews before merge to `main`\" sits inside the task's success criteria. Merging to `main` is legitimately PM-gated, but the task should be complete at \"final commit; suite green\", with the review left out of its done condition.",
+   "location": "unverified"
+  },
+  {
+   "i": 20,
+   "severity": "NOTE",
+   "title": "Documentation targets are not fully specified",
+   "description": "`CHANGELOG.md` has no Unreleased section (it starts at `[0.13.2]`), so Task 31 has to create one. `packages/cli/README.md` and `packages/mcp-server/README.md` also document guide install. Task 30 doesn't say whether they get the strategy section or the managed-directory sentence.",
+   "location": "CHANGELOG.md:16"
+  }
+ ]
+}

@@ -146,6 +146,7 @@ async def test_sdk_duplicate_result_and_tool_messages_are_skipped(
             _make_fake_message("the title", sdk_type="assistant_text"),
             _make_fake_message("Using tool: Bash", sdk_type="tool_use"),
             _make_fake_message("<bash stdout>", sdk_type="tool_result"),
+            _make_fake_message("Rate limit status: allowed", sdk_type="rate_limit_event"),
             _make_fake_message("the title", sdk_type=SDK_RESULT_TYPE),
         ]
     )

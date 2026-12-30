@@ -1,0 +1,1514 @@
+[
+ {
+  "case": "trading-data-307",
+  "run": 3,
+  "title": "External JSON is consumed as `Any` with no schema at the boundary",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 3,
+  "title": "`--slice` accepts any text and goes straight into state-file names",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 1,
+  "title": "Evidence maps every symbol set in the full request history, after the buy",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 2,
+  "title": "A naive resubmit timestamp raises an uncaught `TypeError` in the comparison",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 1,
+  "title": "Comparing a naive `requested_at` with the aware cutover start raises an uncaught TypeError",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 3,
+  "title": "Over-session names are keyed by product, so a bar failure names tick-tier sessions",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 3,
+  "title": "The estimate judge cannot read what `pass --estimate-only --json` prints",
+  "disputed": false,
+  "label": "B1",
+  "reason": "Describes the pass JSON envelope being read at top level instead of phases[purchase].summary, causing KeyError."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 1,
+  "title": "`--slice` is an unvalidated path component",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 2,
+  "title": "Test helpers have wrong or unparameterized type annotations",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 3,
+  "title": "`--estimate` returns BUY for a refused verdict whose reasons are not about ceilings",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Different defect in judge_estimate (estimate-mode verdict/reasons/cap handling), not the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 1,
+  "title": "The full cutover refuses every real estimate, because `estimate_only` is never `allowed`",
+  "disputed": false,
+  "label": "B2",
+  "reason": "Describes judge_estimate requiring verdict allowed while estimate-only reports estimate_only, so buy is unreachable."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 1,
+  "title": "`--estimate` prints BUY and the ceiling command but not the reasons",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 3,
+  "title": "A family with `caught_up = None` passes item 3 silently",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 2,
+  "title": "Strict-pyright errors in the new first-purchase and test code",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 1,
+  "title": "`--estimate` returns BUY before the verdict check, so non-ceiling refusals are reported as buyable",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Different defect in judge_estimate (estimate-mode verdict/reasons/cap handling), not the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 1,
+  "title": "Over-session names are pooled by product across families",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 2,
+  "title": "`--estimate` tells the PM to set ceilings even when the plan's reasons block it",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Different defect in judge_estimate (estimate-mode verdict/reasons/cap handling), not the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 3,
+  "title": "Strict-mode type errors in production and test code (zero-error gate)",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 1,
+  "title": "The printed 30-day cap omits unheld jobs and double-counts counted resubmits",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 3,
+  "title": "Provider holes are never listed, though status counts them against caught up",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 2,
+  "title": "The purchase step can never reach BUY: estimate-only verdicts are refused",
+  "disputed": false,
+  "label": "B2",
+  "reason": "Describes judge_estimate requiring verdict allowed while estimate-only reports estimate_only, so buy is unreachable."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 1,
+  "title": "A family whose caught-up state is unknown lists nothing and fails nothing",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 2,
+  "title": "`--estimate` shows the ceiling figure for the installed release, not for `ref`",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function or issue than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 3,
+  "title": "The bounded minute firing never stops: `mt-run` blocks until the unit exits",
+  "disputed": false,
+  "label": "B3",
+  "reason": "Says mt-run blocks until the unit exits so fire_unit_until cannot stop the firing."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 3,
+  "title": "One session with no bars turns the whole chunk terminal",
+  "disputed": false,
+  "label": "B1",
+  "reason": "Describes a bar-less session making the chunk PARTIAL and being re-requested without converging."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 2,
+  "title": "Sessions with no bars now retry the whole chunk until RETRY_EXHAUSTED",
+  "disputed": false,
+  "label": "B1",
+  "reason": "Describes a bar-less session making the chunk PARTIAL and being re-requested without converging."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 3,
+  "title": "The narration file omits the acceptance numbers",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 1,
+  "title": "The cutover reports CUTOVER COMPLETE when verify crashes or is denied",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 2,
+  "title": "Chunks whose sessions the provider never publishes may be kept forever",
+  "disputed": false,
+  "label": "B1",
+  "reason": "Describes a bar-less session making the chunk PARTIAL and being re-requested without converging."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 1,
+  "title": "Sessions with no provider bars are judged PARTIAL, and the log asserts a cause the code cannot know",
+  "disputed": false,
+  "label": "B1",
+  "reason": "Describes a bar-less session making the chunk PARTIAL and being re-requested without converging."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 1,
+  "title": "The new cagg freshness probe omits the '-infinity' guard the repo documents",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 2,
+  "title": "Continuous-aggregate refresh lookup may never match the cagg view name",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 3,
+  "title": "`mt-run *` runs any `mt` verb as root with production credentials",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 2,
+  "title": "sudoers rule grants root execution of a user-writable script, and `mt-run *` is wider than stated",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 2,
+  "title": "Minute firing is never stopped at the trailing line; `mt-run` blocks until the unit exits",
+  "disputed": false,
+  "label": "B3",
+  "reason": "Says mt-run blocks until the unit exits so fire_unit_until cannot stop the firing."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 3,
+  "title": "Judged-session boundary is computed in the verify connection's timezone",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 1,
+  "title": "New and modified imports break the project's ruff isort (`I`) rule",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 1,
+  "title": "The sudoers rule grants root through a script the operator can edit",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 3,
+  "title": "Cagg freshness probe reads `-infinity` and crashes the verify",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 1,
+  "title": "fire_unit_until waits for the whole unbounded firing, so the #22 stop never happens",
+  "disputed": false,
+  "label": "B3",
+  "reason": "Says mt-run blocks until the unit exits so fire_unit_until cannot stop the firing."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 1,
+  "title": "\"trailing phase complete\" is logged even when the trailing phase aborted",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "trailing-complete log is a different defect in run_minute_cycle (B2 function)"
+ },
+ {
+  "case": "trading-data-921",
+  "run": 3,
+  "title": "Sudoers grants root execution of a script the granted user can rewrite",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 1,
+  "title": "The session judgement counts bars that _bar_to_row will discard",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "bad-priced bars counted as collected is a different defect in the judge as B1"
+ },
+ {
+  "case": "trading-data-921",
+  "run": 2,
+  "title": "Cagg freshness probe re-implements the refresh-job read and drops the `-infinity` guard",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 3,
+  "title": "Root read of the production env file exposes secrets to the operator account",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 1,
+  "title": "Sudoers header claims \"nothing wider\" but the wildcards are unconstrained",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 2,
+  "title": "The acceptance probe cannot clear for a judged session outside the policy's refresh window (unverified against the live policy)",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 3,
+  "title": "A failed or crashed `--verify` is reported as acceptance",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 2,
+  "title": "Sessions missing from `fetch_session_bounds` are dropped silently, and the row can be deleted as SUCCESS",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "judge_chunk_by_sessions silently dropping sessions missing bounds is a different defect in the same function"
+ },
+ {
+  "case": "trading-data-921",
+  "run": 3,
+  "title": "Tail-only chunks with bars revert to PARTIAL, contradicting the \"subsumes\" claim",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "judge_chunk_by_sessions tail-only chunk case is a different defect in the same function as B1"
+ },
+ {
+  "case": "trading-data-921",
+  "run": 2,
+  "title": "Judged-session firing time is computed in the connection's zone, not UTC",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 1,
+  "title": "A DB error in the truncated-day scan can end the whole pass",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "unhandled DB error in truncated-index scan is a different defect in run_minute_cycle (B2 function)"
+ },
+ {
+  "case": "trading-data-921",
+  "run": 1,
+  "title": "The sudoers wildcards and env-file grant are wider than the header claims",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect than the known bugs."
+ },
+ {
+  "case": "trading-data-188",
+  "run": 1,
+  "title": "`TradeRecord.from_row` maps SQL columns by position",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe the inclusive end_period_ts bound in the candle window."
+ },
+ {
+  "case": "trading-data-188",
+  "run": 1,
+  "title": "Narrowing the `bars.py` datetime import may leave names undefined",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe the inclusive end_period_ts bound in the candle window."
+ },
+ {
+  "case": "trading-data-188",
+  "run": 3,
+  "title": "Integration test uses `psycopg.sql` without importing the `sql` submodule",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe the inclusive end_period_ts bound in the candle window."
+ },
+ {
+  "case": "trading-data-188",
+  "run": 3,
+  "title": "`end` at exact midnight is read as end of day",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Different defect in the date-window resolution path, not the inclusive end_period_ts bound."
+ },
+ {
+  "case": "trading-data-188",
+  "run": 1,
+  "title": "Removed and renamed symbols may still have importers",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe the inclusive end_period_ts bound in the candle window."
+ },
+ {
+  "case": "trading-data-188",
+  "run": 3,
+  "title": "`pool._pool` access and a bare `type` likely fail pyright strict",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe the inclusive end_period_ts bound in the candle window."
+ },
+ {
+  "case": "trading-data-188",
+  "run": 2,
+  "title": "Trade rows are mapped by position, so a reorder would be served silently",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe the inclusive end_period_ts bound in the candle window."
+ },
+ {
+  "case": "trading-data-188",
+  "run": 3,
+  "title": "`TradeRecord.from_row` maps by position while candles map by name",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe the inclusive end_period_ts bound in the candle window."
+ },
+ {
+  "case": "trading-data-225",
+  "run": 3,
+  "title": "raw count is not scoped to the shape, so other shapes' rows appear as mismatches",
+  "disputed": false,
+  "label": "B1",
+  "reason": "Says raw_counts counts tick_trade rows without scoping to the product's instruments or units, the same defect as B1."
+ },
+ {
+  "case": "trading-data-225",
+  "run": 3,
+  "title": "\"caught up\" reports yes when the wanted range is unknown",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different defect not about the unscoped raw_counts query."
+ },
+ {
+  "case": "trading-data-225",
+  "run": 1,
+  "title": "Connection and row types are `Any` across the read boundary",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different defect not about the unscoped raw_counts query."
+ },
+ {
+  "case": "trading-data-225",
+  "run": 3,
+  "title": "Calendar outage is documented as exit 4 but only the tick-database error is mapped to storage",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different defect not about the unscoped raw_counts query."
+ },
+ {
+  "case": "trading-data-225",
+  "run": 1,
+  "title": "`raw_counts` is not scoped to the product's current units",
+  "disputed": false,
+  "label": "B1",
+  "reason": "Says raw_counts counts tick_trade rows without scoping to the product's instruments or units, the same defect as B1."
+ },
+ {
+  "case": "trading-data-225",
+  "run": 1,
+  "title": "Unannotated SQL fragments are likely to fail strict pyright",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different defect not about the unscoped raw_counts query."
+ },
+ {
+  "case": "trading-data-225",
+  "run": 3,
+  "title": "coverage reads ledger and raw in separate autocommit statements",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different defect not about the unscoped raw_counts query."
+ },
+ {
+  "case": "trading-data-225",
+  "run": 1,
+  "title": "Calendar constructor failures escape the `TickCalendarError` mapping",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different defect not about the unscoped raw_counts query."
+ },
+ {
+  "case": "trading-data-225",
+  "run": 1,
+  "title": "`_seed` now always passes `provider_record_count`, which may change defaults",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different defect not about the unscoped raw_counts query."
+ },
+ {
+  "case": "trading-data-225",
+  "run": 1,
+  "title": "SQL is built with f-strings, against the project rule",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different defect not about the unscoped raw_counts query."
+ },
+ {
+  "case": "trading-data-225",
+  "run": 2,
+  "title": "Raw count is not scoped to the product's shape",
+  "disputed": false,
+  "label": "B1",
+  "reason": "Says raw_counts counts tick_trade rows without scoping to the product's instruments or units, the same defect as B1."
+ },
+ {
+  "case": "trading-data-225",
+  "run": 1,
+  "title": "\"Caught up\" reports yes when no wanted range was evaluated",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different defect not about the unscoped raw_counts query."
+ },
+ {
+  "case": "trading-data-225",
+  "run": 2,
+  "title": "\"Caught up: yes\" when the wanted range has no computable end",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different defect not about the unscoped raw_counts query."
+ },
+ {
+  "case": "trading-data-225",
+  "run": 1,
+  "title": "Coverage's raw-count proof reads in separate autocommit statements",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different defect not about the unscoped raw_counts query."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 2,
+  "title": "The production cron comparison runs after the cron file is installed",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect, not the b2_lifecycle.sh stderr merge."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 3,
+  "title": "The arm file is created before the offsite check",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect, not the b2_lifecycle.sh stderr merge."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 3,
+  "title": "The report is not written when a step raises anything other than StepFailed or CalledProcessError",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect, not the b2_lifecycle.sh stderr merge."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 1,
+  "title": "rclone's stderr is merged into the JSON that jq validates",
+  "disputed": false,
+  "label": "B1",
+  "reason": "Names b2_lifecycle.sh rclone 2>&1 merging stderr into the JSON that jq parses, the known defect."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 1,
+  "title": "The arm gate accepts an unarmed weekly run that never reaches the final check",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect, not the b2_lifecycle.sh stderr merge."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 3,
+  "title": "`run_lib` now names `env` instead of `pg_settings.sh` in failure reports",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect, not the b2_lifecycle.sh stderr merge."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 3,
+  "title": "Weekly step cannot be re-run after a failure that follows its base backup",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect, not the b2_lifecycle.sh stderr merge."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 2,
+  "title": "step_production indexes the last line of backup-health.log with no existence or emptiness guard",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect, not the b2_lifecycle.sh stderr merge."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 2,
+  "title": "Unexpected exceptions skip the run report the cutover promises",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect, not the b2_lifecycle.sh stderr merge."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 1,
+  "title": "The cutover can crash before it writes its report",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect, not the b2_lifecycle.sh stderr merge."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 3,
+  "title": "The production-lines check runs after /etc/cron.d has been rewritten",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect, not the b2_lifecycle.sh stderr merge."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 2,
+  "title": "f-string SQL in the tick lock check",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect, not the b2_lifecycle.sh stderr merge."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 3,
+  "title": "The report goes into a git-tracked notes directory without the secret scan the sibling script applies",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect, not the b2_lifecycle.sh stderr merge."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 1,
+  "title": "Check-mode allow-list accepts any non-OK status on every 17/tick item",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different file or defect, not the b2_lifecycle.sh stderr merge."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 1,
+  "title": "A store or shape error is re-raised without a log record",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Missing logger.exception on the re-raise branch inside _tick_project, a different defect."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 2,
+  "title": "Only the first fault of each kind is stored, and the Runner logs none of them",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Different defect in a different function than the known bugs."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 1,
+  "title": "A non-UTF-8 `cf` or `sq` output escapes the probe and poll code",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Different defect in a different function than the known bugs."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 2,
+  "title": "Exit code 2 from any `sq run` stops every project",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Different defect in a different function than the known bugs."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 3,
+  "title": "The Runner re-raises store and shape errors without logging",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Missing logger.exception on the re-raise branch inside _tick_project, a different defect."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 3,
+  "title": "An open escalation keeps the first fault's payload",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Different defect in a different function than the known bugs."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 2,
+  "title": "A node already blocked for another reason loses this run's failure block",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Different defect in a different function than the known bugs."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 1,
+  "title": "One project's observation wipes the poll state of every other project",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Different defect in a different function than the known bugs."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 3,
+  "title": "Exit code 2 from `sq run` is treated as a missing flag and stops every project",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Different defect in a different function than the known bugs."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 2,
+  "title": "A re-raise path skips the ERROR log the project rule requires",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Missing logger.exception on the re-raise branch inside _tick_project, a different defect."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 2,
+  "title": "A project that always cuts off starves every project after it",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Different defect in a different function than the known bugs."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 1,
+  "title": "Any exit code 2 is treated as a missing `--run-id`, so one bad node stops the whole process",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Different defect in a different function than the known bugs."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 3,
+  "title": "Shared poll state is pruned by each project's observe call",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Different defect in a different function than the known bugs."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 1,
+  "title": "A non-OSError from `Popen` leaves an untracked entry that is later recorded as \"vanished\"",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Different defect in a different function than the known bugs."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 2,
+  "title": "Mount-time sizing uses the border box, but the observer reports the content box",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Different defect inside useChartProvider, the same function as B1."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 3,
+  "title": "A failed create logs a second, misleading \"teardown failed\" error",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Different defect inside useChartProvider, the same function as B1."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 2,
+  "title": "The Context range is not applied when the first series is added",
+  "disputed": false,
+  "label": "B1",
+  "reason": "Describes the range effect not re-running because seriesCountRef is a ref missing from deps."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 3,
+  "title": "`error` keeps the latest failure, but the contract says the first",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Different defect inside useChartProvider, the same function as B1."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 3,
+  "title": "Facade subscriptions escape teardown and the error funnel",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Different file/function from the known bug."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 1,
+  "title": "Visible range is never applied when the first series is added after mount",
+  "disputed": false,
+  "label": "B1",
+  "reason": "Describes the range effect not re-running because seriesCountRef is a ref missing from deps."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 3,
+  "title": "`hexToRgba` silently produces `NaN` channels for any non-hex token value",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Different file/function from the known bug."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 3,
+  "title": "Calls made before mount are dropped with no signal",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Different defect inside useChartProvider, the same function as B1."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 2,
+  "title": "`error` keeps the last failure, but its doc says the first",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Different defect inside useChartProvider, the same function as B1."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 3,
+  "title": "Visible range is never applied when the first series is added",
+  "disputed": false,
+  "label": "B1",
+  "reason": "Describes the range effect not re-running because seriesCountRef is a ref missing from deps."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 1,
+  "title": "`error` is documented as the first failure, but the funnel keeps the latest",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Different defect inside useChartProvider, the same function as B1."
+ },
+ {
+  "case": "squadron-932",
+  "run": 3,
+  "title": "Idle-timeout config accepts 0 and negative values",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function, file or topic than the known bug."
+ },
+ {
+  "case": "squadron-932",
+  "run": 2,
+  "title": "`set_model` bypasses the unusable-session guard; the batch test passes only because its fake accepts the call",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function, file or topic than the known bug."
+ },
+ {
+  "case": "squadron-932",
+  "run": 2,
+  "title": "The blanket `except Exception` in `_stop_background` is outside the permitted forms",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function, file or topic than the known bug."
+ },
+ {
+  "case": "squadron-932",
+  "run": 1,
+  "title": "`pipeline.background_idle_timeout_s` accepts zero and negative values",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function, file or topic than the known bug."
+ },
+ {
+  "case": "squadron-932",
+  "run": 3,
+  "title": "set_model is not guarded after a failed reconnect",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function, file or topic than the known bug."
+ },
+ {
+  "case": "squadron-932",
+  "run": 3,
+  "title": "Prompt-only compact bypasses the settings policy",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function, file or topic than the known bug."
+ },
+ {
+  "case": "squadron-932",
+  "run": 2,
+  "title": "Test helpers annotated `-> object` defeat typing and force dozens of ignores",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function, file or topic than the known bug."
+ },
+ {
+  "case": "squadron-932",
+  "run": 1,
+  "title": "`set_model` skips the unusable-session guard",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function, file or topic than the known bug."
+ },
+ {
+  "case": "squadron-932",
+  "run": 1,
+  "title": "The stopped-agent count includes failed stops",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function, file or topic than the known bug."
+ },
+ {
+  "case": "squadron-932",
+  "run": 2,
+  "title": "A dispatch can block for the full idle timeout after its last background agent finishes without a follow-up result",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Dispatch blocking after the ledger drains is the opposite failure in the same wait logic of _collect_turns."
+ },
+ {
+  "case": "squadron-932",
+  "run": 1,
+  "title": "A prompt answered inside an injected turn is discarded, and the dispatch blocks",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Injected-turn result discarded in _collect_turns, a different defect from the ledger clearing early."
+ },
+ {
+  "case": "squadron-932",
+  "run": 1,
+  "title": "Error results on non-own turns fail the current dispatch",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function, file or topic than the known bug."
+ },
+ {
+  "case": "squadron-932",
+  "run": 2,
+  "title": "A strict-mode `pyright: ignore` hides a real type mismatch in `src`",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function, file or topic than the known bug."
+ },
+ {
+  "case": "squadron-932",
+  "run": 2,
+  "title": "`pipeline.background_idle_timeout_s` accepts zero and negative values",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Concerns a different function, file or topic than the known bug."
+ },
+ {
+  "case": "squadron-175",
+  "run": 2,
+  "title": "A failed review's cost lookup can mask the original provider error",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "Loop steps persist only the final round's usage; earlier rounds never reach run state",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 1,
+  "title": "Compact drops failed-call spend and mislabels a subscription alias's cost",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 2,
+  "title": "Expected pipeline review failure is logged with a traceback and mislabeled",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 2,
+  "title": "Findings-addressed judge spend is never recorded",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "Missing usage capture is handled differently across LLM actions",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 2,
+  "title": "Malformed `costBasis` frontmatter crashes the whole reviews report",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 2,
+  "title": "A provider failure no longer stops a split review's part loop",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 2,
+  "title": "A result error may be counted twice in the session's telemetry",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Alleges double-counting of an error result in the session path (code raises before collect, so none), not the cumulative total_cost_usd being recorded as per-step cost."
+ },
+ {
+  "case": "squadron-175",
+  "run": 2,
+  "title": "Split-review usage record keeps only the first part's spend",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 2,
+  "title": "Compact drops the spend of a failed compact",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "Small costs are written as `1e-05` into frontmatter and read back as text",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 1,
+  "title": "Changed lines exceed the 88-column limit that the ruff E rules enforce",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 2,
+  "title": "One unreadable review artifact aborts `sq stats reviews`",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "The review path bypasses the run's pricing-warning dedupe",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 1,
+  "title": "A provider failure in a split review keeps running parts and surfaces a TypeError",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 2,
+  "title": "Pricing-warning dedupe is bypassed in the review client, and failures price twice",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 2,
+  "title": "A failed recovery turn drops the first turn's spend from the failure record",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 1,
+  "title": "Multi-part review records only the first part's usage",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 1,
+  "title": "A named provider failure in review now logs a traceback and returns instead of raising",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "A provider failure in one part no longer stops a split review, and the fold masks the error",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "Named ProviderError failure in review is logged with a traceback",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "A failed compact drops the spend of its summary capture",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "ProviderError clause moved above ModelResolutionError clauses in DispatchAction.execute",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 2,
+  "title": "Compact's usage record has no alias, so subscription cost is mislabeled",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 2,
+  "title": "Usage data is hand-validated where the project rule asks for Pydantic",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "Import of `field` used in DispatchTurns is not shown",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 2,
+  "title": "`effort_for_session` is annotated `-> None` but treated as an effort value",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "Frontmatter `costBasis` membership test can raise TypeError",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 2,
+  "title": "Small costs are written as `5e-05`, which PyYAML reads back as a string",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "Fan-out branch usage is dropped at the fan-in reducer",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 1,
+  "title": "Findings-addressed gate judge spend is never recorded",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "Split-review usage: `fold_review_parts` keeps only the first part's usage record",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 1,
+  "title": "Pricing warnings are not once per run for reviews, and failed reviews are priced twice",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-175",
+  "run": 1,
+  "title": "Fan-out branch spend is dropped before it reaches run state",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe ResultMessage.total_cost_usd being a running session total recorded as a step cost in fold_result/_fold_result/usage.py."
+ },
+ {
+  "case": "squadron-197",
+  "run": 3,
+  "title": "A failed report write leaves its temp file behind",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 3,
+  "title": "Item resume rejects every designed slice in a slices-plan batch",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Different defect in _select_item (slices-plan re-selection of designed slices)."
+ },
+ {
+  "case": "squadron-197",
+  "run": 3,
+  "title": "Exceptions outside the expected set escape `resume_item`, which breaks the documented exit codes",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 1,
+  "title": "report.json is written second, so a failed write leaves report.md and report.json disagreeing",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 2,
+  "title": "A lone-item resume and the batch disagree on whether a deferred dependency blocks",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Deferred-dependency rule mismatch in _open_dependencies, not the unchecked-boxes merged-slice defect."
+ },
+ {
+  "case": "squadron-197",
+  "run": 2,
+  "title": "Pipeline-load and state-read failures are reported as report-write failures",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 1,
+  "title": "Non-git halts leave unreached items out of report.json, so `--item` cannot reach them",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 1,
+  "title": "report.json loading trusts casts, and a non-object item escapes as AttributeError",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 1,
+  "title": "The report JSON filename is rebuilt by hand in `item_resume`, duplicating `BatchReport.json_path`",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 2,
+  "title": "Failed report writes leave hidden temp files in the runs directory",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 3,
+  "title": "`BatchReport.load` lets a non-object item escape as `AttributeError`",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 1,
+  "title": "A failed atomic write leaves its temp file behind",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 2,
+  "title": "A batch body with `on_exhaust: skip` passes an item whose review never met the threshold",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 1,
+  "title": "Failures outside the refusal set escape `resume_item` as tracebacks and exit 1",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 2,
+  "title": "An item resume writes into the batch's run state, so a later plain resume can skip not-run items",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 3,
+  "title": "The run-lock classifier does not recurse into `fan_out` bodies",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 3,
+  "title": "`definition` may be unbound on the `--resume` branches of `run()`",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 2,
+  "title": "`BatchReport.load` lets non-object items escape as `AttributeError`",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 2,
+  "title": "`list_tasks` requires `completed` and `total` on every entry",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 1,
+  "title": "An exhausted loop under `on_exhaust: skip` is recorded as PASSED",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 2,
+  "title": "Unexpected exceptions exit 1, which the contract defines as FLAGGED",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 1,
+  "title": "`list_tasks` now requires `completed` and `total`, which breaks an existing source",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 2,
+  "title": "Steps after the `each` step run again during an item resume",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 3,
+  "title": "Item resume overwrites the batch run's saved status and appends to its step history",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 3,
+  "title": "Trailing steps after `each` run again on every item resume",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ },
+ {
+  "case": "squadron-197",
+  "run": 3,
+  "title": "`list_tasks` now requires `completed` and `total` without schema validation",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Does not describe merged-with-unchecked-boxes slices read as open by cf in the named functions."
+ }
+]

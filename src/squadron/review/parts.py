@@ -8,6 +8,7 @@ so the artifacts they write and the verdict they report cannot drift apart.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -16,10 +17,14 @@ from squadron.review.models import Verdict
 #: Fold order, best to worst. UNKNOWN outranks PASS and CONCERNS: a part nobody
 #: could read must never let the whole review pass. FAIL outranks UNKNOWN: a
 #: definite FAIL must not hide behind an unreadable part (#176).
-_VERDICT_RANK: dict[Verdict, int] = {
+VERDICT_RANK: dict[Verdict, int] = {
     verdict: rank
     for rank, verdict in enumerate((Verdict.PASS, Verdict.CONCERNS, Verdict.UNKNOWN, Verdict.FAIL))
 }
+
+
+_PART_PREFIX = "part-"
+_PART_ENDING = re.compile(rf"\.{_PART_PREFIX}\d+$")
 
 
 @dataclass(frozen=True)
@@ -43,12 +48,17 @@ def review_parts(input_paths: list[str]) -> list[ReviewPart]:
         raise ValueError("review_parts: no input paths to review")
     if len(input_paths) == 1:
         return [ReviewPart(input_paths[0], None)]
-    return [ReviewPart(path, f"part-{index}") for index, path in enumerate(input_paths, 1)]
+    return [ReviewPart(path, f"{_PART_PREFIX}{index}") for index, path in enumerate(input_paths, 1)]
 
 
 def part_stem(stem: str, name_suffix: str | None) -> str:
     """The artifact stem one part saves under: ``stem`` or ``stem.part-N``."""
     return f"{stem}.{name_suffix}" if name_suffix else stem
+
+
+def unsplit_stem(stem: str) -> str:
+    """``stem`` without its ``.part-N`` ending; the same for every part of one review."""
+    return _PART_ENDING.sub("", stem)
 
 
 def review_stems(stem: str, input_paths: list[str]) -> list[str]:
@@ -74,7 +84,7 @@ def worst_verdict(verdicts: Iterable[str]) -> str:
     worst: str | None = None
     worst_rank = -1
     for value in verdicts:
-        rank = _VERDICT_RANK[Verdict(value)]  # Verdict() raises on an unknown value
+        rank = VERDICT_RANK[Verdict(value)]  # Verdict() raises on an unknown value
         if rank > worst_rank:
             worst, worst_rank = value, rank
     if worst is None:

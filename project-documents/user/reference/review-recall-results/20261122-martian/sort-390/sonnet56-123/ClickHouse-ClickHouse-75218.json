@@ -1,0 +1,16 @@
+{
+ "case": "ClickHouse-ClickHouse-75218",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "True that line 76 uses `assert` while the other three use `chassert`, but `IdentifierView::popLast` used `assert` before this change too, so its behavior is no worse. It is only a consistency gap in a debug check that matters only if a caller already passes an oversized count."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.0451097,
+ "raw_output": "F1: SKIP \u2014 True that line 76 uses `assert` while the other three use `chassert`, but `IdentifierView::popLast` used `assert` before this change too, so its behavior is no worse. It is only a consistency gap in a debug check that matters only if a caller already passes an oversized count."
+}

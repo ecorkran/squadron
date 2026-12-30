@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from squadron.review.git_utils import run_git
-from squadron.stats.git_history import GitHistory, GitHistoryError
+from squadron.stats.git_history import GitHistory, GitHistoryError, load_history
 from tests.stats.repo_support import CountingRunner, StatsRepo
 
 _T1 = "2026-10-01T10:00:00+00:00"
@@ -142,3 +142,12 @@ def test_show_returns_text_and_warns_when_git_cannot_produce_it(
     with caplog.at_level(logging.WARNING, logger="squadron.stats.git_history"):
         assert history.show(tip.sha, "no/such/file.md") is None
     assert any("no/such/file.md" in r.getMessage() for r in caplog.records)
+
+
+def test_load_history_reads_the_repository_it_is_given(slice_repo: StatsRepo) -> None:
+    assert load_history(slice_repo.root).branch_tip(176) is not None
+
+
+def test_load_history_outside_a_repository(tmp_path: Path) -> None:
+    with pytest.raises(GitHistoryError):
+        load_history(tmp_path)

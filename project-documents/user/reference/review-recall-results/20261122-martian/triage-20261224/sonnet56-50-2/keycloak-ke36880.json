@@ -1,0 +1,55 @@
+{
+ "case": "keycloak-ke36880",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "True: with V2, a delegated admin holding all-clients `map-roles` (plus `map-roles` on a user) gets `true` from `RolePermissions.java:308` without `checkAdminRoles`, so they can assign `realm-management/realm-admin`. The composite path and `configure`/`manage` on the admin clients are exposed the same way; V2 is experimental, but this is privilege escalation."
+  ],
+  "1": [
+   "BLOCK",
+   "True: `canView()` now includes the all-clients `VIEW` grant and short-circuits both `canView(client)` and the `ClientsResource` listing, so an explicit per-client deny is never evaluated. An admin with V2 enabled can see, in full, a client they were specifically denied."
+  ],
+  "2": [
+   "FIX",
+   "True: per-client resources have no type, so once a client has any permission of its own, all-clients grants for other scopes stop applying to it and legitimate delegated admins get 403. It fails closed, mirrors the users precedence pattern, and is reached only with experimental V2."
+  ],
+  "3": [
+   "FIX",
+   "With V2, after admin permissions are disabled or on a realm initialized before this change, `getResourceTypeResource` returns `null` and `findByResource` dereferences it, giving a 500 instead of a 403 for delegated admins. `hasPermission(String)` also ignores the enabled flag, so all-clients grants keep applying after disabling."
+  ],
+  "4": [
+   "FIX",
+   "True: with V2, deleting a client leaves its new per-client resource (named by client ID) and attached permissions orphaned, because the listener now runs only for V1. The cleanup needs a V2 implementation, since just removing the guard would throw."
+  ],
+  "5": [
+   "FIX",
+   "With `token-exchange` and V2 both enabled, a legacy exchange to another audience now hits `UnsupportedOperationException` and returns a 500. It should return `false` and give a clean 403."
+  ],
+  "6": [
+   "SKIP",
+   "The method is wrong for V2, but its only caller reaches it only when V1 `ADMIN_FINE_GRAINED_AUTHZ` is enabled, which excludes `ClientPermissionsV2`, so there is no current behavior effect."
+  ],
+  "7": [
+   "SKIP",
+   "Unused code and duplicated loops have no behavior effect."
+  ],
+  "8": [
+   "SKIP",
+   "This is only missing test coverage; the underlying defects are covered by the findings above."
+  ]
+ },
+ "cost_usd": 0.46267749999999996,
+ "raw_output": "F1: BLOCK \u2014 True: with V2, a delegated admin holding all-clients `map-roles` (plus `map-roles` on a user) gets `true` from `RolePermissions.java:308` without `checkAdminRoles`, so they can assign `realm-management/realm-admin`. The composite path and `configure`/`manage` on the admin clients are exposed the same way; V2 is experimental, but this is privilege escalation.\nF2: BLOCK \u2014 True: `canView()` now includes the all-clients `VIEW` grant and short-circuits both `canView(client)` and the `ClientsResource` listing, so an explicit per-client deny is never evaluated. An admin with V2 enabled can see, in full, a client they were specifically denied.\nF3: FIX \u2014 True: per-client resources have no type, so once a client has any permission of its own, all-clients grants for other scopes stop applying to it and legitimate delegated admins get 403. It fails closed, mirrors the users precedence pattern, and is reached only with experimental V2.\nF4: FIX \u2014 With V2, after admin permissions are disabled or on a realm initialized before this change, `getResourceTypeResource` returns `null` and `findByResource` dereferences it, giving a 500 instead of a 403 for delegated admins. `hasPermission(String)` also ignores the enabled flag, so all-clients grants keep applying after disabling.\nF5: FIX \u2014 True: with V2, deleting a client leaves its new per-client resource (named by client ID) and attached permissions orphaned, because the listener now runs only for V1. The cleanup needs a V2 implementation, since just removing the guard would throw.\nF6: FIX \u2014 With `token-exchange` and V2 both enabled, a legacy exchange to another audience now hits `UnsupportedOperationException` and returns a 500. It should return `false` and give a clean 403.\nF7: SKIP \u2014 The method is wrong for V2, but its only caller reaches it only when V1 `ADMIN_FINE_GRAINED_AUTHZ` is enabled, which excludes `ClientPermissionsV2`, so there is no current behavior effect.\nF8: SKIP \u2014 Unused code and duplicated loops have no behavior effect.\nF9: SKIP \u2014 This is only missing test coverage; the underlying defects are covered by the findings above."
+}

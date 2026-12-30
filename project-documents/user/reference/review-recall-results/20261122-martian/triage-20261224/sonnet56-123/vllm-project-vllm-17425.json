@@ -1,0 +1,20 @@
+{
+ "case": "vllm-project-vllm-17425",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `_get_mm_num_tokens` returns a dict, which the `@lru_cache`d `_print_warning_once` cannot hash, so `TypeError` is raised at `profiling.py:217` and `:242`. This happens on the V0 engine (explicit `VLLM_USE_V1=0` or V0 fallback) when the dummy multimodal prompt exceeds `seq_len`, and for the encoder branch only without `pad_dummy_encoder_prompt`; profiling then crashes where it used to log a warning (pass `str(...)` at both sites)."
+  ],
+  "1": [
+   "SKIP",
+   "This is only a request for missing tests, with no behavior effect of its own; the crash it would have caught is covered by F1."
+  ]
+ },
+ "cost_usd": 0.077872,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `_get_mm_num_tokens` returns a dict, which the `@lru_cache`d `_print_warning_once` cannot hash, so `TypeError` is raised at `profiling.py:217` and `:242`. This happens on the V0 engine (explicit `VLLM_USE_V1=0` or V0 fallback) when the dummy multimodal prompt exceeds `seq_len`, and for the encoder branch only without `pad_dummy_encoder_prompt`; profiling then crashes where it used to log a warning (pass `str(...)` at both sites).\nF2: SKIP \u2014 This is only a request for missing tests, with no behavior effect of its own; the crash it would have caught is covered by F1."
+}

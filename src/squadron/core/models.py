@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Final
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -87,11 +87,24 @@ class AgentConfig(BaseModel):
     # caller (slice 382, design D1).
     convention_root: str | None = None
     setting_sources: list[str] | None = None  # SDK agents: e.g. ["project"]
+    # SDK agents: inline settings JSON passed as `--settings` (pipeline.claude_settings).
+    claude_settings: str | None = None
+    # Reviews: the agent reads nothing outside `cwd`. The text it reviews can come from a
+    # stranger and ask for a private file, and the reply may be published. Squadron's own
+    # read tools (API agents) never leave it; SDK and Codex agents need to be told. It does
+    # not limit an approved `bash`; the review client warns about one.
+    reads_only_cwd: bool = False
     # SDK agents: True only on pipeline paths (pipeline.auto_memory)
     auto_memory: bool = False
     # SDK and API agents: tool whitelist. Note the vocabularies differ — SDK names
     # (e.g. "Read") vs. squadron registry names — see slice-262 decision D1.
     allowed_tools: list[str] | None = None
+    # SDK agents: canonical tools offered beside allowed_tools but not pre-approved, so
+    # permission_mode decides each call (957 D7). Needs allowed_tools to be set.
+    unapproved_tools: list[str] = Field(default_factory=list)
+    # SDK agents: a JSON schema. Set, the prompt is a slash command whose subagent gives the
+    # answer, and the agent reads that answer in place of the reply's text (957 D3).
+    command_output_schema: dict[str, Any] | None = None
     # Set for phase-step and revise dispatches, which must produce a file (D1, slice 945).
     requires_writes: bool = False
     # Why allowed_tools was emptied by the slice 266 capability gate, or None if it was
@@ -130,7 +143,7 @@ def describe_system_prompt(config: AgentConfig) -> SystemPromptMode:
 
 SETTING_SOURCES_NON_SDK = "n/a (non-SDK)"
 SETTING_SOURCES_NONE = "none"
-# Only `sq serve` agents can still reach the SDK with None (slice 932 D10).
+# A caller that leaves setting_sources unset reaches the SDK with None (slice 932 D10).
 SETTING_SOURCES_CLI_DEFAULT = "cli default"
 
 
@@ -203,6 +216,14 @@ RATE_LIMIT_EVENT_TYPE = "rate_limit_event"
 # previously scattered string literals).
 TOOL_USE_TYPE = "tool_use"
 TOOL_RESULT_TYPE = "tool_result"
+
+# Translated SDK messages that are not response prose. ResultMessage duplicates the
+# assistant text as its ``result`` field; tool_use/tool_result narrate tool calls; an
+# informational rate-limit event is a usage-meter notice. A consumer that joins a reply's
+# text skips all four.
+NON_PROSE_SDK_TYPES: Final = frozenset(
+    {SDK_RESULT_TYPE, TOOL_USE_TYPE, TOOL_RESULT_TYPE, RATE_LIMIT_EVENT_TYPE}
+)
 
 
 class TopologyConfig(BaseModel):

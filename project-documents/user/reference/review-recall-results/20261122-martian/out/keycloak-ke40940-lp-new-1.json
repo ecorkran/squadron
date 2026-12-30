@@ -1,0 +1,226 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`getSubGroupsCount` now returns null, violating the SPI contract",
+      "description": "`GroupModel.getSubGroupsCount()` is documented as \"Never returns `null`\" (server-spi/src/main/java/org/keycloak/models/GroupModel.java:293-297). The JPA adapter always returns a count from a query, so this infinispan adapter is now the only implementation that can return null. The null goes into `GroupUtils.populateSubGroupCount` (services/src/main/java/org/keycloak/utils/GroupUtils.java:90), where it is stored as a null `subGroupCount` for a group that was in the listing. The same \"delegate missing\" condition in `isUpdated()` throws `IllegalStateException(\"Not found in database\")`, so the class already has a convention. Either document null as the \"group vanished\" signal and have consumers handle it, or follow the contract and the class's existing convention.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"`getSubGroupsCount` now returns null for a missing model instead of failing\" (model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:274-276)\n\nThe change replaces `getGroupModel().getSubGroupsCount()` with `modelSupplier.get()` and returns `null` when the supplier yields nothing. Two things need checking. The diff does not show that `modelSupplier` is a field of `GroupAdapter`; if it is not, this will not compile. Also, a `Long` getter that silently returns `null` may break callers that unbox the value. The previous code would have thrown an NPE. Neither the caller contract nor the field declaration is visible in the diff, so this is unverified.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:275",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Reader thread is never joined, so the assertion can pass before the reader has checked for errors",
+      "description": "The test starts a reader thread that loops `groups(null, 0, Integer.MAX_VALUE, true)` until `deletedAll` is set. It then sets `deletedAll` to true and immediately runs `assertThat(caughtExceptions, Matchers.empty())`. The thread is never joined, and the reader may still be mid-call when the assertion runs. Any exception raised after that point is never checked, and the assertion can pass with an empty list even though reads were failing. Joining the thread before asserting would make the check reliable.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java#createMultiDeleteMultiReadMulti",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Removed helper `groupMatchesSearchOrIsPathElement` may still be referenced in `GroupUtils`",
+      "description": "The diff deletes the private static method `groupMatchesSearchOrIsPathElement`, but the hunk does not show the rest of the file. If any remaining method in `GroupUtils` still calls it, the file will not compile. The `StringUtil` import may also be unused after this removal. This is unverified because the rest of the file is not in the diff.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/utils/GroupUtils.java:101",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The new test has naming, whitespace and style drift",
+      "description": "- `createMultiDeleteMultiReadMulti` does not describe the behaviour and does not follow the `test\u2026` naming used in the class, for example `testClientRemoveWithClientRoleGroupMapping`.\n- The list variable `groupUuuids` has a triple \"u\" typo. It is used at lines 121, 129 and 152.\n- Line 117 is a whitespace-only line.\n- Line 157 uses qualified `Matchers.empty()`, while the rest of the file uses static imports from `org.hamcrest.Matchers`.\n- No comment links the test to the bug it guards. Neighbouring tests cite their issue, for example `// KEYCLOAK-2716` at line 160.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:117-121",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "The `@Override` on `CachedGroup.getRealm` is correct",
+      "description": "`InRealm` declares `String getRealm()` (model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/InRealm.java:8), so the annotation compiles and is accurate. There is no behaviour change.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedGroup.java:61",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "The removed `GroupUtils` helper was dead code",
+      "description": "A repository-wide search finds no remaining callers of the deleted `groupMatchesSearchOrIsPathElement`. The only other method with that name is a separate three-argument method in server-spi-private's `ModelToRepresentation.java:209`, which is unaffected. The remaining imports in `GroupUtils.java` are still used.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/utils/GroupUtils.java",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Misspelled local variable `groupUuuids` in the new test",
+      "description": "The list is declared and used as `groupUuuids` (three u's). The name is consistent across its uses, so this is cosmetic, but it should be spelled `groupUuids` to match the `groupUuid` loop variable.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java#createMultiDeleteMultiReadMulti",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "CONCERN",
+      "title": "The same unguarded delegate dereference remains in sibling methods",
+      "description": "The race this change fixes still applies to three other methods. `getSubGroupsStream(search, firstResult, maxResults)` (line 256), `getSubGroupsStream(firstResult, maxResults)` (line 262) and `getSubGroupsStream(search, exact, firstResult, maxResults)` (line 268) each call `modelSupplier.get().getSubGroupsStream(...)` with no null check. If the delegate has been deleted, they still throw an NPE. Guard all four the same way, or document why only one needs it.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:256",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`getSubGroupsCount` now returns null, violating the SPI contract",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:275",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Reader thread is never joined, so the assertion can pass before the reader has checked for errors",
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java#createMultiDeleteMultiReadMulti",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Removed helper `groupMatchesSearchOrIsPathElement` may still be referenced in `GroupUtils`",
+      "location": "services/src/main/java/org/keycloak/utils/GroupUtils.java:101",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "The new test has naming, whitespace and style drift",
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:117-121",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The `@Override` on `CachedGroup.getRealm` is correct",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedGroup.java:61",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "The removed `GroupUtils` helper was dead code",
+      "location": "services/src/main/java/org/keycloak/utils/GroupUtils.java",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Misspelled local variable `groupUuuids` in the new test",
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java#createMultiDeleteMultiReadMulti",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "7fdb3b9b6b815577e65cb19ce2f2646e9a688e7a...HEAD"
+  },
+  "timestamp": "2026-12-15T09:11:59.844127",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 18,
+  "injected": [],
+  "files_read": [
+    "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java",
+    "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedGroup.java",
+    "services/src/main/java/org/keycloak/utils/GroupUtils.java",
+    "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java",
+    "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/LazyModel.java",
+    "server-spi/src/main/java/org/keycloak/models/GroupModel.java",
+    "model/jpa/src/main/java/org/keycloak/models/jpa/GroupAdapter.java",
+    "integration/admin-client/src/main/java/org/keycloak/admin/client/resource/GroupsResource.java"
+  ],
+  "searches": [
+    "grep groupMatchesSearchOrIsPathElement in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940",
+    "grep getSubGroupsCount\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940",
+    "grep class LazyModel|interface InRealm|String getRealm\\(\\) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940/model",
+    "grep setSubGroupCount|getSubGroupCount in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940",
+    "grep populateGroupHierarchyFromSubGroups\\(|populateSubGroupCount\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940/services/src/main/java",
+    "grep public .* groups\\(|subGroupsCount in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940/services/src/main/java/org/keycloak/services/resources/admin/GroupsResource.java",
+    "grep groups\\(@QueryParam|void remove\\(\\)|Response remove\\(\\)|subGroupsCount in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940/core/src/main/java/org/keycloak/admin/client/resource",
+    "grep void remove\\(\\)|Response remove\\(\\) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940",
+    "grep groups\\(@QueryParam|groups\\(String search|subGroupsCount in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940/integration/admin-client/src/main/java/org/keycloak/admin/client/resource"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 21,
+  "prompt_tokens": 271624,
+  "cached_tokens": 221168,
+  "cache_write_tokens": 50436,
+  "completion_tokens": 28165,
+  "reasoning_tokens": null,
+  "duration_seconds": 129.94347879197448,
+  "cost_usd": 0.02720948,
+  "cost_basis": null
+}

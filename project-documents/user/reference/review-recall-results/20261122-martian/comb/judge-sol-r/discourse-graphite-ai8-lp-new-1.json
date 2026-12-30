@@ -1,0 +1,70 @@
+{
+ "case": "discourse-graphite-ai8",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7,
+  "F9": 8
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "With 100 members and a limit of 50, the admin pager reports three pages and lets Next request the empty page at offset 100."
+  ],
+  "F2": [
+   "KEEP",
+   "The public Members tab fetches one 50-member page and offers no way to see the rest."
+  ],
+  "F3": [
+   "KEEP",
+   "The input stays populated after success, and resubmitting an existing member attempts a duplicate insert against the unique membership index."
+  ],
+  "F4": [
+   "KEEP",
+   "Rails 4.1.8 deletes the join rows directly on this association path without decrementing the group\u2019s `user_count` counter cache."
+  ],
+  "F5": [
+   "KEEP",
+   "Add Members is the first submit button for an existing manual group, so pressing Enter in the name field can trigger it instead of Save."
+  ],
+  "F6": [
+   "KEEP",
+   "These actions provide no user-facing error handling, and a failed paging request leaves the offset changed while the old rows remain visible."
+  ],
+  "F7": [
+   "DROP",
+   "Ember supports the inline `each item in collection itemView=...` syntax, which the topic list and share templates also use."
+  ],
+  "F8": [
+   "DROP",
+   "The named `each` binds the row as `member` without replacing the group context, so `automatic` still refers to the group."
+  ],
+  "F9": [
+   "DROP",
+   "Rails 4.1.8 association `delete` resolves integer IDs to records before checking their type."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  9,
+  10,
+  11,
+  12,
+  13
+ ],
+ "cost_usd": 0.1182834
+}

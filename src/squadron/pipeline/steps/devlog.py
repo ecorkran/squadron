@@ -7,6 +7,7 @@ from squadron.pipeline.models import StepConfig, ValidationError
 from squadron.pipeline.steps import StepTypeName, register_step_type
 
 _VALID_MODES = ("auto", "explicit")
+_KNOWN_KEYS = frozenset({"mode", "content", SLICE_PARAM})
 
 
 class DevlogStepType:
@@ -15,6 +16,10 @@ class DevlogStepType:
     @property
     def step_type(self) -> str:
         return StepTypeName.DEVLOG
+
+    @property
+    def known_keys(self) -> frozenset[str]:
+        return _KNOWN_KEYS
 
     def validate(self, config: StepConfig) -> list[ValidationError]:
         errors: list[ValidationError] = []
@@ -40,6 +45,10 @@ class DevlogStepType:
             )
 
         return errors
+
+    def needs_context_forge(self, config: StepConfig) -> bool:
+        """Treated as needing Context Forge: sq run checks it before the first step."""
+        return True
 
     def expand(self, config: StepConfig) -> list[tuple[str, dict[str, object]]]:
         cfg = config.config

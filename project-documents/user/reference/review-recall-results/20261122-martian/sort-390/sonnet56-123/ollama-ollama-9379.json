@@ -1,0 +1,46 @@
+{
+ "case": "ollama-ollama-9379",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `OpenFile` with `O_CREATE` at `server/create.go:277` doesn't create parent directories, and `MkdirAll` only runs later in `createLink`. Any direct API client sending safetensors under a nested key such as `dir/model.safetensors`, which used to work and which `validRelative` accepts, now gets a 500 \"invalid path\" (the CLI sends basenames, so it is unaffected)."
+  ],
+  "1": [
+   "FIX",
+   "`r.Files` is always non-nil after line 58, so a create request with neither `from` nor `files` gets \"unknown type\" instead of `errNeitherFromOrFiles`. The status stays 400; only the message is wrong."
+  ],
+  "2": [
+   "FIX",
+   "A probe failure in the `Files` branch returns 500 because `errFilePath` is missing from the list at line 100, and unrelated I/O errors at line 279 are reported as path errors. It only affects error status and message when the probe fails, and the no-op addition at line 118 needs no action on its own."
+  ],
+  "3": [
+   "SKIP",
+   "Safetensors adapter keys are still contained by the `os.Root` probe, gguf keys are never used as paths, and the adapter branch returns 400 anyway. The `x` plus `./x` collision needs a contrived request and only produces an error."
+  ],
+  "4": [
+   "SKIP",
+   "It takes a client deliberately sending aliases such as `a/b` and `a//b` with different digests in one request, and only that client's own model is affected."
+  ],
+  "5": [
+   "SKIP",
+   "True that the checks are `/`-only, but on Windows `os.Root` still contains safetensors paths and gguf keys are never used as paths. The only difference is a later, less precise error for malformed input."
+  ],
+  "6": [
+   "SKIP",
+   "This is missing test coverage and a wrong test comment, with no behavior effect."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1350434,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `OpenFile` with `O_CREATE` at `server/create.go:277` doesn't create parent directories, and `MkdirAll` only runs later in `createLink`. Any direct API client sending safetensors under a nested key such as `dir/model.safetensors`, which used to work and which `validRelative` accepts, now gets a 500 \"invalid path\" (the CLI sends basenames, so it is unaffected).\nF2: FIX \u2014 `r.Files` is always non-nil after line 58, so a create request with neither `from` nor `files` gets \"unknown type\" instead of `errNeitherFromOrFiles`. The status stays 400; only the message is wrong.\nF3: FIX \u2014 A probe failure in the `Files` branch returns 500 because `errFilePath` is missing from the list at line 100, and unrelated I/O errors at line 279 are reported as path errors. It only affects error status and message when the probe fails, and the no-op addition at line 118 needs no action on its own.\nF4: SKIP \u2014 Safetensors adapter keys are still contained by the `os.Root` probe, gguf keys are never used as paths, and the adapter branch returns 400 anyway. The `x` plus `./x` collision needs a contrived request and only produces an error.\nF5: SKIP \u2014 It takes a client deliberately sending aliases such as `a/b` and `a//b` with different digests in one request, and only that client's own model is affected.\nF6: SKIP \u2014 True that the checks are `/`-only, but on Windows `os.Root` still contains safetensors paths and gguf keys are never used as paths. The only difference is a later, less precise error for malformed input.\nF7: SKIP \u2014 This is missing test coverage and a wrong test comment, with no behavior effect."
+}

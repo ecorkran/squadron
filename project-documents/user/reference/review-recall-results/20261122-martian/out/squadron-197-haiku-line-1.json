@@ -1,0 +1,185 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Markdown and JSON reports can diverge when the second write fails",
+      "description": "`write()` calls `_write_atomic` for the Markdown file first and then for the JSON file. If the JSON write fails, the Markdown file has already been replaced with the new content while the JSON still holds the old content. The docstring says \"a failed write leaves the previous report intact\", which is only true per file. The test `test_a_failed_write_keeps_the_previous_report_and_logs_error` checks only the JSON file, so this split is not caught. `BatchReport.load` then reads a JSON that does not match the Markdown, and item resume validates against that JSON. Either document the per-file guarantee or make the pair atomic (for example, write both temp files before renaming either).",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/batch_report.py#BatchReport.write",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Failed atomic write leaves its temp file behind",
+      "description": "`tempfile.NamedTemporaryFile(..., delete=False)` creates `.<name>.<random>` in the runs directory. If `handle.write` or `temp.replace(target)` raises `OSError`, the `except OSError` branch logs and re-raises without unlinking `temp`. Each failed write, including the disk-full case the tests simulate, leaves an orphan dotfile in the runs directory. Unlink the temp file in the error path.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/batch_report.py#_write_atomic",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Report suffix is hardcoded in item resume instead of using the shared helper",
+      "description": "`_validate` builds the path as `f\"{request.run_id}.{each.name}.report.json\"`. The same path is produced by `BatchReport.json_path` and `REPORT_JSON_SUFFIX` in `batch_report.py`. If the naming changes in one place, item resume will look for a file that is never written. Build the path from the shared helper or constant.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/item_resume.py#_validate",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "New `TaskEntry` fields are read with hard key access while neighboring fields use `.get`",
+      "description": "`completed=int(e[\"completed\"])` and `total=int(e[\"total\"])` raise `KeyError` or `ValueError` if the context-forge response omits or malforms either field. The adjacent `files=e.get(\"files\", [])` tolerates absence. Any missing field now fails the whole `list_tasks` call, which feeds `_cf_slices_ready_to_implement` and `_not_ready_reason`. Either validate the response shape at this boundary with a clear error or default the fields the same way `files` is defaulted.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/squadron/integrations/context_forge.py:182-185",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Lock is taken on the CLI-level definition, which may not be the resumed run's pipeline",
+      "description": "The resume and implicit-resume branches call `_locked(definition, ...)`, but the run executed is `state.pipeline` or `match.pipeline`. If `definition` is loaded from the positional `pipeline` argument, a resume with no pipeline argument may use a different or unbound definition, so `pipeline_mutates` could decide the wrong lock policy. I could not check where `definition` is set in the resume path. Verify that it always matches the run being resumed.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/cli/commands/run.py#run",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`_dirty_paths` was renamed to a public `dirty_paths`; other importers are unchecked",
+      "description": "The diff updates two call sites in `branch_ops.py` and imports `dirty_paths` from `item_resume.py`. Any other module or test that imports the old `_dirty_paths` name would break. I could not search the repository to confirm there are none.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/branch_ops.py#dirty_paths",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Markdown and JSON reports can diverge when the second write fails",
+      "location": "src/squadron/pipeline/batch_report.py#BatchReport.write",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Failed atomic write leaves its temp file behind",
+      "location": "src/squadron/pipeline/batch_report.py#_write_atomic",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Report suffix is hardcoded in item resume instead of using the shared helper",
+      "location": "src/squadron/pipeline/item_resume.py#_validate",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "New `TaskEntry` fields are read with hard key access while neighboring fields use `.get`",
+      "location": "src/squadron/integrations/context_forge.py:182-185",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Lock is taken on the CLI-level definition, which may not be the resumed run's pipeline",
+      "location": "src/squadron/cli/commands/run.py#run",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`_dirty_paths` was renamed to a public `dirty_paths`; other importers are unchecked",
+      "location": "src/squadron/pipeline/branch_ops.py#dirty_paths",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/squadron-197",
+    "diff": "e0dc580dc806b526ab6fa57ccc2d381ca9b7eece...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:54:54.321128",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 181789,
+  "diff_chars_injected": 181789,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 88235,
+  "cached_tokens": 10667,
+  "cache_write_tokens": 77566,
+  "completion_tokens": 23798,
+  "reasoning_tokens": null,
+  "duration_seconds": 97.63975187484175,
+  "cost_usd": 0.03534427,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

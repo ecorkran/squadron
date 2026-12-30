@@ -1,0 +1,21 @@
+{
+ "case": "vllm-project-vllm-17425",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `_get_mm_num_tokens` returns a dict, and the `lru_cache`-wrapped `_print_warning_once` raises `TypeError: unhashable type: 'dict'` at both sites. On the V0 engine (`VLLM_USE_V1=0`, set explicitly or by automatic fallback), a multimodal dummy prompt longer than `seq_len` now crashes startup profiling instead of logging a warning; the encoder site also needs `pad_dummy_encoder_prompt` to be false."
+  ],
+  "1": [
+   "SKIP",
+   "This only asks for missing tests and has no behavior effect of its own; the crash it would have caught is covered by F1."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.09306450000000001,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `_get_mm_num_tokens` returns a dict, and the `lru_cache`-wrapped `_print_warning_once` raises `TypeError: unhashable type: 'dict'` at both sites. On the V0 engine (`VLLM_USE_V1=0`, set explicitly or by automatic fallback), a multimodal dummy prompt longer than `seq_len` now crashes startup profiling instead of logging a warning; the encoder site also needs `pad_dummy_encoder_prompt` to be false.\nF2: SKIP \u2014 This only asks for missing tests and has no behavior effect of its own; the crash it would have caught is covered by F1."
+}

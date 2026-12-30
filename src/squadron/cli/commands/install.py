@@ -14,6 +14,7 @@ import typer
 from rich import print as rprint
 from rich.markup import escape
 
+from squadron.bundled import bundled_path
 from squadron.cli.commands.install_options import parse_ide_option, report_skipped_entries
 from squadron.skills.codex_rules import codex_home, remove_sq_rules, write_sq_rules
 from squadron.skills.models import InstallReceipt
@@ -35,23 +36,10 @@ BUNDLED_RECEIPT_BASE = "squadron-commands"
 
 
 def get_commands_source() -> Path:
-    """Locate the bundled commands directory.
-
-    In a wheel install, importlib.resources resolves to the package-internal
-    commands/ directory. In a dev/editable install, the force-include hasn't
-    taken effect, so we fall back to the repo-root commands/ directory.
-    """
-    from importlib.resources import files
-
-    pkg_path = Path(str(files("squadron") / "commands"))
-    if pkg_path.is_dir() and any(pkg_path.iterdir()):
-        return pkg_path
-
-    # Dev fallback: walk up from src/squadron/ to repo root
-    repo_root = Path(str(files("squadron"))).parent.parent
-    dev_path = repo_root / "commands"
-    if dev_path.is_dir():
-        return dev_path
+    """Locate the bundled commands directory, or exit 1 when squadron shipped none."""
+    source = bundled_path("commands")
+    if source is not None and source.is_dir():
+        return source
 
     rprint("[red]Error: Could not locate bundled command files.[/red]")
     raise typer.Exit(code=1)

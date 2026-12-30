@@ -1,0 +1,245 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Organization slug and requestedSlug conditions are inverted",
+      "description": "The old code spread `slug` when `!IS_TEAM_BILLING_ENABLED` and spread `requestedSlug` under the same negated condition. The new ternaries `IS_TEAM_BILLING_ENABLED ? { slug } : {}` and `IS_TEAM_BILLING_ENABLED ? { requestedSlug: slug } : {}` drop the negation, so the two branches flip. With billing disabled, the organization is now created without a `slug`. With billing enabled, it gets a `slug` it previously did not. The diff shows no intent to change behavior, so this reads as a regression.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/organizations/create.handler.ts:151",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Google updateEvent fallback compares against the falsy externalCalendarId",
+      "description": "In the `else` branch of `externalCalendarId ? externalCalendarId : ...`, `externalCalendarId` is falsy. The new `.find((cal) => cal.externalId === externalCalendarId)` therefore compares each calendar against a falsy value and almost never matches. `selectedCalendar` ends up `undefined`, while the old code used `event.destinationCalendar?.externalId`. Updates without an explicit calendar id lose their target calendar. The same defect appears in deleteEvent at `packages/app-store/googlecalendar/lib/CalendarService.ts:317`. The predicate should match on something that exists in this branch, such as `cal.credentialId` or simply the first element.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:256",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Unguarded property access on a possibly empty destination array",
+      "description": "`const [mainHostDestinationCalendar] = evt.destinationCalendar ?? [];` yields `undefined` when the array is empty or null. The next line then reads `mainHostDestinationCalendar.integration` without optional chaining, which throws a TypeError for any Google Meet booking with no destination calendar. Use `mainHostDestinationCalendar?.integration`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/core/EventManager.ts:119",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Non-calendar results lose their credentialId",
+      "description": "The old code set `credentialId` to `result.credentialId` for non-calendar results. The new code sets it to `undefined` in that branch, so video and other non-calendar results no longer carry their credential. Verify whether any consumer depends on it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/core/EventManager.ts:170",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Team calendars are silently dropped when the organizer has no destination calendar",
+      "description": "When neither `eventType.destinationCalendar` nor `organizerUser.destinationCalendar` exists, `evt.destinationCalendar` is `null`. The later `evt.destinationCalendar?.push(...teamDestinationCalendars)` (around line 1091) is then a no-op, and collective team members' calendars are discarded without any log or error.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/bookings/lib/handleNewBooking.ts:1063",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Errors from loadUsers are remapped to a generic 500",
+      "description": "The empty `dynamicUserList` check throws a plain `Error`. The catch block turns anything that is not an `HttpError` or a Prisma known-request error into `HttpError(500, \"Unable to load users\")`. The specific message is lost, and a client-input problem is reported as a server fault. The `hosts` non-array check is handled the same way.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/features/bookings/lib/handleNewBooking.ts:724-761",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Requested reschedule drops the user-calendar fallback",
+      "description": "The old expression `bookingToReschedule?.destinationCalendar || bookingToReschedule?.destinationCalendar` was already a typo. The new code removes the fallback entirely and passes `[]` when the booking has no calendar, so the organizer's own calendar is no longer considered. Whether `user.destinationCalendar` is loaded here is unverified.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/bookings/requestReschedule.handler.ts:240",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Credential-from-DB lookup is duplicated across EventManager methods",
+      "description": "The same `prisma.credential.findUnique` block with the app-slug mapping appears in `createAllCalendarEvents` and again in `updateAllCalendarEvents` (around line 520). The cancellation handler uses a different, simpler lookup. Extract one helper so the credential-shaping logic lives in one place.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/core/EventManager.ts:355",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Prisma usage in EventManager is not visible in the diff",
+      "description": "`createAllCalendarEvents` and `updateAllCalendarEvents` now call `prisma.credential.findUnique`. The diff shows no new import in `packages/core/EventManager.ts`. If `prisma` is not already imported there, the file will not compile. This could not be checked without file access.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Organization slug and requestedSlug conditions are inverted",
+      "location": "packages/trpc/server/routers/viewer/organizations/create.handler.ts:151",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Google updateEvent fallback compares against the falsy externalCalendarId",
+      "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:256",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Unguarded property access on a possibly empty destination array",
+      "location": "packages/core/EventManager.ts:119",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Non-calendar results lose their credentialId",
+      "location": "packages/core/EventManager.ts:170",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Team calendars are silently dropped when the organizer has no destination calendar",
+      "location": "packages/features/bookings/lib/handleNewBooking.ts:1063",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Errors from loadUsers are remapped to a generic 500",
+      "location": "packages/features/bookings/lib/handleNewBooking.ts:724-761",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Requested reschedule drops the user-calendar fallback",
+      "location": "packages/trpc/server/routers/viewer/bookings/requestReschedule.handler.ts:240",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Credential-from-DB lookup is duplicated across EventManager methods",
+      "location": "packages/core/EventManager.ts:355",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Prisma usage in EventManager is not visible in the diff",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10967",
+    "diff": "57d246df47d552209a38d3fcba638b19a91fb909...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:50:14.450729",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 50324,
+  "diff_chars_injected": 50324,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 23074,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 20987,
+  "completion_tokens": 9898,
+  "reasoning_tokens": null,
+  "duration_seconds": 42.49232374993153,
+  "cost_usd": 0.011334450000000001,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

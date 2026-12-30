@@ -61,3 +61,49 @@ class AuditBlockMalformedError(MetrologyError):
     half-parsing — a partially-read block would under-count findings and
     silently bias the measurement.
     """
+
+
+class SnapshotPreflightError(MetrologyError):
+    """A code snapshot can't start: not a git repo, no HEAD, a dirty tree, or bad config.
+
+    Every message names the fix. Nothing is written when this is raised.
+    """
+
+
+class SnapshotIntegrityError(MetrologyError):
+    """A snapshot can't be trusted: the repo changed during measurement, or git couldn't answer.
+
+    Raised after measuring (the tree is no longer clean) or when a git call returns
+    nothing or fails, which is never treated as an empty file set or a clean tree.
+    Nothing is written when this is raised.
+    """
+
+
+class SnapshotExportError(MetrologyError):
+    """A commit can't be exported to a temp tree for measurement (403 D5).
+
+    Raised when the revision is unknown, ``git archive`` fails or times out, extraction
+    fails or an archive member is refused, or the ``node_modules`` link can't be made.
+    Every message names the failing call or path. Nothing is written when this is raised.
+    """
+
+
+class SnapshotAdapterContractError(MetrologyError):
+    """A language adapter broke the contract: it returned an undeclared metric, or omitted one.
+
+    This is a bug in the adapter, not in the measured project, so it fails the whole
+    snapshot rather than being recorded as an absent metric.
+    """
+
+
+class ReviewIngestInputError(MetrologyError):
+    """An ingest input can't be used: a named path doesn't exist, or the default reviews
+    directory is missing or can't be resolved. Raised before anything is written."""
+
+
+class BaselinePreflightError(MetrologyError):
+    """``sq metrology baseline`` refused to start: a setting it needs is missing or unusable.
+
+    Raised before any snapshot or audit, so nothing is written or spent. Every
+    message names the setting and the command that fixes it.
+    """

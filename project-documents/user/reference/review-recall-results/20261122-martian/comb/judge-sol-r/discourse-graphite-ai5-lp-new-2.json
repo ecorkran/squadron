@@ -1,0 +1,39 @@
+{
+ "case": "discourse-graphite-ai5",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The Ember wrapper is the flex item, and its minimum width lets a long unwrapped title push the header icons off-screen."
+  ],
+  "F2": [
+   "KEEP",
+   "The server-rendered `.panel` is nested inside `.row`, so the new flex rules do not replace the right float that aligned the login button."
+  ],
+  "F3": [
+   "KEEP",
+   "Mobile still applies the `-40px` margin after the padding was reduced, shifting custom messages into the avatar column."
+  ],
+  "F4": [
+   "DROP",
+   "Browsers ignore the invalid declaration, while `-ms-flex-align` already provides the intended legacy alignment."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  4,
+  5
+ ],
+ "cost_usd": 0.059053800000000004
+}

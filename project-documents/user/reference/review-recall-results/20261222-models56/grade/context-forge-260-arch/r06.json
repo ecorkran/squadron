@@ -1,0 +1,75 @@
+{
+ "review": "r06",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "An interrupted adoption is classed \"already planned\" and cannot resume",
+   "description": "- Detection treats \"an initiative plan, an architecture doc or a slice plan\" as already planned (line 76).\n- The flow writes the concept, then the architecture, then the slice plan (line 91).\n- Step 2 says adoption doesn't apply to an already planned project (line 88).\n\nIf the session ends, fails or is abandoned after the architecture is written, the next `sq onboard` run stops at step 2. No retroactive slice plan is ever written, and `cf next`'s unadopted-brownfield line disappears. `findPlanningArtifacts` in `packages/core/src/detection/planningArtifacts.ts` already counts `nnn-arch.*` alone.\n\nThe guide prompt says to resume from whichever artifacts exist, but the orchestrator would never fetch it. The removed `in_progress` state covered this case.\n\nThe fix can stay file-derived. For example, a `provenance: derived` architecture with no slice plan could mean \"adoption incomplete\". The report could also list concept, architecture and slice plan separately, so `sq onboard` can decide whether to resume.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:75-92"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Nothing registers the adopted architecture or plan, so `cf next` won't reach the first new slice",
+   "description": "Line 92 and line 104 say `cf next` points at the first unbuilt slice after adoption. `cf next` reads the slice plan only from the project's `fileSlicePlan` (`WorkflowNavigator.parseSlicePlanSafe` returns null when it is unset).\n\nNo step in the flow runs `cf set arch` or `cf set plan`. The shipped adoption prompt and guide don't either. Today the gap is covered by the `register-plan` step in `adoptionNavigation.ts`, which slice 270 deletes. The code comment at `WorkflowNavigator.ts:926-927` also notes that the derived architecture is usually not registered during adoption.\n\nWithout registration, the adopted project falls into first-run logic. At Phase 0 with a concept, it is told to \"Advance to Phase 1 (Initiative Plan)\".\n\nThe architecture needs to name the owner of registration (artifacts and phase) as a flow step. The alternative is for navigation to discover the plan from files.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:85-104"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "During the parked period, onboarding leads a brownfield repo into the greenfield flow and can foreclose adoption",
+   "description": "The recipe has no brownfield branch. It runs `cf build` and follows the greenfield concept conversation (`packages/cli/commands/cf/onboard.md`, Step 3). This conflicts with two design goals:\n\n- Line 39: a brownfield project should not get \"the greenfield path with caveats\".\n- Line 41: a project without squadron is told that adoption needs it, or can opt out.\n\nThe only notice is in `cf next` (line 104), which the recipe mentions only as something to run later. A user who continues into an initiative plan or architecture becomes \"already planned\" without ever opting out, so `sq onboard` will later refuse to adopt.\n\nThe document also doesn't say whether the one line replaces `cf next`'s recommendation or accompanies it. If it replaces it, `cf next` contradicts the conversation onboarding just started. \"No brownfield path\" can stand, but the recipe should still surface that same line before the concept conversation.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:67-69"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "With review gating on, the derived architecture blocks the promised end state",
+   "description": "The gate amendment covers only retroactive slice entries. `evaluateEntryGate` explicitly keeps `preSlicePlan` in force, so the derived architecture needs an arch review. With `workflow.review_enabled` on, `cf next` then answers \"Review required before creating the slice plan\" instead of naming the first new slice. `cf check` flags it too.\n\nThe verification runs recorded exactly this as #132 (`260-analysis.adoption-verification-runs.md`). \"Consume it like any other\" (line 98) doesn't settle it. Either the flow includes the arch review as a step, or the gate treats `provenance: derived` explicitly.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:96-104"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The retroactive marker can bypass the code-review gate",
+   "description": "The claim that real new work \"always produces\" design and task files, so the marker can't bypass the gate, doesn't hold. \"Set only by the adoption flow\" is unenforceable, because the marker is Markdown any agent can type and no adoption state exists.\n\nFor example, with 100\u2013105 retroactive and 106 the first new entry:\n\n1. An agent implements 106 without a design or task file.\n2. It marks 106 `[x]` with `retroactive`.\n3. `ruleRetroactiveEntries` passes it: it is checked, has no files, and sits before the new first new work (107).\n\nState this as an accepted risk, or add a check, such as a recorded boundary index in the plan.\n\nThis section also omits rules that consumers depend on:\n- the marker syntax;\n- that the entry must be checked;\n- that violating the ordering rule is an error;\n- how squadron's gates tell \"complete\" from \"retroactive\" (the `retroactive: true` field).",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:99-100"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The opt-out overrides real planning artifacts, and shipped state values have no migration",
+   "description": "**Precedence.** \"Opted out\" is checked before \"already planned\". A project that opted out and later built an initiative plan, architecture and slice plan is reported as `greenfield` indefinitely. `sq onboard` consumes this report and could start a concept conversation over an established project. Check artifacts first, or report the opt-out as its own field.\n\n**Setting it.** The document doesn't name the key or command that records the opt-out.\n\n**Migration.** `adoption.state` has shipped with the values `in_progress`, `complete` and `declined` (package 0.19.19). `readAdoptionState` throws on values outside its enum, so narrowing the enum without a migration rule breaks existing configs. The slice plan covers this under 269; the architecture does not.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:73-79"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The shipped adoption prompt halts under the new flow, and Dependencies omits the required change",
+   "description": "Step 4 hands the guide's prompt to the agent without Adoption Facts (lines 90 and 136). The installed `prompt.ai-project.system.md` says that if the section is missing, stop and \"Do not continue on any path\". It also reads `surfaces` and tells the agent to re-run `cf build`.\n\nThe existing check only confirms that the profile and prompt exist, so a stale prompt would be delivered. Dependencies lists only the marker rule and docs-map naming as pending, and the marker rule already ships in the guide. It still states a v0.22.2 minimum tied to selecting the profile, which cf will no longer do.\n\nList the prompt rewrite as a dependency, and have the delivery primitive enforce the guide version that carries it.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:155-160"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The new cross-repo contract has no version or failure semantics",
+   "description": "The detection report and prompt delivery are now what squadron builds against (line 135). No outcome identifiers, field names, schema version or error shape are fixed. The replaced probe contract had `probe_version`, null-means-unknown and exit-code rules.\n\nThe current detection code throws on unreadable directories and invalid state. The document doesn't say what `sq onboard` receives in those cases, or whether a partial report is possible. Require at least a version field and an error contract here, and leave command names to slice 271.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:81-94"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Superseded and stale text sits alongside the current design",
+   "description": "- **Current State** (lines 57-63) describes the code before the initiative: three hand-written onboard copies and no detection. Slices 260\u2013267 have shipped. It omits what the rework must remove: the build-time resolver, `adoption.state`, the probe and adoption navigation.\n- **Superseded contracts** remain in full at lines 135-137, marked \"for history\". They include \"CF-only path\" instructions an implementer could follow.\n- **Anticipated Slices** (lines 147-153) still lists persisted adoption state, `cf build` profile selection and `cf next` adoption steps.\n- **Responsibility Split** line 120 says cf writes the architecture \"on both paths\", but only the squadron path exists (line 129).\n- **Retroactive numbering** (line 134) is left to slice design, but the shipped guide already fixes it.\n\nRewrite Current State to match the code, and delete the history, which git already keeps.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:55-63"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Prompt delivery overlaps existing surfaces, and comprehension lookup is described two ways",
+   "description": "- `cf prompt get <key>` already substitutes project variables, and MCP `prompt_get` returns raw templates. Extending these would likely be enough for slice 271, instead of adding a new primitive.\n- Line 50 says the comprehension doc is found by filename and `docType`. Line 119 adds squadron 361's provenance block, which `comprehensionAnalysis.ts` does not check.\n- When several documents exist, the code takes the highest index, which may not be the one `sq onboard` just wrote. Letting the caller pass the path would avoid rediscovering it.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:119"
+  }
+ ]
+}

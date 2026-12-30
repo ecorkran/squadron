@@ -17,10 +17,29 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
+from squadron.core.finding_categories import AuditCategory as AuditCategory  # re-exported
+from squadron.metrology.benchmark_models import BenchmarkCase, CaseSet
+from squadron.metrology.benchmark_replay_models import BenchmarkRun, ImplementationReplay
+from squadron.metrology.document_review_models import DocumentReviewRecord
+from squadron.metrology.floor_stat import FloorStat as FloorStat  # re-exported
+from squadron.metrology.grade_records import (
+    ImplementationGrade,
+    ReferenceGrade,
+)
 from squadron.metrology.levels import ArtifactLevel
 from squadron.metrology.project_id import ProjectId as ProjectId  # re-exported
 from squadron.metrology.project_id import ProjectIdSource as ProjectIdSource  # re-exported
+from squadron.metrology.public_case_models import PublicGrade, PublicQualification
+from squadron.metrology.recall_case_models import RealBugCase, RecallCaseSet
+from squadron.metrology.recall_label_models import RecallLabels
+from squadron.metrology.recall_run_models import RecallRun
+from squadron.metrology.recipe_review_models import RecipeReview
 from squadron.metrology.replay_models import PairwiseJudgment, ProducerReplay
+from squadron.metrology.review_models import CodeReviewRecord
+from squadron.metrology.review_outcome_models import ReviewOutcomes
+from squadron.metrology.slice_case_models import DiffJudgment, JudgeCheck, OverSizePair
+from squadron.metrology.slice_range_models import SliceRanges
+from squadron.metrology.snapshot_models import CodeSnapshot
 from squadron.review.models import Verdict
 
 #: Record types the store envelope may carry. ``sample`` is written by 320;
@@ -35,6 +54,44 @@ RECORD_TYPE_AUDIT_NOISE_FLOOR = "audit_noise_floor"
 #: Written by 177's producer replay and pairwise judge, behind the same discriminator.
 RECORD_TYPE_PRODUCER_REPLAY = "producer_replay"
 RECORD_TYPE_PAIRWISE_JUDGMENT = "pairwise_judgment"
+#: Written by 400's code snapshot: one record per (project, commit).
+RECORD_TYPE_CODE_SNAPSHOT = "code_snapshot"
+#: Written by 402's review ingest: one record per code-review file.
+RECORD_TYPE_CODE_REVIEW = "code_review"
+#: Written by review ingest (#374): one record per slice, tasks or arch review file.
+RECORD_TYPE_DOCUMENT_REVIEW = "document_review"
+#: Written by 403's slice-range resolver: one record per project.
+RECORD_TYPE_SLICE_RANGES = "slice_ranges"
+#: Written by 421's benchmark case store: one record per case, one per case-set version.
+RECORD_TYPE_BENCHMARK_CASE = "benchmark_case"
+RECORD_TYPE_CASE_SET = "case_set"
+#: Written by 424's benchmark runner: one record per benchmark, one per producer replay.
+RECORD_TYPE_BENCHMARK_RUN = "benchmark_run"
+RECORD_TYPE_IMPLEMENTATION_REPLAY = "implementation_replay"
+#: Written by 425's grader: a reference grade per (case, grader, environment), an
+#: implementation grade per (replay, grader), one sample-size estimate per benchmark.
+RECORD_TYPE_REFERENCE_GRADE = "reference_grade"
+RECORD_TYPE_IMPLEMENTATION_GRADE = "implementation_grade"
+#: Written by 426's slice cases: a diff judgment per (benchmark, case, pair, judge), an
+#: over-size record per (benchmark, case, judge).
+RECORD_TYPE_DIFF_JUDGMENT = "diff_judgment"
+RECORD_TYPE_OVER_SIZE_PAIR = "over_size_pair"
+#: Written by 428's ``judge-check``: the PM's check of one judged pair, per (pair, judge).
+RECORD_TYPE_JUDGE_CHECK = "judge_check"
+#: Written by 429's public cases: a qualification per (candidate, environment), a grade per
+#: (replay, grader).
+RECORD_TYPE_PUBLIC_QUALIFICATION = "public_qualification"
+RECORD_TYPE_PUBLIC_GRADE = "public_grade"
+#: Written by 430's reviewer recall: one record per case, case-set version, (case, run)
+#: and (case, labeler).
+RECORD_TYPE_RECALL_CASE = "recall_case"
+RECORD_TYPE_RECALL_CASE_SET = "recall_case_set"
+RECORD_TYPE_RECALL_RUN = "recall_run"
+RECORD_TYPE_RECALL_LABELS = "recall_labels"
+#: Written by 434's recipe reviews: one record per recipe review executed.
+RECORD_TYPE_RECIPE_REVIEW = "recipe_review"
+#: Written by 955: one record per pipeline review with a CONCERN or FAIL finding.
+RECORD_TYPE_REVIEW_OUTCOMES = "review_outcomes"
 
 
 class JudgeResultRef(BaseModel):
@@ -116,35 +173,6 @@ class GraduatedConfig(BaseModel):
     graduated_at: datetime
 
 
-class AuditCategory(StrEnum):
-    """The closed issue-class vocabulary audit findings normalize into (323).
-
-    Nine values mirror the audit skill's nine prose dimensions; ``OTHER`` is
-    the tenth and is **load-bearing, not a dumping ground**. A finding whose
-    category the model invents outside this vocabulary normalizes to
-    ``OTHER`` with its original string retained on
-    ``AuditFinding.raw_category`` — nothing is discarded. A rising ``other``
-    share is evidence the vocabulary does not fit a codebase, which the
-    baseline report surfaces rather than hides.
-
-    The skill file enumerates these same ten values. That duplication spans
-    a process boundary (a markdown prompt and a Python enum cannot import
-    from each other) and is held in sync by
-    ``tests/metrology/test_audit_skill_sync.py``, so drift fails CI.
-    """
-
-    ARCHITECTURAL_DECAY = "architectural-decay"
-    CONSISTENCY_ROT = "consistency-rot"
-    TYPE_CONTRACT_DEBT = "type-contract-debt"
-    TEST_DEBT = "test-debt"
-    DEPENDENCY_CONFIG_DEBT = "dependency-config-debt"
-    PERFORMANCE_RESOURCE = "performance-resource"
-    ERROR_HANDLING_OBSERVABILITY = "error-handling-observability"
-    SECURITY_HYGIENE = "security-hygiene"
-    DOCUMENTATION_DRIFT = "documentation-drift"
-    OTHER = "other"
-
-
 class AuditSeverity(StrEnum):
     """The audit's own severity scale.
 
@@ -190,21 +218,6 @@ class AuditFinding(BaseModel):
     effort: AuditEffort | None = None
     location: str
     summary: str
-
-
-class FloorStat(BaseModel):
-    """The measured spread of one quantity across a variance series.
-
-    ``stddev`` is the sample standard deviation. At the default n=3 it is a
-    coarse figure, and every surface presenting it says so — it bounds
-    interpretation of a later delta, it does not support a significance
-    claim.
-    """
-
-    min: int
-    max: int
-    mean: float
-    stddev: float
 
 
 class AuditRun(BaseModel):
@@ -264,9 +277,18 @@ class MetrologyRecord(BaseModel):
     ``record_type`` discriminates the payload. 320 writes ``"sample"``
     records; 322 writes ``"graduated_config"``; 323 writes
     ``"audit_finding"`` (an ``AuditRun``, findings inline) and
-    ``"audit_noise_floor"``. Each addition is an optional sibling field, so
-    the envelope shape stays backward compatible and ``schema_version``
-    does not move — no store migration is needed.
+    ``"audit_noise_floor"``; 421 writes ``"benchmark_case"`` and ``"case_set"``;
+    424 writes ``"benchmark_run"`` and
+    ``"implementation_replay"``; 425 writes ``"reference_grade"``,
+    ``"implementation_grade"``; 426 writes
+    ``"diff_judgment"``, ``"over_size_pair"`` (428 replaced the over-size case) and
+    ``"judge_check"`` (428); 429 writes
+    ``"public_qualification"`` and ``"public_grade"``; 430 writes
+    ``"recall_case"``, ``"recall_case_set"``, ``"recall_run"`` and ``"recall_labels"``; 434 writes
+    ``"recipe_review"``; 955 writes ``"review_outcomes"``; review ingest (#374) writes
+    ``"document_review"``. Each addition
+    is an optional sibling field, so the envelope shape stays backward compatible and
+    ``schema_version`` does not move — no store migration is needed.
     """
 
     schema_version: int
@@ -277,3 +299,24 @@ class MetrologyRecord(BaseModel):
     audit_noise_floor: AuditNoiseFloor | None = None
     producer_replay: ProducerReplay | None = None
     pairwise_judgment: PairwiseJudgment | None = None
+    code_snapshot: CodeSnapshot | None = None
+    code_review: CodeReviewRecord | None = None
+    document_review: DocumentReviewRecord | None = None
+    slice_ranges: SliceRanges | None = None
+    benchmark_case: BenchmarkCase | None = None
+    case_set: CaseSet | None = None
+    benchmark_run: BenchmarkRun | None = None
+    implementation_replay: ImplementationReplay | None = None
+    reference_grade: ReferenceGrade | None = None
+    implementation_grade: ImplementationGrade | None = None
+    diff_judgment: DiffJudgment | None = None
+    over_size_pair: OverSizePair | None = None
+    judge_check: JudgeCheck | None = None
+    public_qualification: PublicQualification | None = None
+    public_grade: PublicGrade | None = None
+    recall_case: RealBugCase | None = None
+    recall_case_set: RecallCaseSet | None = None
+    recall_run: RecallRun | None = None
+    recall_labels: RecallLabels | None = None
+    recipe_review: RecipeReview | None = None
+    review_outcomes: ReviewOutcomes | None = None

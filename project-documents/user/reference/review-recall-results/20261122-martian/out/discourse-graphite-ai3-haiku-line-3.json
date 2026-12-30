@@ -1,0 +1,85 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Spec calls `be_within_one_second_of`, which is not a standard RSpec matcher",
+      "description": "The assertion `blocked_email.last_match_at.should be_within_one_second_of(Time.zone.now)` relies on a dynamic predicate matcher that would call `within_one_second_of?` on the timestamp. Neither RSpec nor ActiveSupport defines that predicate, so the example would fail with NoMethodError rather than assert the timestamp. The standard form is `be_within(1).of(Time.zone.now)`. I could not confirm from the diff alone whether Discourse's spec helpers define this matcher, so this should be checked before merge.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "spec/models/blocked_email_spec.rb:30",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Spec calls `be_within_one_second_of`, which is not a standard RSpec matcher",
+      "location": "spec/models/blocked_email_spec.rb:30",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai3",
+    "diff": "2ff4f3124a6dab409f1cb60714c0fc7bbae546db...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:47:45.624700",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 9743,
+  "diff_chars_injected": 9743,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 1,
+    "in_fences": 0,
+    "in_section": 1,
+    "surviving": 1
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 7258,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 5171,
+  "completion_tokens": 2904,
+  "reasoning_tokens": null,
+  "duration_seconds": 14.627934250049293,
+  "cost_usd": 0.00309245,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

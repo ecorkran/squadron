@@ -1,0 +1,4 @@
+{
+ "reply": "{\"findings\": {\"1\": {\"effect\": \"none\", \"trigger\": \"edge\", \"certainty\": \"speculative\", \"introduced\": \"yes\"}, \"2\": {\"effect\": \"security\", \"trigger\": \"edge\", \"certainty\": \"likely\", \"introduced\": \"yes\"}, \"3\": {\"effect\": \"wrong_result\", \"trigger\": \"normal\", \"certainty\": \"likely\", \"introduced\": \"yes\"}, \"4\": {\"effect\": \"none\", \"trigger\": \"edge\", \"certainty\": \"speculative\", \"introduced\": \"yes\"}}}",
+ "cost_usd": 0.1529035
+}

@@ -8,6 +8,7 @@ else in the policy.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -150,17 +151,14 @@ def _record_from_mapping(raw: dict[object, object], index: int) -> FindingRecord
     )
 
 
-def read_findings(result: ActionResult | None) -> list[FindingRecord]:
-    """Read every finding out of *result* as a FindingRecord.
+def records_from_dicts(dicts: Iterable[object]) -> list[FindingRecord]:
+    """Read finding dicts as FindingRecords.
 
     Findings arrive as plain dicts (``[sf.__dict__ for sf in ...]`` in the
     review action), so every field is read defensively.
     """
-    if result is None:
-        return []
-
     records: list[FindingRecord] = []
-    for index, raw in enumerate(result.findings):
+    for index, raw in enumerate(dicts):
         if not isinstance(raw, dict):
             _logger.warning(
                 "findings-addressed: finding %d is %s, not a mapping; treating as residue",
@@ -173,39 +171,11 @@ def read_findings(result: ActionResult | None) -> list[FindingRecord]:
     return records
 
 
-def records_from_frontmatter(findings: list[object]) -> list[FindingRecord]:
-    """Read findings out of a *review file's* YAML frontmatter.
-
-    This is a second reader, not a variant of :func:`read_findings`. The two
-    consume different producer shapes: ``read_findings`` reads
-    ``ActionResult.findings`` (``ReviewResult.structured_findings`` dicts,
-    whose ``severity`` is already lowercased on the way out), while this one
-    reads the ``findings:`` block ``format_review_markdown`` writes into the
-    review file (``id``, ``severity``, ``category``, ``summary``, and
-    ``location`` only when the finding carries one).
-
-    The shapes are close but not identical, and 305's F002 lesson — a parser
-    must be exercised against the shape its real producer emits — is the
-    reason both readers exist rather than one lenient reader spanning both.
-    Normalization is shared: both route through ``_as_severity``, so
-    ``CONCERN_PLUS_SEVERITIES`` stays tied to the ``Severity`` enum for either
-    source.
-
-    A finding missing a required field is kept as malformed residue, never
-    dropped — the same rule ``read_findings`` applies, not a new one.
-    """
-    records: list[FindingRecord] = []
-    for index, raw in enumerate(findings):
-        if not isinstance(raw, dict):
-            _logger.warning(
-                "findings-addressed: frontmatter finding %d is %s, not a mapping; treating as residue",
-                index,
-                type(raw).__name__,
-            )
-            records.append(_unreadable_record(index))
-            continue
-        records.append(_record_from_mapping(raw, index))  # pyright: ignore[reportUnknownArgumentType]
-    return records
+def read_findings(result: ActionResult | None) -> list[FindingRecord]:
+    """Read every finding out of *result* as a FindingRecord."""
+    if result is None:
+        return []
+    return records_from_dicts(result.findings)
 
 
 def concern_plus(records: list[FindingRecord]) -> list[FindingRecord]:

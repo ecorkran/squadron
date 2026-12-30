@@ -11,7 +11,12 @@ import copy
 from typing import cast
 
 from squadron.pipeline.loader import load_pipeline
-from squadron.pipeline.loop_config import ExhaustBehavior
+from squadron.pipeline.loop_config import (
+    NOT_CONVERGING_KEY,
+    PARENT_CONFLICT_KEY,
+    ExhaustBehavior,
+)
+from squadron.pipeline.loop_rules import is_merge_loop
 from squadron.pipeline.models import PipelineDefinition, StepConfig
 from squadron.pipeline.steps import StepTypeName, unpack_inner_steps
 from squadron.review.templates import BuiltinReviewTemplate
@@ -29,9 +34,10 @@ REVIEW_STEP_NAME = "review"
 def build_review_revise_definition(kind: BuiltinReviewTemplate) -> PipelineDefinition:
     """Return ``[review, loop]`` for *kind*, taken from its mapped pipeline.
 
-    The loaded pipeline's steps are copied, never mutated. The loop's ``on_exhaust``
-    becomes ``fail`` because ``checkpoint`` pauses for ``sq run --resume``, and no
-    resumable state is written here (D4).
+    The loaded pipeline's steps are copied, never mutated. Each of the loop's pauses
+    waits for ``sq run --resume``, and no resumable state is written here, so its
+    ``on_exhaust`` becomes ``fail`` and its ``on_parent_conflict`` and
+    ``on_not_converging`` are removed (D4, slice 438 D4, slice 952 D3).
 
     Raises:
         ValueError: *kind* has no mapped pipeline, or the loaded pipeline's loop does
@@ -42,10 +48,12 @@ def build_review_revise_definition(kind: BuiltinReviewTemplate) -> PipelineDefin
     if pipeline_name is None:
         raise ValueError(f"No revise pipeline is mapped for review kind '{kind}'")
     base = load_pipeline(pipeline_name)
-    loop_step = _single_loop_step(base, pipeline_name)
+    loop_step = _single_revise_loop(base, pipeline_name)
     review_config = _body_review_config(loop_step, pipeline_name)
     loop_config = copy.deepcopy(loop_step.config)
     loop_config["on_exhaust"] = ExhaustBehavior.FAIL.value
+    loop_config.pop(PARENT_CONFLICT_KEY, None)
+    loop_config.pop(NOT_CONVERGING_KEY, None)
     return PipelineDefinition(
         name=f"review-revise-{kind}",
         description=f"Review, then revise until the {kind} review passes (from {pipeline_name})",
@@ -64,11 +72,17 @@ def build_review_revise_definition(kind: BuiltinReviewTemplate) -> PipelineDefin
         ],
         model=base.model,
         auth_policy=base.auth_policy,
+        max_cost_usd=base.max_cost_usd,
     )
 
 
-def _single_loop_step(pipeline: PipelineDefinition, pipeline_name: str) -> StepConfig:
-    loops = [step for step in pipeline.steps if step.step_type == StepTypeName.LOOP]
+def _single_revise_loop(pipeline: PipelineDefinition, pipeline_name: str) -> StepConfig:
+    """The pipeline's one loop, not counting a merge loop, which revises nothing (slice 204)."""
+    loops = [
+        step
+        for step in pipeline.steps
+        if step.step_type == StepTypeName.LOOP and not is_merge_loop(step)
+    ]
     if len(loops) != 1:
         raise ValueError(
             f"Pipeline '{pipeline_name}' must have exactly one loop step to revise with, "

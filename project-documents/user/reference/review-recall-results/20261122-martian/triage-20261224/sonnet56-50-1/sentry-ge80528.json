@@ -1,0 +1,20 @@
+{
+ "case": "sentry-ge80528",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  1,
+  2
+ ],
+ "decisions": {
+  "1": [
+   "SKIP",
+   "The claim is true (`incidents.py:49-54` only checks that the window has no `OK`, so short histories and `IN_PROGRESS` rows count), but the removed `mark_failed_threshold` had identical logic. This pure move neither introduces nor worsens it."
+  ],
+  "2": [
+   "SKIP",
+   "The claim is true (the modified `config` copy is discarded and `monitor.config` is returned), but the function was moved verbatim and behaved this way before. The existing test expects the raw integer, and changing the payload doesn't belong in this refactor."
+  ]
+ },
+ "cost_usd": 0.0681373,
+ "raw_output": "F1: SKIP \u2014 The claim is true (`incidents.py:49-54` only checks that the window has no `OK`, so short histories and `IN_PROGRESS` rows count), but the removed `mark_failed_threshold` had identical logic. This pure move neither introduces nor worsens it.\nF2: SKIP \u2014 The claim is true (the modified `config` copy is discarded and `monitor.config` is returned), but the function was moved verbatim and behaved this way before. The existing test expects the raw integer, and changing the payload doesn't belong in this refactor."
+}

@@ -1,0 +1,30 @@
+{
+ "case": "bitcoin-bitcoin-31405",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A header that extends a still-connected block while `invalidateblock` runs (lock released between iterations) stays unmarked, so the new asserts at `validation.cpp:5281`/`5396` can abort the node before `InvalidChainFound` repairs the flags. This needs the admin RPC, a narrow race and `-checkblockindex` (on by default only on regtest); otherwise the stale state is repaired at the end of the call."
+  ],
+  "1": [
+   "FIX",
+   "`invalidateblock B` rewrites an already-failed side child of `B` to `FAILED_CHILD`, and `reconsiderblock` on main-chain child `C` then leaves it `FAILED_CHILD` with no `FAILED_VALID` ancestor. With `-checkblockindex` on (regtest default) the next check aborts at `validation.cpp:5394`; it needs these admin RPCs and a previously failed fork."
+  ],
+  "2": [
+   "SKIP",
+   "The dirty inserts are missing, but the failed root is persisted and `LoadBlockIndexDB` re-derives `FAILED_CHILD` for its descendants in height order. An unsaved rewrite only leaves `FAILED_VALID` on disk for a block that stays invalid either way, so there is no meaningful behaviour effect."
+  ],
+  "3": [
+   "SKIP",
+   "This only asks for more tests and identifies no behaviour defect beyond those in the other findings."
+  ]
+ },
+ "cost_usd": 0.17719390000000002,
+ "raw_output": "F1: FIX \u2014 A header that extends a still-connected block while `invalidateblock` runs (lock released between iterations) stays unmarked, so the new asserts at `validation.cpp:5281`/`5396` can abort the node before `InvalidChainFound` repairs the flags. This needs the admin RPC, a narrow race and `-checkblockindex` (on by default only on regtest); otherwise the stale state is repaired at the end of the call.\nF2: FIX \u2014 `invalidateblock B` rewrites an already-failed side child of `B` to `FAILED_CHILD`, and `reconsiderblock` on main-chain child `C` then leaves it `FAILED_CHILD` with no `FAILED_VALID` ancestor. With `-checkblockindex` on (regtest default) the next check aborts at `validation.cpp:5394`; it needs these admin RPCs and a previously failed fork.\nF3: SKIP \u2014 The dirty inserts are missing, but the failed root is persisted and `LoadBlockIndexDB` re-derives `FAILED_CHILD` for its descendants in height order. An unsaved rewrite only leaves `FAILED_VALID` on disk for a block that stays invalid either way, so there is no meaningful behaviour effect.\nF4: SKIP \u2014 This only asks for more tests and identifies no behaviour defect beyond those in the other findings."
+}

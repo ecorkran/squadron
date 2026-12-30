@@ -1,0 +1,81 @@
+{
+ "case": "discourse-graphite-ai4",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7,
+  "F9": 8,
+  "F10": 9
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The stray `if` has no condition, so Rails cannot compile the embed template."
+  ],
+  "F2": [
+   "KEEP",
+   "Feed imports bypass HTML sanitization, revisions retain that bypass, and topic pages render the stored HTML unescaped."
+  ],
+  "F3": [
+   "KEEP",
+   "A failed save can return an unsaved post that triggers a NOT NULL violation, and the polling loop also aborts on nil item content."
+  ],
+  "F4": [
+   "KEEP",
+   "With anonymous caching enabled, a cached embed response is served before the referer filter runs because the cache key omits the referer."
+  ],
+  "F5": [
+   "KEEP",
+   "The message handler accepts substring matches rather than exact origins and uses the supplied height without numeric validation."
+  ],
+  "F6": [
+   "KEEP",
+   "`import_remote` passes unchecked input to `Kernel#open` before validation, including when called by the Disqus importer."
+  ],
+  "F7": [
+   "KEEP",
+   "Both migrations use `force: true`, which drops the target table and its data if it already exists when the migration runs."
+  ],
+  "F8": [
+   "KEEP",
+   "The PostgreSQL column is limited to 255 characters, but the importer does not check length before inserting."
+  ],
+  "F9": [
+   "KEEP",
+   "The Disqus importer no longer applies the category option or original topic timestamp, and an uncaught article-fetch error stops the import."
+  ],
+  "F10": [
+   "DROP",
+   "`ALLOWALL` is nonstandard, but browsers that ignore it still permit the intended framing, so the finding establishes no behavior defect."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17
+ ],
+ "cost_usd": 0.0791586
+}

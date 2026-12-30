@@ -1,0 +1,69 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "A device rejected for exceeding the limit is let in on its very next request. tagDeviceUI caches the device key before CreateOrUpdateDevice runs, and a cache hit returns nil for 29 minutes, including after ErrDeviceLimitReached.",
+   "description": "device_limit=1 with one active device. A second browser's first request fails with ErrDeviceLimitReached, but its second request hits localCache, TagDevice returns nil and anonymous access is granted. Parallel page-load requests also pass while the first write is still in progress. A cancelled request context or a DB error likewise leaves the device cached but unrecorded.",
+   "category": null,
+   "location": "pkg/services/anonymous/anonimpl/impl.go:87"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Setting GF_AUTH_ANONYMOUS_DEVICE_LIMIT has no effect, and the new option is undocumented. Env overrides apply only to keys already in the loaded ini, and device_limit was not added to conf/defaults.ini or conf/sample.ini.",
+   "description": "A container deployment sets GF_AUTH_ANONYMOUS_DEVICE_LIMIT=10 without a custom ini entry. applyEnvVariableOverrides never looks it up, MustInt64 returns 0 and the number of devices stays unlimited.",
+   "category": null,
+   "location": "pkg/setting/setting.go:1654"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The device limit can be bypassed by not sending a device ID. TagDevice returns nil when X-Grafana-Device-Id is empty, so the new blocking path in Authenticate never checks the limit.",
+   "description": "With device_limit reached, curl or any script that calls /api/search without the header gets an anonymous identity with the configured org role. Only clients that volunteer an ID, such as the Grafana frontend's backend_srv, are ever refused.",
+   "category": null,
+   "location": "pkg/services/anonymous/anonimpl/impl.go:120"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Under SQLite lock contention, the over-limit update fails with an argument-count error instead of enforcing the limit. WithDbSession re-runs the callback on busy or locked errors, and each run prepends `query` to the captured `args` again. The existing upsert at line 150 has the same pattern.",
+   "description": "The first Exec returns SQLITE_BUSY. The retry passes the query string as an extra bound parameter and fails with an error other than ErrDeviceLimitReached, so Authenticate only logs a warning and admits the request, including a new device over the limit.",
+   "category": null,
+   "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:84"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Concurrent new devices can push the count past device_limit. CountDevices and the insert are separate, unsynchronised operations.",
+   "description": "device_limit=10 with 9 active devices. Five new devices arrive together, each reads count=9 and each inserts, leaving 14 devices that all count as existing from then on.",
+   "category": null,
+   "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:115"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Anonymous requests now wait on a database write during authentication, even with the default device_limit=0. TagDevice used to run in a goroutine with its own 2-minute context and panic recovery, and now runs inline on the request context.",
+   "description": "On a busy SQLite instance, uncached anonymous page loads stall on lock retries. If the client disconnects, the write is cancelled, but the cache entry set beforehand stops the device being recorded for 29 minutes.",
+   "category": null,
+   "location": "pkg/services/anonymous/anonimpl/client.go:44"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A user refused because of the device limit gets only a generic authentication failure with no reason. ErrDeviceLimitReached is a plain fmt.Errorf error rather than an errutil error with a status and public message.",
+   "description": "The limit is reached and a new visitor opens a dashboard. The error carries no public message, so neither the visitor nor the frontend can tell this apart from any other auth failure, and each refusal is logged at warn level.",
+   "category": null,
+   "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:18"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "config.anonymousDeviceLimit is typed as only `undefined` on GrafanaBootConfig. The initializer `anonymousDeviceLimit = undefined;` has no annotation, although the interface declares `number | undefined` and the server sends a number (0 when unlimited).",
+   "description": "Frontend code reading config.anonymousDeviceLimit from @grafana/runtime and using it as a number after a truthiness check gets a type error, because the type narrows to never.",
+   "category": null,
+   "location": "packages/grafana-runtime/src/config.ts:97"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The Wire set still registers anonstore.ProvideAnonDBStore, which now needs an int64 that nothing provides. The service now constructs the store itself, so this provider and the Bind on line 375 are dead.",
+   "description": "A later service that depends on anonstore.AnonStore makes Wire generation fail with no provider for int64. If it did resolve, it would be a second store separate from the one the service builds.",
+   "category": null,
+   "location": "pkg/server/wire.go:374"
+  }
+ ],
+ "cost_usd": 0.29131199999999996,
+ "duration_seconds": 82.98842096328735
+}

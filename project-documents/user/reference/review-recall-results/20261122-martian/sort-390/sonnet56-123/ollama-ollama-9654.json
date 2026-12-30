@@ -1,0 +1,46 @@
+{
+ "case": "ollama-ollama-9654",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed: `softTimeout` is time remaining from the test's start, but `model_arch_test.go:82` and `:135` compare it with time since package init. Earlier tests can therefore make model subtests skip while the run still passes; this only affects opt-in `integration,models` runs."
+  ],
+  "1": [
+   "FIX",
+   "On a clean or slow machine, the 10s and 1m contexts must also cover pulling a model of over 1 GB, so these `integration`-tagged tests can fail for reasons unrelated to the API. A model already pulled by an earlier test avoids this."
+  ],
+  "2": [
+   "SKIP",
+   "True, but the size check reads the local `client.List` size, so it needs the model pulled first. The cost is bandwidth and disk on a manually opted-in model sweep."
+  ],
+  "3": [
+   "SKIP",
+   "The race, blocked goroutine and late `t.Errorf` only arise once a stall or timeout is already failing the test. This is test-only code that follows the existing `DoGenerate` pattern."
+  ],
+  "4": [
+   "FIX",
+   "When `Generate` or `Chat` fails in the `integration`-tagged API tests, `genErr` is never printed, so the cause is lost. The `CreatedAt` check also reports the wrong field, \"total_duration\"."
+  ],
+  "5": [
+   "SKIP",
+   "This is duplication and a missing `t.Helper()` in test code, with no effect on test outcomes."
+  ],
+  "6": [
+   "SKIP",
+   "This is a documentation gap only."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.32951849999999994,
+ "raw_output": "F1: FIX \u2014 Confirmed: `softTimeout` is time remaining from the test's start, but `model_arch_test.go:82` and `:135` compare it with time since package init. Earlier tests can therefore make model subtests skip while the run still passes; this only affects opt-in `integration,models` runs.\nF2: FIX \u2014 On a clean or slow machine, the 10s and 1m contexts must also cover pulling a model of over 1 GB, so these `integration`-tagged tests can fail for reasons unrelated to the API. A model already pulled by an earlier test avoids this.\nF3: SKIP \u2014 True, but the size check reads the local `client.List` size, so it needs the model pulled first. The cost is bandwidth and disk on a manually opted-in model sweep.\nF4: SKIP \u2014 The race, blocked goroutine and late `t.Errorf` only arise once a stall or timeout is already failing the test. This is test-only code that follows the existing `DoGenerate` pattern.\nF5: FIX \u2014 When `Generate` or `Chat` fails in the `integration`-tagged API tests, `genErr` is never printed, so the cause is lost. The `CreatedAt` check also reports the wrong field, \"total_duration\".\nF6: SKIP \u2014 This is duplication and a missing `t.Helper()` in test code, with no effect on test outcomes.\nF7: SKIP \u2014 This is a documentation gap only."
+}

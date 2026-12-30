@@ -22,6 +22,13 @@ class _MinimalStepType:
     def step_type(self) -> str:
         return "design"
 
+    @property
+    def known_keys(self) -> frozenset[str]:
+        return frozenset()
+
+    def needs_context_forge(self, config: StepConfig) -> bool:
+        return False
+
     def expand(self, config: StepConfig) -> list[tuple[str, dict[str, object]]]:
         return []
 

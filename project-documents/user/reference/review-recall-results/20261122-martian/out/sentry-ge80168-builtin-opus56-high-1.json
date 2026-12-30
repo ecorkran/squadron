@@ -1,0 +1,48 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Processing any detector of type `metric_alert_fire` now crashes instead of doing nothing. `MetricAlertDetectorHandler` was a concrete no-op, but it now extends the abstract `StatefulDetectorHandler` with only `pass`. `Detector.detector_handler` therefore raises when it instantiates the class.",
+   "description": "A Detector row has type='metric_alert_fire'. process_detectors() reads detector.detector_handler, which calls MetricAlertDetectorHandler(self) and raises TypeError: Can't instantiate abstract class. Nothing catches it, so every later detector in the batch is skipped too. Before this change evaluate() returned [].",
+   "category": null,
+   "location": "src/sentry/incidents/grouptype.py:11"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A stateful detector that tracks no counters crashes on every packet that has group values. `get_state_data` leaves `counter_updates` as `{}` when `counter_names` is empty, then indexes `counter_updates[gk]` anyway.",
+   "description": "A StatefulDetectorHandler subclass sets counter_names = [], which the `if self.counter_names` guard is meant to support. evaluate() on a packet with group_vals {'val1': 6} raises KeyError: 'val1' in get_state_data.",
+   "category": null,
+   "location": "src/sentry/workflow_engine/processors/detector.py:222"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "One failing group stops the whole batch of detectors. `evaluate` calls the new `build_occurrence_and_event_data` hook inside its group loop, and neither that loop nor `process_detectors` isolates exceptions.",
+   "description": "A packet holds group_1 and group_2, and the handler's build_occurrence_and_event_data raises for group_2. evaluate() aborts, so group_1's occurrence is never produced, no state or dedupe value is committed, and all remaining detectors in the list are skipped.",
+   "category": null,
+   "location": "src/sentry/workflow_engine/processors/detector.py:299"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Issues raised by detectors would be attributed to project 1 instead of the detector's real project. `Detector.project_id` is a temporary property that always returns 1. The status change message already uses it, and the new occurrence hook has no other project to use from the detector.",
+   "description": "A detector in an organization that does not own project 1 returns to OK, or a handler builds an occurrence from self.detector.project_id as the test mock does. The Kafka message carries project_id=1, so the issue is created or resolved in an unrelated project, or not found.",
+   "category": null,
+   "location": "src/sentry/workflow_engine/models/detector.py:56"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new tests cannot detect a wrong occurrence. `build_mock_occurrence_and_event` gives every occurrence the same hardcoded id, and `IssueOccurrence.__eq__` compares only the id. Mismatched arguments already pass, such as value 6 for group_2's 10 and group key \"val1\" where \"group_key\" is evaluated in `TestEvaluateGroupKeyValue.test_dedupe`.",
+   "description": "If evaluate_group_key_value passed the wrong group_key or priority to build_occurrence_and_event_data, the fingerprint or initial_issue_priority would be wrong. test_state_results_multi_group would still pass, because both occurrences and both expected Kafka calls compare equal.",
+   "category": null,
+   "location": "tests/sentry/workflow_engine/processors/test_detector.py:253"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The `evaluate` docstring still says it returns a list of `DetectorEvaluationResult`, but it now returns a dict keyed by group key. The TODO above `MetricAlertDetectorHandler` in `src/sentry/incidents/grouptype.py` line 10 is stale in the same way, since the handler is now stateful.",
+   "description": "A developer follows the docstring and iterates over evaluate()'s return value expecting results. They get group keys (strings or None) and hit an AttributeError on result.priority.",
+   "category": null,
+   "location": "src/sentry/workflow_engine/processors/detector.py:230"
+  }
+ ],
+ "cost_usd": 0.4472274,
+ "duration_seconds": 51.25768995285034
+}

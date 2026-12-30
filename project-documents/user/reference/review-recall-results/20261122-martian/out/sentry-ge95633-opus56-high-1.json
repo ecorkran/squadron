@@ -1,0 +1,282 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "After a rebalance, every message is dropped and its offset is committed",
+      "description": "`SimpleQueueProcessingStrategy.close()` shuts down `self.queue_pool`, and so do `terminate()` (line 342) and `join()` (line 345). The strategy doesn't own that pool. `ResultsStrategyFactory.__init__` creates it once (`result_consumer.py:133`) and passes the same instance to every strategy (`result_consumer.py:254-255`).\n\nArroyo closes the current strategy when partitions are revoked, then calls `create_with_partitions` again on reassignment. The second strategy therefore gets a pool whose workers have exited and whose queues are shut down:\n\n1. `work_queue.put()` (line 212) raises `queue.ShutDown`.\n2. The blanket `except Exception` in `submit()` (lines 317-325) catches it, logs it, and marks the offset complete.\n3. The new commit thread commits that offset.\n\nThe consumer looks healthy and keeps advancing while it discards every uptime result until the process restarts.\n\nThe shared `OffsetTracker` also carries state across assignments:\n- Items abandoned at shutdown stay in `all_offsets` and `outstanding`. They can block commits if the partition returns at a later offset.\n- Completed entries for a revoked partition can be committed by the next strategy.\n\nCreate a new pool and tracker for each strategy, or drain and reset them on close and leave final shutdown to the factory. `submit()` should also not treat infrastructure failures such as `queue.ShutDown` as completed messages. No test calls `create_with_partitions` a second time after closing a strategy, so add one.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:338",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Queues are unbounded, so the documented backpressure does not exist",
+      "description": "Each queue is created as `queue.Queue()` with no `maxsize`, and `submit()` never raises `MessageRejected`. The class docstring promises \"Natural backpressure when queues fill up\" (line 253), but the queues can never fill.\n\nIf workers fall behind, or the consumer starts with a large backlog, it reads messages into memory as fast as Kafka delivers them. Each `WorkItem` also holds the full original message. `get_committable_offsets()` scans the growing offset sets while holding the partition lock.\n\nOther consumers in this repo raise `MessageRejected` for this purpose, for example `src/sentry/spans/consumers/process/flusher.py:364`. Bound the queues and raise `MessageRejected` when one is full. The `except Exception` at line 317 must let that exception through, or rejected messages will be marked complete and lost.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:185",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "\"Graceful\" shutdown abandons queued work and doesn't commit drained work",
+      "description": "`FixedQueuePool.shutdown()` sets `worker.shutdown = True` before calling `q.shutdown(immediate=False)`. The worker loop is `while not self.shutdown` (line 129), so each worker exits after its current item. The non-immediate shutdown, which would let queues drain, has no effect.\n\nRelated problems:\n- `close()` (lines 335-338) stops the commit thread before shutting down the pool. Items that finish during shutdown are never committed, so they are processed again.\n- `join(timeout)` (lines 344-345) ignores its timeout and calls `close()` again. Workers are joined one after another at 5 seconds each, so the default 20 workers can block for about 100 seconds.\n- A worker that outlives its 5-second join keeps running while the partition's new owner reprocesses the same item. That breaks the per-group ordering guarantee.\n\nLet `queue.ShutDown` end the workers after they drain, share one deadline across all joins, and do a final commit after the workers stop.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:233-243",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Offsets are committed from a background thread with no synchronization",
+      "description": "`_commit_loop` calls arroyo's `commit` callback from its own thread. The other modes in `result_consumer.py` commit through `CommitOffsets`, which runs in the processing loop.\n\nAs I understand arroyo, that callback changes stream processor and consumer state (buffered messages, staged offsets, commit policy) and isn't designed for concurrent use with polling. I couldn't confirm this against the pinned version, 2.28.0.\n\nThese parts are visible in the code here:\n- `terminate()` (lines 340-342) never joins the commit thread, and `close()` stops waiting after 5 seconds. A commit can therefore fire after the partitions are revoked.\n- `except Exception` (lines 290-291) logs commit failures and retries forever. A persistent commit failure never reaches the consumer's main loop.\n\nCalculate committable offsets and call `commit` from `poll()`, with a forced commit during `join()`. This also removes the extra thread.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:287",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Offset-gap and error-handling tests pass only because of timing",
+      "description": "Several tests assert behavior the code doesn't have, and pass only because they check before the 1-second commit loop runs again.\n\n- **Error handling (`test_results_consumer.py:1874-1922`):** the docstring says errors don't block commits, but the test asserts that nothing was committed. Both offsets are marked complete, so the next commit would write 102. A slow run fails, and a real regression would pass.\n- **Offset gaps (`test_results_consumer.py:1926-1983` and `test_queue_consumer.py:351-372`):** these claim gaps prevent commits past the gap. After 100 is committed, `mark_committed` removes it. The next pass starts at `max(101, 102) = 102` (`queue_consumer.py:86`) and commits 103 even though 101 was never seen. The tests check within that one-cycle window.\n\nDecide what a gap should mean. Skipping offsets that were never delivered is reasonable, since Kafka offsets can have holes. Then test it by calling `OffsetTracker` directly, without sleeps.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/uptime/consumers/test_results_consumer.py:1922",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Several new tests are flaky, leak threads, or don't check what they claim",
+      "description": "- **Ordering not checked:** `test_preserves_order_within_group` (lines 302-312) only checks that five results arrived.\n- **Concurrency not checked:** `test_queue_consumer.py:137`, `test_queue_consumer.py:314` and `test_results_consumer.py:1780` only count results, so a fully serial implementation would pass.\n- **Race:** `test_stats_reporting` asserts `total_items > 0` right after submitting (line 200). Fast workers may already have emptied the queues.\n- **Shutdown not checked:** `test_thread_queue_parallel_graceful_shutdown` (`test_results_consumer.py:1987-2005`) only asserts that `queue_pool is None`. It misses the abandoned work described above.\n- **Leaked threads:** tests that call `factory.shutdown()` without closing the strategy leave its commit thread running for the rest of the test process. This affects `test_queue_consumer.py:421` and `test_results_consumer.py:1731`, `1778`, `1822`, `1872`, `1924`, `1985` and `2004`.\n\nUse a `threading.Barrier` or events to prove concurrency, block the workers when checking queue depth, and close strategies during teardown.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/remote_subscriptions/consumers/test_queue_consumer.py:302-312",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Docstring guarantees contradict the implementation",
+      "description": "The strategy docstring promises \"Only commits offsets after successful processing\" and \"No item is lost\". In fact, the worker's `finally` block (lines 148-149) marks an offset complete even when processing raises, and `submit()` does the same for decode, grouping and enqueue failures (lines 317-325).\n\nCommitting past a bad message may be intentional, and it matches how `ResultProcessor.__call__` swallows exceptions. The docstring should say that failed items are logged and skipped, so operators don't assume they will be retried.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:250-254",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Queue metrics can't identify a hot or stuck queue",
+      "description": "All workers report `queue_worker.queue_depth` with only an `identifier` tag, so their gauge values overwrite each other. One backed-up queue is the main failure mode of fixed hash assignment, and this metric can't show it. Add a worker tag, or report the maximum depth from `poll()`.\n\nThe start metric also omits the `workers` tag for this mode (`result_consumer.py:131-137`), although `batched-parallel` sets it.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:150-156",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Each result starts two nested Sentry transactions",
+      "description": "The worker starts a transaction around `result_processor`, and `ResultProcessor.__call__` starts another one (`result_consumer.py:48`). Every message therefore opens two transactions. Remove the outer one or make it a span.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:136-140",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unused code in the new module",
+      "description": "Nothing in the repo calls `wait_until_empty`. It would also return `True` while items are still being processed, because `qsize()` doesn't count in-flight work. `WorkItem.message` (line 31) is stored but never read, which keeps each raw payload in memory. Remove both, or fix `wait_until_empty` and use it for draining at shutdown.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:222-229",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "After a rebalance, every message is dropped and its offset is committed",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:338",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Queues are unbounded, so the documented backpressure does not exist",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:185",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "\"Graceful\" shutdown abandons queued work and doesn't commit drained work",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:233-243",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Offsets are committed from a background thread with no synchronization",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:287",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Offset-gap and error-handling tests pass only because of timing",
+      "location": "tests/sentry/uptime/consumers/test_results_consumer.py:1922",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Several new tests are flaky, leak threads, or don't check what they claim",
+      "location": "tests/sentry/remote_subscriptions/consumers/test_queue_consumer.py:302-312",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Docstring guarantees contradict the implementation",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:250-254",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Queue metrics can't identify a hot or stuck queue",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:150-156",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Each result starts two nested Sentry transactions",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:136-140",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unused code in the new module",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:222-229",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge95633",
+    "diff": "f438c4be9d36953d2bc72e0cce4c7eeb5e0b4016...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:15:19.433920",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 12,
+  "injected": [],
+  "files_read": [
+    "src/sentry/remote_subscriptions/consumers/result_consumer.py",
+    "src/sentry/remote_subscriptions/consumers/queue_consumer.py",
+    "tests/sentry/uptime/consumers/test_results_consumer.py"
+  ],
+  "searches": [
+    "grep ResultsStrategyFactory|thread-queue-parallel|queue\\.ShutDown|requires-python|python_requires in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge95633",
+    "list_files **/arroyo/processing/processor.py in /Users/manta",
+    "grep uptime_options|uptime-results|\"monitors-|max_workers in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge95633/src/sentry/consumers/__init__.py",
+    "grep def (send_result|create_uptime_result|setUp)|class ProcessResult|strategy_processing_mode in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge95633/tests/sentry/uptime/consumers/test_results_consumer.py",
+    "grep wait_until_empty|\\.get_stats\\(|arroyo[=>~]|max_workers in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge95633",
+    "list_files .venv/lib/python*/site-packages/arroyo/processing/processor.py in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge95633",
+    "grep MessageRejected|Queue\\(maxsize|queue\\.Queue\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge95633/src/sentry",
+    "grep def (shutdown|create_with_partitions|close|join|terminate)\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge95633/src/sentry",
+    "grep assert |def test_|time\\.sleep|wait\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge95633/tests/sentry/remote_subscriptions/consumers/test_queue_consumer.py"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 1,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 55882,
+  "diff_chars_injected": 55882,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 10,
+    "in_fences": 0,
+    "in_section": 10,
+    "surviving": 10
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 13,
+  "prompt_tokens": 142563,
+  "cached_tokens": 78896,
+  "cache_write_tokens": 63661,
+  "completion_tokens": 10430,
+  "reasoning_tokens": null,
+  "duration_seconds": 99.85753670800477,
+  "cost_usd": 0.7356748,
+  "cost_basis": "provider"
+}

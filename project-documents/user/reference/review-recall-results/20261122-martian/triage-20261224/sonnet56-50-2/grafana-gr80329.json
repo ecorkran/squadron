@@ -1,0 +1,35 @@
+{
+ "case": "grafana-gr80329",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Every cleanup run on every installation logs at Error level, even when there is nothing to delete, because each loop logs on its final empty batch too. With a backlog it also writes every deleted ID (100 per batch by default), so error alerting fires falsely and log volume grows."
+  ],
+  "1": [
+   "BLOCK",
+   "The ticker at `cleanup.go:77` drives all eight cleanup jobs, so every installation now runs them ten times as often by default, adding database and filesystem load. The change looks like a leftover debug setting unrelated to the deadlock fix, so revert it to 10 minutes."
+  ],
+  "2": [
+   "FIX",
+   "On PostgreSQL or MySQL, setting `cleanupjob_batchsize` above 65,535 (default 100) with that many matching rows makes each delete exceed the bind-parameter limit. Annotation or tag cleanup then fails on every run, which the old subquery delete did not do."
+  ],
+  "3": [
+   "FIX",
+   "On SQLite with a batch size above 999 (not the default), the repeated `Sprintf` at `xorm_store.go:609-612` copies gigabytes for a full batch of about 32,000 IDs, wasting CPU and memory in the background job. A `strings.Builder` fixes it."
+  ],
+  "4": [
+   "SKIP",
+   "The duplication and the `x, y` names are structure and naming only, with no effect on behavior."
+  ]
+ },
+ "cost_usd": 0.07989100000000002,
+ "raw_output": "F1: BLOCK \u2014 Every cleanup run on every installation logs at Error level, even when there is nothing to delete, because each loop logs on its final empty batch too. With a backlog it also writes every deleted ID (100 per batch by default), so error alerting fires falsely and log volume grows.\nF2: BLOCK \u2014 The ticker at `cleanup.go:77` drives all eight cleanup jobs, so every installation now runs them ten times as often by default, adding database and filesystem load. The change looks like a leftover debug setting unrelated to the deadlock fix, so revert it to 10 minutes.\nF3: FIX \u2014 On PostgreSQL or MySQL, setting `cleanupjob_batchsize` above 65,535 (default 100) with that many matching rows makes each delete exceed the bind-parameter limit. Annotation or tag cleanup then fails on every run, which the old subquery delete did not do.\nF4: FIX \u2014 On SQLite with a batch size above 999 (not the default), the repeated `Sprintf` at `xorm_store.go:609-612` copies gigabytes for a full batch of about 32,000 IDs, wasting CPU and memory in the background job. A `strings.Builder` fixes it.\nF5: SKIP \u2014 The duplication and the `x, y` names are structure and naming only, with no effect on behavior."
+}

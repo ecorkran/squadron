@@ -1,0 +1,110 @@
+{
+ "review": "r05",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Spawn/despawn re-sync uploads stale CPU state into fields whose size cannot change",
+   "description": "- **Stale data.** On the GPU path, `result` comes from `export_positions()` (a host copy), and nothing writes it back into `entity_manager.state`. The CPU path is different: `tick()` changes `state` in place (`src/migratory/engine/tick.py:117-132`).\n- So when `sync_from_entity_manager()` runs after a spawn or despawn (lines 178-179), it uploads `entity_manager.state.positions/velocities`. Those still hold the spawn-time values, so every agent teleports back to where it started.\n- **Fixed size.** `GpuAgentState` allocates every per-agent and spatial field once, with `qd.root.dense(qd.i, self.n)` (`src/migratory/bench/backends/quadrants_fused_state.py:179-197`). A `from_numpy()` with a different N can't fit those fields. The `n` that the kernels receive (`state.n`) is also fixed at setup.\n- A changed count therefore needs one of two things, and the design names neither:\n  - allocate up to `entity_capacity` and track an active count, or\n  - reset and reallocate. Fields can't be added after the Quadrants root is materialized, so this means a `qd.reset()` re-setup.\n\n**Fix:**\n- After each GPU tick, write the downloaded arrays into `entity_manager.state`, or have spawn/despawn read GPU state first.\n- Allocate fields at `entity_capacity` and pass the active `n` to the kernels.\n- Add Test Cases lines: \"spawn 10 mid-run \u2192 existing agents keep their positions\" and \"despawn \u2192 count drops and the next tick is finite\".",
+   "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:175-201"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "GPU `TickResult` carries f32, but the wire encoder writes `tobytes()` as f64",
+   "description": "- Line 150 claims that `export_positions()`/`export_velocities()` \"return f64 arrays (Quadrants upcasts on download)\". The code says otherwise: both end in `.astype(np.float32, copy=False)` (`quadrants_fused_state.py:242,253`).\n- `TickResult.from_quadrants_fields` passes f32 straight through by design (`src/migratory/engine/tick_result.py:135-153`).\n- `protocol.serialize_*` writes `positions.tobytes()` under a header that declares `positions_f64 | velocities_f64` (`src/migratory_server/protocol.py:180-213`). Every broadcast would therefore send half-length, misread payloads.\n- This breaks success criterion A3 (\"zero changes downstream\") and A2 (the viewer).\n\n**Fix:** state that the driver upcasts to f64 before building the `TickResult`. Add a Test Cases line: \"GPU `TickResult.positions.dtype == float64`\".",
+   "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:150"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "New-client snapshots and the sim logger read `entity_manager.state`, which the GPU path never updates",
+   "description": "- `make_snapshot_builder` builds every joining client's snapshot from `TickResult.from_numpy_state(em.state, em.count)` (`src/migratory_server/clients.py:361`).\n- On the GPU path that is still the initial spawn state. Any viewer that connects after startup gets a snapshot at tick-0 positions, then deltas from the live GPU state.\n- A3 asserts that downstream code needs zero changes, but the design never lists this consumer.\n\n**Fix:** the same write-back as in the first finding, either per tick or on demand when a snapshot is built. Add the client snapshot builder to \u00a7Data Flow.",
+   "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:328"
+  },
+  {
+   "i": 3,
+   "severity": "FAIL",
+   "title": "The GPU path silently drops production forces, and SOFT/REFLECT bounds don't work as described",
+   "description": "- **SOFT is not a post-tick step.** `apply_bounds_policy` treats SOFT as a no-op: \"WorldBoundsRepulsor handles this via forces\" (`src/migratory_server/bounds_enforcement.py:41-42`). `build_forces` appends `WorldBoundsRepulsor` for SOFT and `FlightForce`/`PursuitForce` when `interactions` is non-empty (`src/migratory_server/force_builder.py:64-78`).\n- **The fused kernel has a fixed force set.** It is built from the profile table (`PROFILE_PARAM_COLUMNS`, `quadrants_fused_state.py:36-48`) and ignores `self._forces`.\n- **Consequences on the GPU path:**\n  - SOFT bounds do nothing.\n  - predator/prey configs lose those forces without any warning.\n  - The description of SOFT in line 209 (\"same sync-back pattern\") is wrong.\n- **REFLECT changes velocities as well as positions** (`bounds_enforcement.py:63-91`). `notify_positions_modified` (line 213) uploads positions only, so reflected velocities are lost and agents keep flying out of the world.\n\n**Fix:**\n- Reject or fall back to CPU at startup when SOFT or `interactions` are configured, and log it.\n- Upload velocities as well for REFLECT.\n- Add Test Cases lines for SOFT, REFLECT and interactions configs on `backend: quadrants`.",
+   "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:203-213"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "`leadership` array is not length N after `spawn_population`",
+   "description": "- Line 385 says `setup_from_server()` initializes `leadership_per_agent` from `entity_manager.state.leadership`.\n- `EntityManager.spawn_population` concatenates positions, velocities, accelerations and profile_indices, but not `leadership` (`src/migratory_server/entities.py:159-171`). After server startup, `state.leadership` is length 0, not N (`AgentState.create(0, \u2026)` at line 42).\n- Uploading it into an N-sized field fails at startup on every GPU run.\n\n**Fix:** either fix the merge in `entities.py` (and add the file to Files Changed), or have `setup_from_server` upload `np.zeros(n)`. Add a Test Cases line for it.",
+   "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:385"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Moving `GpuAgentState` breaks existing imports, and production still depends on bench",
+   "description": "- **Unlisted importers of the old module path `migratory.bench.backends.quadrants_fused_state`:**\n  - `quadrants_fused_kernels.py:33`\n  - `tests/bench/test_quadrants_fused.py:96,167,318`\n  - `tests/bench/test_quadrants_fused_kernels.py:78,153`\n  - `scripts/148_measure_cell_occupancy.py:28`\n\n  Without a re-export shim, A5 (\"bench tests pass without modification\") fails.\n- **The bench dependency is not actually removed.** The moved class still imports `migratory.bench.workload.Workload` and `numpy_backend._build_initial_state` (`quadrants_fused_state.py:25-26`). The driver must also import `build_spatial_hash`/`fused_force_integrate_kernel` from `migratory.bench.backends.quadrants_fused_kernels`. The production\u2192bench dependency that line 383 says it eliminates remains.\n- **The document contradicts itself:**\n  - Line 296 changes `quadrants_fused_backend.py`.\n  - Lines 40 and 301 say the bench backends are \"not changed\".\n\n**Fix:**\n- Move `quadrants_fused_kernels.py` as well.\n- Keep a shim at the old module path.\n- Drop the `Workload` import from the moved module.\n- Make Files Changed and \u00a7Scope agree.",
+   "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:294-301"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Wrong file, symbol and teardown claims",
+   "description": "- **Wrong file names:**\n  - `src/migratory_server/entity_manager.py` (line 297) doesn't exist. `EntityManager` lives in `entities.py`.\n  - `tests/server/` (lines 299, 305, 375) doesn't exist. Tests sit flat under `tests/`, so the regression command at line 375 fails as written.\n- **Startup snippet doesn't match `Server.run()`:**\n  - There is no `_build_forces()`; the function is `build_forces` (`server.py:502`).\n  - The snippet's `entity_manager`/`profile_list` correspond to `self.entity_manager` and `self.entity_manager.profile_list` (`server.py:466,529`).\n- **No \"simulation_manager cleanup\" teardown exists** (line 254). Teardown is the `finally:` executor shutdown plus `_shutdown_hooks` (`server.py:618-627,722-727`).\n  - `_shutdown()` isn't reached when `sim.step` raises; `TickLoop` has no exception handling.\n  - So `finalize()` belongs in the `finally:` block or a registered shutdown hook, and the design should say which.\n- **Wrong exception type:** config validation raises `ConfigError(Exception)`, not `ValueError` (`config.py:17`). Unit tests 3-4 (lines 311-312) and the error-path walkthrough (line 356) will fail as written.",
+   "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:231-254"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Defaulting to `quadrants` puts in-process `qd.init` into about 68 existing server tests",
+   "description": "- `tests/test_server.py` calls `await server.run()` across about 68 sites, plus `tests/test_server_tick.py` and `tests/load/conftest.py`. Their configs have no `compute:` block.\n- With the new default, each test calls `qd.init()` in the same pytest process. Line 382 itself calls a second `qd.init()` in one process \"undefined behavior\".\n- The bench suite avoids this by running GPU work in subprocesses (`tests/bench/test_quadrants_fused.py:34-78`).\n- The design names no strategy for existing tests.\n\n**Fix:** set `compute.backend: cpu` in the test configs and fixtures. Alternatively, have `tests/conftest.py` default to `cpu`. Add the affected files to Files Changed.",
+   "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:33"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "`_select_arch()` doesn't detect anything, and the fallback promise contradicts Open Notes",
+   "description": "- The function returns `qd.cuda` for any Linux host and `qd.metal` for any Darwin host. It never probes for a device.\n- A Linux box without CUDA never reaches the `qd.cpu` branch. Line 33 (\"falls back \u2026 if neither is detected\") and A7 (line 336) are only true on Windows and other platforms.\n- Line 382 says a missing CUDA driver makes `qd.init` raise and the server exit. That contradicts line 117 (\"No crash\").\n\n**Fix:** wrap `qd.init(arch=\u2026)` in a try block and retry with `qd.cpu` plus a warning. Add a Test Cases line: \"Linux, no CUDA \u2192 arch=cpu, WARNING logged\".",
+   "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:100-117"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Sync ordering and the change-detection helper are under-specified",
+   "description": "- **Ordering conflict.** When the count changes on a tick that follows a dirty WRAP tick, `sync_from_entity_manager()` uploads first. Then `step()` uploads `_pending_positions`, which has the old length and is now stale, over it.\n- **Wrong owner for the counter.** `count_changed_since_last_tick()` is put on `EntityManager`, which doesn't know when `step()` happens. The \"previous count\" belongs to `SimulationManager` or the driver.\n- **Same-count changes are missed.** A despawn plus a spawn in one tick keeps the count equal but shifts indices (`entities.py:184-200`), and that goes undetected.\n\n**Fix:**\n- Make the full re-sync clear `_positions_dirty`.\n- Track the previous count in the driver.\n- Use a mutation counter on `EntityManager` rather than a count comparison.",
+   "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:178-213"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The verification walkthrough contradicts the default, and hands checks to a person",
+   "description": "- **Contradiction.** \"CPU default (no GPU)\", step 1 (line 360), says to remove the `compute:` block to get the CPU path. With `quadrants` as the default (lines 61, 309), removing it selects the GPU.\n- **Manual checks.** Steps like \"Open the viewer. Confirm agents move and flock\", \"visually identical\" (lines 350-351), and A2's \"renders smooth motion\" (line 326) are subjective checks handed to a person.\n\n**Fix:**\n- Replace the manual checks with an automated check the agent runs. For example, a test that starts `Server` with `backend: quadrants`, connects a WebSocket client, decodes 60 frames, and asserts finite, changing positions.\n- Compare CPU and GPU runs with the slice-149 statistical-parity metrics (mean speed, mean nearest-neighbour distance within 20%).\n- Correct step 1 to \"set `backend: cpu`\".",
+   "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:340-362"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Unit tests don't say they run in subprocesses",
+   "description": "- Line 382 requires subprocess isolation, but tests 5-8 are written as ordinary in-process tests. Test 8 calls `finalize()` twice, which is `qd.reset()` twice.\n- Line 307 says \"CPU-only\" but then describes skipping when no GPU is present and running on Metal/CUDA; the two statements conflict.\n- `tests/load/test_gpu_server_tps.py` (line 320) is missing from Files Changed.\n\n**Fix:**\n- State that tests reuse the `_run_gpu_subprocess` pattern from `tests/bench/test_quadrants_fused.py`.\n- Drop \"CPU-only\".\n- Add the load test to the Files Changed table.",
+   "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:305-316"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Calling Quadrants from a different thread than `qd.init`",
+   "description": "- `setup()` runs on the asyncio thread inside `Server.run()`. `sim.step` runs on the single `\"sim\"` ThreadPoolExecutor worker (`server.py:456-458,582`).\n- The bench always launches kernels on the thread that called `init`. Whether a CUDA/Metal context set up on one thread works from another is unverified.\n- Worth one Test Cases line, or calling `setup()` through the executor.",
+   "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:229-244"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Minor internal inconsistencies",
+   "description": "- \"Three phases\" is followed by four items (lines 119-124).\n- `arch` is documented as `\"metal\" | \"cuda\" | \"cpu\"` at line 224 but as `\"cuda\"` or `\"metal\"` at line 252.\n- Test 7 checks only `[0, world_width]` (line 315).\n- The design relies on slice 149's `subdivision_factor`, but lists only (145) as a dependency.",
+   "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:119-124"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Proportionality: \u00a7Data Flow restates the sections above it",
+   "description": "The tree repeats \u00a7SimulationManager Changes and \u00a7Bounds Enforcement. The interface is also listed twice (lines 74-94 and 215-225). Trim these to one listing each. Otherwise, the size fits effort 3.",
+   "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:256-284"
+  }
+ ]
+}

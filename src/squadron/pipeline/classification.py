@@ -18,20 +18,38 @@ caught by ``test_classification_is_idempotent_and_side_effect_free``.
 
 from __future__ import annotations
 
+import dataclasses
 import difflib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from squadron.core.models import Effort
 from squadron.models.aliases import (
     UnknownModelAliasError,
     UnknownReviewTemplateError,
+    model_effort,
     require_known_model,
     resolve_model_alias,
 )
+from squadron.pipeline.actions import ActionType
+from squadron.pipeline.actions.review_recipe import recipe_isolation_failure
+from squadron.pipeline.actions.tool_support import ALLOWED_TOOLS_KEY, RULES_CONTENT_KEY
+from squadron.pipeline.models import REQUIRED_PARAM
+from squadron.providers.base import ProfileName
 from squadron.providers.profiles import is_sdk_profile
-from squadron.review.profile_resolution import review_profile_source
+from squadron.recipes.model_ref import (
+    AliasRef,
+    MissingKeyError,
+    ReviewModelError,
+    resolve_review_model_ref,
+    template_takes_diff,
+)
+from squadron.recipes.recipe_search import production_recipe_dirs
+from squadron.review.default_reviewer import default_reviewer
+from squadron.review.profile_resolution import resolve_review_profile, review_profile_source
 
 if TYPE_CHECKING:
     from squadron.pipeline.intelligence.pools.backend import PoolBackend
@@ -40,7 +58,7 @@ if TYPE_CHECKING:
     from squadron.review.templates import ReviewTemplate
 
 # Pre-run errors about a name that resolves to nothing; collected so one message lists them all.
-PreRunNameError = UnknownModelAliasError | UnknownReviewTemplateError
+PreRunNameError = UnknownModelAliasError | UnknownReviewTemplateError | ReviewModelError
 
 # The pipeline param that names a profile; its presence lets a literal model id through.
 PROFILE_PARAM = "profile"
@@ -136,18 +154,20 @@ def _collect_unknown_template(
 
 
 def _review_template_model_fallback(action_type: str, resolved_cfg: dict[str, object]) -> str | None:
-    """Return a review template's declared default ``model:``, if any.
+    """Return the review's default model, if any (``review/default_reviewer.py``).
 
     Mirrors the fallback ``ReviewAction._review`` applies at runtime
     (``pipeline/actions/review.py``): when the standard cascade is empty,
-    it retries model resolution against ``template.model``. That retry is
+    it retries model resolution against that default. That retry is
     call-site-local and invisible to ``ModelResolver.cascade_candidates()``,
     so the classification pre-scan must check it separately here or it
     will raise a false ``ClassificationError`` for pipelines that rely
     solely on a template's default model (slice 303 F002).
     """
     template = _review_template(action_type, resolved_cfg)
-    return template.model if template is not None else None
+    # Whether a recipe can run is not known before the step's inputs are; the recipe's own
+    # model classifies the same.
+    return default_reviewer(template, recipe_can_run=False) if template is not None else None
 
 
 class StepClass(StrEnum):
@@ -191,6 +211,10 @@ class ClassificationError(Exception):
     """
 
 
+class MissingCredentialError(ClassificationError):
+    """The only thing wrong is a recipe member without its key (slice 482 D6)."""
+
+
 @dataclass(frozen=True)
 class StepClassification:
     """Classification result for a single model-dispatching step."""
@@ -205,6 +229,8 @@ class StepClassification:
     rationale: str
     pool_name: str | None = None  # set iff classification == POOL_UNCERTAIN
     container_path: str | None = None  # inner step label; None for top-level rows
+    # Every profile the step will run with; empty when a pool picks one at run time (482 D6).
+    run_profiles: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -239,6 +265,21 @@ class PipelineClassification:
             for s in self.steps
             if s.action_type in PERSISTENT_SESSION_STEP_TYPES
         )
+
+    @property
+    def session_effort(self) -> Effort | None:
+        """Effort the persistent session opens with: that of its first SDK step (#216).
+
+        The live client cannot change effort, so the first step that needs the
+        session sets it for the whole run.
+        """
+        for step in self.steps:
+            if (
+                step.classification == StepClass.SDK_REQUIRED
+                and step.action_type in PERSISTENT_SESSION_STEP_TYPES
+            ):
+                return model_effort(step.resolved_alias)
+        return None
 
     @property
     def needs_one_shot_claude(self) -> bool:
@@ -300,7 +341,55 @@ def _classify_alias_set(
         profile=None,
         classification=classification,
         rationale=rationale,
+        run_profiles=tuple(dict.fromkeys(profile or ProfileName.SDK for profile in member_profiles)),
     )
+
+
+def _classify_alias(
+    alias: str,
+    step: StepConfig,
+    step_index: int,
+    action_type: str,
+    resolved_cfg: dict[str, object],
+    classify_params: dict[str, object],
+) -> StepClassification:
+    """Classify an action that runs with one model alias."""
+    model_id, profile = resolve_model_alias(alias)
+    sdk = is_sdk_profile(profile)
+    label = "SDK" if sdk else "non-SDK"
+    return StepClassification(
+        step_name=step.name,
+        step_index=step_index,
+        action_type=action_type,
+        resolved_alias=alias,
+        resolved_model_id=model_id,
+        profile=profile,
+        classification=StepClass.SDK_REQUIRED if sdk else StepClass.NON_SDK,
+        rationale=f"alias {alias!r} resolves to profile {profile!r} ({label})",
+        run_profiles=(_run_profile(action_type, profile, resolved_cfg, classify_params),),
+    )
+
+
+def _run_profile(
+    action_type: str,
+    alias_profile: str | None,
+    resolved_cfg: dict[str, object],
+    classify_params: dict[str, object],
+) -> str:
+    """The profile the action will run with, by the rule of each action.
+
+    A review goes through the review cascade. A dispatch takes an explicit profile only
+    where it runs a one-shot agent, not in the Claude session.
+    """
+    explicit = _explicit_step_profile(resolved_cfg, classify_params)
+    if action_type == ActionType.REVIEW:
+        template = _review_template(action_type, resolved_cfg)
+        return resolve_review_profile(explicit, alias_profile, template).name
+    if action_type == ActionType.DISPATCH and explicit is not None:
+        no_tools = resolved_cfg.get(ALLOWED_TOOLS_KEY) == []
+        if no_tools or not is_sdk_profile(alias_profile):
+            return explicit
+    return alias_profile or ProfileName.SDK
 
 
 def _classify_pool_step(
@@ -316,18 +405,7 @@ def _classify_pool_step(
     """
     pool = pool_backend.get_pool(pool_name)
     result = _classify_alias_set(pool.models, step, step_index, action_type, "pool members")
-    # Preserve pool_name on the result (frozen dataclass — replace via copy).
-    return StepClassification(
-        step_name=result.step_name,
-        step_index=result.step_index,
-        action_type=result.action_type,
-        resolved_alias=result.resolved_alias,
-        resolved_model_id=result.resolved_model_id,
-        profile=result.profile,
-        classification=result.classification,
-        rationale=result.rationale,
-        pool_name=pool_name,
-    )
+    return dataclasses.replace(result, pool_name=pool_name, run_profiles=())
 
 
 def action_model_candidate(
@@ -406,6 +484,61 @@ def _collect_unknown_alias(
         alias_errors.append(exc)
 
 
+def _explicit_step_profile(
+    resolved_cfg: dict[str, object], classify_params: dict[str, object]
+) -> str | None:
+    """The profile a review step names itself or the run passes as a param, if any."""
+    for source in (resolved_cfg, classify_params):
+        value = source.get(PROFILE_PARAM)
+        if isinstance(value, str):
+            return value
+    return None
+
+
+def _review_recipe_row(
+    candidate: str,
+    resolved_cfg: dict[str, object],
+    classify_params: dict[str, object],
+    step: StepConfig,
+    step_index: int,
+    alias_errors: list[PreRunNameError],
+    cwd: str,
+) -> StepClassification | AliasRef | None:
+    """Classify a review step's model name (slice 434, D2).
+
+    ``AliasRef``: the caller continues on the alias path. A recipe gives a row classified
+    from its member aliases. ``None``: a bad name, collected in *alias_errors*.
+    """
+    profile_source = _action_profile_source(ActionType.REVIEW, resolved_cfg, classify_params)
+    template = _review_template(ActionType.REVIEW, resolved_cfg)
+    try:
+        ref = resolve_review_model_ref(
+            candidate,
+            profile_source=profile_source,
+            search_dirs=production_recipe_dirs(Path(cwd)),
+            template=template,
+            has_diff=template is not None and template_takes_diff(template),
+            explicit_profile=_explicit_step_profile(resolved_cfg, classify_params),
+            no_tools=resolved_cfg.get(ALLOWED_TOOLS_KEY) == [],
+            caller_rules=any(RULES_CONTENT_KEY in p for p in (resolved_cfg, classify_params)),
+        )
+    except ReviewModelError as exc:
+        alias_errors.append(exc)
+        return None
+    if isinstance(ref, AliasRef):
+        return ref
+    recipe = ref.recipe
+    # The no-tools members (tools: false reviewers, the dedupe alias) are checked here too,
+    # so an unisolated provider is refused before the run starts (slice 435).
+    refusal = recipe_isolation_failure(recipe, action_type=ActionType.REVIEW, step_name=step.name)
+    if refusal is not None:
+        assert refusal.error is not None  # an isolation refusal always carries its error text
+        alias_errors.append(ReviewModelError(refusal.error))
+        return None
+    members = list(recipe.member_aliases)
+    return _classify_alias_set(members, step, step_index, ActionType.REVIEW, f"recipe {recipe.name}")
+
+
 def _classify_container_inner(
     inner: StepConfig,
     parent_step: StepConfig,
@@ -414,6 +547,7 @@ def _classify_container_inner(
     pool_backend: PoolBackend | None,
     classify_params: dict[str, object],
     alias_errors: list[PreRunNameError],
+    cwd: str,
 ) -> list[StepClassification]:
     """Classify a single inner step returned by a container step's inner_steps().
 
@@ -433,38 +567,13 @@ def _classify_container_inner(
                     f"references pool {pool_name!r} but no pool backend is configured."
                 )
             result = _classify_pool_step(parent_step, step_index, "dispatch", pool_name, pool_backend)
-            return [
-                StepClassification(
-                    step_name=result.step_name,
-                    step_index=result.step_index,
-                    action_type=result.action_type,
-                    resolved_alias=result.resolved_alias,
-                    resolved_model_id=result.resolved_model_id,
-                    profile=result.profile,
-                    classification=result.classification,
-                    rationale=result.rationale,
-                    pool_name=result.pool_name,
-                    container_path="dispatch",
-                )
-            ]
+            return [dataclasses.replace(result, container_path="dispatch")]
         if isinstance(models_val, list):
             aliases = [str(a) for a in cast(list[object], models_val)]
             result = _classify_alias_set(
                 aliases, parent_step, step_index, "dispatch", "fan_out literal list"
             )
-            return [
-                StepClassification(
-                    step_name=result.step_name,
-                    step_index=result.step_index,
-                    action_type=result.action_type,
-                    resolved_alias=result.resolved_alias,
-                    resolved_model_id=result.resolved_model_id,
-                    profile=result.profile,
-                    classification=result.classification,
-                    rationale=result.rationale,
-                    container_path="dispatch",
-                )
-            ]
+            return [dataclasses.replace(result, container_path="dispatch")]
         return []
 
     assert inner.step_type != "_fan_out_aggregate"
@@ -502,47 +611,26 @@ def _classify_container_inner(
                     f"resolves to pool {pool_name!r} but no pool backend is configured."
                 )
             base = _classify_pool_step(parent_step, step_index, action_type, pool_name, pool_backend)
-            row_results.append(
-                StepClassification(
-                    step_name=base.step_name,
-                    step_index=base.step_index,
-                    action_type=base.action_type,
-                    resolved_alias=base.resolved_alias,
-                    resolved_model_id=base.resolved_model_id,
-                    profile=base.profile,
-                    classification=base.classification,
-                    rationale=base.rationale,
-                    pool_name=base.pool_name,
-                    container_path=inner.name,
-                )
-            )
+            row_results.append(dataclasses.replace(base, container_path=inner.name))
             continue
 
+        if action_type == ActionType.REVIEW:
+            recipe_row = _review_recipe_row(
+                candidate, resolved_cfg, classify_params, parent_step, step_index, alias_errors, cwd
+            )
+            if isinstance(recipe_row, StepClassification):
+                row_results.append(dataclasses.replace(recipe_row, container_path=inner.name))
+            if not isinstance(recipe_row, AliasRef):
+                continue
         _collect_unknown_alias(
             candidate,
             _action_profile_source(action_type, resolved_cfg, classify_params),
             alias_errors,
         )
-        model_id, profile = resolve_model_alias(candidate)
-        classification = StepClass.SDK_REQUIRED if is_sdk_profile(profile) else StepClass.NON_SDK
-        rationale = (
-            f"alias {candidate!r} resolves to profile {profile!r} (SDK)"
-            if is_sdk_profile(profile)
-            else f"alias {candidate!r} resolves to profile {profile!r} (non-SDK)"
+        row = _classify_alias(
+            candidate, parent_step, step_index, action_type, resolved_cfg, classify_params
         )
-        row_results.append(
-            StepClassification(
-                step_name=parent_step.name,
-                step_index=step_index,
-                action_type=action_type,
-                resolved_alias=candidate,
-                resolved_model_id=model_id,
-                profile=profile,
-                classification=classification,
-                rationale=rationale,
-                container_path=inner.name,
-            )
-        )
+        row_results.append(dataclasses.replace(row, container_path=inner.name))
 
     return row_results
 
@@ -553,6 +641,8 @@ def classify_pipeline(
     pool_backend: PoolBackend | None = None,
     policy: PoolClassificationPolicy = PoolClassificationPolicy.LAZY,
     params: dict[str, object] | None = None,
+    *,
+    cwd: str,
 ) -> PipelineClassification:
     """Classify each model-dispatching action in *definition*.
 
@@ -585,6 +675,8 @@ def classify_pipeline(
                 ``needs_persistent_session``.  Defaults to ``LAZY`` (no
                 upfront session for uncertain steps).  Pass ``STRICT`` to
                 use the pre-245 conservative behaviour.
+        cwd: The directory the run executes in; review recipe names are searched
+             there (slice 434 D1), as the review action searches its step's cwd.
         params: The merged runtime params (pipeline defaults plus ``--param``
                 overrides), the mapping the executor uses.  ``None`` means the
                 pipeline's own defaults only.
@@ -608,7 +700,7 @@ def classify_pipeline(
     # resolve template placeholders like ``{model}`` in expanded action configs.
     # ``required`` markers are excluded since they have no concrete value.
     source_params = definition.params if params is None else params
-    classify_params: dict[str, object] = {k: v for k, v in source_params.items() if v != "required"}
+    classify_params: dict[str, object] = {k: v for k, v in source_params.items() if v != REQUIRED_PARAM}
 
     results: list[StepClassification] = []
     alias_errors: list[PreRunNameError] = []
@@ -644,6 +736,7 @@ def classify_pipeline(
                         pool_backend,
                         classify_params,
                         alias_errors,
+                        cwd,
                     )
                 )
             continue
@@ -689,35 +782,29 @@ def classify_pipeline(
                 )
                 continue
 
+            if action_type == ActionType.REVIEW:
+                recipe_row = _review_recipe_row(
+                    candidate, resolved_cfg, classify_params, step, step_index, alias_errors, cwd
+                )
+                if isinstance(recipe_row, StepClassification):
+                    results.append(recipe_row)
+                if not isinstance(recipe_row, AliasRef):
+                    continue
             _collect_unknown_alias(
                 candidate,
                 _action_profile_source(action_type, resolved_cfg, classify_params),
                 alias_errors,
             )
-            model_id, profile = resolve_model_alias(candidate)
-            classification = StepClass.SDK_REQUIRED if is_sdk_profile(profile) else StepClass.NON_SDK
-            rationale = (
-                f"alias {candidate!r} resolves to profile {profile!r} (SDK)"
-                if is_sdk_profile(profile)
-                else f"alias {candidate!r} resolves to profile {profile!r} (non-SDK)"
-            )
             results.append(
-                StepClassification(
-                    step_name=step.name,
-                    step_index=step_index,
-                    action_type=action_type,
-                    resolved_alias=candidate,
-                    resolved_model_id=model_id,
-                    profile=profile,
-                    classification=classification,
-                    rationale=rationale,
-                )
+                _classify_alias(candidate, step, step_index, action_type, resolved_cfg, classify_params)
             )
 
     if alias_errors:
         # dict.fromkeys drops repeats when one bad alias feeds several steps.
         messages = dict.fromkeys(str(exc) for exc in alias_errors)
-        raise ClassificationError("; ".join(messages))
+        only_keys = all(isinstance(exc, MissingKeyError) for exc in alias_errors)
+        error = MissingCredentialError if only_keys else ClassificationError
+        raise error("; ".join(messages))
 
     return PipelineClassification(
         pipeline_name=definition.name,

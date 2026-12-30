@@ -1,0 +1,45 @@
+{
+ "case": "sentry-ge95633",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "The change creates one `FixedQueuePool` per factory, but strategy `close()`, `terminate()` and `join()` all shut it down. After any Kafka rebalance the next strategy gets dead workers, so every `put()` raises `queue.ShutDown`, which is caught, and the offset is marked complete and committed. All later uptime results are permanently lost until restart; only consumers run with the opt-in `--mode thread-queue-parallel` are affected (default is `serial`)."
+  ],
+  "1": [
+   "FIX",
+   "Any exception in `submit()` from `grouping_fn` or `queue_pool.submit` marks the unprocessed message complete, so its offset is committed and the result is lost with only a log line. Apart from the shut-down pool in F1 the triggers are uncommon, and only the opt-in thread-queue-parallel mode is affected."
+  ],
+  "2": [
+   "FIX",
+   "On rebalance or shutdown, workers exit after their current item, and the commit thread stops before the pool does, with no final commit. Queued and just-finished results are therefore left uncommitted and replayed. `join(timeout)` is also ignored, so slow workers can block for up to 5s each; opt-in mode only."
+  ],
+  "3": [
+   "FIX",
+   "`queue.Queue()` has no `maxsize` and `submit()` never raises `MessageRejected`, so catching up on a large backlog reads messages into memory without limit and can run the consumer out of memory. This contradicts the documented backpressure, but it needs a backlog and the opt-in mode."
+  ],
+  "4": [
+   "SKIP",
+   "True that a gap holds commits for only one pass, but offsets are submitted in order, so a missing offset is a real Kafka gap and skipping it loses nothing. The only effects are about a one-second commit delay and inaccurate docstrings and tests."
+  ],
+  "5": [
+   "SKIP",
+   "Commits do run from a background thread, but this is the evident design and the finding shows no concrete failure, only a request to verify arroyo (its source is not available here, so I could not check). Errors raised by a commit are caught and retried on the next pass, and `close()` joins the thread before the pool stops."
+  ],
+  "6": [
+   "SKIP",
+   "The timing-dependent and weak assertions are real, but they affect only test quality and occasional flakiness, not production behavior."
+  ]
+ },
+ "cost_usd": 0.4114906,
+ "raw_output": "F1: BLOCK \u2014 The change creates one `FixedQueuePool` per factory, but strategy `close()`, `terminate()` and `join()` all shut it down. After any Kafka rebalance the next strategy gets dead workers, so every `put()` raises `queue.ShutDown`, which is caught, and the offset is marked complete and committed. All later uptime results are permanently lost until restart; only consumers run with the opt-in `--mode thread-queue-parallel` are affected (default is `serial`).\nF2: FIX \u2014 Any exception in `submit()` from `grouping_fn` or `queue_pool.submit` marks the unprocessed message complete, so its offset is committed and the result is lost with only a log line. Apart from the shut-down pool in F1 the triggers are uncommon, and only the opt-in thread-queue-parallel mode is affected.\nF3: FIX \u2014 On rebalance or shutdown, workers exit after their current item, and the commit thread stops before the pool does, with no final commit. Queued and just-finished results are therefore left uncommitted and replayed. `join(timeout)` is also ignored, so slow workers can block for up to 5s each; opt-in mode only.\nF4: FIX \u2014 `queue.Queue()` has no `maxsize` and `submit()` never raises `MessageRejected`, so catching up on a large backlog reads messages into memory without limit and can run the consumer out of memory. This contradicts the documented backpressure, but it needs a backlog and the opt-in mode.\nF5: SKIP \u2014 True that a gap holds commits for only one pass, but offsets are submitted in order, so a missing offset is a real Kafka gap and skipping it loses nothing. The only effects are about a one-second commit delay and inaccurate docstrings and tests.\nF6: SKIP \u2014 Commits do run from a background thread, but this is the evident design and the finding shows no concrete failure, only a request to verify arroyo (its source is not available here, so I could not check). Errors raised by a commit are caught and retried on the next pass, and `close()` joins the thread before the pool stops.\nF7: SKIP \u2014 The timing-dependent and weak assertions are real, but they affect only test quality and occasional flakiness, not production behavior."
+}

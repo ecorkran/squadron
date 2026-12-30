@@ -1,0 +1,85 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`authConditions &&` in `getBaseConditions` is always truthy, so the `else if (filterConditions)` and final `NOTHING_CONDITION` branches are unreachable",
+      "description": "`getAuthorizationConditions()` is typed `Promise<Prisma.Sql>` and always returns a `Sql` object. `Prisma.sql` values are objects, so `authConditions` is always truthy. The condition `if (authConditions && filterConditions)` is therefore just `filterConditions`-truthy, and the branch `else if (filterConditions)` can only be reached when `filterConditions` is falsy and `authConditions` is truthy, which means it can never return `filterConditions`. Its `else` branch returning `NOTHING_CONDITION` is also unreachable. The intended \"missing auth\" fallback never happens. Either the null-check should be removed to match the type, or the return type should allow `null` if \"no auth\" is meant to be a valid state. The same pattern appears in `buildAuthorizationConditions`, which always returns a `Sql`, so the `NOTHING_CONDITION` fallbacks there are the only real \"no access\" path.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:70-82",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`authConditions &&` in `getBaseConditions` is always truthy, so the `else if (filterConditions)` and final `NOTHING_CONDITION` branches are unreachable",
+      "location": "packages/lib/server/service/insightsBooking.ts:70-82",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345",
+    "diff": "ef0d5fb0fd4d6be99f3fc203a367d6f9957c1489...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:48:56.425922",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 17894,
+  "diff_chars_injected": 17894,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 1,
+    "in_fences": 0,
+    "in_section": 1,
+    "surviving": 1
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 10601,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 8514,
+  "completion_tokens": 3052,
+  "reasoning_tokens": null,
+  "duration_seconds": 14.330189750064164,
+  "cost_usd": 0.0041725500000000006,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

@@ -1,0 +1,45 @@
+{
+ "case": "keycloak-ke36880",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "DROP",
+   "Both flags can't be on together: they share the unversioned key `admin-fine-grained-authz`, and `Profile.configure` rejects enabling two versions (Profile.java:283). With V2 only, the listener gate is false and the management endpoints' `requireFeature(ADMIN_FINE_GRAINED_AUTHZ)` rejects before reaching the V2 stubs."
+  ],
+  "1": [
+   "MENTION",
+   "Role and group cleanup is now skipped with V2 only, but it used V1 classes that delete V1-named policies and resources. V2 mode can't create those (the endpoints require V1), so at most stale data from an earlier V1 setup is left behind."
+  ],
+  "2": [
+   "FIX",
+   "With legacy `token-exchange` and FGAP V2 enabled, exchanging to another client reaches `canExchangeTo` (AbstractTokenExchangeProvider.java:276), which now throws `UnsupportedOperationException`. The client gets a 500 instead of the previous 403 `access_denied`; V2 should deny by returning false."
+  ],
+  "3": [
+   "MENTION",
+   "The method is wrong as described (per-client resources have no type, and the all-clients one yields \"Clients\"). Its only caller path is gated on the V1 flag, which can't be on alongside V2, so nothing currently reaches it."
+  ],
+  "4": [
+   "FIX",
+   "A caller without a client admin role, on a client with no per-client resource, gets an NPE (500) instead of 403 when `getResourceTypeResource` returns null. That happens in realms initialised before this change (`init` returns early) and also when admin permissions are toggled off after the admin-permissions client was created."
+  ],
+  "5": [
+   "MENTION",
+   "The JUnit 4 `fail` import compiles, and the same module already uses it (FlowTest.java:71), so this is only a style inconsistency."
+  ],
+  "6": [
+   "DROP",
+   "`org.keycloak.common.Profile` is already imported at AdminPermissions.java:19."
+  ]
+ },
+ "cost_usd": 0.48757960000000006,
+ "raw_output": "F1: DROP \u2014 Both flags can't be on together: they share the unversioned key `admin-fine-grained-authz`, and `Profile.configure` rejects enabling two versions (Profile.java:283). With V2 only, the listener gate is false and the management endpoints' `requireFeature(ADMIN_FINE_GRAINED_AUTHZ)` rejects before reaching the V2 stubs.\nF2: MENTION \u2014 Role and group cleanup is now skipped with V2 only, but it used V1 classes that delete V1-named policies and resources. V2 mode can't create those (the endpoints require V1), so at most stale data from an earlier V1 setup is left behind.\nF3: FIX \u2014 With legacy `token-exchange` and FGAP V2 enabled, exchanging to another client reaches `canExchangeTo` (AbstractTokenExchangeProvider.java:276), which now throws `UnsupportedOperationException`. The client gets a 500 instead of the previous 403 `access_denied`; V2 should deny by returning false.\nF4: MENTION \u2014 The method is wrong as described (per-client resources have no type, and the all-clients one yields \"Clients\"). Its only caller path is gated on the V1 flag, which can't be on alongside V2, so nothing currently reaches it.\nF5: FIX \u2014 A caller without a client admin role, on a client with no per-client resource, gets an NPE (500) instead of 403 when `getResourceTypeResource` returns null. That happens in realms initialised before this change (`init` returns early) and also when admin permissions are toggled off after the admin-permissions client was created.\nF6: MENTION \u2014 The JUnit 4 `fail` import compiles, and the same module already uses it (FlowTest.java:71), so this is only a style inconsistency.\nF7: DROP \u2014 `org.keycloak.common.Profile` is already imported at AdminPermissions.java:19."
+}

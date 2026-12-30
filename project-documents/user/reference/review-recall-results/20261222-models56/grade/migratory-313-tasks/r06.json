@@ -1,0 +1,96 @@
+{
+ "review": "r06",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "No task implements enum serialization in `config_to_yaml`, so the round-trip fails as planned",
+   "description": "- **Gap:** Success criterion 5 needs `config_to_yaml` to emit `policy` as a plain string. Tasks 1.1\u20131.3 never touch that function, and Task 1.4 only adds a test.\n- **Cause:** The slice design (lines 224-227) says `yaml.dump` serializes a `StrEnum` as a plain string automatically. That is wrong. PyYAML's default dumper has no representer for the subclass, so it emits a `!!python/object/apply:` tag, which `yaml.safe_load` in `load()` rejects.\n- **What breaks:** Once Task 1.2 adds the field, even the default `OPEN` value triggers this. It would break the existing `TestConfigToYaml` tests and the `tests/test_logging_sim.py` tests that parse the header. `SimulationLogger` writes that YAML and `SimulationReader` reloads it, so replay breaks too.\n- **Late detection:** Task 1.4 runs only `test_config.py`, so the logging and replay impact is not checked before the commit.\n- **Evidence:** The repo has a `_serialize_for_yaml` helper that no task mentions.\n- **Fix:** Add a step to Task 1.3 that converts enums to `.value` before dumping. Add `tests/test_logging_sim.py` to Task 1.4's run command, and correct the design claim.",
+   "location": "src/migratory_server/config.py:657-681"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The reflect edge-flip test never reaches the edge with the existing fixtures",
+   "description": "- **Problem:** Task 3.4's `test_reflect_policy_flips_velocities_at_edges` places an agent at `(99, 50)` with velocity `(10, 0)`, steps once and asserts `vx < 0`. The task specifies neither `dt` nor `max_speed`.\n- **Why it fails:** The file's `_profile()` helper sets `max_speed=5.0`, and nearly every test there uses `dt=0.05`. The integrator clamps speed before moving, so the agent reaches 99.25. Unclamped, it would still only reach 99.5. No edge is crossed and `vx` stays positive.\n- **Fix:** State the parameters, for example `max_speed >= 10` and `dt=0.2`. Also state that velocities are set through `em.state.velocities` after spawning, because `spawn_entity` always assigns zero velocity.",
+   "location": "tests/test_simulation.py:86-95"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "File is marked complete, but the Task 3.4 integration tests do not exist",
+   "description": "- **Contradiction:** The frontmatter says `status: complete` (line 9), while every checkbox is unticked.\n- **Missing tests:** The rest of the slice is in the code, but `tests/test_simulation.py` has no `TestBoundsPolicyIntegration` class. None of the five tests from Task 3.4 appear anywhere under `tests/`.\n- **Unmet criteria:** Criterion 10 (`step()` calls enforcement only when the policy is not `OPEN`) and criterion 11 (50+ tick runs for each policy) have no test. The only policy-specific `step()` tests cover `SOFT`, from slice 314.\n- **Related gap:** `test_bounds_policy_unknown_raises` matches only the field path. Task 1.4 also requires it to check that the valid options are listed.\n- **Fix:** Reopen Task 3.4 and the Task 1.4 assertion, and make the checkboxes and status match what was delivered.",
+   "location": "tests/test_simulation.py"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Task 3.1's required `world_bounds` argument contradicts the code",
+   "description": "- **Mismatch:** Task 3.1 and the slice design make `world_bounds` a required keyword, with the success criterion \"`SimulationManager(...)` requires `world_bounds`\". The code declares `world_bounds: WorldBoundsConfig | None = None` and falls back to `entity_manager.world_bounds`.\n- **Consequence:** The criterion is false today. All 20 `SimulationManager(...)` calls in `tests/test_simulation.py` omit the argument, so the call-site updates in Task 3.4 were not made. Enforcing the task as written would break all 20.\n- **Fix:** Choose one contract. The fallback is reasonable because `EntityManager` already holds the same config. If it stays, update Task 3.1, drop the call-site update steps in Tasks 3.4 and 3.5, and correct the design.",
+   "location": "src/migratory_server/simulation.py:57-76"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Task 5.2 hands verification to a person watching a viewer",
+   "description": "- **Problem:** Steps 4\u20138 need someone to start and stop the server, watch a browser viewer and judge the motion. None of this needs special access, spending or an irreversible action, so an agent should do it.\n- **Fix:** Have the agent run `python -m migratory_server --config <file>` in the background and check for the `Bounds policy:` log line. A short `websockets` client can then connect to `ws://localhost:8765`, decode frames with `migratory_server.protocol.deserialize_message`, and assert positions stay inside 300\u00d7300 for `wrap` and `reflect`. SIGINT then confirms a clean shutdown.\n- **`open` case:** The same script can assert that at least one position leaves the rectangle.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:295-306"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The walkthrough edits tracked `config/test.yaml` and may not restore it",
+   "description": "- **Problem:** Steps 6 and 7 change `config/test.yaml` to `reflect` and then `open`, after Task 4.3 has committed it as `wrap`. If the run stops partway, the shipped config keeps the wrong policy, and only another hand edit fixes it.\n- **Conflict:** Step 8 says to restore \"whichever policy you want to keep\". Success criterion 12 requires `wrap`.\n- **Fix:** Generate temporary copies of the config with the policy replaced and pass them through `--config`, so the tracked file never changes.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:304-306"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Commit markers are checkboxes inside standalone commit tasks",
+   "description": "- **Problem:** Tasks 1.5, 2.4, 3.6, 4.3 and 5.5 are separate tasks whose commit lines are written as `- [ ] **Commit:**`. Commit markers should be plain `**Commit**:` lines, never checkboxes.\n- **Fix:** The commit points themselves are well placed. Replace each task with a plain marker line at the end of the preceding task.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:93-96"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The breakdown is overweight for a 2/5 slice",
+   "description": "There are 22 numbered tasks for one enum, one field, one small module and one call site. Suggested cuts and merges:\n- Merge Tasks 1.1 and 1.2, which are a four-line enum and a one-line field.\n- Merge Tasks 2.1 and 2.2. As split, Task 2.1 dispatches to helpers that do not exist until Task 2.2.\n- Merge Tasks 4.1 and 4.2, which make the same one-line edit to two files.\n- Merge Tasks 5.3 and 5.4, which are both documentation updates.\n- Run the full suite once after Task 4. It currently runs in Tasks 3.5 and 5.1 and again in Task 5.2 step 2. The Task 3.5 run should stay because it guards a commit.\n- Drop the parametrized dispatch test in Task 2.3. The per-policy tests already prove dispatch.\n- Trim the line-by-line numpy expressions in Task 2.2 to the required behavior.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "`np.mod` can return exactly `width` for tiny negative positions",
+   "description": "Task 2.2 says `np.mod` produces values in `[0, width)`, and criterion 7 promises that for every position. With floats, a very small negative input such as `-1e-17` with width 100 rounds to exactly `100.0`. This is rare, and the next tick corrects it. Setting results equal to the extent to 0 would make the claim true.",
+   "location": "src/migratory_server/bounds_enforcement.py:59-60"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "The \"inactive tail\" the tasks protect does not exist",
+   "description": "Task 2.2 requires that helpers not touch the inactive tail, and the design says the arrays are over-allocated to `entity_capacity`. In the code, `count` is `positions.shape[0]` and arrays grow by concatenation, so `[:count]` is always the whole array. The slicing is harmless, but the criterion has no test and describes a layout the code does not have.",
+   "location": "src/migratory/engine/state.py:75-78"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Task 3.2 asks to confirm something its own import makes false",
+   "description": "The step asks to confirm the `OPEN` path has \"zero import-time\" overhead, but the same task adds a module-level import of `apply_bounds_policy`. The Notes section (line 329) says the import is not avoided. Drop \"import-time\" from the check.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:209"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "The enum snippet and line references predate slice 314",
+   "description": "`BoundsPolicy` now has a fourth member, `SOFT`, and `WorldBoundsConfig` has a `soft_bounds` field. Applying Task 1.1's three-member snippet to the current code would remove `SOFT` and break the slice 314 tests. The cited lines (25 and 156) are now 47 and 180. This matters only if the file is reopened for the missing work.",
+   "location": "src/migratory_server/config.py:17-23"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "`REFLECT` has no edge-exact test",
+   "description": "The design scope (lines 62-65) asks for edge-exact positions in the coverage for each policy. Task 2.3 lists one for `WRAP` only. A case at `(100, 50)` with outward velocity would pin the closed-interval behavior, where position and velocity stay unchanged until the edge is crossed.",
+   "location": "tests/test_bounds_enforcement.py:134-211"
+  }
+ ]
+}

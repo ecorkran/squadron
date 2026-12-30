@@ -67,6 +67,22 @@ async def pr_review(tmp_path: Path) -> AgentConfig:
     return await review(tmp_path, "code", [])
 
 
+async def command_review(tmp_path: Path) -> AgentConfig:
+    from squadron.core.models import Effort
+    from squadron.review.command_review import run
+    from squadron.review.templates import get_template, load_all_templates
+
+    load_all_templates()
+    template = get_template("code")
+    assert template is not None
+    inputs = {"diff": "HEAD~1..HEAD", "cwd": str(tmp_path)}
+    # tmp_path is no git repository, so the range cannot be checked there.
+    with patch.object(run, "assert_reviewable_scope"):
+        return await capture_config(
+            lambda: run.run_command_review(template, inputs, profile="sdk", effort=Effort.high)
+        )
+
+
 async def one_shot_dispatch(tmp_path: Path) -> AgentConfig:
     from squadron.pipeline.actions.dispatch import one_shot_dispatch_with_telemetry
 

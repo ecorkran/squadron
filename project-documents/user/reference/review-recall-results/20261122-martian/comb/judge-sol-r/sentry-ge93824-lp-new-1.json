@@ -1,0 +1,33 @@
+{
+ "case": "sentry-ge93824",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The restart guard skips `SpawnProcess` instances, so a hung flusher can remain alive alongside its replacement on the same shards."
+  ],
+  "F2": [
+   "KEEP",
+   "The CLI accepts zero and negative limits: zero silently selects one process per shard, and a negative limit raises `KeyError` when shards are assigned."
+  ],
+  "F3": [
+   "KEEP",
+   "`wait_produce` emits `shards` instead of `shard`, and comma-joined `shard` values prevent exact per-shard filters from matching grouped workers."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "cost_usd": 0.04461759999999999
+}

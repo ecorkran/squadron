@@ -6,7 +6,7 @@ the persistent Claude session the same way (slice 941).
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 
 from squadron.pipeline.classification import (
@@ -27,6 +27,7 @@ def classify_for_run(
     model_override: str | None,
     params: dict[str, object],
     strict: bool,
+    cwd: str,
 ) -> PipelineClassification:
     """Classify *definition* the one way every run path does.
 
@@ -43,7 +44,7 @@ def classify_for_run(
     resolver = run_resolver(
         definition, model_override=model_override, params=params, pool_backend=pool_backend
     )
-    return classify_pipeline(definition, resolver, pool_backend, policy=policy, params=params)
+    return classify_pipeline(definition, resolver, pool_backend, policy=policy, params=params, cwd=cwd)
 
 
 def run_resolver(
@@ -65,13 +66,20 @@ def run_resolver(
 @asynccontextmanager
 async def pipeline_session(
     classification: PipelineClassification,
-) -> AsyncIterator[SDKExecutionSession | None]:
+    *,
+    max_budget_usd: float | None = None,
+) -> AsyncGenerator[SDKExecutionSession | None]:
     """Yield a connected SDK session when *classification* needs one, else ``None``.
 
     The session is disconnected on exit, whether the body succeeds, fails,
     pauses or is interrupted. A failed connect propagates before the body runs.
+    *max_budget_usd* is the run's cap, given to the SDK so a dispatch stops at it (slice 424 D9).
     """
-    session = await open_pipeline_session() if classification.needs_persistent_session else None
+    session = (
+        await open_pipeline_session(effort=classification.session_effort, max_budget_usd=max_budget_usd)
+        if classification.needs_persistent_session
+        else None
+    )
     try:
         yield session
     finally:

@@ -76,7 +76,7 @@ async def test_an_undesigned_slice_is_rejected(project: Project) -> None:
 
     def without_401_design(*args: object) -> list[SliceEntry]:
         return [
-            SliceEntry(e.index, e.name, None, e.status) if e.index == 401 else e
+            SliceEntry(e.index, e.name, None, e.status, retroactive=False) if e.index == 401 else e
             for e in original(*args)
         ]
 
@@ -119,6 +119,21 @@ async def test_a_dependency_still_open_on_the_target_flags_without_running(
         "dependency 401 not complete",
         "retry",
     )
+
+
+@pytest.mark.asyncio
+async def test_a_source_that_needs_no_implemented_dependencies_runs_the_item(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Planning sources (tasks-plan, slices-plan) skip the dependency check (#298)."""
+    from squadron.pipeline import item_resume
+
+    monkeypatch.setattr(item_resume, "source_needs_implemented_dependencies", lambda _: False)
+    body = AsyncMock()
+
+    await _resume(project, "402", body)
+
+    body.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -202,3 +217,14 @@ async def test_a_complete_slice_fast_forwarded_into_the_target_still_reconciles(
     assert outcome.exit is ResumeExit.RESOLVED
     body.assert_not_awaited()
     assert project.record("401").reason == RECONCILED_REASON
+
+
+@pytest.mark.asyncio
+async def test_an_item_runs_on_the_model_a_resume_gave_the_run(project: Project) -> None:
+    StateManager(runs_dir=project.runs_dir).record_resume_model(project.run_id, "sonnet")
+    body = AsyncMock()
+
+    await _resume(project, "401", body)
+
+    assert body.await_args is not None
+    assert body.await_args.args[1]["model"] == "sonnet"

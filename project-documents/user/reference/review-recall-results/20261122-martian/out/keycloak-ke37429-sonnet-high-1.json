@@ -1,0 +1,245 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Lithuanian TOTP strings replaced with Italian text",
+      "description": "`totpStep1` in the Lithuanian account bundle is now `Installa una delle seguenti applicazioni sul tuo cellulare:`, which is Italian. `loginTotpStep1` in `themes/src/main/resources-community/theme/base/login/messages/messages_lt.properties:71` has the same Italian text. The change was probably meant to drop the `<a>` links to match the English source (\"Install one of the following applications on your mobile:\"). Instead, Lithuanian users now see an Italian sentence on the TOTP setup screen. The other locales in the same change (fi, sk, sv, no) correctly got native-language text. These two strings need a Lithuanian translation, or the key should be removed so it falls back to English.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "themes/src/main/resources-community/theme/base/account/messages/messages_lt.properties:101",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Simplified Chinese bundle receives Traditional Chinese text",
+      "description": "`totpStep1` in `messages_zh_CN` is now `\u5728\u60a8\u7684\u624b\u6a5f\u4e0a\u5b89\u88dd\u4ee5\u4e0b\u61c9\u7528\u7a0b\u5f0f\u4e4b\u4e00\uff1a`. This uses Traditional characters (\u624b\u6a5f, \u5b89\u88dd, \u61c9\u7528\u7a0b\u5f0f), which belong in `zh_TW`. The login bundle in the same locale, `loginTotpStep1` at `messages_zh_CN.properties:123`, is correctly Simplified (`\u5728\u60a8\u7684\u79fb\u52a8\u8bbe\u5907\u4e2d\u5b89\u88c5\u4ee5\u4e0b\u4efb\u610f\u4e00\u4e2a\u5e94\u7528\uff1a`). The account bundle needs the Simplified equivalent.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "themes/src/main/resources-community/theme/base/account/messages/messages_zh_CN.properties:112",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Missing English file raises an unchecked RuntimeException instead of a verifier message",
+      "description": "`verifySafeHtml` derives the English file path with `replaceAll(\"resources-community\", \"resources\").replaceAll(\"_[a-zA-Z-_]*\\\\.properties\", \"_en.properties\")`. If that file doesn't exist, it throws a bare `RuntimeException`. `verify()` only declares and handles `IOException` and `MojoExecutionException`, and `ThemeVerifierMojo.execute` doesn't catch it. Any `messages_*.properties` under a Maven resource dir without a sibling `_en` file, or with a layout that doesn't follow the community/non-community mapping, would crash the build with a stack trace. The same applies to the first `FileInputStream` read, which is a duplicate of the earlier `Files.readString`. Wrap these in `MojoExecutionException`, as the existing code does, or report a message. The path rewriting is also fragile because it works on the absolute path. A directory name containing `resources-community` anywhere in the path would also be rewritten.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:73-80",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Dependency version is hard-coded and `commons-text` scope is redundant",
+      "description": "The root `pom.xml` already manages `owasp-java-html-sanitizer` through `${owasp.html.sanitizer.version}` (root `pom.xml:559-562`, with the same value 20240325.1 at line 119). The new dependency hard-codes `<version>20240325.1</version>`, so the two can drift apart. Remove the explicit version. `commons-text` carries `<scope>compile</scope>`, which is the default. It also has a hard-coded version, and the root pom only mentions it in an exclusion. If a managed version exists elsewhere, use it. Otherwise consider declaring one centrally.",
+      "file_ref": null,
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "location": "misc/theme-verifier/pom.xml:75-85",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Inconsistent field declarations and typo in new verifier code",
+      "description": "`POLICY_SOME_HTML`, `POLICY_NO_HTML` and `HTML_TAGS` are package-private, non-final instance fields with constant-style names. They are rebuilt for every verified file. The adjacent `ANCHOR_PATTERN` is correctly `private static final`. Make them all `private static final`. The method `santizeAnchors` is misspelled (should be `sanitizeAnchors`), and its `key` parameter is unused. `ANCHOR_PATTERN = \"</?a[^>]*>\"` also matches tags that merely start with `a`, such as `<abbr>`, `<aside>` and `<article>`. Using `</?a(\\\\s[^>]*)?>` would avoid false anchor-mismatch errors.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:58-63,139,150",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test coverage lacks positive and edge cases",
+      "description": "The new tests only check that bad input is flagged. Nothing checks that valid input passes. Examples are an allowed `<br />`/`<b>`, an unchanged anchor in a translation, and the `normalizeValue` special cases (the `{n,choice,...}` handling for `error-invalid-multivalued-size`, `templateHelp`, and the email RTL stripping). Without these, a regression that makes the verifier reject every real bundle would pass the suite. A missing English counterpart file is untested too. `verifyNoHtmlAllowed` and `verifyNoChangedAnchors` do pair `_de` fixtures with `_en` fixtures correctly.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "misc/theme-verifier/src/test/java/org/keycloak/themeverifier/VerifyMessagePropertiesTest.java:36-52",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`{{n}}` changed to `{n}` in the UI bundles for one key",
+      "description": "The admin-ui bundle still has 25 other `{{N}}` placeholders, which is i18next's default interpolation. This key now uses `{0}` and `{2,choice,...}`, which i18next doesn't interpolate. The new form matches the server-side `themes/.../messages_en.properties`, and I found no JS code that renders this key directly. I couldn't confirm how the UI renders it. Verify that this error message still renders correctly in the admin and account UIs. If the server pre-formats it, no change is needed.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "js/apps/admin-ui/maven-resources/theme/keycloak.v2/admin/messages/messages_en.properties:3138",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Malformed HTML and typo fixes in translations",
+      "description": "These edits fix real defects and look correct:\n- Broken `href=LT\"{0}\"` is now `href=\"{0}\"` in Lithuanian.\n- Unclosed or malformed tags are repaired in da, fa, nl, uk and sk (`</p<p>` becomes `</p><p>`, `< p>` becomes `<p>`).\n- The `***` prefix on the Hungarian key is removed.\n- `<br/>` becomes `<br />` throughout.\n- Slovak `error-invalid-multivalued-size` now uses `{2,choice,...}` for the second plural instead of repeating `{1,...}`.\n- English plural handling for the multivalued-size message is consistent across the base, admin-ui and account-ui bundles.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "themes/src/main/resources-community/theme/base/email/messages/messages_lt.properties:3",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Lithuanian TOTP strings replaced with Italian text",
+      "location": "themes/src/main/resources-community/theme/base/account/messages/messages_lt.properties:101",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Simplified Chinese bundle receives Traditional Chinese text",
+      "location": "themes/src/main/resources-community/theme/base/account/messages/messages_zh_CN.properties:112",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Missing English file raises an unchecked RuntimeException instead of a verifier message",
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:73-80",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "summary": "Dependency version is hard-coded and `commons-text` scope is redundant",
+      "location": "misc/theme-verifier/pom.xml:75-85",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Inconsistent field declarations and typo in new verifier code",
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:58-63,139,150",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test coverage lacks positive and edge cases",
+      "location": "misc/theme-verifier/src/test/java/org/keycloak/themeverifier/VerifyMessagePropertiesTest.java:36-52",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`{{n}}` changed to `{n}` in the UI bundles for one key",
+      "location": "js/apps/admin-ui/maven-resources/theme/keycloak.v2/admin/messages/messages_en.properties:3138",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Malformed HTML and typo fixes in translations",
+      "location": "themes/src/main/resources-community/theme/base/email/messages/messages_lt.properties:3",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37429",
+    "diff": "95b2330959ac57b06cfe200d27026b520746acd6...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:17:53.756360",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 16,
+  "injected": [],
+  "files_read": [
+    "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java",
+    "misc/theme-verifier/src/test/java/org/keycloak/themeverifier/VerifyMessagePropertiesTest.java",
+    "pom.xml",
+    "js/apps/admin-ui/src/i18n/i18n.ts",
+    "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/ThemeVerifierMojo.java",
+    "js/apps/account-ui/src/i18n.ts"
+  ],
+  "searches": [
+    "grep ^(totpStep1|loginTotpStep1)= in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37429/themes/src/main",
+    "list_files misc/theme-verifier/src/test/resources/* in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37429",
+    "grep VerifyMessageProperties|messages_|\\.properties in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37429/misc/theme-verifier/src/main",
+    "grep owasp-java-html-sanitizer|commons-text in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37429",
+    "grep error-invalid-multivalued-size|interpolation|prefix:|suffix: in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37429/js",
+    "grep owasp.html.sanitizer.version|commons-text in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37429/pom.xml",
+    "grep \\{\\{|\\\\\\\\\\{\\[0-9\\]|replaceAll\\(.*\\{ in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37429/services/src/main/java/org/keycloak/theme",
+    "grep \\{\\{[0-9]\\}\\} in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37429/js/apps/admin-ui/maven-resources/theme/keycloak.v2/admin/messages/messages_en.properties",
+    "grep error-invalid-|invalid-multivalued|errors?\\.message.*\\bt\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37429/js",
+    "grep multivalued-size|userProfile.*error|errors\\[.*\\]\\.message|\\.errors\\b.*t\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37429/js/libs"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": "CONCERNS",
+  "diff_chars": 77585,
+  "diff_chars_injected": 77585,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 8,
+    "in_fences": 0,
+    "in_section": 8,
+    "surviving": 8
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 17,
+  "prompt_tokens": 440318,
+  "cached_tokens": 384094,
+  "cache_write_tokens": 56208,
+  "completion_tokens": 8249,
+  "reasoning_tokens": null,
+  "duration_seconds": 84.62596874998417,
+  "cost_usd": 0.3496847,
+  "cost_basis": "provider"
+}

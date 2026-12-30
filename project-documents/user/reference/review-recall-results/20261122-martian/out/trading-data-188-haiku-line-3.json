@@ -1,0 +1,185 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Route docstrings promise an unbounded request returns every stored row, but the ceiling returns 422",
+      "description": "`get_candlesticks` says \"omitting both returns every stored candle\". The same claim appears in `get_trades`: \"omitting both returns every stored trade\". The handlers call `_admit_rows` after the count, so an unbounded request over `max_rows` returns 422, and the unit test `test_trades_over_ceiling_is_422_and_skips_the_fetch` and the load test `test_over_ceiling_is_refused_without_fetching_rows` both assert that. The docstrings should say that an unbounded request over the ceiling is refused with 422 and that the caller must narrow the window.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/manta_trading/api_server/routes/kalshi_timeseries.py#get_candlesticks",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Relative import in a load test contradicts the absolute-import rule",
+      "description": "The file imports `from .conftest import (KALSHI_DENSE_EVENT, KALSHI_DENSE_MARKET, KALSHI_SERIES, KALSHI_START)`. The Python rules require absolute imports over relative ones. Importing fixture-module constants through a relative path also couples the test to conftest's location. The other load-tier files and the integration tests import shared helpers by absolute module name (for example `kalshi_support.schema`).",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "test/load/test_188_kalshi_api_nfr.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Removed imports in `bars.py` may leave names referenced elsewhere in the file",
+      "description": "The import line changes from `from datetime import UTC, date, datetime, time` to `from datetime import date`, and the two window helpers that used `datetime.combine`, `time.min`, `time.max` and `UTC` are removed from this file. If any other code in `bars.py` still uses `datetime`, `time` or `UTC` at runtime, it raises `NameError`. Annotations are safe under `from __future__ import annotations`, so only runtime uses matter. Unverified: I did not read the rest of the file.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/manta_trading/api_server/routes/bars.py:6",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Renaming `models/kalshi.py` may leave stale importers",
+      "description": "The diff renames `src/manta_trading/api_server/models/kalshi.py` to `kalshi_catalog.py` and updates two importers, `routes/kalshi_catalog.py` and `test/unit/api_server/test_kalshi_models.py`. Any other module, test, or doc that still imports `manta_trading.api_server.models.kalshi` will fail at import time. Unverified: the diff does not show a full search for that path.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Helper extraction may leave unused imports in `kalshi_helpers.py`",
+      "description": "The diff deletes `ensure_timescaledb` and `apply_kalshi_track`. Those bodies were the only visible users of `psycopg`, `Any`, `ConnectionPool`, `TRACKS` and `apply_migrations` in that hunk. If nothing else in the file uses them, ruff's `F` rules flag the imports, and the project's ruff gate is a merge blocker. Unverified: the module's import block was not in the diff.",
+      "file_ref": null,
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "location": "test/integration/kalshi_helpers.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`test_kalshi_status.py` repeats the same local import in two tests",
+      "description": "`from test_kalshi_candles import RULE_C` and the `TradeRepository` / `HISTORICAL_TRADES_FLOOR` / `effective_tape_floor` imports are repeated inside two test methods, and the module-level `test_kalshi_serving.py` already imports `RULE_C` at module scope. Hoisting these to module scope matches the file layout used elsewhere in the same suite.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "test/integration/test_kalshi_status.py#TestEffectiveTapeFloor",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Route docstrings promise an unbounded request returns every stored row, but the ceiling returns 422",
+      "location": "src/manta_trading/api_server/routes/kalshi_timeseries.py#get_candlesticks",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Relative import in a load test contradicts the absolute-import rule",
+      "location": "test/load/test_188_kalshi_api_nfr.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Removed imports in `bars.py` may leave names referenced elsewhere in the file",
+      "location": "src/manta_trading/api_server/routes/bars.py:6",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Renaming `models/kalshi.py` may leave stale importers",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "summary": "Helper extraction may leave unused imports in `kalshi_helpers.py`",
+      "location": "test/integration/kalshi_helpers.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`test_kalshi_status.py` repeats the same local import in two tests",
+      "location": "test/integration/test_kalshi_status.py#TestEffectiveTapeFloor",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-data-188",
+    "diff": "0c6060f80be38524eb02585c44a481a9b6cdf453...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T08:00:15.976714",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 105061,
+  "diff_chars_injected": 105061,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 54369,
+  "cached_tokens": 54367,
+  "cache_write_tokens": 0,
+  "completion_tokens": 14705,
+  "reasoning_tokens": null,
+  "duration_seconds": 60.26384683302604,
+  "cost_usd": 0.01243857,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

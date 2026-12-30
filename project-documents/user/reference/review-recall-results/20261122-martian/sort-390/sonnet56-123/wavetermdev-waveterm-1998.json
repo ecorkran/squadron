@@ -1,0 +1,56 @@
+{
+ "case": "wavetermdev-waveterm-1998",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "True: `wsh file mv` without `-r` on a directory, cross-host or on S3/wave, now copies the whole tree and recursively deletes the source (`fileshare.go:131-136`, `wavefs.go:429`, `s3fs.go:653`). The change removed the cross-host and wave safeguard that `-r` provided; S3 same-host never checked it."
+  ],
+  "1": [
+   "FIX",
+   "`DeleteObjects` takes at most 1000 keys, so a recursive delete, overwrite or move of a larger S3 prefix now fails and deletes nothing. Before, it silently deleted only the first 1000; only S3 users with large prefixes reach this."
+  ],
+  "2": [
+   "SKIP",
+   "True that `output.Errors` is ignored, but the old code discarded the `DeleteObjects` output in the same way, and the change does not materially worsen it."
+  ],
+  "3": [
+   "BLOCK",
+   "`srcInfo.NotFound` is never checked, so a copy or move with `-f` and a mistyped S3/wave source deletes the destination and then copies nothing or fails. The change makes this worse: an existing destination file is now targeted directly, where the old code appended the source name, and a file copied onto itself with overwrite is deleted too."
+  ],
+  "4": [
+   "SKIP",
+   "The unguarded `destInfo.IsDir` is real but latent: the current S3, wave and wsh `Stat` implementations report a missing path as `NotFound` with a nil error, not as `fs.ErrNotExist`."
+  ],
+  "5": [
+   "FIX",
+   "On S3/wave, copying or moving a file to a nonexistent `newdir/` writes an object named `newdir` instead of `newdir/<name>`. The directory-to-`newname` nesting (`newname/src/...`) matches the old internal-copy behaviour, so only the file case clearly needs fixing."
+  ],
+  "6": [
+   "FIX",
+   "On S3/wave, using a whole bucket or zone as source now reports success having copied nothing (it used to error). Merging `dir/` into a root writes keys with a leading `/`; both need root-level paths, which are uncommon."
+  ],
+  "7": [
+   "FIX",
+   "Listing any S3 bucket root now omits the `..` entry because `GetParentPath` returns `\"\"`, so users browsing S3 lose that way back to the bucket list."
+  ],
+  "8": [
+   "SKIP",
+   "Missing tests only, with no behaviour effect of its own."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.3473507,
+ "raw_output": "F1: BLOCK \u2014 True: `wsh file mv` without `-r` on a directory, cross-host or on S3/wave, now copies the whole tree and recursively deletes the source (`fileshare.go:131-136`, `wavefs.go:429`, `s3fs.go:653`). The change removed the cross-host and wave safeguard that `-r` provided; S3 same-host never checked it.\nF2: FIX \u2014 `DeleteObjects` takes at most 1000 keys, so a recursive delete, overwrite or move of a larger S3 prefix now fails and deletes nothing. Before, it silently deleted only the first 1000; only S3 users with large prefixes reach this.\nF3: SKIP \u2014 True that `output.Errors` is ignored, but the old code discarded the `DeleteObjects` output in the same way, and the change does not materially worsen it.\nF4: BLOCK \u2014 `srcInfo.NotFound` is never checked, so a copy or move with `-f` and a mistyped S3/wave source deletes the destination and then copies nothing or fails. The change makes this worse: an existing destination file is now targeted directly, where the old code appended the source name, and a file copied onto itself with overwrite is deleted too.\nF5: SKIP \u2014 The unguarded `destInfo.IsDir` is real but latent: the current S3, wave and wsh `Stat` implementations report a missing path as `NotFound` with a nil error, not as `fs.ErrNotExist`.\nF6: FIX \u2014 On S3/wave, copying or moving a file to a nonexistent `newdir/` writes an object named `newdir` instead of `newdir/<name>`. The directory-to-`newname` nesting (`newname/src/...`) matches the old internal-copy behaviour, so only the file case clearly needs fixing.\nF7: FIX \u2014 On S3/wave, using a whole bucket or zone as source now reports success having copied nothing (it used to error). Merging `dir/` into a root writes keys with a leading `/`; both need root-level paths, which are uncommon.\nF8: FIX \u2014 Listing any S3 bucket root now omits the `..` entry because `GetParentPath` returns `\"\"`, so users browsing S3 lose that way back to the bucket list.\nF9: SKIP \u2014 Missing tests only, with no behaviour effect of its own."
+}

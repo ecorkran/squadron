@@ -1,0 +1,218 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Async `forEach` callbacks are fire-and-forget; try/catch and `apiDeletes` no longer cover the deletions",
+      "description": "The same defect class occurs at four changed sites, and none of them await the callbacks: `packages/app-store/vital/lib/reschedule.ts:125`, `packages/app-store/wipemycalother/lib/reschedule.ts:125`, `packages/trpc/server/routers/viewer/bookings.tsx:553`, and `packages/features/bookings/lib/handleCancelBooking.ts:460`. In the first three, the surrounding `try/catch` (vital/wipemycalother) can never catch errors from the now-async callbacks, the `return calendar?.deleteEvent(...)` inside `forEach` is discarded, and the function proceeds immediately to send reschedule emails/webhooks while the old calendar/video events are still being deleted in the background. The `handleCancelBooking.ts:460` recurring-cancel branch is worse and is a regression introduced by this diff: `apiDeletes.push(deletedEvent)` at line 466 now happens only after `await getCalendar(...)` at line 461, whereas previously the delete promises were pushed synchronously. The later `await Promise.all(prismaPromises.concat(apiDeletes))` snapshots the array before those pushes occur (and the paid branch's `await apiDeletes` awaits an array, a no-op), so the handler can return 200 with recurring deletions still pending or lost when the serverless process freezes. Fix by replacing each `forEach(async ...)` with `await Promise.all(refs.map(async ...))` inside the existing `try` block.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/vital/lib/reschedule.ts:125",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Registry eagerly invokes every dynamic import at module load, defeating lazy loading and risking unhandled rejections",
+      "description": "Each entry (`applecalendar: import(\"./applecalendar\")` at line 3 through `sylapsvideo` at line 30) calls `import()` eagerly when the module is evaluated, so importing `@calcom/app-store` for any single app (e.g. only `stripepayment` in `packages/lib/payment/handlePayment.ts:4`) initiates loading of all 28 app modules. This negates the code-splitting/startup benefit that motivated the change, and any chunk that fails to load for an app nobody in the current request awaits becomes an unhandled promise rejection. Store loader thunks (`() => import(...)`) and invoke only the selected app, or expose a `getApp(name)` loader function.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "packages/app-store/index.ts:3-30",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Rejected dynamic imports bypass the existing null guards and fallbacks",
+      "description": "Previously, a missing app resolved synchronously to the `!(app && \"lib\" in app ...)` guard and a `null` return. Now a failed chunk load rejects the promise, and none of the await sites catch it: `packages/app-store/_utils/getCalendar.ts:15` (callers `createEvent` at `packages/core/CalendarManager.ts:233` and `updateEvent` at `packages/core/CalendarManager.ts:284` await it outside their `.catch` handling, so a load failure fails the whole booking operation instead of returning `null`), `packages/core/videoClient.ts:26` (`createMeeting` awaits adapters at line 52 before its `try` block, so the Cal Video fallback is bypassed), `packages/core/CalendarManager.ts:142` (`Promise.all` rejects all busy-time results because one app failed), and the payment guards at `packages/lib/payment/handlePayment.ts:26`, `packages/lib/payment/deletePayment.ts:16`, `packages/features/bookings/lib/handleCancelBooking.ts:589`, and `packages/trpc/server/routers/viewer/bookings.tsx:967`. Wrap the dynamic-import awaits in `try/catch` that logs and falls through to the existing guard/`null` path.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/app-store/_utils/getCalendar.ts:15",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Sequential awaits serialize dynamic-import loading where parallelism was available",
+      "description": "`getVideoAdapters` at `packages/core/videoClient.ts:24-33` awaits each credential's dynamic import one at a time in a `for...of` loop; `getBusyVideoTimes` (line 38) can pass many credentials, so import latency now adds up serially where `Promise.all` (as correctly used in `getCachedResults` at `packages/core/CalendarManager.ts:142`) would overlap them. The same pattern was introduced in the legacy branch at `packages/features/bookings/lib/handleCancelBooking.ts:481` (`for...of` + `await getCalendar` per credential, replacing a synchronous `forEach`). Preserve credential order with `Promise.all(withCredentials.map(...))` instead.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "packages/core/videoClient.ts:24",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No test coverage for the async conversion on critical booking paths",
+      "description": "The diff changes the execution model of calendar creation, cancellation, rescheduling, video adapters, and payments, but adds or updates no tests. A grep across `packages/**/*.test.*` and `tests/` found no tests referencing `getCalendar`, `getCalendarCredentials`, `getVideoAdapters`, `CalendarManager`, or dynamic app-store loading. At minimum, cover: `getCalendar` returning `null` for an unknown type and resolving a known calendar module; `getConnectedCalendars` consuming promise-valued calendars; and the cancel/reschedule delete paths completing (awaited) before the handler returns, which would have caught the `forEach` regression above.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/app-store/_utils/getCalendar.ts:10",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "CONCERN",
+      "title": "`getCalendarCredentials` silently changed its `calendar` field from `Calendar | null` to a Promise while staying synchronous",
+      "description": "At `packages/core/CalendarManager.ts:28` the still-synchronous `getCalendarCredentials` now stores the un-awaited `Promise<Calendar | null>` returned by the async `getCalendar` in the `calendar` field. The only internal consumer was updated (`const calendar = await item.calendar` at line 47, inside `getConnectedCalendars`' per-item `try/catch`), and the two external callers \u2014 `packages/trpc/server/routers/viewer.tsx:340`, `packages/trpc/server/routers/viewer.tsx:415`, and `apps/web/pages/api/availability/calendar.ts:83` \u2014 happen to pass the result straight into `getConnectedCalendars`, so runtime works today. But the function's inferred return-type contract changed stealthily: any current or future caller that treats `calendar` as a `Calendar` (e.g. calling `listCalendars()` on it) will fail at runtime, and the eagerly created promises for non-`calendar`-variant apps (created at line 28, discarded by the ternary at line 29) can reject unhandled. Make `getCalendarCredentials` async and await `getCalendar`, or rename the field to `calendarPromise` to make the contract explicit.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/core/CalendarManager.ts:23",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Async `forEach` callbacks are fire-and-forget; try/catch and `apiDeletes` no longer cover the deletions",
+      "location": "packages/app-store/vital/lib/reschedule.ts:125",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Registry eagerly invokes every dynamic import at module load, defeating lazy loading and risking unhandled rejections",
+      "location": "packages/app-store/index.ts:3-30",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Rejected dynamic imports bypass the existing null guards and fallbacks",
+      "location": "packages/app-store/_utils/getCalendar.ts:15",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Sequential awaits serialize dynamic-import loading where parallelism was available",
+      "location": "packages/core/videoClient.ts:24",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No test coverage for the async conversion on critical booking paths",
+      "location": "packages/app-store/_utils/getCalendar.ts:10",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8087",
+    "diff": "9246bad445bbd2085138c9b707f0c54eededc4d9...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T13:14:10.307059",
+  "model": "meta/muse-ember-1.1",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 23,
+  "injected": [],
+  "files_read": [
+    "packages/app-store/_utils/getCalendar.ts",
+    "packages/app-store/index.ts",
+    "packages/app-store/vital/lib/reschedule.ts",
+    "packages/app-store/wipemycalother/lib/reschedule.ts",
+    "packages/core/CalendarManager.ts",
+    "packages/core/EventManager.ts",
+    "packages/core/videoClient.ts",
+    "packages/features/bookings/lib/handleCancelBooking.ts",
+    "packages/features/bookings/lib/handleNewBooking.ts",
+    "packages/lib/payment/deletePayment.ts",
+    "packages/lib/payment/handlePayment.ts",
+    "packages/trpc/server/routers/viewer/bookings.tsx",
+    "packages/trpc/server/routers/viewer.tsx",
+    "packages/core/getBusyTimes.ts",
+    "packages/app-store/googlecalendar/index.ts",
+    "packages/app-store/zoomvideo/index.ts",
+    "packages/app-store/stripepayment/index.ts",
+    "apps/web/pages/api/availability/calendar.ts",
+    "packages/app-store/utils.ts"
+  ],
+  "searches": [
+    "list_files * in .",
+    "grep getCalendar\\( in .",
+    "grep appStore\\[ in .",
+    "grep from \"@calcom/app-store\"|from \"@calcom/app-store/index\"|from \"..\\/.*app-store|appStore\\. in .",
+    "grep getCalendarCredentials in packages",
+    "grep appStore in packages/app-store",
+    "grep deleteEvent\\( in packages/core",
+    "grep deleteEvent in packages",
+    "grep getVideoAdapters|getBusyVideoTimes in packages",
+    "grep from.*CalendarManager.*deleteEvent|import.*deleteEvent.*CalendarManager|deleteEvent.*from.*CalendarManager in packages",
+    "grep getCalendar|CalendarManager|videoClient|getConnectedCalendars|getCalendarCredentials in packages",
+    "grep app-store|appStore in tests",
+    "list_files *.test.* in .",
+    "grep forEach\\(async in packages",
+    "grep appStore in apps",
+    "grep getCalendar\\(|getCalendarCredentials|CalendarManager.*deleteEvent|deleteEvent.*CalendarManager in apps",
+    "grep import appStore in packages"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 1656,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 20721,
+  "diff_chars_injected": 20721,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "meta/muse-ember-1.1",
+  "answering_models": [
+    "meta/muse-ember-1.1"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 14,
+  "prompt_tokens": 800859,
+  "cached_tokens": 724824,
+  "cache_write_tokens": null,
+  "completion_tokens": 16022,
+  "reasoning_tokens": 12367,
+  "duration_seconds": 75.32217695913278,
+  "cost_usd": 0.012379798000000001,
+  "cost_basis": "alias_pricing"
+}

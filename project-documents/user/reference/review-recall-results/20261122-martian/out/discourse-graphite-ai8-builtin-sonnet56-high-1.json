@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "The public group Members page now shows only the first 50 members. The endpoint applies a default limit of 50 to every group, but `group/members.hbs` has no paging control or load-more, and `group-members.js.es6` calls `findMembers()` only once.",
+   "description": "A custom group has 120 members. /groups/x/members used to list all 120 and now lists 50, with no way to reach the other 70.",
+   "category": null,
+   "location": "app/controllers/groups_controller.rb:22"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A user removed from a group keeps it as their primary group. `remove_member` calls `group.users.delete`, and the old `destroy_deletions` step that set `users.primary_group_id` to NULL is no longer on this path.",
+   "description": "An admin removes a user whose primary group is this one. `primary_group_id` still points at the group, so the user's posts keep the group's primary-group styling.",
+   "category": null,
+   "location": "app/controllers/admin/groups_controller.rb:90"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The group's member count likely stays too high after removing a member. `group.users.delete` on the has_many-through deletes the join row without callbacks, so the `user_count` counter cache declared on `GroupUser#belongs_to :group` should not decrement (from Rails 4.1 behavior, not run here).",
+   "description": "A custom group has 3 members and one is removed. `group.users.count` is 2 but `groups.user_count` stays 3, so the admin group list shows 3 after a reload.",
+   "category": null,
+   "location": "app/controllers/admin/groups_controller.rb:90"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Adding someone who is already a member fails with a server error, and the UI shows nothing. `add_members` calls `group.add` without checking membership, which violates the unique index on (group_id, user_id), and `addMembers` has no error handler.",
+   "description": "Group contains alice and the admin submits \"bob,alice,carol\". bob is saved, alice raises RecordNotUnique (500), carol is never added, and the member list is not reloaded.",
+   "category": null,
+   "location": "app/controllers/admin/groups_controller.rb:73"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Usernames typed for one group stay selected and can be added to another. `usernames` lives on the reused `admin-group` controller and is never cleared after `addMembers` or when the model changes.",
+   "description": "Add alice to group A, then click group B in the sidebar and press Add. alice is still in `usernames` and is added to B.",
+   "category": null,
+   "location": "app/assets/javascripts/admin/controllers/admin-group.js.es6:64"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The pager shows an extra empty page when the member count is an exact multiple of the page size. `totalPages` uses `floor(user_count / limit) + 1`.",
+   "description": "A group with exactly 50 members shows 1/2 with Next enabled. Clicking it requests offset 50 and shows an empty list.",
+   "category": null,
+   "location": "app/assets/javascripts/admin/controllers/admin-group.js.es6:13"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Removing the only member on the last page leaves an empty list. `findMembers` clamps `offset` to the old `user_count`, and nothing steps back when the new total is no larger than the offset.",
+   "description": "With 51 members, go to page 2 and remove the single entry. The reload asks for offset 50 of 50 members and returns nothing.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/models/group.js:23"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Editing the group name without saving breaks paging and the reload after add or remove. `findMembers` builds its URL from `name`, which is bound directly to the text field, while add and remove use `id`.",
+   "description": "The admin types a new name, then removes a member. The delete succeeds, but the reload requests /groups/<unsaved name>/members, which fails and leaves the old list, or shows another group's members if that name exists.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/models/group.js:25"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "API clients that still use the old update formats silently hide the group and get a success response. PATCH still routes to `update`, which no longer handles `changes` and sets `visible = params[:visible] == \"true\"` even when the parameter is absent.",
+   "description": "`PATCH /admin/groups/5` with `changes[add]=bob` returns success, does not add bob, and sets the group's `visible` to false. A PUT with the old nested `group[...]` params also hides it.",
+   "category": null,
+   "location": "app/controllers/admin/groups_controller.rb:38"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A negative `limit` or `offset` on the public members endpoint causes a server error, and `limit` has no upper bound. The raw integer parameters now go into the query for every group, not only automatic ones.",
+   "description": "GET /groups/x/members.json?limit=-1 (or offset=-1) on a visible group makes PostgreSQL reject the query and returns 500.",
+   "category": null,
+   "location": "app/controllers/groups_controller.rb:26"
+  }
+ ],
+ "cost_usd": 0.2982764,
+ "duration_seconds": 87.80643272399902
+}

@@ -1,0 +1,61 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "No CHANGELOG entry for a new user-facing command",
+   "description": "The task file has no step that adds an entry under `## [Unreleased]`, which is empty. Earlier slices that changed CLI behavior did add one. Slice 213's Task 24 added an entry under `[Unreleased]`, and 934 did the same. CHANGELOG.md's header says entries state what users can do now. `cf validate design` is exactly that. The task file's \"After release (not a task here)\" note (line 31) covers the guide hand-off only, not the CHANGELOG. Task 6 (lines 128-134) runs docs checks and says a commit follows only if files changed. Add a CHANGELOG `[Unreleased]` \u2192 Added bullet to Task 6, and change Task 6C's commit message to cover it. Task 6C's current message, \"add cf validate design to command reference\", is wrong if only the CHANGELOG changes.",
+   "location": "CHANGELOG.md:16"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Task 4T does not say how the real-template and real-designs tests reach the repo's guide",
+   "description": "Line 108 runs the command against real files in `project-documents/user/slices/`, and line 114 runs a fixture checkout. Both go through `resolveProjectWorktree` and `resolveOperationPath`, so the template comes from `<projectPath>/project-documents/ai-project-guide/...`.\n- The existing suites mock `FileProjectStore` (`getAll`, `getById`). With that mock, the test must set `projectPath` to the repo root to get the real template.\n- The fixture project has to be written under a temp directory with its own copy of the template.\n- Neither requirement is stated, and a junior could mock `projectPath: '/tmp/test'` as `validate.test.ts` does. The result would be a missing-template exit 2 instead of PASS lines.\n\nAdd one sentence to Task 4T: compute the repo root from the test file, use it as `projectPath` for the real-design cases, and copy the real template into temp checkouts for the worktree cases.",
+   "location": "packages/cli/tests/commands/validate-worktree-scope.test.ts:17-34"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Task 0 hands a stop to the Project Manager",
+   "description": "\"If not empty, stop and ask the Project Manager\" is a hand-off that none of the permitted reasons covers. It is not spending, credentials, a deploy, an irreversible action or a scope change. Replace it with a rule the agent applies itself: branch from `git.integration_branch` if set, otherwise from `main`. The success line (39) already only checks the branch name.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:37"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Project-not-found and no-projectPath failures are unspecified and untested",
+   "description": "The `frontmatter` action explicitly checks `!project` and `!project.projectPath` and throws `UserError`. That logic is inline in `validateFrontmatterAction`, not in a shared helper. Task 4 (line 100) says to \"resolve the checkout root the same way\", but it doesn't name these two checks. Without them, `resolveOperationPath` can return `undefined`, so the template path would be built from `undefined`. Task 4T's exit-2 list (line 113) has no unregistered-project or `--project nope` case. This runs in normal use, because agents call the command from checkouts that may not be registered. Add the two checks to Task 4. Add one exit-2 test with empty stdout. Also state whether the empty-file-list check runs before project resolution, so the \"no arguments\" test needs no store mock.",
+   "location": "packages/cli/src/commands/validate.ts:154-162"
+  },
+  {
+   "i": 4,
+   "severity": "NOTE",
+   "title": "Original heading text should say it includes the `#` characters",
+   "description": "The design prints `  missing: ## Value` and the JSON `missing` array holds `\"## Value\"` (design lines 120 and 135). Task 2 (line 48) says only \"original heading text\", and Task 3 (line 75) says \"original heading text\". Say \"the full heading line with its `#`s, `\\r` stripped\". Task 2T's \"keeps the original text\" (line 61) should assert `## Value` literally.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:48"
+  },
+  {
+   "i": 5,
+   "severity": "NOTE",
+   "title": "Task 1 is a one-line change and could merge into Task 3 or 4",
+   "description": "The constant is used only by the CLI. The barrel at `packages/core/src/guides/index.ts:4-32` lists names explicitly, so the export must be added. The \"confirm\u2026 add it if\" hedge on line 43 is therefore a certainty. Fold it into Task 4, where it is consumed, and drop the hedge.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:41-44"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "Task 4T overlaps Task 3T, and one design exit-2 case is only tested in core",
+   "description": "Both 3T (line 87) and 4T (line 108) run the 214 design against the real template. The 4T real-designs case already covers the 3T one, so the 3T case could go. Separately, the design lists \"template with no required headings\" as an exit-2 case (design line 171). It is tested only at the core level (line 91), not through the CLI. That is acceptable because the CLI only forwards the error. The unreadable-file and wrapped-`fs`-error paths (Task 3, lines 77 and 79) have no test either.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:87"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "Task 5C commit message covers only the docs path",
+   "description": "Line 122 says that any non-leniency `DIFF` is a bug to fix in code, with a test. Task 5C's message, `docs: record slice 214 parity sweep results`, would be wrong for a commit that includes a code fix. Say that a code fix goes in its own `fix(...)` commit.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:122-126"
+  }
+ ]
+}

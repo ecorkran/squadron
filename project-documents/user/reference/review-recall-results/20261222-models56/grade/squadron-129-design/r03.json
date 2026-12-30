@@ -1,0 +1,194 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Existing Codex tests break under the port and are missing from the design's test plan",
+   "description": "Line 204 says the existing suite passes with `openai_codex` absent, and line 199 lists only new tests. The port breaks existing tests that the design does not name:\n- `test_agent.py:17-28` fakes `codex_app_server`. `_run_prompt` imports the SDK before the `_codex is None` check (`agent.py:107-113`), so every `handle_message` test fails with \"not installed\" when the extra is absent.\n- `test_agent.py:94`, `test_provider.py:58`, `:73`, `:101` patch `squadron.providers.codex.agent.resolve_codex_binary`, which D2 (line 98) deletes. `patch` raises AttributeError.\n- `test_provider.py:76` pins the npm-only message. The no-binary error (line 123) changes it.\n- `test_agent.py:168-180` pins `final_response=None \u2192 \"\"`, which D8 (line 114) reverses.\n- `test_agent.py:250-267` pins the effort WARNING that D5 (line 101) drops.\n- `test_agent.py:199-211` matches \"not installed\", which the new message (line 171) changes.\n- `test_agent.py:125` asserts `run(\"follow up\")` with no kwargs. Passing `effort=None` (D5) breaks it. The design does not say whether `effort` is omitted when unset.\n- `test_auth.py:30-39`, `:68-70`, `:96-103`, `:122-126` pin the `OPENAI_API_KEY` fallback that line 232 may remove.\n\nFix: add a \"migrate or replace\" line for each of these, and state the `effort` call shape.",
+   "location": "tests/providers/codex/test_agent.py:94"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "`applies_effort=True` reverses a pinned review-artifact contract",
+   "description": "`test_codex_artifact_has_no_effort_key` asserts that a Codex artifact never records effort: `result.effort is None`, no `effort:` in the frontmatter, and \"- Effort: backend default\". D5 (line 101) sets `applies_effort=True`, and `review_client.py:262` then sets `sent_effort = effort`. The test fails, and saved Codex artifacts start recording effort. That change is intended (line 194), but the design does not say this pin is replaced. `tests/providers/test_capabilities.py:51` has a docstring that also says Codex does not apply effort.\n\nFix: name this test as replaced by an artifact-records-effort test.",
+   "location": "tests/review/test_review_client.py:1544"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "An empty Codex turn bypasses the review's recovery turn and telemetry fold",
+   "description": "D8 raises a plain `ProviderError` when a completed turn has no text. The review pipeline handles this condition as `EmptyFinalTurnError`: `review_client.py:372-386` grants one recovery turn (#92), and `turn_capture.py:104-119` folds the turn's telemetry. The OpenAI agent raises that type for the same condition (`providers/openai/agent.py:89`). A plain `ProviderError` skips both.\n\nFix: raise `EmptyFinalTurnError`, or state that Codex deliberately gets no recovery turn. Its constructor requires `finish_reason`, `reasoning_chars`, `tool_calls_made`, and `failed_tool_calls` (`errors.py:42-50`). Codex reports no reasoning count, so the design must say what to pass. Line 102 forbids fabricating 0 for usage.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:114"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Failure rows drop the telemetry that the slice-931 contract requires",
+   "description": "`providers/errors.py:16-18` says agents attach `telemetry` to a `ProviderError` so that a failure artifact records turns, tokens, and wall-clock (slice 931 D12). The failure table (lines 122-135) never mentions telemetry. A turn that fails, is interrupted, times out, or loses its transport after spending tokens records no usage.\n\nFix: rows that occur after a turn starts attach `RunTelemetry` (turns, plus usage from any completed turn, otherwise None).",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:120"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Hang handling misses runtime start, thread start, login start, shutdown, and login SDK errors",
+   "description": "D7 and the Hang row bound only `thread.run` (lines 107, 125). These are unbounded:\n- `AsyncCodex.__aenter__` \u2192 `_ensure_initialized` awaits `client.start()` and `initialize()` (SDK `api.py:322-344`).\n- `thread_start` (`api.py:393`) runs outside `thread.run`.\n- `login_chatgpt()` and `login_chatgpt_device_code()` start the login (`api.py:372-380`). `codex.login_timeout_s` covers only `wait()` (lines 108, 127).\n- `shutdown()`'s `__aexit__` (`agent.py:89-100`) has no bound.\n\nLogin errors raised during `wait()` (`TransportClosedError`, `CodexRpcError`) have no row. A hung `initialize` during a review hangs the review.\n\nFix: wrap start plus `thread_start` in `codex.turn_timeout_s`, wrap login start in `login_timeout_s`, bound shutdown or say why it is exempt, and add rows for SDK errors during login.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:125"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The missing-extra hint names a command that does not reach the `sq` the user runs",
+   "description": "Line 171 and walkthrough step 1 (line 209) say `pip install 'squadron-ai[codex]'`. The README (lines 37-44) recommends `uv tool install squadron-ai` or `pipx install squadron-ai`. `pip install` puts the SDK into whatever environment pip targets, not the tool venv that `sq` runs from, so following the message leaves `sq` failing. The hint should give the tool-manager form, such as `pipx inject squadron-ai openai-codex` or `uv tool install 'squadron-ai[codex]'`. The distribution name is already known (`pyproject.toml:2`), so \"confirmed during implementation\" can be dropped.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:171"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The doctor row's abstraction claim does not hold, and its version source is missing",
+   "description": "D9 says the doctor row goes through `ExtraRequirement` and `resolve_codex_runtime` \"rather than around them\", with \"no import probing\". But:\n- `ExtraRequirement.missing_extra_hint()` returns only a hint string. The row's detail must therefore come from a Codex-specific function. That makes a Codex-only row that imports `providers.codex.runtime` into the CLI layer, the kind of provider-name dispatch D3 and D9 reject.\n- The row needs a \"package version\" (line 172), but `CodexRuntime(source, path)` (line 61) has no version field, and `importlib.metadata` is not named.\n- The hint contract (line 112) returns the install command whenever something is missing. With the extra installed and no runtime (no bundled wheel for the platform, no `codex` on PATH), the install command fixes nothing, so the marker (line 173) and the row point at the wrong fix.\n- The login state duplicates `check_provider_profiles` (`doctor_checks.py:220-260`), which already reports the `openai-oauth` profile's validity and source.\n\nFix: have the row consume a provider-side status generically, or state the Codex row explicitly. Name the version source and add an \"extra present, no binary\" state.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:112"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The existing `codex CLI` row keeps an npm instruction and gates the agents row on PATH",
+   "description": "Line 172 says the row \"stays\" and is \"unrelated to the SDK\". The code says otherwise. The row warns \"not on PATH\" with the fix `npm i -g @openai/codex` (lines 328-332). `_command_targets_to_check` adds the agents target only when `codex` is on PATH (lines 586-588). After this slice, a user with only the bundled binary, which is the point of the extra (line 25-27: \"no npm\"), gets an npm instruction and loses the `codex skills` row. The runtime also falls back to PATH `codex` (line 98), so the row is related. `README.md:78` says the skills row appears \"on any machine that has the Codex CLI\". `tests/cli/test_doctor_checks.py:292-297` pins the npm hint and needs the same decision.\n\nFix: gate on `resolve_codex_runtime()` or change the hint, and update the test.",
+   "location": "src/squadron/cli/commands/doctor_checks.py:316"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "`sq model list` looks profiles up as provider types and fails on the built-in aliases",
+   "description": "Line 173 says each alias's profile is resolved \"through `ensure_provider_loaded` + `get_provider`\" (also D9, line 112). `get_provider` is keyed by provider type: `\"openai\"`, `\"sdk\"`, `\"openai-oauth\"` (`registry.py:16-25`). The `gemini`, `openrouter`, and `local` profiles have `provider=ProviderType.OPENAI` (`providers/profiles.py:61-74`). `models.toml` uses `profile = \"gemini\"` and `\"openrouter\"` on many aliases (lines 158, 174, 187, 200, 217). As written, `get_provider(\"gemini\")` raises `KeyError`. User aliases can also name unregistered profiles, and `tests/cli/test_model_list.py:479-485` requires such a row to still list.\n\nFix: call `get_profile(alias[\"profile\"]).provider` first, and handle an unknown profile by listing the row without a marker.",
+   "location": "src/squadron/providers/registry.py:16"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Status and account summary assume a ChatGPT account",
+   "description": "Lines 86, 156, and 165 read email and plan from `account()` as if `account.root` were a `ChatgptAccount`. In the SDK 0.179.0 build, `GetAccountResponse.account` is optional (`generated/v2_all.py:9663`). `Account.root` is one of `ApiKeyAccount`, `ChatgptAccount`, `AmazonBedrockAccount`, or `GcpAccount` (`v2_all.py:7873-7874`). The \"works\" branch of line 232 keeps the `OPENAI_API_KEY` fallback, so a key-only environment is a normal case that returns an API-key account. A logged-out runtime returns None. Neither is specified. A literal `account.root.email` raises AttributeError and lands in the WARN path.\n\nFix: specify that a non-ChatGPT or None account gives `account_summary() \u2192 None`, and add a test line for each.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:86"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Logout has no path when the runtime cannot start, which leaves a credential only a person can remove",
+   "description": "`sq auth logout openai-oauth` must call `AsyncCodex.logout()` (`api.py:387-390`), which calls `_ensure_initialized` and so needs the runtime. If the extra is not installed or the binary is missing, logout fails, `~/.codex/auth.json` stays, and status keeps reporting \"authenticated\" (line 86). The design names no continuation, so the only way out is to delete the file by hand.\n\nFix: on runtime failure, print the exact file to remove, or remove it. Deleting does not read contents, which line 233 allows. Add a test line.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:192"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Step 0 deletes the user's real ChatGPT login file",
+   "description": "Step 0 says to \"unset `~/.codex/auth.json`\" and uses a throwaway location only \"if the runtime supports one\". The squadron side reads `Path.home()/.codex/auth.json` (`providers/codex/auth.py:17-18`). On a developer's machine, step 0 removes a real login with no backup. The SDK's Python code has no `CODEX_HOME` or `OPENAI_API_KEY` references, so home handling is the binary's. Pointing `HOME` at a temporary directory for the check's child process avoids deleting the file. The binary's own lookup is unverified here. The only legitimate hand-off is the API key, since the agent may not hold one.\n\nFix: run the check with `HOME=\"$(mktemp -d)\"` and `OPENAI_API_KEY` set in the environment. Remove the \"machine without a login\" alternative.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:224"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "The `openai-codex` upper bound is handed to the PM, and the floor cannot be reproduced",
+   "description": "Line 231 leaves the cap to the PM, and D1 (line 97) uses `<1`. The SDK is 0.x and its surface moves, as line 231 itself says, so `<1` lets pip take any future 0.x release. The 0.159.3 inspection cannot be reproduced from the local uv cache, which holds `openai_codex` builds from 0.167.0 through 0.179.0 and nothing in 0.159.x. At 0.179.0, the named surface matches (see the PASS finding at line 54).\n\nFix: choose the cap now (for example `>=0.179.0,<0.180`), record which version the names were verified against, and run the real-types test (line 200) at both floor and cap.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:231"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "CI never installs the extra, so the real-types drift test always skips and pyright needs per-import handling",
+   "description": "CI runs `uv sync --dev` (`.github/workflows/ci.yml:33`) and `uv run pyright` (`ci.yml:36`). The dev groups (`pyproject.toml:52-58`, `:102-107`) do not include `openai-codex`. The test at line 200, which imports the real types and is \"skipped when the extra is absent\", therefore skips on every CI run, and the drift guard never fires. Pyright runs with `reportMissingImports` (`pyproject.toml:98`) and `include = [\"src\"]` (line 94). New SDK-importing modules (`runtime.py`, `login.py`) need the `# pyright: ignore[reportMissingImports]` pattern that `codex/agent.py` uses (lines 109, 112, 135). The design does not say whether `agent.py` stays in the pyright exclude (`pyproject.toml:95`), yet line 201 requires pyright clean.\n\nFix: add `openai-codex` to the dev group, or add a CI job with `--extra codex`. State the pyright handling.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:200"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "Protocols and a resolver with no consumer are generalization beyond the slice's need",
+   "description": "The design's own frontmatter (line 7) says no planned slice consumes `InteractiveLogin`, `ExtraRequirement`, or `CodexRuntime`, yet lines 178-181 list all three as \"Provides\". `ExtraRequirement` has one implementer (`CodexProvider`) and one consumer (`model list`), and doctor does not use it for detail (see the doctor finding). The plan's Part B needs only an `openai-oauth` marker (plan line 79). Keep `InteractiveLogin`: Part C needs a capability on the strategy, and the CLI's `isinstance` check needs a Protocol. Cut `ExtraRequirement` and the public `CodexRuntime` resolver to Codex-local functions in `runtime.py`, and drop the \"reusable by any later\" bullets (lines 179-181).",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:178"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "Sandbox validation guards an input nothing can set, and `--timeout` adds a second knob for one bound",
+   "description": "D4 validates `credentials[\"sandbox\"]` through `Sandbox(value)`, and line 199 adds a sandbox-validation test. Nothing in `src` sets that key. `profile_credentials` (`profiles.py:141-152`) and the review `AgentConfig` (`review_client.py:229-233`) pass only `api_key_env`, `default_headers`, `sends_stream_usage`, `hooks`, and `mode`. The only read is `agent.py:137`. Keep the typed `Sandbox.read_only` default, which is needed because the SDK rejects plain strings (`openai_codex/_sandbox.py:29-33`). Cut the free-string validation and its test. The `--timeout` flag (line 149) duplicates `codex.login_timeout_s`, which already bounds the wait, and the plan does not ask for it.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:100"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "The design's dependency list departs from the slice plan's",
+   "description": "The plan entry (`100-slices.orchestration-v2.md:79`) says `Dependencies: [128]`. The design adds slice 931 (line 6, line 50). 931 is real and complete (its file says `status: complete`), and `applies_effort` and `core/usage.py` exist, so the plan's list is stale. Update the plan. No scope changes.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:6"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "The design says the architecture text stays accurate, but its auth table has no `openai-oauth` row",
+   "description": "The Authentication Patterns table (`100-arch.orchestration-v2.md:235-241`) has no `openai-oauth` row. Line 243 says squadron \"does not attempt to unify authentication\". `InteractiveLogin` is a shared CLI-facing capability that the plan requires (plan line 79), so keep it. Say that the table is already silent on `openai-oauth` and that this slice makes it the subscription route.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:89"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "The Overview misdescribes today's login",
+   "description": "Line 17 says `sq auth login openai-oauth` \"only reports whether `~/.codex/auth.json` exists\". `is_valid()` also accepts `OPENAI_API_KEY` (`providers/codex/auth.py:85-87`), and the login prints \"authenticated (OPENAI_API_KEY)\" when only the key is set (`cli/commands/auth.py:31-33`). The fallback the design later spends a section on is already live.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:17"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "Stamped metadata is underspecified, and review comments go stale",
+   "description": "D6 stamps `usage` and `turns` and says artifacts \"need no change\". Review consumers also read `reasoning_chars`, `stop_reason`, `tools_given`, `tool_calls_made`, and `failed_tool_calls` (`turn_capture.py:143-161`), and Codex will not stamp them. The design does not say whether `usage` is omitted or stamped None when unreported (`turn_capture.py:160` handles both). Comments that say Codex stamps nothing or applies no effort will be wrong: `review_client.py:258-262` and `:310`, `turn_capture.py:49`, `review/models.py:233` and `:245`.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:102"
+  },
+  {
+   "i": 20,
+   "severity": "NOTE",
+   "title": "A failed thread start leaves a half-initialized agent",
+   "description": "`_run_prompt` sets `self._codex` after `__aenter__` (`agent.py:136`), then calls `thread_start` (`agent.py:149`). If `thread_start` raises, `_codex` is set and `_thread` is None. The next message calls `None.run` and surfaces as \"Codex agent error\" (`agent.py:84-85`). Rows 124 and 129 cover only start and transport failures. Add a row that clears `_codex` and closes it. The review path's `shutdown` in `finally` (`review_client.py:281-282`) limits the impact.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:124"
+  },
+  {
+   "i": 21,
+   "severity": "NOTE",
+   "title": "The model-list marker's location is ambiguous",
+   "description": "The default `sq model list` has no Notes column; `models.py:85-92` adds Notes only in verbose mode. \"Notes/Profile cell \u2026 shown in default and verbose output\" can therefore mean only the Profile cell. Say so.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:173"
+  },
+  {
+   "i": 22,
+   "severity": "NOTE",
+   "title": "Status is a synchronous command, and the no-extra path is unspecified",
+   "description": "`auth_status` is a plain function (`cli/commands/auth.py:39-40`), and `account_summary` is async. The design does not say how it is driven. A user who has `~/.codex/auth.json` but no extra hits an ImportError on every `sq auth status`, which line 126 would log as a WARNING each time. Check `ExtraRequirement` before spawning, and show validity without the warning.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:126"
+  },
+  {
+   "i": 23,
+   "severity": "NOTE",
+   "title": "The PATH fallback has no version check",
+   "description": "D2 prefers the bundled binary and falls back to PATH `codex`. An npm-installed `codex` may not match the SDK's protocol. The mismatch surfaces as an init or RPC error, which is handled. Doctor shows `PATH: <path>` but no version. Show the version in the row, or state that the mismatch is reported as an init error.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:98"
+  },
+  {
+   "i": 24,
+   "severity": "NOTE",
+   "title": "No Test Cases section; several decided behaviors need one-line cases",
+   "description": "The design has no Test Cases section, and tests appear only as prose (line 199). Add one line each, with the expected result, for: API-key and None account in status; `thread_start` failure; logout with the runtime unavailable; `model list` with an unregistered profile; a damaged `auth.json` (status shows authenticated, and the first turn fails as in row 131).",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:199"
+  },
+  {
+   "i": 25,
+   "severity": "NOTE",
+   "title": "The walkthrough repeats the functional requirements",
+   "description": "Functional Requirements (lines 188-194) and the Verification Walkthrough (lines 209-219) check the same behaviors. Keep the walkthrough as the single list.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:207"
+  },
+  {
+   "i": 26,
+   "severity": "NOTE",
+   "title": "The parent's subprocess-reuse constraint is not restated",
+   "description": "Line 82 says \"No latency target is set.\" The parent (`100-arch.orchestration-v2.md:55`) asks providers that spawn a subprocess to reuse one instance rather than create one per message. That constraint is stated for the SDK provider, but the Codex design meets the same principle through one lazy client per agent. Restate the constraint, or say why it does not apply.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:82"
+  }
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "case": "grafana-gr107534",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed: with ad hoc filters on a query that has a parser, `runSplitQuery` adds the label filter and `DataSourceWithBackend.query` adds it again (three times on the sharded path, behind `lokiShardSplitting`; the split path is behind `lokiQuerySplitting`). The repeats don't change which lines match, but they bloat the query sent and shown in the inspector, and a `$name` in a filter value can be re-interpolated."
+  ],
+  "1": [
+   "FIX",
+   "On the sharded path (`lokiShardSplitting` flag), a query that interpolates to `''` alongside a shardable query now reaches `runSplitQuery` with no requests. `runSplitGroupedQueries` then throws inside an uncaught `.then`, so the panel never completes; the old interpolate-then-filter order prevented this, but the trigger is uncommon."
+  ],
+  "2": [
+   "SKIP",
+   "This is only a test-coverage gap with no behaviour effect; tests for the F1 and F2 fixes can come with those fixes."
+  ]
+ },
+ "cost_usd": 0.1659361,
+ "raw_output": "F1: FIX \u2014 Confirmed: with ad hoc filters on a query that has a parser, `runSplitQuery` adds the label filter and `DataSourceWithBackend.query` adds it again (three times on the sharded path, behind `lokiShardSplitting`; the split path is behind `lokiQuerySplitting`). The repeats don't change which lines match, but they bloat the query sent and shown in the inspector, and a `$name` in a filter value can be re-interpolated.\n\nF2: FIX \u2014 On the sharded path (`lokiShardSplitting` flag), a query that interpolates to `''` alongside a shardable query now reaches `runSplitQuery` with no requests. `runSplitGroupedQueries` then throws inside an uncaught `.then`, so the panel never completes; the old interpolate-then-filter order prevented this, but the trigger is uncommon.\n\nF3: SKIP \u2014 This is only a test-coverage gap with no behaviour effect; tests for the F1 and F2 fixes can come with those fixes."
+}

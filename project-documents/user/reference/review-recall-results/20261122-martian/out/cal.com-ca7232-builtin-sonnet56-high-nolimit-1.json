@@ -1,0 +1,55 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "After a reschedule, later email cancellations can stop working. With immediateDelete, the batch is cancelled at SendGrid but the WorkflowReminder row is neither deleted nor updated, so it can later be marked cancelled (or already is, after a request-reschedule) and cancelled a second time.",
+   "description": "The organizer requests a reschedule, so the old reminder gets cancelled=true. The attendee then rebooks: handleNewBooking POSTs a cancel for the same batch and leaves the row. The cron POSTs it again, SendGrid should reject the duplicate batch status, and the loop throws.",
+   "category": null,
+   "location": "packages/features/ee/workflows/lib/reminders/emailReminderManager.ts:213"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "One failing cancellation blocks all the others, and cancelled reminder emails still go out. A single try wraps the whole loop, and the prisma.delete promises are lazy, so they never run if a later request throws before Promise.all.",
+   "description": "Reminders A, B and C are due for cancellation and B's request fails. A is cancelled at SendGrid but its row stays, and C is never processed. The next run re-POSTs A, which should be rejected as a duplicate, so C's email is sent.",
+   "category": null,
+   "location": "packages/features/ee/workflows/api/scheduleEmailReminders.ts:53"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A cancelled or request-rescheduled booking can still send its reminder email. Cancellation now only sets cancelled=true and waits for the cron (every 15 minutes, best effort on GitHub Actions); this also affects disabled event types and edited steps.",
+   "description": "A reminder is due at 10:05 and the booking is cancelled at 10:01. The next cron run is at 10:15, so SendGrid sends the email at 10:05. That run's past-date deleteMany then removes the row. Previously the cancel request was sent at once.",
+   "category": null,
+   "location": "packages/features/ee/workflows/lib/reminders/emailReminderManager.ts:225"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Deferred cancellations may all fail to authenticate, so cancelled emails are sent. This cron file calls the @sendgrid/client default instance but only calls sgMail.setApiKey, which as far as I know configures a separate client (node_modules was not available to confirm). The existing /v3/mail/batch call has the same gap, but cancellation previously ran in emailReminderManager, which sets the key.",
+   "description": "In a fresh serverless instance for this cron route, emailReminderManager is never imported. POST /v3/user/scheduled_sends has no API key and returns 401, the catch only logs it, and SendGrid still sends the email.",
+   "category": null,
+   "location": "packages/features/ee/workflows/api/scheduleEmailReminders.ts:57"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Reminders can stay active after a booking is cancelled, because the delete and update calls are no longer awaited before the response returns. The row writes used to be awaited through Promise.all. The same applies in bookings.tsx:490, handleNewBooking.ts:968 (its try/catch cannot catch async failures) and workflows.tsx:214, 378, 521 and 576.",
+   "description": "On serverless, the function is frozen or torn down after the response. The cancelled=true update or the Twilio cancel never completes, and the reminder is sent for a cancelled booking.",
+   "category": null,
+   "location": "packages/features/bookings/lib/handleCancelBooking.ts:488"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Deleting a workflow or step with scheduled SMS reminders can log \"Error canceling reminder\" although the SMS was cancelled. deleteScheduledSMSReminder is not awaited, so the cascade delete can remove the row before its prisma delete runs; the step path at line 523 does the same.",
+   "description": "twilio.cancelSMS is still in flight when workflow.deleteMany cascades to WorkflowReminder. The helper's prisma.workflowReminder.delete then throws record-not-found, which is logged as a cancellation error.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/workflows.tsx:216"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The router now has an unused value import of Prisma. Removing the deleteReminderPromise array left it with no references, and the former import type became a value import.",
+   "description": "Lint reports an unused import, and the missing trailing comma fails the Prettier check. There is no runtime effect.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/workflows.tsx:9"
+  }
+ ],
+ "cost_usd": 0.3036049,
+ "duration_seconds": 71.53254795074463
+}

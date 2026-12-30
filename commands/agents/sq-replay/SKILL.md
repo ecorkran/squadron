@@ -1,6 +1,6 @@
 ---
 name: sq-replay
-description: Compares producer model configs on a past slice by regenerating its design or task breakdown in a sandbox under each config, judging the first drafts pairwise, and reporting quality, cost, time and failure rate. Use when the user asks which model or effort writes the best slice designs or task breakdowns, wants to replay a slice under different models, or wants the replay report.
+description: Compares models by having each redo a past slice design or task breakdown. Works in a sandbox under each config, judges the first drafts pairwise, and reports quality, cost, time and failure rate. Use when the user asks which model or effort writes the best slice designs or task breakdowns, wants to replay a slice under different models, or wants the replay report.
 ---
 
 # sq replay

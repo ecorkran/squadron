@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 import squadron.pipeline.steps.loop  # noqa: F401 — register the loop step type
+from squadron.cli.commands.review_revise import outcome_of
 from squadron.pipeline.actions.commit import CommitAction
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, execute_pipeline
 from squadron.pipeline.models import ActionContext, ActionResult
@@ -20,8 +21,9 @@ from squadron.pipeline.state import StateManager
 from squadron.review.persistence import archive_existing_review
 from squadron.review.templates import BuiltinReviewTemplate
 from tests.conftest import run_test_git
-from tests.pipeline.conftest import phase_artifact_cf_client
+from tests.pipeline.conftest import STUB_FRONTMATTER, phase_artifact_cf_client
 from tests.pipeline.observer_support import RecordingObserver
+from tests.pipeline.parent_conflict_support import PARENT, conflict_finding, review_result
 
 SLICE = 105
 DESIGN = "project-documents/user/slices/105-slice.stub.md"
@@ -40,13 +42,18 @@ def _action(effect: object) -> MagicMock:
     return action
 
 
-async def _run(repo: Path, verdicts: list[str]) -> tuple[PipelineResult, RecordingObserver]:
-    """Run P4's loop after a leading review, one fake review verdict per call."""
+async def _run(
+    repo: Path, verdicts: list[str], findings: list[object] | None = None
+) -> tuple[PipelineResult, RecordingObserver]:
+    """Run P4's loop after a leading review, one fake review verdict per call.
+
+    *findings* are carried by every one of those reviews.
+    """
     revisions = iter(range(2, 20))
     verdict_iter = iter(verdicts)
 
     async def revise(_ctx: ActionContext) -> ActionResult:
-        _write(repo, DESIGN, f"design v{next(revisions)}\n")
+        _write(repo, DESIGN, f"{STUB_FRONTMATTER}design v{next(revisions)}\n")
         return ActionResult(success=True, action_type="dispatch", outputs={})
 
     async def review(_ctx: ActionContext) -> ActionResult:
@@ -54,12 +61,24 @@ async def _run(repo: Path, verdicts: list[str]) -> tuple[PipelineResult, Recordi
         # What the real review action does before it saves: keep the prior review.
         assert archive_existing_review(repo / REVIEW)
         _write(repo, REVIEW, f"---\ndocType: review\nverdict: {verdict}\n---\n")
-        return ActionResult(success=True, action_type="review", outputs={}, verdict=verdict)
+        return ActionResult(
+            success=True,
+            action_type="review",
+            outputs={},
+            verdict=verdict,
+            findings=list(findings or []),
+        )
 
     definition = build_review_revise_definition(BuiltinReviewTemplate.SLICE)
     params: dict[str, object] = {
         key: value for key, value in definition.params.items() if value != "required"
-    } | {"slice": str(SLICE), "review-model": "fake-reviewer", "max-revisions": "3"}
+    } | {
+        "slice": str(SLICE),
+        "review-model": "fake-reviewer",
+        "max-revisions": "3",
+        # The P4 loop stops at CONCERNS by default; these tests drive rounds to PASS.
+        "document-pass-threshold": "review.pass",
+    }
     cf_client = phase_artifact_cf_client(SLICE, DESIGN, "105-tasks.stub.md")
     cf_client.get_config.return_value = ""
     observer = RecordingObserver()
@@ -105,10 +124,12 @@ async def test_two_rounds_concerns_then_pass(repo_with_design: Path) -> None:
         commit = next(r for r in round_results if r.action_type == "commit")
         assert commit.success and commit.outputs["committed"] is True
     subjects = run_test_git(repo_with_design, "log", "--format=%s", "--reverse").splitlines()
-    assert len(subjects) == 4  # init, the design, one commit per round
+    # init, the design, then the two round commits collapsed into one (slice 202)
+    assert subjects[2:] == ["docs: revise slice 105 design (review: PASS)"]
+    assert len(subjects) == 3
     assert (repo_with_design / "project-documents/user/reviews/archive" / Path(REVIEW).name).exists()
     assert "verdict: PASS" in (repo_with_design / REVIEW).read_text()
-    assert (repo_with_design / DESIGN).read_text() == "design v3\n"
+    assert (repo_with_design / DESIGN).read_text().endswith("\n\ndesign v3\n")
 
 
 @pytest.mark.asyncio
@@ -119,3 +140,20 @@ async def test_a_passing_first_review_runs_zero_rounds(repo_with_design: Path) -
     assert result.step_results[1].iteration == 0
     assert observer.rounds == []
     assert len(run_test_git(repo_with_design, "log", "--format=%s").splitlines()) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_parent_conflict_never_pauses_a_composed_run(repo_with_design: Path) -> None:
+    """``sq review slice N --max`` writes no resumable state (slice 438 D4)."""
+    _write(repo_with_design, PARENT, "# Arch\n")
+    run_test_git(repo_with_design, "add", "-A")
+    run_test_git(repo_with_design, "commit", "-q", "-m", "the parent")
+    findings = review_result(conflict_finding()).findings
+
+    result, observer = await _run(repo_with_design, ["FAIL", "FAIL", "FAIL", "FAIL"], findings)
+
+    loop = result.step_results[1]
+    assert loop.parent_conflict is None
+    assert (result.status, loop.exhausted) == (ExecutionStatus.FAILED, True)
+    assert [iteration for _, iteration, _ in observer.rounds] == [1, 2, 3]
+    assert outcome_of(result).exit_code == 2

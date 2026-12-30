@@ -1,0 +1,89 @@
+{
+ "review": "r06",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "\"NumPy backend\" already runs Numba JIT kernels by default",
+   "description": "The design says NumPy is \"the only backend that exists today\" (lines 25-28). Line 341-343 says slice 144 will add a Numba backend via \"the engine's existing JIT-config flag\". Slice 118 has already landed. `src/migratory/engine/_jit_config.py:14` sets `USE_JIT_KERNELS = True` by default. Every force wrapper in `flocking.py` and `herding.py` dispatches to `forces_jit` `@njit` kernels when the flag is true. The `numpy` runner as designed would therefore time Numba forces and label them \"numpy\". The design never says the runner pins `USE_JIT_KERNELS=False`. It also never says how a backend sets and restores that module-global flag. A `numba` backend would differ from `numpy` only by that flag, so the \"one-row registration\" claim and the parity \"golden\" reference are both ambiguous. The design should say which engine configuration the `numpy` backend means. It should also record the flag state in the report. The warmup comment \"lets caches/JIT warm\" (line 388) implies a first-tick compile cost that the design never accounts for.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:25-28"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Workload schema is 3-D but the engine is 2-D",
+   "description": "The `mid-flock` YAML gives `world_size: [200,200,200]` and 3-D `cluster_centers`. `src/migratory/__init__.py:4` sets `DIMS = 2`, and `AgentState.create` allocates `(n, DIMS)` arrays. The design's own schema would fail against the engine. The existing loader in `bench/workload.py:187` already rejects any `world_size` that isn't 2 entries. The schema, and the ~3500-agent density claims built on it, have to be redone in 2-D. The `dispersed` and `packed-herd` workloads have no defined values at all (N, world size, radius). Only `mid-flock` is specified, even though all three are success criteria.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:364-368"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "`mid-flock` is not the \"current default operating point\"",
+   "description": "Lines 392-394 say the profile registry maps to \"the existing `BehavioralProfile` constructors used in `config/default.yaml`\". `config/default.yaml:145-181` has one profile, `default`. It has no `flocker` or `leader` profile and no constructors. `max_neighbors` is commented out, so there is no cap. `leadership_weight` and `momentum_weight` are 0, so `force_builder.build_forces` (`src/migratory_server/force_builder.py:60-62`) omits those forces. The default profile does enable `propulsion_weight=0.1`. The harness workload does the opposite on each point. It sets `max_neighbors=32`, which sends `tick()` down the `all_capped` knn fast path rather than the uncapped `query_radius_batch` path the default config takes. It engages leadership and momentum. It leaves out propulsion.\n\nThe design also says it benchmarks \"the five existing `BulkForce` implementations\" (lines 138-141, 543). There are six, because `PropulsionForce` exists (`herding.py:102`), and the plan lists it for slice 144. Finally, the design uses `KDTreeQuery`, but the server default is `AdaptiveSpatial` (`server.py:241`). The workload should match its stated claim, or the claim should be dropped.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:372-384"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Force and spatial references that don't exist",
+   "description": "Line 398 says force names resolve to \"module-level singleton instances \u2026 e.g. `flocking.cohesion_force`\". No such singletons exist. The forces are classes instantiated by `force_builder` (`CohesionForce()`, etc.). Line 542 cites `engine.spatial.KDTreeQuery`, but the class is `migratory.spatial.kd_tree.KDTreeQuery`. `migratory/spatial/__init__.py` is an empty docstring, so line 136's \"`migratory.spatial` \u2026 `KDTreeQuery`\" import path isn't valid either. Note that `workload.py` shares one force instance per name across runs. That is fine for the stateless forces here. The design should still say whether forces carry per-run state.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:398-399"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "`tick_instrumented` phase boundaries don't map cleanly onto `tick()`",
+   "description": "The design says the five phases \"correspond exactly to bracketed regions\" of `tick()` (line 247). The code at `src/migratory/engine/tick.py:46-132` doesn't line up that way.\n- **Two query branches.** `tick()` has an `all_capped` branch (`query_knn_batch` + `exclude_self`) and a general branch (`query_radius_batch` + `exclude_self` + optional `apply_neighbor_cap`). The `csr_assembly` boundary falls differently in each.\n- **Unassigned work.** Several pieces fit no phase. These are the profile attribute arrays and fancy indexing (lines 58-72), `np.zeros_like` for total forces, `max_speeds` indexing (line 114), and `record_density` (lines 129-130). The design only says all of this lands in \"overhead\".\n- **Wrong risk claim.** The Risk section (lines 697-702) says per-tick `all_radii = np.array(...)` setup is inside `force_total`. In `tick()` it runs before the spatial query, so it is outside every force bracket.\n- **Underestimated duplication.** The \"~5 lines per phase\" duplication claim (line 266) understates it. The variant has to copy about 90 lines of `tick()` including both branches.\n\nThe bit-equality test catches algorithm drift. It won't catch the two `tick()` branches diverging from the instrumented copy, unless the test also covers both branches (capped and uncapped workloads). A Test Cases line for each branch would fix that.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:246-267"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Per-force timing and other plan-assigned scope deferred",
+   "description": "The slice plan entry (plan line 26) assigns \"force totals per force\" and CSV/JSON output. It also assigns \"formation-dependent breakdown noted in the architecture's Profile Principle\". The design defers per-force timing to slice 142 (lines 292-296). The 142 plan entry (plan line 30) never mentions per-force timing. The design also doesn't produce CSV and doesn't produce any formation-dependent breakdown. The design should either deliver these or record the reduction as a scope change against the plan. Adding a `force_breakdown` dict is cheap in the `tick_instrumented` loop that already iterates `forces`. Deferring it pushes a harness change onto 142 and contradicts the \"zero changes elsewhere\" integration goal.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:292-296"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "\"One file, zero other changes\" for new backends isn't achievable as designed",
+   "description": "Registration happens by decorator at import time. `backends/__init__.py` defines the registry, and `numpy_backend.py` imports `register_backend` from it. The design doesn't say how a new file under `backends/` gets imported. Without auto-discovery, `backends/__init__.py` needs a new import line for each backend. That is a circular-import hazard if `__init__` imports `numpy_backend`. It also contradicts the Integration Requirements (lines 586-591), which say \"zero changes elsewhere\".\n\nFurther gaps in the 142-145 contract:\n- Quadrants and Numba backends can't reuse `tick_instrumented`, which is private to `numpy_backend.py`. Slice 145 fuses the spatial and force phases and has no CSR assembly step.\n- The design never says how fused or GPU kernels report the five fixed `PhaseTimings` fields, or that device sync is needed before `perf_counter_ns`.\n- The interface says `register_backend(name, factory)` (line 84), but the code registers classes and passes `name` twice (decorator argument plus the `name: str` attribute).",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:341-345"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Data flow and parity hash lifecycle are inconsistent",
+   "description": "The Data Flow shows `finalize()` returning a `TickResult`. The Protocol (line 333) has `finalize() -> None`. The final `TickResult` therefore has to come from the last `tick_once`. But `finalize` is documented as releasing GPU memory. `TickResult` arrays are only valid until the next tick or teardown (`tick_result.py` lifetime rule). The hash has to be computed before `finalize`, or from a copy.\n\nThe hash timing also contradicts itself. Scope (line 81) says \"post-warmup\". The Parity hash section (lines 460-461) says \"after the measure phase\". These two points are different states. Which one is correct changes every recorded hash.\n\nThe determinism claim (lines 559-560) also depends on workload generation that nothing specifies. The design never says where the formation generator lives (it isn't in the component tree), what RNG is used, how profile fractions map to `profile_indices`, or what initial velocities are.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:205-211"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Markdown report scope contradicts the stateless-run design",
+   "description": "Line 440 says the Markdown report is \"one table per workload across all backends in `bench/results/`\". The Data Flow (lines 219-220) has `markdown_report.write()` as the tail of a single run, and the State Management section (lines 225-230) says runs are stateless. Aggregating across files has no selection rule. The design doesn't say which file wins when several runs exist for the same backend, or whether results from different `git_sha` or platform values are mixed. The `.md` filename convention is also missing, and `bench/results/` creation isn't mentioned. Verification step 3 expects \"a markdown table with one numpy row\" on stdout, which implies the single-run reading. Pick one.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:440-450"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Failure handling leaves run state and metadata underspecified",
+   "description": "`setup` failure is covered (try/finally with `finalize`). The design doesn't say what happens if `tick_once` raises mid-measure. It doesn't say whether a partial result is written or nothing is, and it doesn't say what happens under `--all-backends` when one backend fails. The exit-code line (lines 485-486) only says \"non-zero on \u2026 backend error\". `git rev-parse HEAD` can fail outside a git checkout and says nothing about a dirty tree. The design claims reproducibility by repo hash (line 185), so uncommitted changes would be mislabeled. A dirty flag or a failure rule is needed.\n\nEach edge case above belongs in Test Cases as one line, and the document has no Test Cases section. The `tick_once`-raises case and the unknown-force case are the most likely in normal use.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:508-519"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Illustrative JSON numbers are internally inconsistent",
+   "description": "The JSON example reports 65.1 TPS over 600 ticks (9.21 s wall). Its `total_ns` mean of 9.55 ms implies about 105 TPS. The phase means sum to roughly 9.43 ms. The numbers are marked illustrative. The relationship between `tps_observed` and per-tick totals should still be defined: wall time may include loop overhead, or TPS may be derived from tick time. The sample also shows a 7-character `git_sha` although line 233 says `git rev-parse HEAD`. Line 661-662 cites the architecture's table \"at N\u22482500\" while the workload is 3500, so the comparison isn't like for like.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:426-434"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Scope and surface inconsistencies",
+   "description": "- **Missing `PhaseTimer`.** Scope names a `PhaseTimer` instrument (line 63), but no such class is defined. Only `PhaseTimings` is.\n- **Phantom density field.** The plan's \"density\" workload field isn't in the schema. Density comes only from `world_size` and `cluster_radius`.\n- **Seed duplication.** Scope lists both \"formation seed\" and \"RNG seed\", but the schema has a single `seed`.\n- **Undocumented CLI flags.** `--list-backends` and `--list-workloads` appear in the walkthrough (lines 603-613) but not in the CLI section (lines 479-483).\n- **Extra `pytest-benchmark` dependency.** The design says stub-backend tests \"reuse\" `pytest-benchmark` (lines 122-124). A timer-accounting test against synthetic timings has no need for it, and it's a dev-group-only dependency.\n- **ISO timestamp in filename.** The `{timestamp}` filename (line 236) is an ISO string with colons by the header example, which is invalid on Windows, a platform a cross-platform harness might meet.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:57-88"
+  }
+ ]
+}

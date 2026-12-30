@@ -1,0 +1,50 @@
+{
+ "case": "cal.com-ca8330",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "MENTION",
+   "Both claims are true (`===` on dayjs objects is never true, and `isAfter(end)` accepts a slot starting at the override end), but `buildSlots` doesn't generate such a slot in normal cases, so the effect is marginal. The F3 rewrite of this predicate should use half-open containment, which resolves both."
+  ],
+  "1": [
+   "FIX",
+   "`end` repeats the start expression, so any slot that starts within working hours and overruns them passes this new check; slot generation only partly masks this. Compute `end` from the slot end (start plus `eventLength`), taking care with slots that end at or past midnight."
+  ],
+  "2": [
+   "FIX",
+   "With two ranges on a weekday (such as a lunch break) or two overrides on a date, each slot is outside at least one range and is rejected, blanking the whole day; require that some range contains the slot. The override path also matches days by UTC date after shifting to a true instant, so for non-UTC organizers (e.g. midnight in IST) it can match the wrong day and needs fixing in the same rewrite."
+  ],
+  "3": [
+   "FIX",
+   "Any slot inside a date override returns `true` before `busy.every`, so fixed hosts are offered times that overlap existing bookings or calendar events, causing double-booking."
+  ],
+  "4": [
+   "FIX",
+   "With a large zone gap (Tokyo organizer, New York invitee), taking only `hour()`/`minute()` after the shift loses the day, offering override slots 24 hours late, and ranges that wrap midnight are discarded. The new timezone conversion has this defect even though the old code was also wrong here."
+  ],
+  "5": [
+   "MENTION",
+   "The selected-slots call omits `dateOverrides` and `workingHours`, but those slots were already filtered by the earlier fixed-host and loose-host checks, so this is a structural inconsistency with no demonstrated effect."
+  ],
+  "6": [
+   "MENTION",
+   "The optional `timeZone` is a typing weakness only; the sole production path sets it at `slots.ts:413`."
+  ],
+  "7": [
+   "DROP",
+   "Override times are organizer wall-clock values stored as UTC, so adding the negated offset correctly yields the true UTC instant, which is compared with the UTC slot times."
+  ]
+ },
+ "cost_usd": 0.1641278,
+ "raw_output": "F1: MENTION \u2014 Both claims are true (`===` on dayjs objects is never true, and `isAfter(end)` accepts a slot starting at the override end), but `buildSlots` doesn't generate such a slot in normal cases, so the effect is marginal. The F3 rewrite of this predicate should use half-open containment, which resolves both.\nF2: FIX \u2014 `end` repeats the start expression, so any slot that starts within working hours and overruns them passes this new check; slot generation only partly masks this. Compute `end` from the slot end (start plus `eventLength`), taking care with slots that end at or past midnight.\nF3: FIX \u2014 With two ranges on a weekday (such as a lunch break) or two overrides on a date, each slot is outside at least one range and is rejected, blanking the whole day; require that some range contains the slot. The override path also matches days by UTC date after shifting to a true instant, so for non-UTC organizers (e.g. midnight in IST) it can match the wrong day and needs fixing in the same rewrite.\nF4: FIX \u2014 Any slot inside a date override returns `true` before `busy.every`, so fixed hosts are offered times that overlap existing bookings or calendar events, causing double-booking.\nF5: FIX \u2014 With a large zone gap (Tokyo organizer, New York invitee), taking only `hour()`/`minute()` after the shift loses the day, offering override slots 24 hours late, and ranges that wrap midnight are discarded. The new timezone conversion has this defect even though the old code was also wrong here.\nF6: MENTION \u2014 The selected-slots call omits `dateOverrides` and `workingHours`, but those slots were already filtered by the earlier fixed-host and loose-host checks, so this is a structural inconsistency with no demonstrated effect.\nF7: MENTION \u2014 The optional `timeZone` is a typing weakness only; the sole production path sets it at `slots.ts:413`.\nF8: DROP \u2014 Override times are organizer wall-clock values stored as UTC, so adding the negated offset correctly yields the true UTC instant, which is compared with the UTC slot times."
+}

@@ -1,0 +1,97 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "After an admin removes a member, the group's saved member count stays too high. `remove_member` uses `group.users.delete`, which on this has-many-through (Rails 4.1) deletes the join row without the `GroupUser` callbacks that maintain `user_count`, and the later `group.save` does not fix it.",
+   "description": "A group has 3 members and one is removed. `group_users` has 2 rows but `groups.user_count` stays 3, so the admin sidebar and `BasicGroupSerializer` report 3 after a reload.",
+   "category": null,
+   "location": "app/controllers/admin/groups_controller.rb:90"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A user removed from a group keeps it as their primary group. The old save path (`usernames=` plus `destroy_deletions`) cleared `users.primary_group_id`, but `remove_member` does not.",
+   "description": "A user's primary group is `vip` and an admin removes them from `vip`. `primary_group_id` still points to it, so their posts keep the group's primary-group styling.",
+   "category": null,
+   "location": "app/controllers/admin/groups_controller.rb:90"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Adding someone who is already a member fails with a server error. `add_members` calls `group.add(user)` without checking membership, which violates the unique `(group_id, user_id)` index, and the UI shows nothing.",
+   "description": "The group contains `alice` and the admin submits `bob,alice,carol`. `bob` is inserted, `alice` raises `ActiveRecord::RecordNotUnique` (500), `carol` is never added, and the list is not reloaded.",
+   "category": null,
+   "location": "app/controllers/admin/groups_controller.rb:73"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The pager shows an extra empty page when the member count is an exact multiple of the page size. `totalPages` uses `floor(user_count / limit) + 1`, and `next` can then request `offset == user_count`.",
+   "description": "A group with 50 members and limit 50 shows 1/2 with Next enabled. Clicking it shows page 2/2 with no members.",
+   "category": null,
+   "location": "app/assets/javascripts/admin/controllers/admin-group.js.es6:13"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The public group members page now shows only the first 50 members, with no way to see the rest. The endpoint now defaults to a limit of 50 for all groups (before, only automatic groups were limited, to 200), and `group/members.hbs` has no paging.",
+   "description": "A manual group has 120 members. `/groups/<name>/members` lists 50, and the other 70 cannot be reached from the UI.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/routes/group-members.js.es6:11"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Usernames picked in the Add members box stay there after adding, and carry over to other groups. `usernames` lives on the shared `adminGroup` controller and is never reset, and `user-selector` re-fills its input from it.",
+   "description": "An admin types `alice` for group A, adds her or not, then opens group B. `alice` is still selected (or still held in `usernames`), and clicking Add puts her in group B.",
+   "category": null,
+   "location": "app/assets/javascripts/admin/controllers/admin-group.js.es6:64"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Removing the only member on the last page leaves an empty page numbered past the end. `removeMember` reloads with the same `offset`, which is clamped only to the old `user_count`, not to the last valid page.",
+   "description": "With 51 members, the admin removes the one on page 2. The reload requests offset 50 of 50 and gets an empty list, shown as page 2/2 (2/1 once `totalPages` uses ceil, with Next wrongly enabled).",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/models/group.js:23"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Editing the name field without saving breaks paging and member reloads. The input writes straight to `model.name`, and `findMembers` now builds its URL from that name on every page change, add and remove.",
+   "description": "An admin changes `devs` to `devs2` in the field and clicks Next or removes a member. The request goes to `/groups/devs2/members.json`, which fails, or lists a different group if that name exists.",
+   "category": null,
+   "location": "app/assets/javascripts/admin/templates/group.hbs:8"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The alias level chosen while creating a group is silently discarded. `create` posts `alias_level`, but `Admin::GroupsController#create` reads only `name` and `visible`; the old code ignored it too.",
+   "description": "An admin creates a group with alias level Everyone. The form still shows Everyone, but the stored level is 0 (nobody), which appears after a reload.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/models/group.js:65"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Failed add or remove requests give the admin no feedback. `addMembers` and `removeMember` have only success handlers, and their callers do not catch rejections.",
+   "description": "The request returns 422, 404 or 500, for example a duplicate member. The list does not change and no message appears.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/models/group.js:47"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Removing a user who is no longer a member now returns an error, where the old incremental delete succeeded silently. `group.users.delete(user_id)` with an integer id first looks it up within the association and raises `RecordNotFound`.",
+   "description": "Two admins have the same group open and both remove `bob`. The second request gets a 404, and that list keeps showing him.",
+   "category": null,
+   "location": "app/controllers/admin/groups_controller.rb:90"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Negative paging parameters on the members endpoint cause a server error, and `limit` has no upper bound. `limit` and `offset` go to the query unchecked; this used to apply only to automatic groups and now applies to all.",
+   "description": "`GET /groups/<name>/members.json?limit=-1` or `?offset=-1` makes PostgreSQL reject the query and returns a 500.",
+   "category": null,
+   "location": "app/controllers/groups_controller.rb:22"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An empty group's members page now shows a table header with no rows. `model` is now the group object, so `{{#if model}}` is always true.",
+   "description": "Visiting the members page of a group with no members shows the \"last seen\" header, where the table was previously hidden.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/templates/group/members.hbs:1"
+  }
+ ],
+ "cost_usd": 0.3052274,
+ "duration_seconds": 89.2021701335907
+}

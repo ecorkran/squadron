@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from squadron.config.manager import get_config
+from squadron.pipeline.dispatch_keys import FEEDBACK_KEY
 from squadron.pipeline.steps import StepTypeName
 from squadron.pipeline.steps.phase import RULES_STEP_PARAM
 from squadron.project_rules.conventions import ConventionsSource
@@ -37,6 +38,8 @@ _RULE_STEPS: dict[StepTypeName, RuleStep] = {
     StepTypeName.DESIGN: RuleStep.DESIGN,
     StepTypeName.TASKS: RuleStep.TASKS,
     StepTypeName.IMPLEMENT: RuleStep.IMPLEMENT,
+    # A fix changes code, so it gets the rules an implementation gets (#330).
+    StepTypeName.FIX: RuleStep.IMPLEMENT,
     StepTypeName.DISPATCH: RuleStep.DISPATCH,
 }
 
@@ -93,7 +96,9 @@ def rule_step_from_params(params: Mapping[str, object]) -> StepTypeName:
     return StepTypeName(str(params.get(RULES_STEP_PARAM, StepTypeName.DISPATCH)))
 
 
-_WRITE_REQUIRED_STEPS = frozenset({StepTypeName.DESIGN, StepTypeName.TASKS, StepTypeName.IMPLEMENT})
+_WRITE_REQUIRED_STEPS = frozenset(
+    {StepTypeName.DESIGN, StepTypeName.TASKS, StepTypeName.IMPLEMENT, StepTypeName.FIX}
+)
 
 
 def dispatch_requires_writes(params: Mapping[str, object]) -> bool:
@@ -101,7 +106,9 @@ def dispatch_requires_writes(params: Mapping[str, object]) -> bool:
 
     The revise test is the one ``DispatchAction._resolve_prompt`` uses: ``feedback`` is set.
     """
-    return rule_step_from_params(params) in _WRITE_REQUIRED_STEPS or params.get("feedback") is not None
+    return (
+        rule_step_from_params(params) in _WRITE_REQUIRED_STEPS or params.get(FEEDBACK_KEY) is not None
+    )
 
 
 def sdk_native_record() -> dict[str, object]:

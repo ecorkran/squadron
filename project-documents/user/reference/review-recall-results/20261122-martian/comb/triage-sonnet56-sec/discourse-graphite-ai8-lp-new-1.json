@@ -1,0 +1,55 @@
+{
+ "case": "discourse-graphite-ai8",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A group with an exact multiple of 50 members (e.g. 100) shows an extra, empty page 3/3. Removing the only member on the last page also reloads an empty page, so use `ceil` and clamp the offset to the last page's start."
+  ],
+  "1": [
+   "FIX",
+   "Any non-automatic group with more than 50 members now shows only the first 50 on the public Members tab, which has no paging controls. Before this change it returned them all."
+  ],
+  "2": [
+   "FIX",
+   "Re-adding an existing member (easy, since the input is never cleared) hits the unique `(group_id, user_id)` index through `users.push` and returns a 500. Names earlier in the list are saved and later ones are skipped."
+  ],
+  "3": [
+   "FIX",
+   "Every removal calls `users.delete` on the through association, which on Rails 4.1.8 deletes the join row without decrementing the `GroupUser` `user_count` counter cache (from my knowledge of Rails; not run). The stored count, which the paging total doesn't use but the group list shows, drifts upward."
+  ],
+  "4": [
+   "MENTION",
+   "Enter in the form does implicitly click the Add button, but with an empty selector it does nothing. With names typed, it only adds what the admin had entered for adding."
+  ],
+  "5": [
+   "FIX",
+   "A 422 or 500 on add or remove (e.g. a duplicate add) fails silently because neither the model nor the controller handles rejection. Paging also advances `offset` before a request that may fail."
+  ],
+  "6": [
+   "DROP",
+   "`{{each x in y itemView=...}}` is valid in this Ember version and already used in `topic-list.hbs:19` and `share.hbs:13`."
+  ],
+  "7": [
+   "DROP",
+   "The `in` keyword form of `each` keeps the outer controller context in the item view, so `automatic` resolves to the group's flag and `member` is the keyword."
+  ],
+  "8": [
+   "DROP",
+   "In Rails 4.1.8, a collection association's `delete` accepts integer ids and looks up the records itself, so no `AssociationTypeMismatch` is raised."
+  ]
+ },
+ "cost_usd": 0.16140519999999997,
+ "raw_output": "F1: FIX \u2014 A group with an exact multiple of 50 members (e.g. 100) shows an extra, empty page 3/3. Removing the only member on the last page also reloads an empty page, so use `ceil` and clamp the offset to the last page's start.\nF2: FIX \u2014 Any non-automatic group with more than 50 members now shows only the first 50 on the public Members tab, which has no paging controls. Before this change it returned them all.\nF3: FIX \u2014 Re-adding an existing member (easy, since the input is never cleared) hits the unique `(group_id, user_id)` index through `users.push` and returns a 500. Names earlier in the list are saved and later ones are skipped.\nF4: FIX \u2014 Every removal calls `users.delete` on the through association, which on Rails 4.1.8 deletes the join row without decrementing the `GroupUser` `user_count` counter cache (from my knowledge of Rails; not run). The stored count, which the paging total doesn't use but the group list shows, drifts upward.\nF5: MENTION \u2014 Enter in the form does implicitly click the Add button, but with an empty selector it does nothing. With names typed, it only adds what the admin had entered for adding.\nF6: FIX \u2014 A 422 or 500 on add or remove (e.g. a duplicate add) fails silently because neither the model nor the controller handles rejection. Paging also advances `offset` before a request that may fail.\nF7: DROP \u2014 `{{each x in y itemView=...}}` is valid in this Ember version and already used in `topic-list.hbs:19` and `share.hbs:13`.\nF8: DROP \u2014 The `in` keyword form of `each` keeps the outer controller context in the item view, so `automatic` resolves to the group's flag and `member` is the keyword.\nF9: DROP \u2014 In Rails 4.1.8, a collection association's `delete` accepts integer ids and looks up the records itself, so no `AssociationTypeMismatch` is raised."
+}

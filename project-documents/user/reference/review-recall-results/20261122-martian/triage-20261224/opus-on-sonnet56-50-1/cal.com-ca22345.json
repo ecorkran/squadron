@@ -1,0 +1,30 @@
+{
+ "case": "cal.com-ca22345",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True: with org or team scope and no filters, `getBaseConditions()` returns a bare `(A) OR (B)`, so a caller that appends `AND \"startTime\" >= ...` would apply the restriction to only one branch and get wrong rows. The same happens with the bare `eventTypeId` filter fragment. Nothing outside the integration test uses this service yet, so no live path is affected, but the fragments exist to be composed and should be parenthesized where they are built."
+  ],
+  "1": [
+   "SKIP",
+   "True that most assertions compare SQL text, only user scope is run against the database, and the caching tests were removed. This is a test coverage gap with no effect on runtime behavior."
+  ],
+  "2": [
+   "SKIP",
+   "True that `{ scope: \"team\" }` without `teamId` now compiles, but the separate public type looks deliberate. The constructor's `safeParse` turns invalid options into `1=0`, so it fails closed with no rows, and no production caller exists."
+  ],
+  "3": [
+   "SKIP",
+   "True that `authConditions` is always a truthy `Prisma.Sql` object, so the last two branches never run. This is dead code with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.1383873,
+ "raw_output": "F1: FIX \u2014 True: with org or team scope and no filters, `getBaseConditions()` returns a bare `(A) OR (B)`, so a caller that appends `AND \"startTime\" >= ...` would apply the restriction to only one branch and get wrong rows. The same happens with the bare `eventTypeId` filter fragment. Nothing outside the integration test uses this service yet, so no live path is affected, but the fragments exist to be composed and should be parenthesized where they are built.\nF2: SKIP \u2014 True that most assertions compare SQL text, only user scope is run against the database, and the caching tests were removed. This is a test coverage gap with no effect on runtime behavior.\nF3: SKIP \u2014 True that `{ scope: \"team\" }` without `teamId` now compiles, but the separate public type looks deliberate. The constructor's `safeParse` turns invalid options into `1=0`, so it fails closed with no rows, and no production caller exists.\nF4: SKIP \u2014 True that `authConditions` is always a truthy `Prisma.Sql` object, so the last two branches never run. This is dead code with no behavior effect."
+}

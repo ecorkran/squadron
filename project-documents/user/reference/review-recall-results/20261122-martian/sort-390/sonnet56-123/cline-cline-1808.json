@@ -1,0 +1,36 @@
+{
+ "case": "cline-cline-1808",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "This affects users of the OpenAI-compatible provider. An Azure OpenAI URL with \"deepseek\" anywhere in it now gets the plain `OpenAI` client, losing `api-version` and Azure-style auth, so requests would likely fail. A DeepSeek model on an `azure.com` URL without \"deepseek\" still gets `AzureOpenAI`, so the intended fix misses it."
+  ],
+  "1": [
+   "FIX",
+   "A user who enters `DeepSeek-R1`, Azure's catalog spelling, as the free-text model ID in the OpenAI-compatible provider skips `convertToR1Format`. A system message and unmerged same-role turns are then sent, which R1 may reject or handle poorly."
+  ],
+  "2": [
+   "SKIP",
+   "`together.ts` and `requesty.ts` behaved this way before the change and are not made worse by it; it targets DeepSeek on Azure, and a shared helper is a structural preference."
+  ],
+  "3": [
+   "SKIP",
+   "The new condition is indeed unreachable, since `getModel()` only returns `deepSeekModels` keys, but it has no effect on behavior."
+  ],
+  "4": [
+   "SKIP",
+   "Missing tests only, with no behavior effect."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.0501365,
+ "raw_output": "F1: FIX \u2014 This affects users of the OpenAI-compatible provider. An Azure OpenAI URL with \"deepseek\" anywhere in it now gets the plain `OpenAI` client, losing `api-version` and Azure-style auth, so requests would likely fail. A DeepSeek model on an `azure.com` URL without \"deepseek\" still gets `AzureOpenAI`, so the intended fix misses it.\nF2: FIX \u2014 A user who enters `DeepSeek-R1`, Azure's catalog spelling, as the free-text model ID in the OpenAI-compatible provider skips `convertToR1Format`. A system message and unmerged same-role turns are then sent, which R1 may reject or handle poorly.\nF3: SKIP \u2014 `together.ts` and `requesty.ts` behaved this way before the change and are not made worse by it; it targets DeepSeek on Azure, and a shared helper is a structural preference.\nF4: SKIP \u2014 The new condition is indeed unreachable, since `getModel()` only returns `deepSeekModels` keys, but it has no effect on behavior.\nF5: SKIP \u2014 Missing tests only, with no behavior effect."
+}

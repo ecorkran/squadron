@@ -1,0 +1,50 @@
+{
+ "case": "ClickHouse-ClickHouse-73546",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "On keeper session expiry the ephemeral processing node is gone, so `resetProcessing` (now run on every failed insert) and unordered `setProcessed` misread that failure and throw `LOGICAL_ERROR` instead of logging it. Unordered mode also downgrades \"processed node already exists\" to a warning; the ordered table is mislabelled too, though its out-of-range index 3 is not actually reached."
+  ],
+  "1": [
+   "BLOCK",
+   "A read or parse error after some chunks have been pulled now returns `{}`, so a materialized view insert succeeds with a partial file and each retry can insert that prefix again. A direct `SELECT` silently returns partial results."
+  ],
+  "2": [
+   "BLOCK",
+   "In Ordered mode, a retriable failed file is no longer requeued, so a later file committed by the same iterator or another thread advances the max processed path past it. `setProcessingImpl` then reports it as `Processed` and it is never retried, which loses data."
+  ],
+  "3": [
+   "FIX",
+   "With multiple processing threads (the default when the setting is unchanged), counting files at start lets the shared counter jump past `max_processed_files_before_commit` before the `==` check sees it. The commit is then delayed until another limit is hit or the listing is exhausted."
+  ],
+  "4": [
+   "FIX",
+   "Every failed insert now goes through `resetProcessing`, which zeroes `processed_rows` and `processing_start_time` before they are logged. The queue log (when enabled) and the trace message therefore report zero rows and no start time."
+  ],
+  "5": [
+   "FIX",
+   "With `MULTI_READ`, an empty processed node makes `setProcessing` retry forever, where the old code and the fallback branch handle it. No current writer creates such a node, so it takes legacy or externally modified keeper state."
+  ],
+  "6": [
+   "SKIP",
+   "The stale `processing_id_version` after a direct `resetProcessing` behaved the same way in Unordered mode before this change. It only affects the status of a file already deleted in the list/delete race."
+  ],
+  "7": [
+   "SKIP",
+   "The leftover declaration is never called or defined, so it has no effect on behavior."
+  ]
+ },
+ "cost_usd": 0.3689165,
+ "raw_output": "F1: BLOCK \u2014 On keeper session expiry the ephemeral processing node is gone, so `resetProcessing` (now run on every failed insert) and unordered `setProcessed` misread that failure and throw `LOGICAL_ERROR` instead of logging it. Unordered mode also downgrades \"processed node already exists\" to a warning; the ordered table is mislabelled too, though its out-of-range index 3 is not actually reached.\nF2: BLOCK \u2014 A read or parse error after some chunks have been pulled now returns `{}`, so a materialized view insert succeeds with a partial file and each retry can insert that prefix again. A direct `SELECT` silently returns partial results.\nF3: BLOCK \u2014 In Ordered mode, a retriable failed file is no longer requeued, so a later file committed by the same iterator or another thread advances the max processed path past it. `setProcessingImpl` then reports it as `Processed` and it is never retried, which loses data.\nF4: FIX \u2014 With multiple processing threads (the default when the setting is unchanged), counting files at start lets the shared counter jump past `max_processed_files_before_commit` before the `==` check sees it. The commit is then delayed until another limit is hit or the listing is exhausted.\nF5: FIX \u2014 Every failed insert now goes through `resetProcessing`, which zeroes `processed_rows` and `processing_start_time` before they are logged. The queue log (when enabled) and the trace message therefore report zero rows and no start time.\nF6: FIX \u2014 With `MULTI_READ`, an empty processed node makes `setProcessing` retry forever, where the old code and the fallback branch handle it. No current writer creates such a node, so it takes legacy or externally modified keeper state.\nF7: SKIP \u2014 The stale `processing_id_version` after a direct `resetProcessing` behaved the same way in Unordered mode before this change. It only affects the status of a file already deleted in the list/delete race.\nF8: SKIP \u2014 The leftover declaration is never called or defined, so it has no effect on behavior."
+}

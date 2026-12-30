@@ -1,0 +1,4 @@
+{
+ "reply": "{\"findings\": {\"1\": {\"effect\": \"maintainability\", \"trigger\": \"normal\", \"certainty\": \"certain\", \"introduced\": \"no\"}, \"2\": {\"effect\": \"degraded\", \"trigger\": \"normal\", \"certainty\": \"likely\", \"introduced\": \"yes\"}, \"3\": {\"effect\": \"wrong_result\", \"trigger\": \"rare\", \"certainty\": \"certain\", \"introduced\": \"yes\"}}}",
+ "cost_usd": 0.0043425
+}

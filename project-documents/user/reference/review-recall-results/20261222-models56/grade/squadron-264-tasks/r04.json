@@ -1,0 +1,96 @@
+{
+ "review": "r04",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Task 6 breaks `test_package.py`, and no rule or task updates it",
+   "description": "`test_exactly_the_three_builtin_tools_are_registered` asserts `set(tools.list_tools()) == {\"read_file\", \"write_file\", \"bash\"}`. `test_materialize_binds_every_registered_tool` asserts `len(executors) == 3`. Task 6.4 adds the `cf_tools` import to `tools/__init__.py`, so both tests fail from that point. The Context Summary promises \"Each task leaves the suite green\" (lines 54-55). The task file has no rule for updating existing tests, and neither Task 6 nor Task 7 names these two. Task 6's own criterion (lines 217-218) requires \"five cf names plus the three builtins\", which contradicts the first test as written. Task 6 should update both tests in the same task, to the 8-name set and a count derived from `list_tools()`.",
+   "location": "tests/tools/test_package.py:10-23"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Task 9.4 merges the slice branch",
+   "description": "Task 9.4 merges the slice branch into the target, and the Task 9 success criteria (lines 298-300) require \"gates green at the merge commit\" plus a merge commit. The tasks can't be complete until the merge happens, and the merge can't happen until they are complete. Remove 9.4 and the merge-commit wording. Task 9 should end at the `docs: complete slice 264` commit on the slice branch.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:293-295"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "No test for the \"protocol/transport error mid-call\" failure-mode row",
+   "description": "The slice design says \"Each row above has a test asserting the observable signal\" (slice lines 149-150). Task 4.3 implements `McpError` and closed-stream handling with a WARNING. Task 5.4 covers only timeout, server `isError` and spawn failure. The fake server (Task 3.1) has no tool that crashes or closes the stream mid-call. Add a `crash` tool that exits the process during a call. Add a Task 5 test that asserts `is_error is True` and the WARNING.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:143-144, 173-176"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Result-mapping rules for multiple and non-text blocks are untested",
+   "description": "Success criterion 2 requires results \"per the Result mapping rules\". Task 4.2 implements joining text blocks with `\\n` and noting non-text blocks by type. Task 3 provides only `echo`, `fail`, `sleep` and `empty`. Task 5 has no test for a multi-block join or a non-text block, and nothing in Task 7 covers them either, because the transport is mocked there. Add a fake-server tool that returns two text blocks plus an image block. Add a Task 5 test asserting the joined text and the type note.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:134-137, 156-163"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Exception-type handling in `mcp_bridge` is underspecified",
+   "description": "Task 4.3 says to catch \"`McpError` / closed-stream transport errors\" and spawn failure with \"specific\" `except` clauses. It doesn't name the exception types. The SDK's stdio client and `ClientSession` run inside anyio task groups, and anyio 4 generally wraps errors raised in a task group in `ExceptionGroup`. A plain `except McpError` or `except OSError` may then never match. A junior implementer who sees test 5.3 fail would likely reach for `except Exception`, which the task itself forbids. I couldn't confirm this against the installed 1.26.0. The task should require checking what actually escapes on spawn failure and on a mid-call close. If the answer is a group, it should name `except*` or unwrapping, and the exact exception classes to handle.",
+   "location": "unverified"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Task 8's module-level launch gate runs in every full-suite run",
+   "description": "The gate tries to launch `npx -y @context-forge/mcp` at module level. That happens at collection time, so every `uv run pytest -q` run attempts it, including Task 9.2's full suite. On a machine with node but no network, `npx -y` can hang up to the 60s timeout, or fail instead of skip. The task defines no cap on the launch attempt. Gate on `shutil.which` of the configured command's first token, and give the probe a short timeout. Treat probe failure as a skip, and put the check in a fixture or `skipif` rather than doing network work at import.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:255-259"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "Tasks 1 and 2 are over-split",
+   "description": "Two 1/5 tasks and two commits cover two config keys and two default assertions. Merge them, with the tests added to `tests/config/test_keys.py` (which exists). Its existing classes use the `CONFIG_KEYS[...]` / `get_default` / `get_typed_config` + `patch_config_paths` pattern. This is a trim, not a blocker.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:70-96"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "Task 3 has a wrong cross-reference and a manual criterion",
+   "description": "\"tasks 5, 6 both need a real stdio peer\" is wrong. Task 6 has no tests, and Task 7 mocks the transport, so only Task 5 needs the fake server. The Task 3 success criterion, \"calling echo by hand (or via a trivial smoke test)\", should just say the smoke test is a real pytest. `tests/tools/conftest.py` doesn't exist yet, so 3.2 will create it or use the fixture module.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:100, 118-119"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Config typing and config-cwd details are unstated",
+   "description": "`get_typed_config` is declared to return `int | float` (`src/squadron/config/manager.py:94`). `call_mcp_tool` takes `timeout_s: int`, so strict pyright (Task 6 demands zero errors) needs a narrowing step the task doesn't mention. `get_config` and `get_typed_config` also default to `cwd=\".\"`. The task doesn't say whether project-level `.squadron.toml` should be read relative to the process cwd or the factory-bound cwd.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:205-207"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Required-argument validation only covers missing or blank",
+   "description": "Models can send non-string values, such as `{\"phase\": 5}`. 6.3 and 7.3 cover only missing or blank. Say what happens for a non-string value, and add a one-line test.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:203-204, 238-240"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Success criterion 6's live non-SDK demo has no task that completes it",
+   "description": "Walkthrough step 4 stays open. The reason given is the `CLAUDECODE` guard plus a real model, which is plausibly a credentials or access limit. Half of success criterion 6, a dispatch calling `cf_build_context`, therefore has no task. Record it as an explicitly open item in DEVLOG, as 9.3 already implies.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:289-292"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Task 9.1 step 3 mutates the user's persistent config",
+   "description": "`sq config set cf.mcp_command ...` writes to the real user config. If the step dies before the unset, the bad value stays, and every `cf_*` call fails afterwards. `sq config unset` exists (`src/squadron/cli/commands/config.py:43`), so the state is recoverable. Task 7.3's config-driven test and Task 5.3 already cover the bad-command path. Consider running step 3 under a scratch config or `patch_config_paths` instead.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:283"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Task 8.2 duplicates walkthrough step 2",
+   "description": "Task 8.2's live round-trip and Task 9.1 step 2 do the same smoke check. Keep one of them.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:266-267, 282"
+  }
+ ]
+}

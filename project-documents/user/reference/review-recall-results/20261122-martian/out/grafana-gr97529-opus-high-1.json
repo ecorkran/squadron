@@ -1,0 +1,257 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "New `TotalDocs()` call reads the bleve cache map without a lock while writers may be active",
+      "description": "The new log line `s.log.Info(\"search index initialized\", ..., \"total_docs\", s.search.TotalDocs())` runs after the watch goroutine has already started (lines 207-213). That goroutine calls `handleEvent` \u2192 `getOrCreateIndex` \u2192 `BuildIndex`, which writes `b.cache[key]` (`pkg/storage/unified/search/bleve.go:137-139`). `bleveBackend.TotalDocs()` (`pkg/storage/unified/search/bleve.go:144-154`) loops over `b.cache` without taking `cacheMu`. A map read during a concurrent write is a data race, and Go may abort the process with \"concurrent map iteration and map write\". The existing caller in `bleve_index_metrics.go:96` has the same exposure. This diff adds a startup-path caller and also moves the write lock into a narrower critical section. Fix: take `b.cacheMu.RLock()` inside `TotalDocs()`, or compute the total before starting the watch goroutine.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/search.go:216",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Requests are no longer rejected after `Stop()`",
+      "description": "`Stop()` still sets `s.initErr` to \"service is stopping\" / \"service is stopped\". Before this change, every handler called `s.Init(ctx)`, which returned `s.initErr`, so requests made after shutdown were rejected. This diff removes those `Init` calls from Create, Update, Delete, Read, List, Watch, Search, History, Origin, IsHealthy, PutBlob and GetBlob. Nothing reads `initErr` after construction any more, so the assignments in `Stop()` do nothing. During shutdown, requests now reach a backend whose lifecycle `Stop` has already run. `IsHealthy` will also keep reporting the diagnostics result instead of an error. If rejecting requests after stop is still intended, use a cheap check such as an `atomic.Bool` stopped flag in the handlers or an interceptor. If it is not intended, remove the dead `initErr` writes in `Stop()`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go:320-342",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Integration test skipped for postgres with no issue reference",
+      "description": "`TestIntegrationWillRunInstrumentationServerWhenTargetHasNoHttpServer` is now skipped for postgres (\"Works locally\"), and sqlite3 was already skipped. That leaves only MySQL CI coverage for the storage-server target. This ships in the same change that moves the resource server's startup into the constructor, which is the likely cause of the Drone failure: search indexing now blocks `start()` before the gRPC/HTTP servers run, and the test only waits 500ms for the server. Skipping the test may be hiding a real startup-latency regression. At minimum, link a tracking issue in the TODO. Better, replace the fixed `time.Sleep(500 * time.Millisecond)` (line 56) with a readiness poll and see whether the test passes on postgres again.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/server/module_server_test.go:35-38",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Removing the global build lock exposes existing races in `searchSupport.init` and duplicate-build paths",
+      "description": "Before this change, `BuildIndex` held `cacheMu` for the whole build, so the init workers effectively ran one at a time. Now they really run in parallel, which exposes races in unchanged code:\n- The errgroup closures write the shared outer `err` (`_, _, err = s.build(...)`) and increment `totalBatchesIndexed++` without synchronization. Use a local `err :=` and an `atomic.Int64`.\n- `getOrCreateIndex` (lines 287-307) has a check-then-build gap. Two concurrent callers for the same key, for example a Search request and a watch event, can now build at the same time. For file-backed indexes, the second `bleve.New(dir, ...)` fails because the path already exists. For memory indexes, the losing index is overwritten in the cache and never closed.\n\nThe existing TODO at line 288 acknowledges this. Removing the lock makes it reachable in normal operation. A per-key `singleflight.Group` around the build in `getOrCreateIndex` would fix it without bringing back a global lock.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/search.go:186-193",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Init failure is logged twice",
+      "description": "`Init` already logs \"error initializing resource server\" at line 314. `NewResourceServer` then logs the same message again before returning the error. Since the error is returned to the caller, drop the log in the constructor.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go:258-262",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "No test covers the new init order (search index before watcher)",
+      "description": "Init now builds the search index before `initWatcher()`, and the constructor fails if init fails. These are meaningful behavior changes: a constructor error now replaces errors returned per request, and the startup order has changed. No test was added for a failing `lifecycle.Init` or search init causing `NewResourceServer` to return an error. Consider adding one in `server_test.go`.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go:303-311",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Leftover blank-line-padded TODO in bleve file-index branch",
+      "description": "Removing the misleading Info log is good. But the TODO now sits between empty lines with nothing tied to it, so a reader can't tell what it refers to. Put it directly above `bleve.New` with no padding.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "pkg/storage/unified/search/bleve.go:98-101",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Span context now propagates to child operations",
+      "description": "`init`, `build` (`search.go:310`) and `GetResourceStats` (`pkg/storage/unified/sql/backend.go:126`) now assign the returned `ctx` from `tracer.Start`. Child spans and DB calls are therefore correctly parented, where before the span context was thrown away.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/search.go:173",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Library code no longer depends on the CLI logger",
+      "description": "The `pkg/cmd/grafana-cli/logger` import is gone, and `handleEvent` now uses the component's own structured logger, `s.log`. This removes a dependency from storage code on a CLI package.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/search.go:280",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "New `TotalDocs()` call reads the bleve cache map without a lock while writers may be active",
+      "location": "pkg/storage/unified/resource/search.go:216",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Requests are no longer rejected after `Stop()`",
+      "location": "pkg/storage/unified/resource/server.go:320-342",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Integration test skipped for postgres with no issue reference",
+      "location": "pkg/server/module_server_test.go:35-38",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Removing the global build lock exposes existing races in `searchSupport.init` and duplicate-build paths",
+      "location": "pkg/storage/unified/resource/search.go:186-193",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Init failure is logged twice",
+      "location": "pkg/storage/unified/resource/server.go:258-262",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No test covers the new init order (search index before watcher)",
+      "location": "pkg/storage/unified/resource/server.go:303-311",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Leftover blank-line-padded TODO in bleve file-index branch",
+      "location": "pkg/storage/unified/search/bleve.go:98-101",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Span context now propagates to child operations",
+      "location": "pkg/storage/unified/resource/search.go:173",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "pass",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Library code no longer depends on the CLI logger",
+      "location": "pkg/storage/unified/resource/search.go:280",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr97529",
+    "diff": "9a5b678d2342f20e62b63fdbbf32d1c630c4e255...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:18:42.560273",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 9,
+  "injected": [],
+  "files_read": [
+    "pkg/storage/unified/resource/server.go",
+    "pkg/storage/unified/search/bleve.go",
+    "pkg/storage/unified/resource/search.go",
+    "pkg/storage/unified/sql/service.go",
+    "pkg/storage/unified/resource/bleve_index_metrics.go",
+    "pkg/server/module_server_test.go",
+    "pkg/storage/unified/resource/server_test.go"
+  ],
+  "searches": [
+    "grep \\.Init\\(|TotalDocs\\(|NewResourceServer\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr97529/pkg/storage/unified"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 9480,
+  "diff_chars_injected": 9480,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 10,
+  "prompt_tokens": 107628,
+  "cached_tokens": 86924,
+  "cache_write_tokens": 20694,
+  "completion_tokens": 5546,
+  "reasoning_tokens": null,
+  "duration_seconds": 58.6838477079873,
+  "cost_usd": 0.2945431,
+  "cost_basis": "provider"
+}

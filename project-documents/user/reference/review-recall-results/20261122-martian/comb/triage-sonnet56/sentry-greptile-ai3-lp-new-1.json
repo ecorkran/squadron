@@ -1,0 +1,40 @@
+{
+ "case": "sentry-greptile-ai3",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A discover query containing `!event.type:error` (or `event.type:error OR event.type:transaction`) passes the substring check at `error_upsampling.py:137`. `count()` is then rewritten to sum `sample_weight` over non-error rows too, giving wrong counts for allowlisted projects."
+  ],
+  "1": [
+   "FIX",
+   "On metrics-enhanced dashboard widgets (`dashboardWidgetId` set), the decision uses the outer metrics `dataset`, which always returns False, rather than the `scoped_dataset` and rewritten query that actually run. Error-side split queries for allowlisted projects therefore show raw sampled counts."
+  ],
+  "2": [
+   "FIX",
+   "A top-N request on allowlisted projects ordered by count still selects series by raw `count()` (orderby and field list are untransformed) but plots upsampled values. With differing sample rates this picks the wrong top series and \"Other\" bucket; equations also stay raw."
+  ],
+  "3": [
+   "FIX",
+   "With `transformAliasToInputFormat=1`, `process_results` renames the `count` row key to the function string `upsampled_count() as count`, while the serializer looks up `count()`. Allowlisted projects therefore get a series of zeros."
+  ],
+  "4": [
+   "MENTION",
+   "`sample_weight` is indeed referenced nowhere else under `src`, but it belongs to the external Snuba schema, so this repo cannot show it is missing. The finding names no code change beyond confirming the schema."
+  ],
+  "5": [
+   "MENTION",
+   "The broad `except` blocks are real but exist only in a test factory. The worst case is a test failing with a less helpful message."
+  ]
+ },
+ "cost_usd": 0.2381691,
+ "raw_output": "F1: FIX \u2014 A discover query containing `!event.type:error` (or `event.type:error OR event.type:transaction`) passes the substring check at `error_upsampling.py:137`. `count()` is then rewritten to sum `sample_weight` over non-error rows too, giving wrong counts for allowlisted projects.\nF2: FIX \u2014 On metrics-enhanced dashboard widgets (`dashboardWidgetId` set), the decision uses the outer metrics `dataset`, which always returns False, rather than the `scoped_dataset` and rewritten query that actually run. Error-side split queries for allowlisted projects therefore show raw sampled counts.\nF3: FIX \u2014 A top-N request on allowlisted projects ordered by count still selects series by raw `count()` (orderby and field list are untransformed) but plots upsampled values. With differing sample rates this picks the wrong top series and \"Other\" bucket; equations also stay raw.\nF4: FIX \u2014 With `transformAliasToInputFormat=1`, `process_results` renames the `count` row key to the function string `upsampled_count() as count`, while the serializer looks up `count()`. Allowlisted projects therefore get a series of zeros.\nF5: MENTION \u2014 `sample_weight` is indeed referenced nowhere else under `src`, but it belongs to the external Snuba schema, so this repo cannot show it is missing. The finding names no code change beyond confirming the schema.\nF6: MENTION \u2014 The broad `except` blocks are real but exist only in a test factory. The worst case is a test failing with a less helpful message."
+}

@@ -31,8 +31,9 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
+from squadron.review.document_stamp import local_path
 from squadron.review.persistence import SliceInfo, resolve_reviewed_sha, slice_review_stem
-from squadron.review.rules import RulesSource
+from squadron.review.rules import RULES_SOURCE_FIELD, RulesSource
 
 
 @runtime_checkable
@@ -83,6 +84,15 @@ class SaveTarget(Protocol):
         """
         ...
 
+    def local_document(self, source_document: str | None) -> Path | None:
+        """The reviewed text as a file in the operator's tree, or None when it is not one.
+
+        ``source_document`` is the value the artifact's ``sourceDocument`` key
+        carries. A PR's source is a URL, so a PR target answers None and no blob
+        is stamped (#374).
+        """
+        ...
+
     def heading_label(self) -> str | None:
         """What follows the review type in the body heading, e.g. ``slice 146``.
 
@@ -108,6 +118,7 @@ class TargetKind(StrEnum):
     ARCH = "arch"
     STEP = "step"
     PR = "pr"
+    UNNAMED = "unnamed"
 
 
 class SliceTarget:
@@ -140,7 +151,7 @@ class SliceTarget:
         return {
             "slice": self._info["slice_name"],
             "targetKind": TargetKind.SLICE.value,
-            "rulesSource": self._rules_source.value,
+            RULES_SOURCE_FIELD: self._rules_source.value,
         }
 
     def source_document(self) -> str | None:
@@ -148,6 +159,9 @@ class SliceTarget:
 
     def reviewed_sha(self) -> str | None:
         return resolve_reviewed_sha(self._cwd)
+
+    def local_document(self, source_document: str | None) -> Path | None:
+        return local_path(source_document)
 
     def heading_label(self) -> str | None:
         return f"slice {self._info['index']}"
@@ -191,7 +205,7 @@ class ArchTarget:
         return {
             "slice": self.arch_name,
             "targetKind": TargetKind.ARCH.value,
-            "rulesSource": self._rules_source.value,
+            RULES_SOURCE_FIELD: self._rules_source.value,
         }
 
     def source_document(self) -> str | None:
@@ -199,6 +213,9 @@ class ArchTarget:
 
     def reviewed_sha(self) -> str | None:
         return resolve_reviewed_sha(self._cwd)
+
+    def local_document(self, source_document: str | None) -> Path | None:
+        return local_path(source_document)
 
     def heading_label(self) -> str | None:
         # The index is the initiative's; an arch review belongs to no slice.
@@ -239,7 +256,7 @@ class StepTarget:
         return {
             "slice": self._UNKNOWN,
             "targetKind": TargetKind.STEP.value,
-            "rulesSource": self._rules_source.value,
+            RULES_SOURCE_FIELD: self._rules_source.value,
         }
 
     def source_document(self) -> str | None:
@@ -249,9 +266,53 @@ class StepTarget:
     def reviewed_sha(self) -> str | None:
         return resolve_reviewed_sha(self._cwd)
 
+    def local_document(self, source_document: str | None) -> Path | None:
+        return local_path(source_document)
+
     def heading_label(self) -> str | None:
         # A step review resolved no slice, so there is no index to print.
         return None
 
 
-__all__ = ["ArchTarget", "SaveTarget", "SliceTarget", "StepTarget"]
+class UnnamedTarget:
+    """A background review that belongs to no slice, initiative or pull request (484 D5).
+
+    Its findings are only in the file, so it gets one, named after the review itself.
+    """
+
+    def __init__(
+        self,
+        review_id: str,
+        document: str | None = None,
+        cwd: str = ".",
+        rules_source: RulesSource = RulesSource.NONE,
+    ) -> None:
+        self._review_id = review_id
+        self._document = document
+        self._cwd = cwd
+        self._rules_source = rules_source
+
+    def filename_stem(self, review_type: str) -> str:
+        return self._review_id
+
+    def frontmatter_fields(self) -> dict[str, object]:
+        # No slice key: there is none to name.
+        return {
+            "targetKind": TargetKind.UNNAMED.value,
+            RULES_SOURCE_FIELD: self._rules_source.value,
+        }
+
+    def source_document(self) -> str | None:
+        return self._document
+
+    def reviewed_sha(self) -> str | None:
+        return resolve_reviewed_sha(self._cwd)
+
+    def local_document(self, source_document: str | None) -> Path | None:
+        return local_path(source_document)
+
+    def heading_label(self) -> str | None:
+        return None
+
+
+__all__ = ["ArchTarget", "SaveTarget", "SliceTarget", "StepTarget", "UnnamedTarget"]

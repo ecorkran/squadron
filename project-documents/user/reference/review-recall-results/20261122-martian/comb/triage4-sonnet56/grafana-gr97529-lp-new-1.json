@@ -1,0 +1,20 @@
+{
+ "case": "grafana-gr97529",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "With `unifiedStorageSearch` enabled, a `Search` and the watch goroutine (or two searches) can now both miss the cache and build the same key, since `GetIndex` no longer waits on an in-progress build. On-demand builds use size 10, which is memory-backed at the default threshold, so the last build wins and events written to the discarded index can be lost; with a lower threshold, the second `bleve.New` on the same directory can error."
+  ],
+  "1": [
+   "FIX",
+   "`TotalDocs` iterates `b.cache` without `cacheMu`, and the new startup log calls it after the watch goroutine has started, so a write event that triggers a build at that moment can crash the process. The window is very narrow and behind `unifiedStorageSearch`; the metrics collector already had the same unlocked read, and an `RLock` in `TotalDocs` fixes both."
+  ]
+ },
+ "cost_usd": 0.11153290000000002,
+ "raw_output": "F1: FIX \u2014 With `unifiedStorageSearch` enabled, a `Search` and the watch goroutine (or two searches) can now both miss the cache and build the same key, since `GetIndex` no longer waits on an in-progress build. On-demand builds use size 10, which is memory-backed at the default threshold, so the last build wins and events written to the discarded index can be lost; with a lower threshold, the second `bleve.New` on the same directory can error.\n\nF2: FIX \u2014 `TotalDocs` iterates `b.cache` without `cacheMu`, and the new startup log calls it after the watch goroutine has started, so a write event that triggers a build at that moment can crash the process. The window is very narrow and behind `unifiedStorageSearch`; the metrics collector already had the same unlocked read, and an `RLock` in `TotalDocs` fixes both."
+}

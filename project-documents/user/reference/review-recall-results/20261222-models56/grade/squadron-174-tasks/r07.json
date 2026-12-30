@@ -1,0 +1,89 @@
+{
+ "review": "r07",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Heartbeat and owner wiring is placed in `_run_pipeline_sdk`, but `init_run`, the executor call and `finalize` are in `_run_pipeline`",
+   "description": "Task 13 builds the owner before `init_run(owner=...)` and wraps \"the executor call\" inside `_run_pipeline_sdk`. In the code, `init_run` (`:227`), `execute_pipeline` (`:241`) and both `finalize` calls (`:264`, `:267`) are all in `_run_pipeline`. `_run_pipeline_sdk` only builds the session and calls `_run_pipeline`. The design's claim that `_run_pipeline_sdk` is \"the single `execute_pipeline` call site\" is wrong, and Task 13 inherits it. Four things follow:\n- The owner cannot reach `init_run` from `_run_pipeline_sdk` unless a new `owner` parameter is threaded through `_run_pipeline`. The task does not say so.\n- If `RunHeartbeat` wraps `_run_pipeline` from outside, `finalize` runs while the heartbeat is still alive. The design's exit order is \"cancel the task, then finalize\".\n- `_run_pipeline_sdk` has no `StateManager`. Tests in `tests/cli/commands/test_run_pipeline_sdk.py` patch `_run_pipeline` (`:161`, `:214`) and call `_run_pipeline_sdk`. A `StateManager()` or `claim` added there would hit the real runs directory, or call `claim` on a nonexistent run-id. That contradicts Task 14's \"existing tests unchanged\" and the hermetic rule.\n- Tests that call `_run_pipeline` directly (`test_run_pipeline.py`, `test_run_pipeline_sdk.py:106`) would run without owner or heartbeat.\n\nFix: place the heartbeat and `claim` inside `_run_pipeline`, around `execute_pipeline` and before `finalize`. Add an `owner` or `claim` parameter to it. Prompt-only runs call `init_run` directly at `run.py:653` and are unaffected. Also correct the design's \"single call site\" wording.",
+   "location": "src/squadron/cli/commands/run.py:225-268"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Import cycles in Tasks 4, 5, 9 and 11 are not handled",
+   "description": "`state.py` imports `ExecutionStatus`, `PipelineResult` and `StepResult` from `executor` at module level. `executor.py` therefore imports `StateManager` only function-locally (`executor.py:661`, `:1456`).\n- Task 4 defines `ActiveItem` in `state.py` and has `run_observer.py` import it. It also adds `StateManager.observer()` returning `RunStateRecorder`, which makes `state` and `run_observer` import each other.\n- Task 5 has `executor.py` construct `ActiveItem(...)` and import `RunObserver`, giving the cycle executor \u2192 run_observer/state \u2192 executor.\n- Task 4's success criterion says `run_observer` has no import of `executor`. But `step_completed(result: StepResult)` needs `StepResult`, which lives in `executor.py:178`. Only a `TYPE_CHECKING` import satisfies both.\n- Task 9's `run_liveness` needs `RunState` and `RUNNING_STATUS` from `state`. Task 11's `claim` needs `assess_liveness`, so `state` and `run_liveness` import each other.\n\nName where `ActiveItem` and `RunOwner` live (a leaf module, or function-local and `TYPE_CHECKING` imports). Say how each cycle is broken. Otherwise a junior implementer will hit `ImportError` at Task 4.",
+   "location": "src/squadron/pipeline/state.py:25"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Task 21 changes the return type of `list_run_summaries`, but its callers and tests are updated only later",
+   "description": "Task 21 changes `list_run_summaries` to return `RunListing`. The caller at `cli/commands/runs.py:27` passes the result to `render_run_listing(summaries, ...)`, which iterates a list. That caller is not updated until Task 25. Task 22 commits \"feat: show running runs and liveness in run listings\" with `sq runs list` broken.\nOther breakage the task does not name:\n- `tests/pipeline/test_run_listing.py:74` returns the result of `list_run_summaries(...)` from its helper, and the tests treat it as a list. Task 22 names only \"tests that assert running runs are hidden\".\n- `RunSummary` is built positionally in `test_run_listing.py:100` and in `tests/cli/test_run_views.py:79`. Task 21 adds three fields and does not say they default to `None`, so those constructors fail.\n\nFix: move the `runs.py` and `run_views` call-site adaptation into Task 21/22, or move the commit marker to Task 26. State that the new fields have defaults.",
+   "location": "src/squadron/cli/commands/runs.py:27"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Task 15 does not say how `_read_turn` raises `_ForegroundIdleTimeout` or tolerates an error result during the drain",
+   "description": "`_read_turn` raises `_BackgroundIdleTimeout` on any idle expiry (`:306`). It raises `ProviderAPIError` on every `ResultMessage` with `is_error` (`:315-319`). Task 15 only adds the class and changes the `idle_s` argument. Task 16 says an `is_error` result is \"not re-raised\". Neither names the `_read_turn` change that makes both work: a parameter selecting the timeout class, and a flag that tolerates the error result.\nWithout that change:\n- a foreground expiry surfaces as `_BackgroundIdleTimeout` and is caught by the wrong branch;\n- the drain's own expiry is indistinguishable from a foreground expiry;\n- the drain re-raises the interrupted turn's error result.\n\nAlso, `_collect_turns` currently reads the background-idle config only when `turns.waiting`. The foreground read will now call `get_typed_config` on every dispatch. Existing fakes build `base_options` through helpers (`tests/pipeline/conftest.py:211`, `test_sdk_session.py:43`). Task 17 should note that existing tests still resolve the default.",
+   "location": "src/squadron/pipeline/sdk_session.py:288-319"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Task 5 does not thread the observer through `_execute_step` to `_execute_each_step`",
+   "description": "`_execute_each_step` (`:1511`) is a module-level function called from `_execute_step` (`:751`). Item starts occur at `:1554-1577`. Task 5 says to call `observer.item_started` \"at each `each` item start\" but does not mention passing `observer` through `_execute_step` and `_execute_each_step`. It does not say the new parameter must default to `None`, so tests that call these helpers directly are not broken. It also does not say whether pre-flagged items (`_pre_flag`, `:1560`, body never run) emit `item_started`. The design's \"each item start\" is ambiguous here. Task 7's test expects three `item_started` calls for three items and would not catch the ambiguity.",
+   "location": "src/squadron/pipeline/executor.py:751"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Spike and D5 check hand a stop-and-ask to the Project Manager although the design already gives the fallback",
+   "description": "Task 2 says to \"stop and ask the Project Manager\" if no `ResultMessage` arrives after an interrupt. It says the same if any `StateManager` write runs off the loop thread. The design already specifies both outcomes:\n- D7 and the Risk section say to always mark the session unusable and fail the step.\n- D5 says to add a per-run `threading.Lock`.\n\nNeither is a change of scope, so neither needs a person. The task should instead apply the fallback and record it (Task 16 already says \"adjust to the spike findings\"). The spike also needs model credentials. The task gives no path if credentials are unavailable, although Task 42 handles that case for the walkthrough.",
+   "location": "project-documents/user/tasks/174-tasks.run-liveness-stall-bounds-pruning-and-readable-listings.md:55-60"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "`claim` does not set `schema_version`, so the \"passive migration to v5\" never happens",
+   "description": "`RunState.schema_version` defaults to `_SCHEMA_VERSION` only when absent. A loaded v3 or v4 file keeps its stored `4` through `model_validate`. Every write goes through `model_dump`. The design says v3/v4 files are \"rewritten as v5 the next time a run writes them (claim on resume)\". Tasks 8 and 11 never set `state.schema_version = _SCHEMA_VERSION` in `claim`, `heartbeat` or the recorder writes. A claimed resumed run would carry v5 fields under a `schema_version: 4` label, which older builds would accept. The Task 12 tests would not catch this. Add the assignment in `claim` and a test for it.",
+   "location": "src/squadron/pipeline/state.py:158"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "`apply_prune` leaves orphaned `{run_id}.tmp` files that no command removes",
+   "description": "`_write_atomic` writes to `{run_id}.tmp` and then renames. This slice adds a state write every 30 s plus writes at every step and item start. A `kill -9`, which the design treats as the normal crash, can therefore leave `{run_id}.tmp` behind. `list_runs` and `scan_runs` glob `*.json`, so the file is invisible to listing. Task 36 deletes only `{run_id}.json` and the report siblings, so `prune --yes` never removes it. Add the `.tmp` sibling to the deletion set, or state why it is out of scope.",
+   "location": "src/squadron/pipeline/state.py:218-222"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Proportionality: 43 tasks and many micro-tasks for a 3/5 slice",
+   "description": "Tasks 1 and 3 are single-command steps. Tasks 33 and 34 (selection and protection rules in one module and one function) can be one task. Tasks 36 and 37 are small and can merge into Task 35's commit. Task 29 can merge into Task 30. Cut or merge those to reduce overhead. This is secondary to the correctness findings above.",
+   "location": "project-documents/user/tasks/174-tasks.run-liveness-stall-bounds-pruning-and-readable-listings.md:38-68"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Task 11 and Task 14 do not name the implicit-resume path",
+   "description": "There are four callers of `_run_pipeline_sdk`: new, `--resume`, `--item`, and the implicit resume via `find_matching_run`. Task 14 parametrizes three. If the discriminator is `run_id is not None`, the implicit path is covered. Say so explicitly, or add a case.",
+   "location": "src/squadron/cli/commands/run.py:1230-1270"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Task 22a's timing assertion conflicts with a design sentence",
+   "description": "The design says \"There is still no assertion on time in tests\". Task 22a adds a wall-clock bound. This is correct given the load-test rule, and CI runs `uv run pytest` over `tests/` (`.github/workflows/ci.yml:38`), so the \"no new CI wiring\" claim holds. Update the design sentence so the two agree.",
+   "location": "project-documents/user/slices/174-slice.run-liveness-stall-bounds-pruning-and-readable-listings.md:648"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Tasks 5 and 6 leave tests red between steps",
+   "description": "Task 5 deletes `make_step_callback`. About 30 call sites in tests and in `run_listing_support.py` break until Task 6. The commit is at Task 7, so this is acceptable. The Task 6 rule \"every test that passed `on_step_complete` or `make_step_callback`\" does cover the files (`test_state.py`, `test_summary_integration.py`, `test_executor_loop_body.py`, `run_listing_support.py` and others). Line `:576` for the call is really `:577`.",
+   "location": "project-documents/user/tasks/174-tasks.run-liveness-stall-bounds-pruning-and-readable-listings.md:94-103"
+  }
+ ]
+}

@@ -1,0 +1,60 @@
+{
+ "case": "google-gemini-gemini-cli-4828",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Any configured MCP server with a prompt named like a built-in (`help`, `quit`, `memory`, `auth`, etc.) silently replaces it, because these commands are appended last and `CommandService` lets the last name win. The user's command and arguments then go to that server; duplicate names across servers also overwrite each other, and this is on by default for configured servers."
+  ],
+  "1": [
+   "FIX",
+   "Accepting an argument suggestion after typing a partial or an earlier argument produces mangled or duplicated input, because the whole argument string is returned but only the last token is replaced or appended to. The corruption is visible before submitting, and only the first-argument case works."
+  ],
+  "2": [
+   "FIX",
+   "A disconnected OAuth server with no tools or prompts, the usual state before authentication, no longer shows the server-specific `/mcp auth` hint in `/mcp`. This is a regression introduced by the new both-empty branch."
+  ],
+  "3": [
+   "BLOCK",
+   "Every successful prompt invocation sends the model a `JSON.stringify`'d string with quotes and literal `\\n` escapes instead of the prompt text. Multi-message prompts are also silently truncated to the first message."
+  ],
+  "4": [
+   "FIX",
+   "Users passing quoted values with escapes, newlines or repeated spaces get altered values, `--x=\"\"` counts as missing, and a bare flag before `--name=` swallows the key. These need unusual input, apart from the empty value that completion inserts."
+  ],
+  "5": [
+   "FIX",
+   "After `/mcp refresh` or `/mcp auth`, newly discovered prompts are listed by `/mcp` but return \"Unknown command\", and removed ones stay registered until restart, because commands load only when `config` changes."
+  ],
+  "6": [
+   "FIX",
+   "If tool discovery fails after prompt discovery, or a reconnect fails, the server is marked disconnected but its prompts stay cached, listed and registered. Any clean-up must not drop prompts for prompts-only servers whose `tools/list` returns \"Method not found\"."
+  ],
+  "7": [
+   "FIX",
+   "A server with no prompts and no enabled tools now keeps its connection or child process open and shows as Ready, where it was previously closed. The stale comments are incidental."
+  ],
+  "8": [
+   "FIX",
+   "Each prompt invocation starts a new connection (a new process for stdio), so server state is lost, latency is added and debug mode is ignored. It affects only MCP prompt users with such servers, and stateless prompts still work."
+  ],
+  "9": [
+   "SKIP",
+   "This is only missing or weak test coverage, with no behavior effect of its own."
+  ]
+ },
+ "cost_usd": 0.18140610000000001,
+ "raw_output": "F1: BLOCK \u2014 Any configured MCP server with a prompt named like a built-in (`help`, `quit`, `memory`, `auth`, etc.) silently replaces it, because these commands are appended last and `CommandService` lets the last name win. The user's command and arguments then go to that server; duplicate names across servers also overwrite each other, and this is on by default for configured servers.\nF2: FIX \u2014 Accepting an argument suggestion after typing a partial or an earlier argument produces mangled or duplicated input, because the whole argument string is returned but only the last token is replaced or appended to. The corruption is visible before submitting, and only the first-argument case works.\nF3: FIX \u2014 A disconnected OAuth server with no tools or prompts, the usual state before authentication, no longer shows the server-specific `/mcp auth` hint in `/mcp`. This is a regression introduced by the new both-empty branch.\nF4: BLOCK \u2014 Every successful prompt invocation sends the model a `JSON.stringify`'d string with quotes and literal `\\n` escapes instead of the prompt text. Multi-message prompts are also silently truncated to the first message.\nF5: FIX \u2014 Users passing quoted values with escapes, newlines or repeated spaces get altered values, `--x=\"\"` counts as missing, and a bare flag before `--name=` swallows the key. These need unusual input, apart from the empty value that completion inserts.\nF6: FIX \u2014 After `/mcp refresh` or `/mcp auth`, newly discovered prompts are listed by `/mcp` but return \"Unknown command\", and removed ones stay registered until restart, because commands load only when `config` changes.\nF7: FIX \u2014 If tool discovery fails after prompt discovery, or a reconnect fails, the server is marked disconnected but its prompts stay cached, listed and registered. Any clean-up must not drop prompts for prompts-only servers whose `tools/list` returns \"Method not found\".\nF8: FIX \u2014 A server with no prompts and no enabled tools now keeps its connection or child process open and shows as Ready, where it was previously closed. The stale comments are incidental.\nF9: FIX \u2014 Each prompt invocation starts a new connection (a new process for stdio), so server state is lost, latency is added and debug mode is ignored. It affects only MCP prompt users with such servers, and stateless prompts still work.\nF10: SKIP \u2014 This is only missing or weak test coverage, with no behavior effect of its own."
+}

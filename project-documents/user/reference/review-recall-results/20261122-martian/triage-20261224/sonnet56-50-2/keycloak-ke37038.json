@@ -1,0 +1,45 @@
+{
+ "case": "keycloak-ke37038",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Under the experimental V2 feature, a delegated admin with only all-groups `view` passes `canManage()`, and `addTopLevelGroup` checks nothing else. They can create top-level groups or move any subgroup to the root, which is a privilege escalation."
+  ],
+  "1": [
+   "BLOCK",
+   "Confirmed: per-group resources get no type, so the lookup never enumerates them and passes a resource UUID where a group ID is expected. Under V2, per-group member viewers get a user count of 0 and in-memory-filtered pages, and all-groups `view-members` admins get empty search and count results."
+  ],
+  "2": [
+   "BLOCK",
+   "`JpaUserProvider` requires resources named `group.resource.<id>`, but V2 names them with the bare ID. Once F2 returns correct IDs, V2 group-restricted search and count would still match nothing, so both must be fixed together."
+  ],
+  "3": [
+   "FIX",
+   "After admin permissions are disabled on a realm with V2 on, the permissions client remains and the type resource resolves to null, so `findByResource` throws an NPE. Delegated admins without the broad roles get a 500 instead of a denial on group checks."
+  ],
+  "4": [
+   "FIX",
+   "`GroupUtils` still ORs in `canView()`, which now includes all-groups `view`, while `canView(g)` ignores that grant for a group with its own resource. Under V2, the default hierarchy listing can expose a group that direct access refuses."
+  ],
+  "5": [
+   "SKIP",
+   "This is a request for more tests with no behaviour effect of its own; the underlying defects are covered by F1 to F4."
+  ],
+  "6": [
+   "SKIP",
+   "The Javadoc inaccuracies are real but change no behaviour."
+  ]
+ },
+ "cost_usd": 0.4265093,
+ "raw_output": "Checking how V2 combines per-group and all-groups policies, to settle F5.\nF1: BLOCK \u2014 Under the experimental V2 feature, a delegated admin with only all-groups `view` passes `canManage()`, and `addTopLevelGroup` checks nothing else. They can create top-level groups or move any subgroup to the root, which is a privilege escalation.\nF2: BLOCK \u2014 Confirmed: per-group resources get no type, so the lookup never enumerates them and passes a resource UUID where a group ID is expected. Under V2, per-group member viewers get a user count of 0 and in-memory-filtered pages, and all-groups `view-members` admins get empty search and count results.\nF3: BLOCK \u2014 `JpaUserProvider` requires resources named `group.resource.<id>`, but V2 names them with the bare ID. Once F2 returns correct IDs, V2 group-restricted search and count would still match nothing, so both must be fixed together.\nF4: FIX \u2014 After admin permissions are disabled on a realm with V2 on, the permissions client remains and the type resource resolves to null, so `findByResource` throws an NPE. Delegated admins without the broad roles get a 500 instead of a denial on group checks.\nF5: FIX \u2014 `GroupUtils` still ORs in `canView()`, which now includes all-groups `view`, while `canView(g)` ignores that grant for a group with its own resource. Under V2, the default hierarchy listing can expose a group that direct access refuses.\nF6: SKIP \u2014 This is a request for more tests with no behaviour effect of its own; the underlying defects are covered by F1 to F4.\nF7: SKIP \u2014 The Javadoc inaccuracies are real but change no behaviour."
+}

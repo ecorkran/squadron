@@ -1,0 +1,194 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "MetricAlertDetectorHandler is abstract and cannot be instantiated",
+      "description": "`MetricAlertDetectorHandler` now subclasses `StatefulDetectorHandler` with a bare `pass` body. `StatefulDetectorHandler` declares four abstract members: `counter_names`, `get_dedupe_value`, `get_group_key_values` and the newly added `build_occurrence_and_event_data` (`processors/detector.py:142-170`). The subclass implements none of them. `MetricAlertFire.detector_handler` (line 27) points at it, and `Detector.detector_handler` calls `group_type.detector_handler(self)` (`models/detector.py:86`). For any detector of type `metric_alert_fire`, that call raises `TypeError: Can't instantiate abstract class ...`. Before this change the class was concrete, with a stub `evaluate` that returned `[]`, so this is a regression. `process_detectors` has no guard for it, so one such detector would break processing for the whole batch. No test covers it. The handler should implement the abstract methods, even as stubs, or the change should be reverted until the real logic exists.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/incidents/grouptype.py:11-12",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Adding an abstract method to StatefulDetectorHandler breaks the base class contract without documentation",
+      "description": "`build_occurrence_and_event_data` is a new abstract method with no docstring. Every other abstract hook in the class documents its contract. The semantics of `value` and `new_status` are not obvious. `new_status` is a `PriorityLevel`, not the `DetectorPriorityLevel` the surrounding code uses. The cast at line 300, `PriorityLevel(new_status)`, works because the numeric values align. It would raise `ValueError` if `DetectorPriorityLevel` ever gained a member with no `PriorityLevel` counterpart. A docstring should state that the method is only called for non-OK statuses.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/workflow_engine/processors/detector.py:166-170",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Stale TODO comment in grouptype",
+      "description": "The comment \"This will be a stateful detector when we build that abstraction\" now contradicts the code, because the class already subclasses `StatefulDetectorHandler`. Remove or update it.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/incidents/grouptype.py:10",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test fixtures: value mismatch, no-op override, and a patcher not cleaned up if setUp fails",
+      "description": "- `test_results_on_change` (about line 486) and `test_dedupe` build the expected occurrence with value `6`, but the evaluated value is `100` and `8`. This passes only because the mock builder ignores `value`. It would hide a bug in how `value` is passed through.\n- `test_state_results_multi_group` builds the expected occurrence for `group_2` with value `6`, but the input value is `10`. The same applies.\n- `TestProcessDetectors.setUp` only calls `super().setUp()`, so it is dead code.\n- `BaseDetectorHandlerTest.setUp` starts the `status_change_comparator` patcher with `__enter__()` before the rest of setup. If a later setup step raises, `tearDown` is not called and the `StatusChangeMessage.__eq__` patch leaks into other tests. `self.addCleanup` or `start()`/`stop()` would be safer.\n- The new abstract-instantiation failure (see the FAIL finding) has no test. Nothing exercises `MetricAlertFire`'s handler.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/workflow_engine/processors/test_detector.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Removing duplicate group key handling is consistent with the dict return type",
+      "description": "Returning `dict[DetectorGroupKey, DetectorEvaluationResult]` makes duplicate keys impossible by construction, so removing the duplicate-key logging and its test is reasonable. Note that `DetectorHandler.evaluate` implementations that build dicts will now silently overwrite on collision. `StatefulDetectorHandler` is safe because its `group_values` is already a dict.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/workflow_engine/processors/detector.py:47-70",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Runtime import of GroupType only needed for typing",
+      "description": "The file uses `from __future__ import annotations` and already has a `TYPE_CHECKING` block. The `GroupType` import is used only in a return annotation, so it could move into that block. The `builtins.type` workaround is justified because the `type` model field shadows the builtin.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/workflow_engine/models/detector.py:13",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "MetricAlertDetectorHandler is abstract and cannot be instantiated",
+      "location": "src/sentry/incidents/grouptype.py:11-12",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Adding an abstract method to StatefulDetectorHandler breaks the base class contract without documentation",
+      "location": "src/sentry/workflow_engine/processors/detector.py:166-170",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Stale TODO comment in grouptype",
+      "location": "src/sentry/incidents/grouptype.py:10",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test fixtures: value mismatch, no-op override, and a patcher not cleaned up if setUp fails",
+      "location": "tests/sentry/workflow_engine/processors/test_detector.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Removing duplicate group key handling is consistent with the dict return type",
+      "location": "src/sentry/workflow_engine/processors/detector.py:47-70",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Runtime import of GroupType only needed for typing",
+      "location": "src/sentry/workflow_engine/models/detector.py:13",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80168",
+    "diff": "a0b721ea5ba9d8510ecea0c7f89c1c8ec467a77f...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:18:02.052693",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 5,
+  "injected": [],
+  "files_read": [
+    "src/sentry/workflow_engine/processors/detector.py",
+    "src/sentry/incidents/grouptype.py",
+    "src/sentry/workflow_engine/models/detector.py"
+  ],
+  "searches": [
+    "grep MetricAlertDetectorHandler|metric_alert_fire|MetricAlertFire|\\.evaluate\\(|process_detectors in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80168",
+    "grep class DetectorPriorityLevel|class PriorityLevel|DetectorGroupKey = in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80168/src/sentry"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": "CONCERNS",
+  "diff_chars": 29492,
+  "diff_chars_injected": 29492,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 6,
+  "prompt_tokens": 106499,
+  "cached_tokens": 81930,
+  "cache_write_tokens": 24561,
+  "completion_tokens": 3046,
+  "reasoning_tokens": null,
+  "duration_seconds": 26.270548667002004,
+  "cost_usd": 0.1382605,
+  "cost_basis": "provider"
+}

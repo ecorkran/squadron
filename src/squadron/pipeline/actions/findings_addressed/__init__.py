@@ -16,8 +16,7 @@ and ``judge`` (the ``ActionContext`` model resolution in front of the shared
 transport). The vocabulary itself — statuses, finding records, judge-output
 parsing, claim verification, the round-diff measurement, the screens that read
 it alone, and the transport — live in
-:mod:`squadron.review.addressed`, which the interactive ``sq review resolve``
-path consumes as well.
+:mod:`squadron.review.addressed`.
 """
 
 from __future__ import annotations

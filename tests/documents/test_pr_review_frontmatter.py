@@ -140,6 +140,7 @@ def _skip_unless_this_checkout_is_the_registered_root() -> int:
     return files_checked
 
 
+@pytest.mark.xdist_group("checkout_documents")  # counts the checkout's documents
 @pytest.mark.host_cf  # real `cf validate` resolves this checkout via cf's project registry
 class TestPrShapedFrontmatterValidates:
     def test_a_pr_artifact_adds_one_validated_file_with_no_findings(self) -> None:

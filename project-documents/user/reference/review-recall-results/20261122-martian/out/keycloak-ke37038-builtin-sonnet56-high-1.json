@@ -1,0 +1,55 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "An admin granted only view on all groups can create top-level groups. `canManage()` accepts `VIEW` as well as `MANAGE`, and `GroupsResource.addTopLevelGroup` relies on `requireManage()`.",
+   "description": "A delegated admin with query-groups and an all-groups VIEW permission sends POST /admin/realms/{realm}/groups. `canManage()` returns true, so the group is created (or an existing subgroup is moved to the top level via rep.id) instead of returning 403.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:70"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A delegated admin with view-members on specific groups gets a user count of 0 and short or empty user pages. `findByType(server, \"Groups\")` returns only the all-groups resource, because per-group resources are created in `AdminPermissionsSchema.getOrCreateResource` without a type.",
+   "description": "An admin has VIEW_MEMBERS on group G only. `getGroupIdsWithViewPermission()` returns an empty set, so `/users/count` calls `getUsersCount(realm, emptySet)` and returns 0. The user search applies no group filter in the database, paginates over all users and filters afterwards, so `first=0&max=20` can return nothing although members of G exist.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:121"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Granting view-members or manage-members on all groups makes the user list and count come back empty. The loop visits the all-groups `Groups` resource and adds its resource id to the set of group ids, which then restricts the query to members of a non-existent group.",
+   "description": "An admin with query-users has an all-groups VIEW_MEMBERS permission and no all-users permission. `granted` is {id of the \"Groups\" resource}, `UserModel.GROUPS` is set to it, and GET /users and the brute-force user list return [] while /users/count returns 0.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:123"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An all-groups permission stops applying to any group that has its own permission of any kind. `hasPermission` falls back to the `Groups` resource only when no per-group resource exists, and evaluating the untyped per-group resource does not include all-groups policies. Removing `canViewGlobal ||` in `GroupsResource` and `GroupResource.getSubGroups` also exposes this in listings; fix by evaluating the all-groups permission as well as the specific one.",
+   "description": "An admin has all-groups MANAGE, and someone adds a VIEW_MEMBERS permission on group G for another user. The first admin now gets 403 when updating G. With all-groups VIEW, G disappears from `populateHierarchy=false` listings and subgroup listings but still shows in the hierarchy view, which checks `canView()` first.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:141"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Delegated admins can get a server error instead of an allow or deny on group and user endpoints. `getResourceTypeResource` returns null when admin permissions are disabled on the realm or the `Groups` resource is missing, and the null goes straight into `findByResource`.",
+   "description": "With the V2 feature on, a realm enables admin permissions and later disables them, or was initialized before this change. A non-full admin calls a group endpoint, or views a user who belongs to a group (through `canViewByGroup`). `policyStore.findByResource(server, null)` throws a NullPointerException on `resource.getId()`.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:147"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Group permissions show a raw UUID as the resource name. `getResourceName` translates names only for `Users`, while per-group resources added by this change are named by group id.",
+   "description": "Opening a permission on group `top_group` through `PolicyResourceService` returns the group's UUID as `displayName`, and the all-groups permission shows \"Groups\" rather than a label like \"All users\".",
+   "category": null,
+   "location": "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:349"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An admin who manages one group can move any other group under it; this predates the change. `addChild` checks `requireManage` on the parent only, not on the child named by `rep.id`, and per-group V2 permissions now make that delegation available.",
+   "description": "An admin with MANAGE on `my_group` only posts {\"id\": <privileged group id>, \"name\": ...} to /groups/{my_group}/children. The privileged group is moved under `my_group`, changing its path and the role mappings it inherits.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/GroupResource.java:213"
+  }
+ ],
+ "cost_usd": 0.6026310000000001,
+ "duration_seconds": 126.80044293403625
+}

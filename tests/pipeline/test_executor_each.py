@@ -167,6 +167,24 @@ class TestCfSliceReset:
         cf.set_slice.assert_not_called()
 
     @pytest.mark.asyncio
+    async def test_no_items_reports_what_the_plan_holds(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Running on a plan with nothing left must not look like a run that did its work."""
+        monkeypatch.setattr(
+            "squadron.pipeline.executor.explain_no_items",
+            lambda *_: "plan 180 has 2 slices: 2 deprecated",
+        )
+        with caplog.at_level(logging.WARNING):
+            result, ran = await _run(monkeypatch, [], lambda _: _OK)
+
+        report = result.step_results[0].batch_report
+        assert ran == []
+        assert report is not None
+        assert report.empty_because == "plan 180 has 2 slices: 2 deprecated"
+        assert "plan 180 has 2 slices: 2 deprecated" in caplog.text
+
+    @pytest.mark.asyncio
     async def test_paused_step_leaves_cf_alone(self, monkeypatch: pytest.MonkeyPatch) -> None:
         cf = MagicMock()
         await _run(
@@ -424,14 +442,14 @@ class TestUnusableSessionInBatch:
 
 class TestFinalTextInBatchFlags:
     @pytest.mark.asyncio
-    async def test_flag_reason_carries_agents_final_text(
+    async def test_an_item_that_wrote_no_artifact_pauses_the_batch_on_the_agents_text(
         self,
         monkeypatch: pytest.MonkeyPatch,
         caplog: pytest.LogCaptureFixture,
         tmp_path: Path,
     ) -> None:
-        """Slice 932 D7: a phase dispatch with no artifact inside an ``each``
-        is flagged with the agent's last words in the report and the warning."""
+        """#406: a phase dispatch with no artifact but some text inside an ``each`` is an
+        agent waiting for an answer, so the run pauses at that item with its last words."""
         from unittest.mock import AsyncMock
 
         from squadron.pipeline.state import StateManager
@@ -490,11 +508,11 @@ class TestFinalTextInBatchFlags:
 
         report = result.step_results[0].batch_report
         assert report is not None
-        reason = report.records[0].reason or ""
+        assert result.status is ExecutionStatus.PAUSED
         assert report.records[0].outcome is ItemOutcome.FLAGGED
+        reason = report.records[0].reason or ""
+        assert reason.startswith("paused at step design-0: ")
         assert f'agent\'s final text: "{response}"' in reason
-        assert "item 204 FLAGGED:" in caplog.text
-        assert "agent's final text:" in caplog.text
 
 
 def _dep_items(*specs: tuple[str, list[int]], **flags: str) -> list[dict[str, object]]:
@@ -734,6 +752,9 @@ class TestFlagKinds:
         assert _record(result, "1").branch == "1-slice.one"
 
 
+_FAILED_CHECKS = ActionResult(success=False, action_type="checks", outputs={}, error="checks failed")
+
+
 def _step(status: ExecutionStatus, actions: list[ActionResult], exhausted: bool = False) -> StepResult:
     return StepResult(
         step_name="s", step_type="t", status=status, action_results=actions, exhausted=exhausted
@@ -750,6 +771,13 @@ def _step(status: ExecutionStatus, actions: list[ActionResult], exhausted: bool 
         (_step(ExecutionStatus.FAILED, [_fail("no arch 999")]), "step_failed"),
         # Slice 945 D6: the run pauses, but the item still failed its step.
         (_step(ExecutionStatus.PAUSED, [_branch_failure("unfinished_tasks")]), "step_failed"),
+        # Slice 204 D6: no accept covers failed checks; a refused merge can be accepted.
+        (
+            _step(ExecutionStatus.FAILED, [_FAILED_CHECKS, _branch_failure("gate")], exhausted=True),
+            "step_failed",
+        ),
+        (_step(ExecutionStatus.PAUSED, [_FAILED_CHECKS], exhausted=True), "paused"),
+        (_step(ExecutionStatus.FAILED, [_branch_failure("gate")], exhausted=True), "review_unresolved"),
     ],
 )
 def test_flag_kind_classifies_the_final_step(final: StepResult, kind: str) -> None:

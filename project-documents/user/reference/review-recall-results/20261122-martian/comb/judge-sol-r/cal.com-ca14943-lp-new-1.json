@@ -1,0 +1,41 @@
+{
+ "case": "cal.com-ca14943",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3
+ },
+ "decisions": {
+  "F1": [
+   "DROP",
+   "Cleanup deletes rows at retryCount 2 before selecting reminders to schedule, so the claimed third-attempt success cannot occur in successive runs."
+  ],
+  "F2": [
+   "KEEP",
+   "If the counter update inside the catch block rejects, the error escapes the loop and skips the remaining reminders."
+  ],
+  "F3": [
+   "KEEP",
+   "Both failure paths write a count from the initial query, so overlapping runs can overwrite each other\u2019s increments."
+  ],
+  "F4": [
+   "KEEP",
+   "SMS locks and missing Twilio credentials consume retries and can cause still-due reminders to be deleted, although quota exhaustion does not itself throw."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "cost_usd": 0.0315478
+}

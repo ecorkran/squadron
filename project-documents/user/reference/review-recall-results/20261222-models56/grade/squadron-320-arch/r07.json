@@ -1,0 +1,89 @@
+{
+ "review": "r07",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Human samples have no stable, durable judge result to attach to",
+   "description": "The design assumes a \"specific persisted judge result\" that samples can attach to and join against (lines 46, 75, 87, 93). The current code has two records, and neither works:\n- **Run state JSON:** `StateManager.init_run` calls `prune()`, which keeps only 10 completed or failed runs per pipeline (`src/squadron/pipeline/state.py:219`, `480-504`). Older judge results are deleted, so samples that only reference them are orphaned and the scores behind any trend disappear.\n- **Review markdown:** the filename is built from index, template and slice or step name (`review/persistence.py:238`, `282-290`). Each re-run overwrites it, including each pass of a judge cycle.\n\nNeither `ReviewResult` nor `ActionResult` exposes a result ID in what gets persisted. The artifact also changes during review\u2192fix, so an operator may rate a different version from the one the judge scored. Line 81's \"same artifacts\" for dispersion is undefined for the same reason.\n\nThe architecture should decide that 320 takes its own immutable snapshot of each judge result when the result is produced. The snapshot needs a result ID, project identity, the score, verdict and findings, and content hashes of the artifact and ground truth. \"Read-side over 300's write path\" cannot deliver this.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:75"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Configuration identity and provenance require write-path changes that the document forbids",
+   "description": "Line 79 fixes that measurements are keyed by template identity/version and model. Lines 46 and 102 say 320 does not modify the judging path or the result models' write semantics, and line 56 says provenance is carried. In the code:\n- `ReviewTemplate` has no version field (`review/templates/__init__.py:26-45`).\n- The resolved `pass_floor` and `concerns_floor`, including step overrides, are used to derive the verdict and then dropped (`actions/review.py:231-232`, `297-301`).\n- Review frontmatter never emits `provenance` (`review/persistence.py:145-147`).\n- Injected rules and the profile are not in the review file's frontmatter.\n\nA verdict therefore cannot be interpreted later: the same score may be PASS under one step override and CONCERNS under another. The document should permit a narrow additive change to the write path and name it. It should also say what defines a configuration, for example a hash of the system prompt and prompt template, plus the model ID, profile and resolved floors.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:79"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "The pre-emption delta cannot be measured with this audit skill as described",
+   "description": "\"Audit-findings-per-project drops\" (lines 22, 38, 97) is the proof that the metrology detects an intervention. The skill in `commands/analysis/tech-debt-audit.md` undermines it:\n- **Count is steered by the prompt:** it says \"Aim for 30\u201380 findings; padding past that is noise\" (line 68). The total is pushed into a band whatever the code quality.\n- **Runs are not independent:** repeat-run mode reads the previous audit and marks findings RESOLVED, stale or NEW (line 103). The \"after\" run is anchored on the \"before\" run.\n- **Signal is diluted:** the audit covers the whole repository, while the prompt only affects newly dispatched code.\n\nLine 85 handles confounding, but none of these problems is confounding. The architecture should require:\n- fresh runs with prior audit files hidden;\n- a metric scoped to code changed after the baseline, normalized by its size and broken down by issue class;\n- repeated baseline runs to establish the noise floor before any delta is reported.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:85"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "What the human records, and which results they see, is undefined",
+   "description": "The document never says whether the \"human verdict\" is agree/disagree, a PASS/CONCERNS/FAIL call, or a score. This determines the keystone schema and whether thresholds can be tuned at all:\n- Agree/disagree is tied to the floors in force at the time, so it cannot be used to evaluate a different floor.\n- Loosening a gate depends on the false-PASS rate. A single agreement percentage mixes that with harmless over-escalation.\n- Sampling is left to slice design. If only escalated results are offered, auto-passed ones are never checked.\n- It is not stated whether the operator sees the judge's score before answering, which would anchor the answer.\n\nFix at architecture level that the label is independent of thresholds and is compared against the raw score. Also fix that auto-passed results are in the sampling frame and that false-PASS is reported separately.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:75-77"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Dispersion relies on execution machinery that does not produce the data",
+   "description": "Line 81 says \"300's multi-sample option and 140's `fan_out`\" exist.\n- Multi-sample judging is unchecked Future Work (`300-slices\u2026md:118`).\n- The only reducers are `collect` and `first_pass` (`pipeline/intelligence/fan_in/reducers.py:139-140`).\n- `collect` keeps the verdict but drops score, criteria, provenance and metadata for each branch (lines 62-69).\n- `first_pass` stops at the first passing branch and returns no score.\n\nNo \"opportunistic\" multi-sample data will arrive. Either plan a dedicated calibration runner that calls the judge N times and stores each result, or declare the reducer or multi-sample work as a dependency.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:81"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Prompt-only mode cannot supply judge results to sample",
+   "description": "The document treats judge results as persisted however the pipeline ran. In prompt-only mode, a judge step renders as `sq review judge.slice-vs-arch \u2026` (`pipeline/prompt_renderer.py:216`). `sq review` has only the `slice`, `arch`, `tasks`, `code` and `list` subcommands. `record_step_done` also stores only a verdict, with no score or provenance (`state.py:373-404`).\n\nSay whether calibration covers only SDK-executor runs, or add the missing judge path as a prerequisite. That path matters if operators' \"normal course of work\" (line 34) is the slash-command flow.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:54-60"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Calibration output does not map onto the threshold configuration",
+   "description": "Reports are per level and per judge/model. Thresholds resolve only from the template or a step override (`actions/judge.py:41-57`), with no model or project dimension. A floor loosened on evidence from model X stays loose when the step's model or pool changes, or the template is edited. Reports will refuse to blend the old and new data (line 79), but the gate keeps trusting the old evidence.\n\nThere is also no separate \"advisory\" mode. The shipped floors (82 and 78) already auto-pass, so lines 36 and 67 overstate what \"graduating\" a judge changes. Decide how a threshold change records the configuration it was justified by, and what happens when the running configuration differs, such as a warning or a fallback to conservative floors.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:67"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "One of the three artifact levels has no judge",
+   "description": "Lines 20 and 30 name arch-vs-concept as a calibrated level. Only `judge.tasks-vs-slice` and `judge.slice-vs-arch` exist, and line 102 treats judges as done. \"Artifact level\" is also not a field on any template or result. State that arch-vs-concept is out until a judge exists (or add it as work), and say how level is assigned.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:30"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "How the audit harness runs the skill is not designed",
+   "description": "The skill is user-invoked, has `disable-model-invocation: true`, needs shell and file tools, uses TodoWrite and subagents, writes a markdown file into the target repo, and takes 5\u201320 minutes. The document does not say:\n- whether the harness is a pipeline dispatch, a direct SDK session or a manual slash command followed by ingestion;\n- how projects are enumerated;\n- which providers qualify (text-only non-SDK agents cannot run it);\n- how partial or unparseable audits are handled;\n- how the free-text \"Category\" column becomes stable issue classes, on which the pre-emption prompt and delta both depend.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:96"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The pre-emption intervention has no delivery or tracking design",
+   "description": "Nothing says where the prompt is injected (dispatch action, pipeline YAML or rules), how it is turned on or off, or how code is recorded as produced with or without it. Without a record of which runs or commits received which prompt version, the before/after comparison cannot separate treated from untreated code.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:97"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "\"One metrology shape\" conflates two different data models, and the first cut is broad",
+   "description": "Judge calibration is paired ratings on a single result. The audit baseline is unpaired, variable finding sets per repository snapshot. Their identity, statistics and lifecycle differ, so \"the reporting layer is built once\" invites a generic oracle abstraction that fits neither. Share the storage mechanism at most, and build two small report paths.\n\nAlso defer trend reporting (lines 67, 71) and dedicated dispersion campaigns until there is enough data. Splitting a handful of samples by level, template version, model and time will leave most cells below any evidence floor. Agreement and a per-configuration count meet the first need.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:69"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "The 340 dependency is missing from frontmatter",
+   "description": "The audit oracle runs a skill shipped by 340 (lines 22, 111), but `dependencies` lists only `[100, 140, 300]`. The initiative plan has the same list while calling 320 a consumer of 340.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:8"
+  }
+ ]
+}

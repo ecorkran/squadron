@@ -1,3 +1,5 @@
+Audits a codebase for technical debt, or writes planning documents from its knowledge graph.
+
 Run an analysis skill from the squadron analysis pack.
 
 ## Input parsing

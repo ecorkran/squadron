@@ -1,0 +1,41 @@
+{
+ "case": "ClickHouse-ClickHouse-82441",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "The only declaration is `OPTION(... OFF)` in `contrib/aws-cmake/CMakeLists.txt:121`, which generates `SDKConfig.h` before `src` sets the variable, so the SDK ignores the new memory manager. In every S3-enabled build with jemalloc, the change's core-dump protection for AWS allocations does nothing; enabling it also makes the manager's F4 and F5 paths live."
+  ],
+  "1": [
+   "BLOCK",
+   "`NoDumpString` is a `basic_string`, so keys short enough for libc++'s inline buffer never reach the no-dump arena. This includes 16-byte keys for the default AES-128-CTR on encrypted disks and named collections, so those keys stay in dumpable memory and the protection fails on the ordinary path."
+  ],
+  "2": [
+   "FIX",
+   "Loading keys for encrypted disks or encrypted named collections leaves unwiped `std::string` copies, including the raw unhexed key at `NamedCollectionsMetadataStorage.cpp:374`, which can show up in a core dump. The exposure predates the change but undercuts its protection; the configuration object also still holds its own copy."
+  ],
+  "3": [
+   "FIX",
+   "If `madvise` fails while the no-dump arena gets a new extent (rare), the hook throws through jemalloc's C frames, risking a crash or corrupted allocator state. The message is also wrong, because it formats the `-1` return value instead of `errno`."
+  ],
+  "4": [
+   "FIX",
+   "`mallocx(0)` and `dallocx(nullptr)` are undefined, and the wrappers guard neither. Current string users are unlikely to hit this, and the AWS manager path is inactive until F1 is fixed; a cheap guard covers it."
+  ],
+  "5": [
+   "SKIP",
+   "This only asks for more tests and has no behavior effect; the defects it would catch are covered by F1 and F2."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1390597,
+ "raw_output": "F1: BLOCK \u2014 The only declaration is `OPTION(... OFF)` in `contrib/aws-cmake/CMakeLists.txt:121`, which generates `SDKConfig.h` before `src` sets the variable, so the SDK ignores the new memory manager. In every S3-enabled build with jemalloc, the change's core-dump protection for AWS allocations does nothing; enabling it also makes the manager's F4 and F5 paths live.\nF2: BLOCK \u2014 `NoDumpString` is a `basic_string`, so keys short enough for libc++'s inline buffer never reach the no-dump arena. This includes 16-byte keys for the default AES-128-CTR on encrypted disks and named collections, so those keys stay in dumpable memory and the protection fails on the ordinary path.\nF3: FIX \u2014 Loading keys for encrypted disks or encrypted named collections leaves unwiped `std::string` copies, including the raw unhexed key at `NamedCollectionsMetadataStorage.cpp:374`, which can show up in a core dump. The exposure predates the change but undercuts its protection; the configuration object also still holds its own copy.\nF4: FIX \u2014 If `madvise` fails while the no-dump arena gets a new extent (rare), the hook throws through jemalloc's C frames, risking a crash or corrupted allocator state. The message is also wrong, because it formats the `-1` return value instead of `errno`.\nF5: FIX \u2014 `mallocx(0)` and `dallocx(nullptr)` are undefined, and the wrappers guard neither. Current string users are unlikely to hit this, and the AWS manager path is inactive until F1 is fixed; a cheap guard covers it.\nF6: SKIP \u2014 This only asks for more tests and has no behavior effect; the defects it would catch are covered by F1 and F2."
+}

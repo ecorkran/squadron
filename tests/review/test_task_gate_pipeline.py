@@ -12,9 +12,11 @@ from typer.testing import CliRunner
 from squadron.cli.app import app
 from squadron.metrology.identity import read_review_frontmatter
 from squadron.pipeline.actions.review import ReviewAction
+from squadron.pipeline.actions.review_outcomes import OUTCOME_RECORD_KEY
 from squadron.pipeline.models import ActionResult
 from squadron.review.persistence import REVIEWS_DIR, TASKS_DIR
 from squadron.review.task_gate import TASK_GATE_MODEL
+from tests.metrology.outcome_store_fake import FakeOutcomeStore
 from tests.review.task_gate_support import (
     ARCH,
     CLEAN_BODY,
@@ -127,3 +129,19 @@ async def test_unreadable_task_file_fails_step_with_path(
     assert result.success is False
     assert result.error is not None and SINGLE[0] in result.error
     assert model_calls == 0
+
+
+@pytest.mark.asyncio
+async def test_the_gates_fail_opens_no_outcome_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(write_project(tmp_path, {SINGLE[0]: OFFENDING_BODY}))
+    context = action_context(tmp_path, cf_client(SINGLE), "tasks")
+    context.outcome_store = FakeOutcomeStore()
+
+    with patch(_RUN_REVIEW) as run_review:
+        result = await ReviewAction().execute(context)
+
+    assert result.verdict == "FAIL" and run_review.call_count == 0
+    assert context.outcome_store.records == {}
+    assert OUTCOME_RECORD_KEY not in result.metadata

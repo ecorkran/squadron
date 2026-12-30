@@ -11,6 +11,7 @@ from squadron.pipeline.steps import StepTypeName, get_step_type, register_step_t
 from squadron.pipeline.steps.utils import unpack_inner_steps
 
 _SOURCE_PATTERN = re.compile(r"(\w+)\.(\w+)\([^)]*\)")
+_KNOWN_KEYS = frozenset({"source", "as", "steps", "on_item_failure"})
 
 
 class ItemFailurePolicy(StrEnum):
@@ -30,6 +31,10 @@ class EachStepType:
     @property
     def step_type(self) -> str:
         return StepTypeName.EACH
+
+    @property
+    def known_keys(self) -> frozenset[str]:
+        return _KNOWN_KEYS
 
     def validate(self, config: StepConfig) -> list[ValidationError]:
         errors: list[ValidationError] = []
@@ -122,12 +127,20 @@ class EachStepType:
             errors.extend(inner_impl.validate(inner))
         return errors
 
+    def body_steps(self, config: StepConfig) -> list[StepConfig]:
+        """The steps each item runs."""
+        return self.inner_steps(config)
+
     def inner_steps(self, config: StepConfig) -> list[StepConfig]:
         raw: object = config.config.get("steps", [])
         if not isinstance(raw, list):
             return []
         raw_list = cast(list[object], raw)
         return unpack_inner_steps([cast(dict[str, object], s) for s in raw_list if isinstance(s, dict)])
+
+    def needs_context_forge(self, config: StepConfig) -> bool:
+        """Treated as needing Context Forge: sq run checks it before the first step."""
+        return True
 
     def expand(self, config: StepConfig) -> list[tuple[str, dict[str, object]]]:
         """Return empty list — executor handles each execution directly."""

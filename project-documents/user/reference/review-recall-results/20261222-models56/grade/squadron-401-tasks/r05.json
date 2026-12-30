@@ -1,0 +1,124 @@
+{
+ "review": "r05",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Task 2 breaks three existing tests it says pass unchanged",
+   "description": "Task 2 requires \"the full `tests/metrology/` suite passes unchanged\". Three tests fail once the enum grows to eight members:\n- `test_python_length.py:60` asserts `adapter.metrics == set(SnapshotMetric)`. Task 2 reduces `PythonAdapter.metrics` to four members, so this stays red until Task 25.\n- `test_render.py:31-65` builds a `LanguageSnapshot` with only the four 400 metrics. `_one_measurement_per_metric` (`snapshot_models.py:185-193`) then raises \"missing metrics\", which fails both render tests.\n- `test_snapshot_models.py:225-253` (`test_json_round_trip_is_lossless`) builds a four-metric `LanguageSnapshot` and fails the same way.\n\nNo rule in the task file permits these edits. Task 2 says \"unchanged\", and Tasks 7 and 8 allow length-test edits only for the rename. Task 2 should name the three updates: assert the explicit metric set (extended by Tasks 8, 12 and 25), and absent-fill the missing metrics in the two builders.",
+   "location": "tests/metrology/snapshot/test_python_length.py:60"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "The Python complexity fixture scores 7, not 6",
+   "description": "Task 3 (line 54) and D2 (slice line 139) count 1 for each comprehension `for` and 1 for each `if` in it. A comprehension `if` can't exist without a `for`.\n\nThe fixture (`if`, `elif`, `and`, a comprehension `if`, an `except`) therefore scores 1 + 1 + 1 + 1 + 2 + 1 = 7. Task 4 and Success Criterion 3 (slice line 266) both require 6. A correct Task 3 fails Task 4, and an implementer might bend the counter to match.\n\nCorrect the expected value to 7 in both documents, or drop one construct from the fixture. The TypeScript fixture does score 6.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:65"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Task 4's \"each scoring 2\" is wrong for `elif` and a comprehension `if`",
+   "description": "Task 4 asks for one test per decision point, \"each scoring 2 (or 3 for a three-operand `and`)\". An `elif` needs an `if`, and a comprehension `if` needs a `for`, so the smallest sample for each scores 3. State those two expected values.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:63"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "A `RecursionError` in the TypeScript walks isn't caught and would abort the snapshot",
+   "description": "The design's failure table says `RecursionError` is \"already one of the adapter's parse errors\". That holds for Python (`python_adapter.py:81`) but not for TypeScript, whose tuple is `(TypeScriptParseError, MemoryError)`.\n\n400's TypeScript walk is iterative, so the gap doesn't matter today. Task 5 doesn't require its new walk to be iterative. Task 14's leaf walk has the same gap, with token errors of `TypeScriptParseError` and `MemoryError`. A recursive version of either, run on deeply nested source such as a long concatenation chain, would escape `measure`.\n\nRequire iterative walks in Tasks 5 and 14, or add `RecursionError` to both tuples. Task 9 should test deep nesting for TypeScript as well as Python.",
+   "location": "src/squadron/metrology/snapshot/typescript_length.py:151"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "\"Edited only for the rename\" is impossible once `complexity` is a required field",
+   "description": "Task 7 adds `complexity: int` to the dataclass and allows test edits \"only for the rename\". `test_lengths.py:104-106` and `test_render.py:36` construct `FunctionLength` positionally with four arguments, so they raise `TypeError` until a fifth is added.\n\nThe file's own rule forbids that edit. Extend it to cover the new constructor argument. Task 7 should also name `test_render.py`, which isn't a length test.",
+   "location": "tests/metrology/snapshot/test_lengths.py:104"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "TypeScript `MemoryError` handling contradicts the duplication pass",
+   "description": "Task 10 says a `MemoryError` during the pass gives `tool_failed`, \"never a partial figure\", and Task 11 tests that. Task 14 lists `MemoryError` as a TypeScript token error, and Task 10 sends token errors to `unparsed_files`.\n\nFor TypeScript, running out of memory would then drop files and still report a figure. Remove `MemoryError` from Task 14's token errors, so that both languages follow D3.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:160"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Joining every `<source>` with every filename misattributes coverage",
+   "description": "Task 19 joins each class filename with each `<source>` and drops only results outside the repo. A report with two in-repo roots (`--cov=src/a --cov=src/b`) has classes with the same relative name, such as `__init__.py`. Each class then maps to both files, and the per-file sets merge lines from different files. That records wrong counts with no signal, in an ordinary multi-package setup.\n\nDefine a rule. For example, keep the candidates that exist as files, and return a failure naming the filename when more than one does. Task 20 has no test with multiple sources and needs one.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:196"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The reader doesn't say which `<line>` elements count",
+   "description": "Task 19 collects `<line number hits>` values without naming their parent element. As I recall, Istanbul's Cobertura writer also emits a `<line>` for each function declaration under `<methods><method><lines>`. I couldn't confirm this here, because the package isn't in the repo.\n\nIf so, a reader using `iter(\"line\")` would add lines that aren't in the class's own `<lines>`, and `coverable_lines` would exceed the report's `lines-valid`. Task 20 checks totals only for coverage.py, and checks Istanbul only for presence and version, so the error would go unseen.\n\nSpecify the class's direct `lines/line` children, and assert the root totals for the Istanbul fixture too.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:197"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Task 10 drops the design's \"non-blank\" rule for duplicated lines",
+   "description": "D3 (slice line 169) says `per_file` holds duplicated non-blank lines, so that file length can serve as the denominator. Task 10 says \"marks every line under both windows\" and counts \"distinct duplicated lines\".\n\nAn implementer who marks the full first-to-last line range would include blank lines and dropped comment lines. Task 13's fixture differs in exactly those lines, but its expected value is only \"the function's lines\".\n\nState that a duplicated line is one on which a window token starts. Say how multi-line string tokens count, and give Task 13 exact expected counts.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:125"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Commit markers are checkboxes",
+   "description": "All the commit markers are written as `- [ ] Commit: \u2026`. They should be plain `**Commit**:` lines, never checkboxes. Their placement is good: each follows a tested implementation and test pair, apart from Task 2, which would commit a red suite (see the first finding).",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:46"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Coverage failures are logged three times per language",
+   "description": "Task 21 logs each failure at WARNING, and Task 23 then builds both metrics with `tool_failed`, which logs again for each. The design says a coverage warning appears once per language. Log in one place only. `tool_failed` also requires a `command` argument, and no task says what the in-process callers in Tasks 10 and 23 should pass.",
+   "location": "src/squadron/metrology/snapshot/tool_support.py:51"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "The freshness stat follows symlinks",
+   "description": "A tracked symlink with a missing target raises `OSError`, so coverage would be `tool_failed` on every run in that repo. A symlink to a file outside the repo would compare an unrelated mtime. Using `lstat` for tracked files avoids both.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:215"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Relative `<source>` paths drop every file silently",
+   "description": "coverage.py's `relative_files` setting can write relative source roots. `repo_relative` returns `None` for a relative path, so every class would be dropped and the measurement would be present but empty. Resolving a relative `<source>` against the repo root fixes it.",
+   "location": "src/squadron/metrology/snapshot/tool_support.py:57"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "The repeated-token test must keep its run under 200 tokens",
+   "description": "In a run of 200 or more identical tokens, windows 0 and 100 don't overlap, so they correctly count as copies. Task 11 should state a run length between 101 and 199.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:134"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Recording walkthrough results as you go dirties the tree",
+   "description": "Writing results into the tracked slice design between steps makes preflight refuse the next squadron snapshot, and makes `coverage.xml` stale. Say that results are written after the last squadron step.\n\nThe scratch vitest project also needs a commit, an ignored `node_modules/`, and either a git remote or `metrology.project_id`. Task 18 deletes the scratch project that Task 29 needs again.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:279"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "The coverage.py fixture could be large",
+   "description": "`--cov=src/squadron` lists every source file, even when only a few tests run. Narrowing it to `--cov=src/squadron/metrology/snapshot` gives an equally real report at a fraction of the size.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:187"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "Duplication's unparsed files don't appear in the summary",
+   "description": "Task 27 uses the existing \"N in M file(s)\" form for `duplicated_lines`, and that form never calls `_unparsed`. Files skipped by the tokenizer would show only in the log and the JSON.",
+   "location": "src/squadron/metrology/snapshot/render.py:54"
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+{
+ "case": "keycloak-ke36882",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "The value did change, but it is evidently intentional: the docs table already listed 3 for \"recreate required\" and this diff only adds 4, so the code now matches. A search found no consumer of the old value (the constant is used only in `IncompatibleResult`, and `operator/src/main` reads no exit codes), and the command is new preview functionality."
+  ]
+ },
+ "cost_usd": 0.0584732,
+ "raw_output": "F1: SKIP \u2014 The value did change, but it is evidently intentional: the docs table already listed 3 for \"recreate required\" and this diff only adds 4, so the code now matches. A search found no consumer of the old value (the constant is used only in `IncompatibleResult`, and `operator/src/main` reads no exit codes), and the command is new preview functionality."
+}

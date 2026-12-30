@@ -1,0 +1,20 @@
+{
+ "case": "comfyanonymous-ComfyUI-6542",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: on the DirectML branch (`comfy/clip_model.py:108`), `torch.empty(...).triu_(1)` leaves the strictly upper triangle uninitialized, where the old code filled it with `-finfo.max`. Any `--directml` user running CLIP text encoding can get broken causal masking, nondeterministic embeddings or NaNs; only that opt-in flag reaches it, but it is an ordinary path for those users."
+  ],
+  "1": [
+   "SKIP",
+   "This only asks for missing test coverage, which has no behavior effect; the defect it would have caught is covered by F1."
+  ]
+ },
+ "cost_usd": 0.0318331,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: on the DirectML branch (`comfy/clip_model.py:108`), `torch.empty(...).triu_(1)` leaves the strictly upper triangle uninitialized, where the old code filled it with `-finfo.max`. Any `--directml` user running CLIP text encoding can get broken causal masking, nondeterministic embeddings or NaNs; only that opt-in flag reaches it, but it is an ordinary path for those users.\nF2: SKIP \u2014 This only asks for missing test coverage, which has no behavior effect; the defect it would have caught is covered by F1."
+}

@@ -1,0 +1,152 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "`step()` is specified twice with different bodies; the second skips `post_tick` when there are no entities",
+   "description": "The block at lines 176-191 calls `tick()` only when `count > 0` and always runs `post_tick()`. The block at lines 272-288 returns at lines 276-277 when `count == 0`, so `post_tick()` at lines 287-288 never runs. That contradicts line 291 (\"`post_tick()` is called even when there are no entities\") and line 408. Anyone who copies the second block gets the behavior the design says to avoid: time-varying layers stop advancing when the world is empty. Keep one body (the 176-191 form) and delete the other.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:272-288"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The new required `environment` field on `SimulationConfig` breaks the existing server test fixtures",
+   "description": "Line 83 says the field is optional and line 151 says an omitted section gets a default. But the dataclass snippet at line 244 declares `environment: EnvironmentConfig` with no default. `tests/test_server.py` constructs `SimulationConfig(...)` without the field at lines 44, 209, and 328. Each call raises `TypeError`, which fails every test that uses the `server_config`, `server_config_with_populations`, or `_ws_server_config` fixtures. Special Considerations (lines 405-410) names only the `step()` call sites. Fix: give the dataclass field `field(default_factory=EnvironmentConfig)` and say so at line 244.",
+   "location": "tests/test_server.py:44"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Two claims that existing tests pass unchanged are false",
+   "description": "Line 385 says the entity movement tests \"pass unchanged,\" and line 410 says existing `SimulationManager` tests \"continue to work without modification.\" Both conflict with line 354 and line 407, which require `step(tick_number)`. The required parameter breaks all ten `sm.step()` calls in `tests/test_simulation.py` (lines 137, 156, 174, 196, 214, 234, 237, 267, 303, 339) with `TypeError`. Line 407 also says the change \"touches multiple test files,\" but only `test_simulation.py` calls `step()`. Fix: list those call sites as required edits in Implementation Notes and delete the \"unchanged\" claims.",
+   "location": "tests/test_simulation.py:137"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Agents outside the bounds will fail the environment query and crash the tick loop",
+   "description": "The force pattern queries every agent each tick: `self._environment.query(state.positions)` (lines 210-211). `Environment.query` raises `ValueError` if any position is out of bounds and fails the whole batch (`src/migratory/environment/container.py:49-56`, `src/migratory/environment/bounds.py:46-58`). The 500 slice says the same and rules out clamping (500 slice lines 322-333). Nothing keeps agents inside the world: `integrate()` clamps only velocity (`src/migratory/engine/integration.py:36-44`). The parent architecture names entities leaving world bounds as a normal event (300-arch line 88). `TickLoop.run` has no exception handling (`src/migratory_server/tick.py:57-101`), so the `ValueError` ends the server. Nothing fires in this slice because there are no layers, but the first environment-aware force would hit it. The design must state what happens to out-of-bounds agents before the query: clamp them, exclude them, or remove them.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:200-216"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "\"Layers register themselves\" and \"plug in without server changes\" contradict the `Environment` API",
+   "description": "`Environment.__init__` takes the complete `layers` dict and has no registration method. The 500 slice says the same: \"Layers are passed to the `Environment` constructor\" (500 slice line 337). The design says layers \"register themselves\" (line 329) and that they \"plug in without server changes\" (line 19). So each new layer needs `server.py` to construct it and add it to the dict. The configured seed (line 332) also has no path into `Environment`. Either add a registration method to the 500 container (a change to another slice's contract) or state that the server builds the layer dict from config, and delete the \"without server changes\" claim.",
+   "location": "src/migratory/environment/container.py:24-30"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Post-tick writes the plan assigns to this slice are dropped",
+   "description": "The plan entry for 304 says \"Handle post-tick environment writes (e.g., stigmergic trail deposits)\" (plan line 27). The design calls `post_tick()` with no arguments (lines 105, 190) and never says where deposits or threat mutations come from. `engine.tick()` returns `None` (`src/migratory/engine/tick.py:13-20`), so nothing produces them. The 500 architecture (lines 56, 83) and slices 505 and 506 (500 plan lines 29-31) expect the server to forward these after evaluation. Excluded does not list this, so it is dropped silently. Fix: add the collection path to Included (its source and which `post_tick` argument it fills), or move it to Excluded with the owning slice named and state that `post_tick()` stays argument-free until then.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:193-198"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Environment context is not passed to `engine.tick()`; the design departs from the plan and two upstream contracts",
+   "description": "The plan says to \"Pass environment context to `SimulationManager` and `engine.tick()`\" (plan line 27). The 500 architecture says the world server passes the environment or its query method to `engine.tick()` (500 architecture lines 52, 81). The 100 engine architecture says the engine receives environmental context each tick (100 architecture line 64). The design instead captures the environment in force constructors (lines 202-216) and leaves `engine.tick()` unchanged. That contradicts the claim at line 23 that the tick cycle \"matches the architecture,\" because the parent says behavior evaluation receives environment context (300-arch line 63). Constructor capture may be a sound choice, but it needs either the plan and 500 contract amended, or the engine signature changed (which alters the 100/303 contract). Record the decision in this document.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:200-216"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Plan config scope (grid resolution, layer selection) is deferred, and the 507 ordering is not reconciled",
+   "description": "The plan says the 304 YAML config covers \"seed, grid resolution, layer selection\" (plan line 27). The design excludes grid resolution (line 48) and defers layer config to `simulation.environment.layers.*` or slice 507 (line 153). The 500 plan puts per-layer grid resolutions in the 507 spec (500 plan line 33) and says the 507 spec \"must be stable before world server slice 304 integrates\" (500 plan line 41). The design excludes 507 (line 44) and mentions neither point. Fix: either add these keys (validated, consumed by nothing yet) or record that 304 will not own them, and get the 500 plan's ordering statement amended.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:48"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Terrain summary in snapshots is deferred to \"future work\" with no owner",
+   "description": "The plan for 305 says \"Terrain summary in snapshots deferred to (304)\" (plan line 29). The design defers \"Environment data in client snapshots/broadcasts\" to \"future work\" (line 47) and names no slice. Name the slice that will own it (501 is the likely one), or include it here with the empty-environment value.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:47"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Walkthrough step 1 hands the server run to a person",
+   "description": "The step runs the server, asks the operator to press Ctrl+C after a moment, and read the logs (line 364). The agent can run this itself. `tests/test_main.py::TestEntryPointDefaultConfig::test_starts_with_default_config` already starts the default config, sends SIGINT, and checks exit code 0 and \"Shutdown complete\" (`tests/test_main.py:69-74`). Replace this step with `uv run pytest tests/test_main.py -v`. \"Ticks without errors\" is not observable at the default INFO level, because the tick log is DEBUG (`src/migratory_server/server.py:106`, `config/default.yaml:31`). The check should be the exit code and the absence of a traceback.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:361-366"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Walkthrough step 2 cannot run as written",
+   "description": "Step 2 runs `config/default.yaml` \"with environment section omitted.\" But line 80 makes `default.yaml` gain the environment section, and lines 127-137 show it. The command therefore runs a file that includes the section, and the omitted-key path is never exercised. Fix: add a test that loads a config without the key and asserts `seed == 42`. `tests/conftest.py`'s `valid_config_dict` already has no `environment` key (`tests/conftest.py:78-97`), so the test is short.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:368-373"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Parent NFRs for the tick path are not restated",
+   "description": "The slice adds two calls to every tick. The parent states an initial operating range of 10K\u201350K entities on a single CPU (300-arch line 94) and a tick budget at 20\u201360 Hz (300-arch line 78). At the default 20 Hz (`config/default.yaml:8`) the budget is 50 ms. Success Criteria restate neither, and no overhead bound is given for the zero-layer case. Add a measurable criterion, for example: with zero layers and 50K entities, the two environment calls take under 0.1 ms per tick, and the measurement is recorded.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:341-357"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Unused surface area should be cut",
+   "description": "Cut these:\n- The `SimulationManager.environment` property (lines 216, 268-270). Nothing in this slice consumes it. `server.py` already holds the local `environment` before it creates `SimulationManager` (lines 301-313). Included does not list it.\n- The `_seasonal_parameter` field (line 119). Nothing writes it, and `step()` takes the value as a parameter. Keep the parameter and drop the field.\n- The `TerrainResistance` example (lines 204-214). It belongs in the 501/505 designs; one sentence here is enough.\n- The `Environment | None` option (lines 220, 263). The section says the design avoids `if environment is not None` checks, yet each `step()` body adds two. Either make the parameter required and update the eleven `SimulationManager(...)` constructions in `tests/test_simulation.py`, or keep it optional and delete the rationale.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:216"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Restated content and a missing Test Cases section make the design heavy for a 2/5 slice",
+   "description": "The plan rates this slice Effort 2/5 (plan line 27). Cut:\n- The Value tick-cycle restatement (line 23) repeats 300-arch lines 59-66. The Interfaces Required list (lines 56-62) restates APIs already named under Prerequisites (lines 52-54).\n- Duplicated code and prose. `step()` appears at lines 176-191 and 272-288 (see the first finding). The config dataclasses appear at lines 228-245, after the prose at line 83. The WorldBounds conversion is described at lines 95-96, 155-169, and 409. The post_tick placement is described at lines 291 and 408. The step signature change is at lines 176 and 407.\n- Development Approach (lines 395-403) and Special Considerations (lines 405-410) repeat earlier points.\n- Edge cases written as prose belong as Test Cases lines with expected results: an empty environment is valid (line 151), a missing key defaults (line 250), seed must be an int (line 249), post_tick with zero entities (lines 291, 408), and the origin is (0, 0) (lines 169, 409). The design has no Test Cases section. Add one line per case and drop the prose.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:23"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "The plan says `environment.update()`; the design correctly uses `pre_tick` and `post_tick`",
+   "description": "Plan line 27 says \"Call `environment.update()` each tick.\" The 500 slice says the update is two-phase and that 304 should use `pre_tick`/`post_tick` (500 slice line 424). The design follows the 500 slice. Update the plan text so nobody implements `update()`.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:103-105"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "The design says `WorldBounds` is shared with `EntityManager`; it is not",
+   "description": "Line 113 says the environment's `WorldBounds` is \"shared with entity manager.\" `EntityManager` stores a `WorldBoundsConfig` (`src/migratory_server/entities.py:23-27`) and never reads it again. Both come from the same config value, so nothing diverges today. Reword to \"derived from the same config.\"",
+   "location": "src/migratory_server/entities.py:23-27"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "`seasonal_parameter` is not range-checked at the `step()` boundary",
+   "description": "`Environment.pre_tick` raises `ValueError` outside [0, 1] (`src/migratory/environment/container.py:81-84`). `step()` forwards the caller's value (lines 176, 198), and `TickLoop` has no handler (`src/migratory_server/tick.py:57-101`). The default 0.0 keeps this unreachable here, but slice 308 will pass real values. State whether `step()` validates or whether 308 owns validation.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:176-178"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "Seed validation accepts negative integers",
+   "description": "Validation requires an int (line 249). NumPy's seeding rejects negative values, so layer slices 501+ would fail at runtime. The architecture asks for failures to be \"explicit and immediate\" at config load (300-arch line 86). Add `seed >= 0` to validation and a Test Cases line.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:248-250"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "Frontmatter `interfaces` omits 504 Seasonal Interpretation",
+   "description": "504 receives the seasonal parameter that this slice threads through `pre_tick` (500 plan line 27), so it consumes this slice's interface. Add it to `interfaces`.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:7"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "Development order leaves `server.py` broken between steps 3 and 4",
+   "description": "Step 3 makes `step()` require `tick_number`, but `server.py:104` still calls `sim.step()` until step 4 changes the tick body. Stopping after step 3 makes the first tick raise `TypeError` and end the server. Do steps 3 and 4 together, or update `server.py:104` in step 3.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:401-402"
+  },
+  {
+   "i": 20,
+   "severity": "NOTE",
+   "title": "Walkthrough step 3's expected seed is not observable",
+   "description": "The expected result, \"loads environment config with seed 12345,\" appears in no log. The startup summary (`src/migratory_server/__main__.py:34-43`) omits the seed. A config unit test covers it, and Technical Requirements already calls for environment config validation tests (line 355). Say that, or add the seed to the startup log line.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:375-382"
+  }
+ ]
+}

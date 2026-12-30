@@ -1,0 +1,124 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Task 7's insertion point makes the pipeline retry loop unbounded",
+   "description": "Task 7 puts the `RateLimitEvent` inspection \"before the existing `ResultMessage.is_error` check\". `progressed = True` is the first statement in that loop (line 153), ahead of the check at line 156.\n\n- **Effect:** a `rejected` event arriving first sets `progressed`, then raises. The handler at lines 190-191 resets `retries` to 0, so the attempt is always 1, the delay is always 2s, and `MAX_RATE_LIMIT_RETRIES` is never reached.\n- **Why it is new:** today the parse failure is raised by the iterator, before `progressed` is set. This breaks criteria 5 and 6 on the pipeline path.\n- **Not caught:** Task 11's test succeeds on the third call, so it passes against an infinite loop.\n\nFix:\n- Inspect the event before setting `progressed`.\n- Do not count any `RateLimitEvent` as progress, in this loop or in client mode (`agent.py:204`).\n- Add a `dispatch` test that yields `rejected` forever and asserts the budget ends in an error with growing delays.",
+   "location": "src/squadron/pipeline/sdk_session.py:153"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Informational events leak into review, summary and agent-dispatch text",
+   "description": "Tasks 4 and 6 send informational events through translation as new `Message` objects. Task 8 updates only `sdk_session.dispatch`. Four other consumers also filter by `sdk_type` and would append the new message:\n- `src/squadron/review/review_client.py:263`: review prose, which is then parsed for a verdict.\n- `src/squadron/pipeline/summary_oneshot.py:139`: summary text.\n- `src/squadron/pipeline/actions/dispatch.py:165`: agent-path dispatch output, joined with no separator.\n- `src/squadron/metrology/audit.py:542-559`: audit narration.\n\nThis is the issue #23 defect class. Task 8 only says to grep and \"verify no other\" list needs the change. It names none of these files and has no test for them.\n\nTask 6 is also contradictory. It says to continue \"without yielding it to the caller as a raw SDK type\" yet \"let it flow to translation\", but `_skip_unparseable` can only yield raw SDK messages. LLD D4 says informational events \"must not reach translation\", while the LLD data flow says they do.\n\nFix: have `_skip_unparseable` log at DEBUG and drop informational events, per D4. That protects all four consumers. Otherwise, name all four files in Task 8 and test each one. Task 4 should also state the new message's `content`, which is a required field.",
+   "location": "src/squadron/review/review_client.py:263"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "Client-mode exhaustion never produces `RATE_LIMITED`, and no task fixes or tests it",
+   "description": "Criterion 6 requires exhaustion to raise `ProviderRateLimitError` and the audit to report `AuditRunFailure.RATE_LIMITED`. The audit runs in client mode (`src/squadron/metrology/audit.py:647`).\n\nIn client mode, the exhausted error is re-raised at line 228 and converted to a plain `ProviderError` at line 238. `run_audit` catches `ProviderRateLimitError` at line 693, so this case falls through to `STREAM_ERROR`. A throttled campaign then continues instead of stopping.\n\nThe LLD says this \"still\" works, but it does not work today. Task 6 leaves the outer handler alone. Task 12 checks only tests that construct `AuditRunResult(RATE_LIMITED)` directly.\n\nFix: in Task 6, raise `ProviderRateLimitError` from client mode when `_is_throttle(exc)` is true. Add a client-mode exhaustion test, plus an audit-harness test where the agent raises `ProviderRateLimitError`.",
+   "location": "src/squadron/providers/sdk/agent.py:236-238"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Task 6 misses the third marker check in `agent.py`",
+   "description": "Task 6 says to replace \"both\" `RATE_LIMIT_MARKER in str(exc)` gates. There are three, at lines 167, 180 and 216. Line 180 chooses between `ProviderRateLimitError` and `ProviderError` when query mode exhausts its budget.\n\nNo task specifies the text of `RateLimitRejected`. If it lacks `rate_limit`, exhaustion raises the wrong type. Task 6 should name line 180 and use `_is_throttle` there too.",
+   "location": "src/squadron/providers/sdk/agent.py:180"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Criterion 3 is unmet on the pipeline path, and no test asserts the WARNING",
+   "description": "Criterion 3 requires `RateLimitStats.throttles` to increment on \"any of the three dispatch paths\". `SDKExecutionSession` has no `RateLimitStats`, and its retry block records nothing. The LLD's claim that all three loops already handle stats is wrong, and no task adds it.\n\nTask 15's forced observation would therefore fail its stats check if run on this path. No test task asserts the WARNING with its attempt number for any path.\n\nFix: add stats to the session in Task 7, or correct the criterion. Add a `caplog` assertion to Tasks 10 and 11.",
+   "location": "src/squadron/pipeline/sdk_session.py:192-202"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Task 15's audit command does not run",
+   "description": "Task 15 runs `uv run sq metrology audit run -v`. The command requires at least one `project_paths` argument and has no `-v` option, so it exits with a usage error. This is one of the slice's two mandatory live checks.\n\nUse `uv run sq metrology audit run . --profile sdk`. The explicit profile matters because the audit otherwise falls back to `metrology.audit_profile` and then `default_review_profile`, which may not be SDK-backed. Task 14 needs `--profile sdk` for the same reason.",
+   "location": "src/squadron/cli/commands/metrology.py:784-791"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Tasks 14 and 15 are handed to a person for a limit that does not apply at the new floor",
+   "description": "Both tasks require a \"straight CLI terminal, not \u2026 Claude Code session\", which an agent in Claude Code cannot satisfy. The stated reason is that the subprocess is blocked inside a Claude session.\n\nSDK 0.2.152 removes `CLAUDECODE` from the spawned subprocess environment (`_internal/transport/subprocess_cli.py:807-809`). Squadron's own guard at the cited line covers only `sq run`, not `sq review` or `sq metrology`.\n\nThe agent should run these itself:\n- `env -u CLAUDECODE uv run sq review code --diff main --profile sdk -v`\n- `env -u CLAUDECODE uv run sq metrology audit run . --profile sdk`\n\n`--diff main` also reviews the whole slice. `HEAD~1` would cover only the last commit, which after Task 13 may be formatting.",
+   "location": "src/squadron/cli/commands/run.py:150"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Unknown message types no longer raise `MessageParseError` at the new floor",
+   "description": "Tasks 6 and 10 say a genuinely unknown type \"still raises `MessageParseError`\". In 0.2.152, `parse_message` logs unknown types at DEBUG and returns `None`, and both client loops skip `None`. The exception now signals a known type with a missing field.\n\n- Criterion 8's WARNING for unknown types cannot occur through the real SDK.\n- The tests Task 10 keeps \"as-is\" simulate an unknown type with an exception the SDK no longer raises for it, which is what criterion 9 objects to.\n- Task 6's docstring instruction would record a false explanation.\n- Task 6's claim that a `MessageParseError` \"cannot carry\" a `rate_limit_event` is also wrong. A payload missing `uuid`, `session_id` or `status` still raises one.\n\nFix: describe the retained branch as handling malformed known messages, update the test payloads and names to match, and correct criterion 8.",
+   "location": "tests/providers/sdk/test_agent.py:427-479"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "`_is_throttle` will fail the strict pyright gate",
+   "description": "Task 2 defines `_is_throttle` in `rate_limit.py`, and Tasks 6 and 7 import it into two other modules. Pyright runs in strict mode over `src`, where importing an underscore-prefixed name from another module reports `reportPrivateUsage`. The repo already suppresses that rule at `agent.py:21`.\n\nTask 13 requires zero pyright errors. Name the helper `is_throttle`.",
+   "location": "pyproject.toml:88-96"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Tasks 3 and 10 contradict each other, and criterion 7 has no loop-level test",
+   "description": "Task 3 adds `_is_throttle(ClaudeSDKError(\"rate_limit_event: slow down\"))` to `test_agent.py`. Task 10 then requires that a grep for `ClaudeSDKError(\"rate_limit_event` in that file return nothing. Following both is impossible unless Task 3 uses its optional separate module.\n\nTask 10 also converts every loop-level test that raises a plain `ClaudeSDKError`. Criterion 7 (a plain 429 still triggers backoff) is then covered only by a predicate test.\n\nFix: use realistic 429 text in Task 3, such as `\"API Error: 429 rate_limit_error\"`. Keep one test that raises it through a retry loop and asserts backoff.",
+   "location": "tests/providers/sdk/test_agent.py:526"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The grep checks can pass with the work undone",
+   "description": "Task 10 greps for `MessageParseError.*rate_limit` on one line. The fabricated exception it targets spans several lines, so that half of the check already returns no match today.\n\nCriterion 2 also requires no `install_rate_limit_parser_shim` in `tests/`, but Task 9 greps only `src`. Add `grep -rn \"install_rate_limit_parser_shim\" src tests` to Task 10, and use `grep -n '\"type\": \"rate_limit_event\"'` for the payload.",
+   "location": "tests/providers/sdk/test_agent.py:666-669"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Tests trail their implementation, so most commits land on a failing suite",
+   "description": "Tasks 6 to 9 change behavior, and their tests wait until Tasks 10 and 11:\n- **After Task 1:** three shim tests fail. `rate_limit_event` parses to `RateLimitEvent`, `rejected` no longer raises, and `telemetry_ping` returns `None`.\n- **After Task 6:** `test_a_rejected_rate_limit_event_reaches_the_backoff` fails, because its fabricated exception is now skipped.\n- **After Task 7:** informational events leak into `dispatch` output until Task 8.\n- **After Task 9:** all four shim tests fail on import until Task 10.\n\nFix:\n- Delete the shim and its four tests in the same task as the version bump.\n- Move the `agent.py` test rewrites into Task 6.\n- Merge Tasks 7, 8 and 11.",
+   "location": "tests/providers/sdk/test_agent.py:683-762"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Commit markers are checkboxes on nearly every task, and the task split is too fine",
+   "description": "Thirteen of 16 tasks end in a `- [ ] Commit:` checkbox. Markers should be plain `**Commit**:` lines at working, tested points.\n\nThe LLD calls this a \"small diff\", so these merges fit:\n- 2 with 3\n- 4 with 5, if the translation branch stays\n- 7 with 8 and 11\n- 12 into 13, which already runs both of Task 12's files through `pytest tests/providers tests/metrology`\n\nThat leaves about 10 tasks and five or six commits, each on a passing suite.",
+   "location": "project-documents/user/tasks/920-tasks.claude-agent-sdk-upgrade-and-rate-limit-parser-shim-retirement.md:28"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Some stale docstrings are not assigned to a task",
+   "description": "LLD Part B asks for the stale docstrings in the dispatch methods to be rewritten. Task 7 covers only the inline comment block, not the `dispatch` docstring saying the SDK \"raises `ClaudeSDKError`\". The same claim at `agent.py:187-191` and the comment at `rate_limit.py:30-32` are also unassigned.",
+   "location": "src/squadron/pipeline/sdk_session.py:132-135"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "The event-type string is duplicated while its constant loses its users",
+   "description": "Tasks 4 and 8 write the literal `\"rate_limit_event\"` in two modules. Task 9 removes the only code using `RATE_LIMIT_EVENT_TYPE`. Using the constant in both places follows the project rule on scattered comparison values.\n\n`rate_limit_event_blocks` also loses its only caller. The LLD retains it for the error-text path, but that path never calls it.",
+   "location": "src/squadron/providers/sdk/rate_limit.py:46"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Prompt-only compaction is a fourth SDK stream with no throttle handling",
+   "description": "This path iterates `claude_agent_sdk.query()` directly and ignores everything except `compact_boundary`. After the upgrade, a `rejected` event passes silently there, where today it raises and is reported as a failure. The LLD lists only three paths, so this needs a recorded decision rather than a task.",
+   "location": "src/squadron/pipeline/actions/compact.py:111-124"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "Small command and wording errors",
+   "description": "- Task 1 runs bare `python -c`, which may not use the project environment. Use `uv run python -c`.\n- Task 3's `-k \"classif or throttle or RateLimitRejected\"` can skip an `event_blocks` test whose name does not match.\n- Task 5 says to create `test_translation.py` if missing. It exists.\n- Task 7 does not mention removing the unused `RATE_LIMIT_MARKER` import, which ruff will flag.\n- Task 13 says \"all four commands\" but lists six.",
+   "location": "tests/providers/sdk/test_translation.py"
+  }
+ ]
+}

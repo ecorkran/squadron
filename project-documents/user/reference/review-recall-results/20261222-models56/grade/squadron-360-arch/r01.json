@@ -1,0 +1,110 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Grep-then-read cannot extract the data Capability 1 needs",
+   "description": "The read discipline is \"Grep for the needed section before reading; never load the whole file\", taking only file-level node types. A markdown skill cannot do that reliably on one large JSON file:\n\n- **Filtering:** Grep matches lines, not objects. It cannot select nodes by `type` and return each node's `summary`, `filePath` and `complexity`. The result depends on formatting and field order.\n- **Arrays:** `layers[].nodeIds` and `tour[].nodeIds` have no predictable length, so there is no reliable context window to request.\n- **Size:** Dropping function and class nodes does not bound the output. A few hundred files with prose summaries can still exceed a single Read. Squadron's own repo is the motivating case (lines 33-35).\n\nThe likely result is that the model reads a truncated or partial set and writes a confident concept document from it.\n\nSpecify a deterministic extraction step, such as a short `python3` script that the skill runs. It should:\n- filter by node type;\n- aggregate edges;\n- report counts;\n- cap the output by layer, stating what was left out.\n\nDo not assume `jq` is installed. This stays within skill-level scope.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:107-110"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "No rule for an existing `000-concept` file, so a run can destroy user text",
+   "description": "The output is the fixed path `000-concept.{project}.md`. Neither Flow nor Outputs says what happens if it already exists, for example on a second run after a graph refresh, or in a project with a hand-written concept.\n\nA plain draft-and-write would replace the **User-Provided Concept** section. Line 150 calls that section sacred, and `CLAUDE.md:75-76` says never to modify or remove it. Unlike the analysis outputs, this file is not index-incremented.\n\nState the rule. The simplest is to stop if the file exists. The alternative is to update only Refined Concept and keep User-Provided Concept byte for byte.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:146-151"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Extraction omits edges and entry points that the outputs require",
+   "description": "Flow step 3 extracts `project`, `layers[]`, `tour[]` and file nodes, but not `edges[]`. Yet:\n\n- the analysis document must report \"entry points, dependency observations\" (line 153);\n- Initial Technical Direction takes \"dependencies\" from the graph (line 168);\n- initiative candidates come from layer boundaries and \"complexity clustering\" (lines 154-155).\n\nThe graph shape (lines 94-99) also has no entry-point field, so how entry points are derived is undefined. \"Complexity clustering\" and \"hotspots\" have no definition either.\n\nSay which edge types are read (probably file-level `imports` and `depends_on`), how they are aggregated, and how entry points are inferred.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:138-139"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The staleness warning will fire on almost every run",
+   "description": "The graph and `meta.json` are tracked (lines 186-188). `gitCommitHash` records HEAD at analysis time, so committing the graph moves HEAD past it. A freshly analysed, committed graph therefore reports drift. Committing squadron's own `.gitignore` edit and documents widens it.\n\nA warning that always fires gets ignored, which defeats the protection line 133 asks for. There are also unhandled cases:\n\n- uncommitted source changes do not register;\n- after a rebase or squash, or in a shallow clone, the recorded commit may be missing or not an ancestor, so \"commit distance\" cannot be computed.\n\nDefine staleness as source changes since `gitCommitHash`, excluding `.understand-anything/` and `project-documents/`, including dirty files. Define what is reported when the commit cannot be resolved.\n\n\"Provenance\" (line 134) also has no defined field or location, and it is not said which of the three outputs carry it.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:130-135"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "No handling for a graph that is partial, malformed or a different version",
+   "description": "The only failure covered is a missing graph file (lines 127-128). The producer is an external plugin, \"actively developed\", and the contract pins no version or schema check. These cases are undefined:\n\n- `layers[]` or `tour[]` empty or absent, for example after an interrupted run;\n- `meta.json` missing;\n- unparseable JSON;\n- renamed fields or node types.\n\nA skill that carries on will fill the gaps by inference, against the \"Never fabricate intent\" goal and the project rule against silent fallbacks. List the required keys, stop with a named error if any is absent, and record which plugin version the contract was written against.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:81-99"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The \"plugin is installed\" precondition is unspecified and conflicts with graph-as-data",
+   "description": "The skill must verify that the plugin is installed, but no method is given. A markdown skill has no stated way to query Claude Code's plugin system.\n\nThe check also contradicts \"Graph is an input\" (lines 56-58). The graph is tracked project knowledge, so a teammate or CI checkout can have a valid graph without the plugin, and would be blocked for no reason.\n\nRequire only the graph. Mention plugin installation only in the message shown when the graph is missing.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:127-128"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Capability 1 does not guarantee the concept sections Capability 2 reads",
+   "description": "Outputs says interview answers go verbatim into User-Provided Concept, and graph structure goes into Refined Concept's Solution Approach and Initial Technical Direction. Nothing says Refined Concept gets Problem & Motivation, Target Users, Overview or Development Approach.\n\nThe overview's field schema reads \"Concept Overview\", \"Concept Problem & Motivation\" and \"Concept Target Users\" (lines 218-220). Define the full section layout that Capability 1 writes, so Capability 2 can rely on it.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:148-151"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Initiative-plan candidates have no destination, format or merge rule",
+   "description": "\"Written only on explicit confirmation\" does not say written where. It could mean `001-initiative-plan.{project}.md`, a section of the analysis document, or a separate file.\n\nA project may already have an initiative plan; squadron does. Overwriting it, or assigning indices that collide with existing initiatives, is then possible. Specify the target, what happens when a plan exists, and how indices are chosen. Where candidates live before confirmation also needs stating.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:154-156"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Capability 2's interview is assumed but never designed",
+   "description": "With no concept, the skill sources purpose from \"initiative plan plus interview\", and this is called the common, tested path. There is no flow, question set or storage for that interview. The open questions cover only the interview for (a) (lines 339-340).\n\n- Audience and Problem are sourced only from the concept (lines 219-220), so the fallback for them is undefined.\n- Interview answers are not saved, so each run asks again and may produce different claims.\n- Unsaved answers contradict \"Every claim traces to an input artifact\" (line 234) and \"restates existing approved artifacts\" (lines 51-52).\n- \"Scope\" cites \"non-goals\" (line 223), but the listed inputs (lines 196-197) include no document that is said to contain them.\n\nAdd a short flow for (b). Say what happens to each concept-sourced field when there is no concept, and either persist the answers or allow them explicitly as a source.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:197-200"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The audience emphasis parameter is both specified and deferred",
+   "description": "Translation rules say \"Emphasis is a generation parameter\". Resolved Design Decisions says an emphasis parameter \"is added only if real use demonstrates the need\" (lines 330-331). A slice designer cannot tell whether `/sq:overview` takes an audience argument. Delete the sentence at line 239 if the deferral stands.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:238-239"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Index allocation and the \"current\" overview are undefined",
+   "description": "\"Draw from that range\" and \"remaining slots in the 900 band\" is not an algorithm. The 900 band already holds maintenance work (901-915), and `user/analysis/` holds review files numbered by slice index. A \"highest index plus one\" rule over either set gives wrong results. Specify something like \"lowest unused index from 940 across `user/analysis/`\", and what happens when none is left.\n\nTreating each run as an independent sample (lines 250-252) suits audits but not a client deliverable. Repeated runs leave several `analysis.overview` files with nothing marking the current one, so an outdated one can be sent. Update the existing overview for a topic in place, or define which one supersedes. Also say how the topic argument is passed.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:249-258"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "The ignore rule does not deliver a clean working tree",
+   "description": "Only `.trash-*/` is ignored. `intermediate/scan-result.json` is deliberately preserved (line 88), is not ignored, and is not in the list of tracked files. It will therefore sit as untracked output, or be committed by accident, against \"Leave the working tree clean\" (lines 49-50).\n\nDecide whether `intermediate/` is ignored or tracked, and check what else the plugin leaves in that directory.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:180-190"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "The metrology audit harness matches the new filenames",
+   "description": "`src/squadron/metrology/audit.py:56-59` finds audit output with `*-analysis.*.md`, and `find_audit_file` takes the newest match by modification time. A comprehension or overview document written into the same repo during an audit run could be picked up as the audit. It would probably fail as a missing findings block. This only happens with concurrent runs, but the shared directory creates the coupling.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:243-252"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "The client document carries the internal vocabulary it says never appears",
+   "description": "The rule says docType frontmatter \"never appear[s]\", but the overview file must have `docType: analysis` frontmatter to pass the gate. PDF or slide converters may render it as a title block or metadata. Say that the rule applies to the body and that conversion strips the frontmatter.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:230-231"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "The dependency on initiative 100 does not match the delivery plan",
+   "description": "The entry cites \"CLI command registration\", but both capabilities ship as markdown, with \"no installer, manifest, or CLI change\" (line 279). The real touchpoint for (b) is `sq install-commands`. `tests/cli/test_install_commands.py` also keeps an explicit list of expected command files, which will need `overview.md`.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:307"
+  }
+ ]
+}

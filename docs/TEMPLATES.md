@@ -53,7 +53,7 @@ prompt_builder: module.path.function_name
 
 # Optional
 model: string | null      # Default model for this template (e.g. opus, sonnet)
-                          # Overridden by CLI --model flag or config default_model
+                          # Overridden by CLI --model flag or config default_model (not for code)
 hooks: null | object      # SDK hook configuration (schema ready, not yet wired)
 ```
 

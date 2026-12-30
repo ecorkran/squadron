@@ -1,0 +1,548 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`step()` is specified twice, and the implementation version skips `post_tick()` on an empty world",
+      "description": "Lines 276-277 return before `engine.tick()`, and the `post_tick()` call at 287-288 sits after that return, so it never runs when there are no entities. This contradicts line 291 (\"`post_tick()` is called even when there are no entities\") and line 408. It also contradicts the first `step()` body at lines 176-191, which the design presents as the same method. An empty world is normal use: `config/no-populations.yaml` exists, and `tests/test_server.py:299-303` runs that path. Trail decay and other time-varying layers would stall on empty worlds. Fix: keep one body (the 176-191 form), delete the other, and add Test Cases lines: \"step() with zero entities calls `pre_tick` and `post_tick` and does not call `engine.tick`.\"",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:272-288",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Environment reaches forces through closures, not `engine.tick()`, departing from four documents",
+      "description": "The slice plan (line 27) says \"Pass environment context to `SimulationManager` and `engine.tick()`\". The parent architecture says \"Pass current entity state and environment context to the behavior engine\" (`project-documents/user/architecture/300-arch.worldserver-foundation.md:63`). The 100 architecture says the engine \"Receives the current agent state array, environmental context\u2026\" (`project-documents/user/architecture/100-arch.behavior-engine.md:64`). The 500 slice says the environment is \"passed to `engine.tick()` as environmental context\" (`project-documents/user/slices/500-slice.grid-infrastructure-and-world-coordinates.md:422`). This design captures the reference in constructor closures and says the `BulkForce` protocol is unchanged (line 216), without acknowledging any of these. Either add an optional environment argument to `tick()` (a change to the 100 engine contract) or state the departure and amend the plan and 300-arch.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:200-216",
+      "conflicts_with": "project-documents/user/architecture/300-slices.worldserver-foundation.md"
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Post-tick writes have no source, and `post_tick()` receives no arguments",
+      "description": "Lines 105, 190 and 288 call `post_tick()` with no arguments, yet line 196 says agent-originated writes \"apply after evaluation\", and the plan (line 27) assigns \"Handle post-tick environment writes\" to this slice. The 500 slice has the world server call `post_tick(trail_deposits, threat_mutations)` (`project-documents/user/slices/500-slice.grid-infrastructure-and-world-coordinates.md:87`). The consuming slices name different sources: 505 has threat mutations returned as part of the engine's tick output (`project-documents/user/architecture/500-slices.environment-layer.md:29`), and 506 has the server collect deposit requests after evaluation (`:31`). `engine.tick()` returns `None` today (`src/migratory/engine/tick.py:13-20`), and the design names no collection point. State where deposits and mutations are read between `engine.tick()` and `post_tick()` (they can be empty in this slice), or state that `post_tick` receives nothing until 505/506.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:105",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Plan-assigned configuration dropped: grid resolution and layer selection",
+      "description": "The plan's 304 entry (`project-documents/user/architecture/300-slices.worldserver-foundation.md:27`) requires \"Server-side environment configuration (seed, grid resolution, layer selection) in YAML.\" The design excludes grid resolution (line 48), defers layer selection (line 153), and hard-codes `layers={}` (lines 97, 303). Deferring plan-assigned scope needs an explicit decision. Either add a `layers` selection key (default empty) so the startup path reads selection from config, or record the plan change. Grid resolution can stay deferred once the plan says so.",
+      "file_ref": null,
+      "category": "scope",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:48",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Environment summary in client snapshots deferred, though the plan assigns it to 304",
+      "description": "The plan's 305 entry says \"Terrain summary in snapshots deferred to (304)\" (`project-documents/user/architecture/300-slices.worldserver-foundation.md:29`), and the 305 slice repeats it: \"Environment state in snapshots \u2014 slice 304\" (`project-documents/user/slices/305-slice.websocket-client-layer.md:52`). Line 47 defers it. With no layers the payload is empty, so defining an empty environment field in the snapshot is cheap. Otherwise the plan and 305 need amending together.",
+      "file_ref": null,
+      "category": "scope",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:47",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Environment-driven forces are assigned to two different slices",
+      "description": "Line 46 excludes \"Environment-aware behavioral forces \u2014 behavior engine initiative (100)\". The 303 slice excludes \"Environment-driven forces \u2014 slice 304\" (`project-documents/user/slices/303-slice.behavior-engine-integration.md:44`). The Value section (line 27) says this slice \"enables\" them. Choose one owner and update the other document.",
+      "file_ref": null,
+      "category": "ownership",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:46",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Agents can leave the world bounds; the design's bounds-sharing claim is false and the query failure is uncaught",
+      "description": "Line 113 says the environment's `bounds` is \"shared with entity manager,\" and line 409 treats the origin as the only boundary concern. Neither holds. `EntityManager` stores its own `WorldBoundsConfig` (`entities.py:27`) and never uses it. `integrate()` moves positions with no clamp (`src/migratory/engine/integration.py:36-44`). The architecture expects this: \"boundary-driven (entities leaving world bounds)\" (`300-arch.worldserver-foundation.md:88`). `Environment.query()` raises for the whole batch if any position is outside (`src/migratory/environment/container.py:49-56`; 500 slice line 333: \"No partial results, no clamping\"). The design's own force example queries all entity positions (line 211). `TickLoop.run()` has no exception handler (`src/migratory_server/tick.py:57-101`), so the first environment-aware force would terminate the process when an agent leaves the world. The design says nothing about this. Fix: state the boundary policy for agents (clamp, cull, or skip out-of-bounds in forces) and whether a tick may fail; add a Test Case line for an out-of-bounds agent.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "src/migratory_server/entities.py:27",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`step(tick_number)` breaks ten existing call sites, and the design says they pass unchanged",
+      "description": "The required `tick_number` makes each of `sm.step()` at lines 137, 156, 174, 196, 214, 234, 237, 267, 303 and 339 raise `TypeError`. The design says existing tests \"continue to work without modification\" (line 410) and that entity-movement tests \"pass unchanged\" (line 385), while line 407 calls the change breaking. The `None` default justified at line 220 as \"backward compatibility with existing tests\" is defeated by the same signature change. Fix: list the ten sites as required edits, and remove \"unchanged\" from lines 385 and 410.",
+      "file_ref": null,
+      "category": "existing-code",
+      "raw_category": null,
+      "location": "tests/test_simulation.py:137",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`SimulationConfig.environment` has no default, breaking three existing fixtures",
+      "description": "Line 244 declares `environment: EnvironmentConfig` with no default, but line 83 calls the field \"optional.\" `tests/test_server.py:44`, `:209` and `:328` construct `SimulationConfig(...)` without it, which raises `TypeError`. The implementation order (Development Approach, step 1) and Special Considerations don't mention them, so the suite is red after step 1. Fix: `environment: EnvironmentConfig = field(default_factory=EnvironmentConfig)`, which matches the \"optional\" wording, and name the fixtures in the order.",
+      "file_ref": null,
+      "category": "existing-code",
+      "raw_category": null,
+      "location": "tests/test_server.py:44",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Walkthrough step 2 cannot run as written",
+      "description": "Step 2 runs `config/default.yaml` and describes it as \"with environment section omitted,\" but line 80 modifies `default.yaml` to add the section (the sample at 136-137 is that section). The command is identical to step 1 and does not test the omitted case. No fixture without the section exists; `config/` has only `default.yaml`, `no-populations.yaml` and `invalid-population.yaml`. Fix: add `config/no-environment.yaml` (default minus the section) to Component Structure and this step, or move the omitted-section case to a config test.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:368-373",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Walkthrough step 1 hands a manual Ctrl+C to a person",
+      "description": "Line 364 says \"Then Ctrl+C after a moment,\" and the success criteria depend on it. The agent can run this check. `tests/test_main.py:69-74` already does it through `run_main_with_signal()`, which sends SIGINT and asserts exit code 0 and \"Shutdown complete.\" Name that harness as the command for this step.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:361-366",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Walkthrough step 3 has no observable outcome",
+      "description": "\"Expected: Server loads environment config with seed 12345\" names nothing observable. There is no log line, no exit status, and no return value, and the design logs no seed. Make it a config test that loads a YAML with `environment: {seed: 12345}` and asserts `cfg.simulation.environment.seed == 12345`, following the pattern in `tests/test_config.py`.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:375-382",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Overweight design: restated code, restated documents, and a dead illustration",
+      "description": "Cut or condense:\n- Lines 204-214: the `TerrainResistance` block, marked \"not built here.\" Replace with one sentence.\n- Lines 56-62: \"Interfaces Required\" restates the 500 and 303 APIs. Reference those documents.\n- Lines 176-191 and 272-288: the same `step()` appears twice (see the FAIL finding). Keep one.\n- Lines 23-27: the Value section restates the 300-arch tick cycle. One sentence is enough.\n- Lines 153 and 218-220: restate Excluded and the configuration section. Drop them.\n- Lines 293-322 restate the Architecture section (line 87) and Data Flow (lines 97-98, 107). The two `WorldBounds`/`SimulationManager` code blocks restate each other.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Two unused surfaces: the `environment` property and `_seasonal_parameter`",
+      "description": "The `environment` property (lines 268-270, justified at 216 and 329) has no production consumer, and the stated use cannot happen. `server.py` passes the forces list to `SimulationManager`'s constructor (`src/migratory_server/server.py:90`, `forces=[]`), so forces are built before the property exists, and the server already holds the local `environment` (line 303). `_seasonal_parameter` (line 119) is \"fixed at 0.0,\" yet `step()` takes a `seasonal_parameter` argument (lines 176, 272), so the seasonal value has two homes. Delete the property and the field, keep the `step()` argument as the one source, and name slice 308 as its supplier.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:268-270",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The parent architecture's tick-budget NFR is not restated",
+      "description": "The parent architecture sets a tick budget at \"target rates (20\u201360Hz)\" (`project-documents/user/architecture/300-arch.worldserver-foundation.md:78`). This slice adds two calls to every tick and states no target. Restate the NFR with a number, for example: \"with zero layers, a tick stays within the budget (50 ms at 20 Hz) and the two lifecycle calls add under 10 \u00b5s per tick.\" The specific bound is your choice; the point is that one exists.",
+      "file_ref": null,
+      "category": "nfr",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md#success-criteria",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Slice 304 is integrated before 507 is stable, against the 500 initiative document",
+      "description": "Line 44 defers 507 (Environment Specification) \"until layers exist.\" The 500 initiative doc says 507 \"must be stable before world server slice 304 integrates\" (`project-documents/user/architecture/500-slices.environment-layer.md:41`), and that the interface contract must be stable \"by the time 304 begins\" (line 38). The parent plan (`300-slices...md:44`) says 304 depends only on the 500 foundation. The sources disagree and the design picks one silently. Record the decision in Dependencies, and either amend the 500 doc or adjust this slice's sequencing to match.",
+      "file_ref": null,
+      "category": "ordering",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:44",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Frontmatter `interfaces` omits 504 and 507",
+      "description": "504 (Seasonal Interpretation) consumes the seasonal parameter this slice threads through `pre_tick` (`project-documents/user/architecture/500-slices.environment-layer.md:27,39`). It is missing from `interfaces` and from \"Provides to Other Slices\" (lines 327-333), and so is 507. Add both.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:7",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "\"Mid-season\" mislabels the default seasonal value",
+      "description": "`0.0` is the start of the season (`src/migratory/environment/container.py:70-86`, \"Normalized season in [0, 1]\"), not mid-season (0.5). Change the wording.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:198",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "No Test Cases section; config edge cases and tick ordering are unspecified",
+      "description": "The design decides several edge cases in prose: a non-dict `environment` (including a blank `environment:`), a non-int seed (bools, strings, floats), and an absent section giving seed 42. None is listed as a test case with an expected result. Config errors must be `ConfigError`, because `src/migratory_server/__main__.py:26-30` catches only that type and a `TypeError` or `ValueError` would print a traceback. The tick-ordering test also needs a method (a spy environment and a patched `tick`), which the design does not name.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md#technical-requirements",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The plan still says `environment.update()`; the design uses `pre_tick`/`post_tick`",
+      "description": "The design's naming is correct. The 500 slice says the alignment \"will be resolved when 304 is implemented\" (`project-documents/user/slices/500-slice.grid-infrastructure-and-world-coordinates.md:424`). The plan entry (`300-slices...md:27`) still says `update()`. Update the plan to the pre/post names and leave the design as it is.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:17",
+      "conflicts_with": "project-documents/user/architecture/300-slices.worldserver-foundation.md"
+    },
+    {
+      "severity": "PASS",
+      "title": "Code and API claims verified against the source",
+      "description": "Verified: `Environment(bounds, layers)` (`container.py:24-29`); `pre_tick(tick_number, seasonal_parameter)` (`container.py:70-72`); `post_tick()` with defaults (`container.py:88-92`); `WorldBounds` fields and validation (`bounds.py:19-32`); `EnvironmentQuery.zeros` (`query_result.py:43`); the exports in `environment/__init__.py`; `ClientManager.broadcast(state, tick_number, entity_count)` (`clients.py:71-73`); `BulkForce.__call__` as used by the illustrative code (`forces.py:37-43`); the \"Spawned 100 entities\" log (`server.py:83`, `default.yaml:23`); the quote from 303 (`303-slice...md:176`); and the 500 and 303 statuses as complete. The dependency direction (`migratory_server` imports `migratory`) is correct, and the tick-cycle claim matches the parent architecture (lines 59-66).",
+      "file_ref": null,
+      "category": "existing-code",
+      "raw_category": null,
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "`step()` is specified twice, and the implementation version skips `post_tick()` on an empty world",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:272-288",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "Environment reaches forces through closures, not `engine.tick()`, departing from four documents",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:200-216",
+      "location_verified": true,
+      "conflicts_with": "project-documents/user/architecture/300-slices.worldserver-foundation.md"
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "Post-tick writes have no source, and `post_tick()` receives no arguments",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:105",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "scope",
+      "raw_category": null,
+      "summary": "Plan-assigned configuration dropped: grid resolution and layer selection",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:48",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "scope",
+      "raw_category": null,
+      "summary": "Environment summary in client snapshots deferred, though the plan assigns it to 304",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:47",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "ownership",
+      "raw_category": null,
+      "summary": "Environment-driven forces are assigned to two different slices",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:46",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "Agents can leave the world bounds; the design's bounds-sharing claim is false and the query failure is uncaught",
+      "location": "src/migratory_server/entities.py:27",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "existing-code",
+      "raw_category": null,
+      "summary": "`step(tick_number)` breaks ten existing call sites, and the design says they pass unchanged",
+      "location": "tests/test_simulation.py:137",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "existing-code",
+      "raw_category": null,
+      "summary": "`SimulationConfig.environment` has no default, breaking three existing fixtures",
+      "location": "tests/test_server.py:44",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Walkthrough step 2 cannot run as written",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:368-373",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Walkthrough step 1 hands a manual Ctrl+C to a person",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:361-366",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Walkthrough step 3 has no observable outcome",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:375-382",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "Overweight design: restated code, restated documents, and a dead illustration",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "Two unused surfaces: the `environment` property and `_seasonal_parameter`",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:268-270",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "concern",
+      "category": "nfr",
+      "raw_category": null,
+      "summary": "The parent architecture's tick-budget NFR is not restated",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md#success-criteria",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "concern",
+      "category": "ordering",
+      "raw_category": null,
+      "summary": "Slice 304 is integrated before 507 is stable, against the 500 initiative document",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:44",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "note",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "Frontmatter `interfaces` omits 504 and 507",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:7",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "\"Mid-season\" mislabels the default seasonal value",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:198",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F019",
+      "severity": "note",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "No Test Cases section; config edge cases and tick ordering are unspecified",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md#technical-requirements",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F020",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The plan still says `environment.update()`; the design uses `pre_tick`/`post_tick`",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:17",
+      "location_verified": true,
+      "conflicts_with": "project-documents/user/architecture/300-slices.worldserver-foundation.md"
+    },
+    {
+      "id": "F021",
+      "severity": "pass",
+      "category": "existing-code",
+      "raw_category": null,
+      "summary": "Code and API claims verified against the source",
+      "location": "project-documents/user/slices/304-slice.environment-layer-integration.md",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "slice",
+  "input_files": {
+    "input": "project-documents/user/slices/304-slice.environment-layer-integration.md",
+    "against": "project-documents/user/architecture/300-slices.worldserver-foundation.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice"
+  },
+  "timestamp": "2026-12-22T23:42:52.007574",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 41,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/slices/304-slice.environment-layer-integration.md",
+      "chars": 19819,
+      "sha256": "28871ecb0563710cc24b56356a05250d64ef90160611c22020610528ec2e235d",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/architecture/300-slices.worldserver-foundation.md",
+      "chars": 9846,
+      "sha256": "ef8a217426923004132357be1756701a2bc5fc61eeefdafa25ca3dc8ecafc7da",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/migratory_server/simulation.py",
+    "src/migratory_server/config.py",
+    "src/migratory_server/server.py",
+    "src/migratory_server/tick.py",
+    "src/migratory/environment/container.py",
+    "src/migratory/environment/bounds.py",
+    "src/migratory/environment/layer.py",
+    "src/migratory/environment/__init__.py",
+    "src/migratory/environment/query_result.py",
+    "src/migratory_server/__main__.py",
+    "config/default.yaml",
+    "tests/test_simulation.py",
+    "tests/test_server.py",
+    "src/migratory/engine/integration.py",
+    "src/migratory/engine/tick.py",
+    "src/migratory_server/entities.py",
+    "project-documents/user/architecture/300-arch.worldserver-foundation.md",
+    "project-documents/user/slices/303-slice.behavior-engine-integration.md",
+    "project-documents/user/slices/500-slice.grid-infrastructure-and-world-coordinates.md",
+    "project-documents/user/architecture/500-slices.environment-layer.md",
+    "src/migratory_server/clients.py",
+    "tests/test_main.py"
+  ],
+  "searches": [
+    "list_files src/migratory_server/**/*.py in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice",
+    "list_files src/migratory/environment/**/*.py in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice",
+    "list_files tests/**/*.py in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice",
+    "list_files config/*.yaml in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice",
+    "grep \\.step\\(|SimulationConfig\\(|SimulationManager\\(|build_world_bounds|EnvironmentConfig|environment in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice",
+    "grep \\.step\\(|SimulationConfig\\(|SimulationManager\\(|build_world_bounds|EnvironmentConfig|Environment\\(|sim\\.step|tick_body|post_tick|pre_tick in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice",
+    "grep clip|clamp|world_bounds|bounds|wrap|def tick in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice/src",
+    "grep default\\.yaml|config\\.load|SimulationConfig|simulation\\.|environment|dataclasses|fields\\( in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice/tests",
+    "list_files project-documents/user/**/*.md in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice",
+    "grep environment|environmental|out-of-bounds|out of bounds|outside|pre_tick|post_tick|update\\(|304|seed|grid resolution|resolution in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice/project-documents/user/architecture",
+    "grep 304|pre_tick|post_tick|out.of.bounds|environment context|environmental context|seed|resolution in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice/project-documents/user/slices",
+    "grep bounds|boundary|edge|leave|exit|wrap|clamp|reflect in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice/project-documents/user/architecture/500-arch.environment-layer.md",
+    "grep tick\\(|environment|environmental in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice/project-documents/user/architecture/100-arch.behavior-engine.md",
+    "grep ^\\s*(\\d+\\.|-|\\|)?\\s*.*\\b50[1-7]\\b.*|^status:|^dateUpdated: in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice/project-documents/user/architecture/500-slices.environment-layer.md",
+    "grep ^status:|environment-driven|Environment-driven|environment-aware|Environment-aware in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice/project-documents/user",
+    "grep def broadcast|def handle_connection|def make_snapshot_builder in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice/src/migratory_server/clients.py",
+    "list_files **/CHANGELOG* in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice",
+    "grep class BulkForce|def __call__|Protocol in /Users/manta/.config/squadron/reading-20261122/wt/migratory-304-slice/src/migratory/engine/forces.py"
+  ],
+  "sections_in_document": 32,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 21,
+    "in_fences": 0,
+    "in_section": 21,
+    "surviving": 21
+  },
+  "effort": "xhigh",
+  "profile": "sdk",
+  "turns": 42,
+  "prompt_tokens": 1407078,
+  "cached_tokens": 1267938,
+  "cache_write_tokens": 139106,
+  "completion_tokens": 98269,
+  "reasoning_tokens": null,
+  "duration_seconds": 401.8039516659919,
+  "cost_usd": 0.31288984,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,40 @@
+{
+ "case": "ClickHouse-ClickHouse-80345",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed at `arrayFirstLastIndex.cpp:166`: `documentation_last` is never passed in, so anyone querying `system.functions` or generated docs gets no documentation or version for `arrayLastIndex`. Pass it in and remove the name from both `02415` reference files; query behaviour is unaffected."
+  ],
+  "1": [
+   "FIX",
+   "`syntax_sum` at `arrayAggregation.cpp:498` reads `arrayMax(...)`, so users looking up `arraySum` in `system.functions` or the generated docs are told to call a different function."
+  ],
+  "2": [
+   "FIX",
+   "The `arrayMax` returned-value text says \"minimum element of the lambda results\", which gives anyone reading its documentation the opposite of what the function does."
+  ],
+  "3": [
+   "FIX",
+   "The \"No match\" example registered for `arrayLast` runs `arrayFirst`, so the published `arrayLast` documentation shows the wrong function."
+  ],
+  "4": [
+   "FIX",
+   "`ArraySplitImpl::needExpression()` returns `true`, but the `arrayReverseSplit` documentation calls the lambda \"Optional\", so a user who follows it and omits the lambda gets an error."
+  ],
+  "5": [
+   "FIX",
+   "The changelogs confirm `arrayFirstOrNull` and `arrayLastOrNull` arrived in 22.4, `arrayLast` and `arrayLastIndex` in 22.1, and `arrayProduct` in 21.6, so the documented versions mislead users checking availability. Correct those five; the `arraySum` version is not established as wrong by any evidence found."
+  ]
+ },
+ "cost_usd": 0.0995784,
+ "raw_output": "F1: FIX \u2014 Confirmed at `arrayFirstLastIndex.cpp:166`: `documentation_last` is never passed in, so anyone querying `system.functions` or generated docs gets no documentation or version for `arrayLastIndex`. Pass it in and remove the name from both `02415` reference files; query behaviour is unaffected.\nF2: FIX \u2014 `syntax_sum` at `arrayAggregation.cpp:498` reads `arrayMax(...)`, so users looking up `arraySum` in `system.functions` or the generated docs are told to call a different function.\nF3: FIX \u2014 The `arrayMax` returned-value text says \"minimum element of the lambda results\", which gives anyone reading its documentation the opposite of what the function does.\nF4: FIX \u2014 The \"No match\" example registered for `arrayLast` runs `arrayFirst`, so the published `arrayLast` documentation shows the wrong function.\nF5: FIX \u2014 `ArraySplitImpl::needExpression()` returns `true`, but the `arrayReverseSplit` documentation calls the lambda \"Optional\", so a user who follows it and omits the lambda gets an error.\nF6: FIX \u2014 The changelogs confirm `arrayFirstOrNull` and `arrayLastOrNull` arrived in 22.4, `arrayLast` and `arrayLastIndex` in 22.1, and `arrayProduct` in 21.6, so the documented versions mislead users checking availability. Correct those five; the `arraySum` version is not established as wrong by any evidence found."
+}

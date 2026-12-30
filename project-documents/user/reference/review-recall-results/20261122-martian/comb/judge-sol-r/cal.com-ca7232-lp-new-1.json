@@ -1,0 +1,63 @@
+{
+ "case": "cal.com-ca7232",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "A single SendGrid rejection aborts the cron\u2019s cancellation loop before queued deletes run, leaving later reminders live."
+  ],
+  "F2": [
+   "KEEP",
+   "The callers do not await reminder writes, so requests can finish before the writes commit and SMS deletes can race the step cascade."
+  ],
+  "F3": [
+   "KEEP",
+   "The outer catch cannot observe cancellation failures because the helper promises are neither awaited nor propagated."
+  ],
+  "F4": [
+   "DROP",
+   "The flag controls when SendGrid is called, while parent deletion handles row cleanup on the immediate paths; the naming difference is not a separate behavior defect."
+  ],
+  "F5": [
+   "KEEP",
+   "The changed value imports contain type-only identifiers that trigger the configured ESLint error."
+  ],
+  "F6": [
+   "DROP",
+   "The immediate callers delete the parent workflow, step, or original booking, which cascades to the reminder rows."
+  ],
+  "F7": [
+   "DROP",
+   "The sender-ID input renders in a separate block outside the phone-number condition."
+  ],
+  "F8": [
+   "DROP",
+   "The disabled-event query explicitly filters by booking owner, and the other paths select reminders through a workflow owned by the caller."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  4,
+  8,
+  9,
+  10,
+  11,
+  12
+ ],
+ "cost_usd": 0.159493
+}

@@ -1,0 +1,503 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Current State says review findings are never ingested, but a gating screen already matches on their category",
+      "description": "Line 65 says review findings \"are never ingested or counted anywhere\" and that `category` is \"a free string the model chooses.\" Both are wrong for the current code. `src/squadron/pipeline/actions/findings_addressed/screens.py:116-130` builds a `(location, category)` key from prior- and fresh-round review findings. `screen_exact_match` (lines 133-161) uses that key to decide which prior findings are \"unaddressed,\" and the screen result carries a `leg_verdict` (line 105). `src/squadron/review/addressed/models.py:121-122` reads `category` from review-file findings. A review-finding category therefore already influences a gate outcome, and the document does not mention it.\n\nThis matters for the proposed design. Lines 73 and 91 change how categories are produced, which changes the value of the field the screen keys on. The set of matches changes in both directions. Screens.py:119-122 already records that a false match traps the loop, so this contradicts \"Measure, never gate\" (line 45) without the document noticing.\n\nAlso, `src/squadron/review/builders/code.py` contains no category instruction. The field is populated only when the model volunteers a `category:` tag, so the model is not choosing a category in code review.\n\nFix: correct Current State and list `findings_addressed` as a consumer. Decide explicitly whether the raw category stays the gate key, with the normalized value stored beside it. Keeping the gate on the raw value until that decision is made is the safer default.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:65",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Measuring a historical commit has no defined mechanism, and the no-modification invariant cannot hold for the tools named",
+      "description": "The record \"measures a commit\" (line 49), and the snapshot \"runs the deterministic tools\" without modifying the repository (line 71). The document never says how a commit that is not checked out gets measured.\n- `git worktree add` writes worktree metadata into the repository's `.git`, which modifies the measured repository.\n- Checking the commit out in place dirties the tree and violates line 49.\n- `git archive <sha>` into a temporary directory reads only git objects and leaves the repository untouched. It is the only option that meets the invariant, and the document should choose it or state the trade-off.\n\nEven with an export, tools write caches into the tree they run against: ruff's `.ruff_cache`, pytest's `.pytest_cache`, and coverage's `.coverage`. The next snapshot then sees a dirty tree, and the dirty rule on line 49 refuses it or marks it. Tool caches have to live outside the measured tree.\n\nThe scope of a snapshot is also undefined. The slice before/after (line 75) needs the fork commit. The over-time reports (line 106) need many historical commits, and the document gives no sampling policy (every commit, merges only, weekly). The cost of per-commit tool runs on a large brownfield history is not estimated.\n\nThe baseline command has the same problem. It runs the audit, which writes `analysis/940-analysis.*.md` into the target repository. The 323 harness handles this with an artifact-specific exemption (`src/squadron/metrology/audit.py:295`, applied at line 381). Lines 41 and 71 are both false for the baseline as composed.\n\nFix: choose the export mechanism, move tool caches out of the tree, define a general dirty rule instead of per-artifact exemptions, state the sampling policy for trend snapshots, and state the order of steps inside the baseline command.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:71",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The determinism promise excludes coverage and environment-sensitive counts, and the document skips the noise-floor step it requires elsewhere",
+      "description": "Line 33 promises that every snapshot metric gives the same value on the same commit with the same tool versions. Line 75 says deterministic numbers \"need none\" [a noise floor]. Two of the metrics break this.\n- Coverage (line 87) depends on test timing, flaky tests, test order, and environment, so it is not deterministic.\n- Type-error counts depend on the third-party packages installed in the active environment. The same commit in a different virtualenv gives a different pyright count. Line 59 records tool versions but no environment identity such as interpreter version, lockfile hash, or installed package set.\n\nVariance-before-baseline is the 320 discipline (320 architecture, \"Variance, then baseline, then intervention\"). The snapshot sits outside it without a check.\n\nFix: add environment identity to the snapshot identity, add a determinism self-check to the keystone (run twice, compare), and move coverage into a separately floored class or drop it from the deterministic set.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:33",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Non-zero exit codes are not handled, and static tools have no timeout or failure table",
+      "description": "Line 51 says an unmeasurable metric is recorded as absent with a reason. Ruff and pyright exit non-zero when they find violations or type errors, and CI relies on that (`.github/workflows/ci.yml:34-36`). An adapter that maps non-zero exit to \"failed\" writes a real count as absent. One that maps zero to success hides a crash. The rule has to say that counts come from machine-readable tool output and that a metric is absent only on crash, timeout, or unparseable output.\n\nNo timeout or resource cap is defined for static tools on large repositories. 323 gives the audit an `audit_timeout_s` cap (default 3600) and a failure table with a signal per mode (323 lines 286-295). The snapshot gets neither. Line 95 says a failed snapshot is \"logged and recorded as absent,\" but gives no record shape or error path inside a pipeline step. The pipeline action itself is unspecified: its registration, its step type, and what it reports to the executor on failure.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:51",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The adapter contract is the central extension point and is never written, and the language-agnostic promise conflicts with the parent plan",
+      "description": "Line 39 says \"Metrics are defined independently of language.\" Line 83 concedes that analyzers compute cyclomatic complexity differently and that the contract \"has to define each metric well enough.\" The document never writes that contract. It gives no metric definitions (what counts as a decision point, what a function unit is, how lines are counted), no adapter output schema, no rule for choosing adapters in a polyglot repository, no registration mechanism, and no conformance test. Squadron already has registries to follow: `register_action` (300 architecture, Current State) and the provider registry (100 architecture, Agent Provider Layer). The keystone is told to \"prove the contract\" (line 103), but the contract is what the keystone has to produce.\n\nThe parent plan (entry 14) says \"Tools must be language-agnostic,\" while line 83 allows per-language tools. One of the two has to change. As a data point, lizard is a pip-installable, multi-language cyclomatic analyzer that fits a uv-managed project, while radon is Python-only. Their counting rules differ, and that difference is exactly what the contract has to settle with fixtures.",
+      "file_ref": null,
+      "category": "abstraction",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:83",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Record granularity contradicts itself: one record per commit, but language is part of the comparability key",
+      "description": "Line 71 says the snapshot selects an adapter \"for each language present\" and \"writes one snapshot record per commit.\" Line 37 says a snapshot identifies its \"language,\" which is what makes two snapshots comparable. A polyglot repository, such as the document's own examples on line 83 (Python with GPU kernels, TypeScript), produces one record that holds several languages' numbers, and that record has no language key. When a commit adds a TypeScript package, the comparability check cannot tell whether the language mix changed. The rule that cross-language comparisons \"have to be labelled\" (line 83) cannot be enforced from a record that is not partitioned by language.\n\nFix: key records on (project, commit, language), and make the repository-level view a set of records rather than a merged one. Alternatively, state that the comparability key includes the language set and explain why that remains comparable.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:71",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The per-slice before/after measures the target's drift as well as the slice's own change",
+      "description": "Line 75 defines a slice's before/after as \"the snapshot at its fork point against the snapshot at its merge,\" and line 93 defines the range as \"fork point to merge commit.\" Between those points the target keeps moving. Other slices merge, and fix commits \"land directly on the target\" (line 93; CLAUDE.md's Fixes section). The delta therefore includes everything that landed during the slice's life, and the document reports it as the slice's measured effect. Line 93 acknowledges only that fix commits are unattributable. It does not say they confound the headline delta.\n\nThe fork point is also not a fixed fact. Under CLAUDE.md's integration-branch rules (lines 97-116), the target is per-checkout configuration (`git.integration_branch`), not whichever branch is checked out. The document does not say the target is read from that config.\n\nFix: compare the merge commit with its first parent, which is the target as it was just before the merge, to isolate the slice's own change. Report fork-to-target drift as a separate term, and read the target from cf config.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:75",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Review categorization is framed as a template edit, but no code-review prompt asks for categories and the vocabulary does not fit most review templates",
+      "description": "Line 91 treats write-time categorization as a template change. In fact:\n- `src/squadron/review/builders/code.py` has no category instruction. The parser reads a `category:` tag only when the model writes one (`src/squadron/review/parsers.py:116`, `:825`). Persistence then writes the literal `uncategorized` (`src/squadron/review/models.py:401`). So the change is a prompt change to the code builder, and it alters every code review.\n- The only category placeholder in the shipped templates is `src/squadron/data/templates/arch.yaml:117` (`category: {category-tag}`, with no list). The feasibility and completeness questions in that template (`arch.yaml:31-32` and nearby) have no natural home among the ten code-quality dimensions. Those findings would collapse into `other`, so the \"one vocabulary\" goal (line 35) holds only for code review.\n- Non-goal line 113 says to report a vocabulary that does not fit. The document never tests fit, although the existing review files are available to test against.\n- The handling of missing categories is undecided. \"other as the honest fallback\" (line 73) conflicts with the existing `uncategorized` sentinel and with \"absent is not zero\" (line 51). `other` and \"no category\" are different states.\n\nFix: scope write-time categorization to code review, measure fit on existing review files before changing the prompt, and decide how a missing category is represented.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:91",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The category vocabulary's home is in metrology, so the review subsystem would depend upward on it",
+      "description": "Line 55 maps review categories onto `AuditCategory`, and line 91 places a third copy in the review templates, kept in sync by a test. `AuditCategory` is defined in `src/squadron/metrology/models.py:119`. The review system produces findings, so under this design its output contract would be defined by the measurement module that consumes it. The layering runs the wrong way. The reverse edge already exists: `src/squadron/pipeline/actions/dispatch.py:27` imports `squadron.metrology.preemption`, so pipeline actions reach into metrology with no stated rule.\n\nFix: move the vocabulary to a neutral module that both review and metrology import, and state the import-direction rule.",
+      "file_ref": null,
+      "category": "dependencies",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:55",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Review files are already read in at least four places, and the document adds a fifth reader and a fourth record representation",
+      "description": "Review files are already parsed in several places:\n- `src/squadron/metrology/identity.py:163` (`read_review_frontmatter`), used by capture, discovery, graduation, and report.\n- `src/squadron/review/addressed/models.py`, with its own `FindingRecord` and `_as_str`/`_as_severity` normalization (lines 61-146).\n- `src/squadron/review/parsers.py:116,546,825`, tag extraction including `_TAG_FUSION_RE` for tags fused to prose.\n- `src/squadron/documents/frontmatter.py`, which says it is modeled on the identity reader.\n\nLine 105 adds ingest without naming any of these, and proposes a metrology `review_finding` record alongside `ReviewFinding` and `FindingRecord`. Read-side mapping of historical reviews will meet the fused-tag format that the parser already special-cases, and the document does not mention it. `identity.py` is also an identity module that hosts review frontmatter parsing and finding-content hashing (lines 163, 195-220).\n\nFix: name one reader for ingest and reuse the existing normalization. Decide whether a metrology record is needed at all, or whether reports can read review files directly.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:105",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Ingest has no idempotency key, and the commit it attributes findings to can describe the wrong tree",
+      "description": "Line 73 says an ingest step \"reads review files into the store as normalized finding records.\" Nothing defines the record key, so re-running ingest duplicates every finding. The store is one JSON file per record (`src/squadron/metrology/models.py:262`), and the document specifies no upsert. Commit attribution is \"where known\" (line 73) with no source named.\n\nReview frontmatter does carry `reviewedSha`, which `resolve_reviewed_sha` stamps (`src/squadron/review/persistence.py:172-205`). That function omits the key when git fails, which is correct. It does not check for a dirty worktree, though. A review of uncommitted changes is stamped with HEAD, which is the silent misattribution that line 49 forbids.\n\nFix: key findings on (review-file content hash, finding index). Attribute a finding to a commit only when the tree was clean, or record a dirty marker. State how reviews without `reviewedSha` are handled, which should be project-level only.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:73",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The store reads every file on each list call, and this design adds high-cardinality records to it",
+      "description": "Line 114 says \"No new store. Everything lands in 320's metrology store.\" The store lists with `sorted(self._store_dir.glob(\"*.json\"))` (`src/squadron/metrology/store.py:183`) and reads each file on every list call. Slice 321 kept that design on purpose, for \"a handful of human spot-checks,\" with an explicit trip-wire: move to SQLite when a single report's load becomes noticeably slow (`321-slice.agreement-dispersion-reporting.md:134-136`).\n\nThis design adds one record per commit per project and one record per ingested review finding. That is a different volume class. The document does not estimate records per year, does not say whether snapshots are per commit or sampled (see the trend point above), does not define retention, and does not say whether the 321 trip-wire is evaluated.\n\nFix: estimate volume and set a sampling policy. Then either adopt the trip-wire now or state explicitly that the 321 condition is not met.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:114",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The record envelope encodes a tagged union as nullable fields, and nothing enforces that exactly one payload is set",
+      "description": "Line 47 extends `MetrologyRecord` \"the way 322, 323 and 177 did.\" The class (`src/squadron/metrology/models.py:261-279`) now has six optional payload fields, and nothing in the class ties `record_type` to one populated payload. A record with `record_type=\"audit_finding\"` and no `audit_run` validates, and the store skips mismatches with a warning rather than failing (323, the tolerant-scan convention). This design adds two more payloads (snapshot and review finding). The document treats the pattern as settled rather than noting that it is a tagged union encoded as nullable fields.\n\nFix: add a model validator that requires exactly the payload named by `record_type`. A validator rejects malformed records without migrating valid ones, and `schema_version` does not move. Alternatively, choose a discriminated union and state the decision.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:47",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "\"Limits come from the project's own config\" names no config, and squadron declares none, so the keystone cannot exercise the length check",
+      "description": "Line 53 says limits are \"declared in its own config.\" Line 67 says the limits exist only as prose in CLAUDE.md and the review rules, and no tool reads them. The document names no file, key, or schema, and does not say where a brownfield project would declare them (a linter config, squadron config, or a new file). The keystone (line 103) is to prove the snapshot \"against squadron itself.\" Squadron declares no machine-readable limits, so the length check reports \"no limits set\" and the headline check is never exercised.\n\nThe counting rule is also undefined. CLAUDE.md line 26 says \"~50 lines (excluding whitespace)\" and says nothing about comments, docstrings, or physical versus logical lines. The snapshot has to record whichever rule it uses.\n\nFix: define the declaration location and schema, add squadron's own declaration to the keystone, and define the counting rule as part of the metric contract.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:53",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Coverage and dependency installation execute untrusted code in the user's environment, and the decision is deferred to a later slice",
+      "description": "Line 87 defers \"whether the snapshot ever installs or runs project dependencies\" as \"a slice decision with real security and environment cost.\" That choice determines whether the baseline command (lines 25 and 107) can work \"without editing the project's config files or code\" (line 41). Running a brownfield repository's test suite or install scripts executes its code.\n\nThe inherited environment is a concrete hazard. CLAUDE.md line 20 says tests \"never read the production database URL variable.\" A snapshot launched from the user's shell passes that environment to the target project's tests unless it is scrubbed. The document already names `trading-data` (timescaledb) as a database-heavy candidate in 323.\n\nFix: keep coverage and installs out of the keystone and the baseline until the decision is made. When it is made, run them with a scrubbed environment and an explicit opt-in flag, and record in the snapshot identity that tests ran and with what environment.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:87",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The noise floor the document claims for review counts does not exist",
+      "description": "Line 75 says \"LLM-sourced numbers are shown against their noise floor,\" and line 106 puts \"noise-floor display for LLM sources\" in the rollup slice. Review finding counts have no floor. 323 measures audit variance per project at a pinned commit (323 Decision 6), 320 measures judge dispersion, and nothing in 400 defines a review variance series. The report would show review counts with nothing to measure them against. Under the 320 rule \"Variance, then baseline, then intervention,\" a before/after on review counts is not credible.\n\nThe audit floor is also a per-project, per-commit figure, and line 75 applies it to per-slice deltas at other commits without saying that is valid.\n\nFix: report review counts as \"no floor measured,\" the convention 323 already uses, or define a review variance series. State the commit scope of an audit floor whenever it is used for a slice delta.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:106",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The \"one command\" adoption baseline is a new surface and cannot reach 440 without a change to 440's contract",
+      "description": "Line 77 says \"CF offers this at handoff through 440's capability probe,\" and line 107 says the baseline is \"consumable by 440's capability probe.\" The plan's 440(b) defines the probe's fields: sq installed, analysis skill installed, understand-anything plugin present, and graph present with its staleness. It has no baseline field. The plan says probe field names are a cross-repository contract that CF tests and that must be agreed before the probe is built, and that CF reads only the probe (plan entry 16, 440(b) and 440 Dependencies). So 400 has no defined path to CF. The document also does not say who adds the field.\n\nFix: add a baseline-status field to 440's probe as an explicit cross-repository change with an owner, agreed before 400's baseline slice starts.",
+      "file_ref": null,
+      "category": "dependencies",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:77",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The document's dependency list omits 323, which owns the audit harness, floor, category enum, and sync test it reuses",
+      "description": "Line 27 says \"the store, record envelope, project identity, audit harness and noise-floor method are 320's.\" The audit harness (`squadron.metrology.audit`), the noise floor (`audit_variance.py`), `AuditCategory`, and the category sync test are all 323's work (323 lines 41-47 and 256). The frontmatter lists `dependencies: [100, 320]` (line 8). The slice-level dependency on 323 is hidden behind the initiative reference, so both the scheduling and the reuse contract are invisible.\n\nFix: list 323 explicitly in the frontmatter and name the 323 artifacts this component consumes.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:8",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Exclusion defaults are \"each language's usual conventions,\" which is the silent default CLAUDE.md prohibits",
+      "description": "Line 89 takes exclusions from \"project config plus each language's usual conventions.\" Built-in per-language exclusion sets are magic defaults. CLAUDE.md line 17 says \"Never use silent fallback values,\" and line 32 says \"Do not hard-code magic defaults... centralized at the config level.\" Recording the effective set on the snapshot, as line 89 does, is necessary but does not meet the rule, because the default is still hard-coded per language.\n\nFix: put the default exclusion sets in one named, versioned configuration structure, and include its version in the snapshot identity.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:89",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Overweight for the keystone, with a duplicated baseline surface; the cuts are named",
+      "description": "The scope includes four capabilities, five slices, two new record types, per-language adapters, two rule sets, coverage, read-side mapping, a third copy of a vocabulary, a pipeline action at fork and merge, a three-source rollup, and a new baseline command. The keystone (line 103) is the snapshot plus Python. Cut or defer:\n- **Coverage**, entirely, from the keystone and the baseline. The document already calls it optional, and it carries the security and determinism problems above.\n- **The reference rule set.** Use the project's configured rules. Add the second rule set when a cross-project comparison needs it. Line 85 already says the two numbers differ.\n- **Read-side mapping of historical reviews.** The document prefers write-time categorization (line 91), so start there.\n- **The third vocabulary copy and review normalization**, until 420 needs them. 420 is not started and is the only named consumer of normalized review findings.\n- **The pipeline action at fork and merge.** On-demand CLI runs at the fork and merge commits give the same before/after without adding a failure mode to every pipeline run.\n- **The separate \"one command\" baseline.** 323 already specifies `sq metrology audit run`, `audit variance`, and `report baseline` (323 lines 333-346). Define the baseline as a documented sequence over those commands, unless a distinct command is justified.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:103-107",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Current State says review findings are never ingested, but a gating screen already matches on their category",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:65",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Measuring a historical commit has no defined mechanism, and the no-modification invariant cannot hold for the tools named",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:71",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The determinism promise excludes coverage and environment-sensitive counts, and the document skips the noise-floor step it requires elsewhere",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:33",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Non-zero exit codes are not handled, and static tools have no timeout or failure table",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:51",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "abstraction",
+      "raw_category": null,
+      "summary": "The adapter contract is the central extension point and is never written, and the language-agnostic promise conflicts with the parent plan",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:83",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Record granularity contradicts itself: one record per commit, but language is part of the comparability key",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:71",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "The per-slice before/after measures the target's drift as well as the slice's own change",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:75",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Review categorization is framed as a template edit, but no code-review prompt asks for categories and the vocabulary does not fit most review templates",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:91",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "dependencies",
+      "raw_category": null,
+      "summary": "The category vocabulary's home is in metrology, so the review subsystem would depend upward on it",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:55",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "Review files are already read in at least four places, and the document adds a fifth reader and a fourth record representation",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:105",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Ingest has no idempotency key, and the commit it attributes findings to can describe the wrong tree",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:73",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "The store reads every file on each list call, and this design adds high-cardinality records to it",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:114",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "The record envelope encodes a tagged union as nullable fields, and nothing enforces that exactly one payload is set",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:47",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "\"Limits come from the project's own config\" names no config, and squadron declares none, so the keystone cannot exercise the length check",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:53",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Coverage and dependency installation execute untrusted code in the user's environment, and the decision is deferred to a later slice",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:87",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The noise floor the document claims for review counts does not exist",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:106",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "concern",
+      "category": "dependencies",
+      "raw_category": null,
+      "summary": "The \"one command\" adoption baseline is a new surface and cannot reach 440 without a change to 440's contract",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:77",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The document's dependency list omits 323, which owns the audit harness, floor, category enum, and sync test it reuses",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:8",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F019",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Exclusion defaults are \"each language's usual conventions,\" which is the silent default CLAUDE.md prohibits",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:89",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F020",
+      "severity": "concern",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "Overweight for the keystone, with a duplicated baseline surface; the cuts are named",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:103-107",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "arch",
+  "input_files": {
+    "input": "project-documents/user/architecture/400-arch.code-quality-measurement.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-400-arch"
+  },
+  "timestamp": "2026-12-22T22:51:45.472259",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 23,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/architecture/400-arch.code-quality-measurement.md",
+      "chars": 14924,
+      "sha256": "85d7b87292a569e49a68411abde6d7174f520e73c2db160aa55953c5e0f8d278",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md",
+    "project-documents/user/slices/323-slice.tech-debt-audit-baseline-harness.md",
+    "project-documents/user/architecture/300-arch.eval-actions-llm-as-judge-scoring.md",
+    "project-documents/user/architecture/100-arch.orchestration-v2.md",
+    "project-documents/user/project-guides/001-initiative-plan.squadron.md",
+    "CLAUDE.md",
+    "src/squadron/metrology/models.py",
+    ".github/workflows/ci.yml",
+    "src/squadron/pipeline/actions/findings_addressed/screens.py",
+    "project-documents/user/slices/321-slice.agreement-dispersion-reporting.md"
+  ],
+  "searches": [
+    "grep RECORD_TYPE_|class MetrologyRecord|class ProjectId|class ReviewFinding|category|class AuditCategory in /Users/manta/.config/squadron/reading-20261122/wt/squadron-400-arch/src/squadron",
+    "grep ^#+ |^\\| |^\\s*[0-9]+\\. \\*\\*|category in /Users/manta/.config/squadron/reading-20261122/wt/squadron-400-arch/commands/analysis/tech-debt-audit.md",
+    "list_files **/*.{yml,yaml,toml} in /Users/manta/.config/squadron/reading-20261122/wt/squadron-400-arch/.github",
+    "grep category|severity|class ReviewFinding|class ReviewResult in /Users/manta/.config/squadron/reading-20261122/wt/squadron-400-arch/src/squadron/review",
+    "grep category in /Users/manta/.config/squadron/reading-20261122/wt/squadron-400-arch/src/squadron/data",
+    "grep read_review_frontmatter|_is_audit_artifact|def derive_project_id in /Users/manta/.config/squadron/reading-20261122/wt/squadron-400-arch/src/squadron",
+    "grep glob\\(|iterdir\\(|rglob|os\\.scandir|radon|lizard|jscpd|complexity|pyright --outputjson|ruff.*--output-format in /Users/manta/.config/squadron/reading-20261122/wt/squadron-400-arch/src/squadron",
+    "grep trip-wire|tripwire|trip wire|SQLite in /Users/manta/.config/squadron/reading-20261122/wt/squadron-400-arch/project-documents/user",
+    "grep category|uncategorized in /Users/manta/.config/squadron/reading-20261122/wt/squadron-400-arch/src/squadron/review/builders",
+    "grep from squadron\\.metrology|MetrologyStore\\(|\\.write_(sample|audit_run|graduation) in /Users/manta/.config/squadron/reading-20261122/wt/squadron-400-arch/src/squadron/pipeline",
+    "grep commit|sha|head in /Users/manta/.config/squadron/reading-20261122/wt/squadron-400-arch/src/squadron/review/persistence.py",
+    "grep category in /Users/manta/.config/squadron/reading-20261122/wt/squadron-400-arch/src/squadron/review/templates",
+    "grep disjoint|PASS.*NOTE.*CONCERN.*FAIL.*critical|severity.*vocabular in /Users/manta/.config/squadron/reading-20261122/wt/squadron-400-arch/tests"
+  ],
+  "sections_in_document": 9,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 20,
+    "in_fences": 0,
+    "in_section": 20,
+    "surviving": 20
+  },
+  "effort": "xhigh",
+  "profile": "sdk",
+  "turns": 24,
+  "prompt_tokens": 790718,
+  "cached_tokens": 659847,
+  "cache_write_tokens": 130855,
+  "completion_tokens": 86150,
+  "reasoning_tokens": null,
+  "duration_seconds": 362.5011040000245,
+  "cost_usd": 0.27040033,
+  "cost_basis": "provider"
+}

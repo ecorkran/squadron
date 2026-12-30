@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-462-review.code.md",
+  "review_sha256": "0031325de5db4104b0bd481650c9ab66e96a36e1760bc983791b9a00c959d5d5",
+  "reviewed_sha": "59960e753c9fdbe18c70e765a3d8f281b2a7a185",
+  "judged_at": "2026-12-29T23:17:24Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 9,
+    "prompt_tokens": 101638,
+    "cached_tokens": 60209,
+    "cache_write_tokens": 41423,
+    "completion_tokens": 2620,
+    "reasoning_tokens": null,
+    "duration_seconds": 19.123760625021532,
+    "cost_usd": 0.19860319999999998,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "This holds when a tasks loop's resolve dispatch edits only the slice design, when an agent commits the DEVLOG or plan entry separately, or when a producer-only phase commit holds only those files. Planning `commit_each_iteration` loops then stay uncollapsed with a misleading warning (no data is lost); any fix must still refuse a by-hand plan or DEVLOG commit (#375), and at minimum should correct the false docstring claim."
+    }
+  ]
+}

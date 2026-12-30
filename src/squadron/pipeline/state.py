@@ -12,9 +12,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
-import os
 import re
-import socket
 import uuid
 from collections.abc import Callable, Collection
 from datetime import UTC, datetime
@@ -24,8 +22,14 @@ from typing import TYPE_CHECKING, cast
 
 from pydantic import BaseModel, ValidationError
 
+from squadron.pipeline.control_params import RUN_FIRST_HEAD
+from squadron.pipeline.convergence import ComparedReview, NotConvergingPause
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
+from squadron.pipeline.loop_ledger import LoopCommitLedger
 from squadron.pipeline.models import ActionResult, prior_output_key
+from squadron.pipeline.owned_record import RUNNING_STATUS, OwnedRecord, RecordKind, RunOwner
+from squadron.pipeline.run_claim import RunLiveError, claim_lock
+from squadron.pipeline.run_log import remove_run_log, remove_stray_logs
 
 if TYPE_CHECKING:
     from squadron.pipeline.models import PipelineDefinition
@@ -52,10 +56,6 @@ _SUPPORTED_SCHEMA_VERSIONS = {3, 4, 5}
 # (see executor.py), so a failed step is recorded complete by the identical
 # mechanism a paused step is.
 RESUMABLE_STATUSES = frozenset({ExecutionStatus.PAUSED.value, ExecutionStatus.FAILED.value})
-
-# Status init_run writes for a live run. Not an ExecutionStatus member; typing
-# RunState.status as an enum that includes it is a schema change (slice 199 D10).
-RUNNING_STATUS = "running"
 
 
 def first_unfinished_step_of(state: RunState, definition: PipelineDefinition) -> str | None:
@@ -129,6 +129,8 @@ class StepState(BaseModel):
     # Slice 176 D3: a loop's earlier rounds, one list of action dicts per round, in
     # order; the final round stays in ``action_results``. Defaults let older files load.
     prior_round_results: list[list[dict[str, object]]] = []
+    # Slice 202: the commits a planning loop made. None for older files and other steps.
+    loop_commits: LoopCommitLedger | None = None
     accepted: bool = False
     exhausted: bool = False
     iteration: int = 0
@@ -169,6 +171,46 @@ class CheckpointState(BaseModel):
     step: str
     verdict: str | None = None
     paused_at: datetime
+    # Set by a parent-conflict pause (slice 438 D5) and a not-converging one (slice 952
+    # D5): the review that paused and the round a resume runs. Only a parent conflict
+    # records a question, what the Project Manager is asked. Absent in older files.
+    question: str | None = None
+    review_file: str | None = None
+    resume_round: int | None = None
+    # Set only by a not-converging pause (slice 952 D5). Absent in older files.
+    compared_reviews: tuple[ComparedReview, ComparedReview] | None = None
+    document_path: str | None = None
+    document_lines: int | None = None
+    max_lines: int | None = None
+    # Whether this pause is left to ``pipeline.on_pause_command`` (slice 481 D6, #451).
+    # Absent in older files, where it is not known.
+    has_pause_command: bool | None = None
+
+    @property
+    def parent_conflict(self) -> bool:
+        """True for a parent-conflict pause, the only kind that records a question."""
+        return self.question is not None
+
+    @property
+    def not_converging(self) -> bool:
+        """True for a not-converging pause, the only kind that records compared reviews."""
+        return self.compared_reviews is not None
+
+    def not_converging_pause(self) -> NotConvergingPause | None:
+        """The recorded not-converging pause, or None for a pause of another kind."""
+        if self.compared_reviews is None:
+            return None
+        if self.resume_round is None:
+            raise ValueError(f"step {self.step}: a not-converging record has no resume round")
+        return NotConvergingPause(
+            review_file=self.review_file,
+            resume_round=self.resume_round,
+            verdict=self.verdict,
+            compared_reviews=self.compared_reviews,
+            document_path=self.document_path,
+            document_lines=self.document_lines,
+            max_lines=self.max_lines,
+        )
 
 
 class CompactSummary(BaseModel):
@@ -187,25 +229,6 @@ class CompactSummary(BaseModel):
     created_at: datetime
 
 
-class RunOwner(BaseModel):
-    """The process that owns a running run (slice 174 D2)."""
-
-    pid: int
-    hostname: str
-    claimed_at: datetime
-    heartbeat_interval_s: int  # the writer's interval; readers judge staleness by it
-
-    @classmethod
-    def current(cls, heartbeat_interval_s: int) -> RunOwner:
-        """An owner record for this process, claimed now."""
-        return cls(
-            pid=os.getpid(),
-            hostname=socket.gethostname(),
-            claimed_at=datetime.now(UTC),
-            heartbeat_interval_s=heartbeat_interval_s,
-        )
-
-
 class ActiveItem(BaseModel):
     """The ``each`` item a run is working on now (slice 174 D2)."""
 
@@ -214,7 +237,14 @@ class ActiveItem(BaseModel):
     index: str | None  # the item's own "index" field when present (plan slice index)
 
 
-class RunState(BaseModel):
+class ProducerOnlyRecord(BaseModel, frozen=True):
+    """What ``sq run --producer-only`` kept and dropped (slice 424 D3)."""
+
+    step: str  # the producer step the run executes
+    skipped: list[str]  # every other top-level step, in definition order
+
+
+class RunState(OwnedRecord):
     """Complete persisted state of a pipeline run."""
 
     schema_version: int = _SCHEMA_VERSION
@@ -223,8 +253,6 @@ class RunState(BaseModel):
     params: dict[str, object]
     execution_mode: ExecutionMode = ExecutionMode.SDK
     started_at: datetime
-    updated_at: datetime
-    status: str  # ExecutionStatus string value
     current_step: str | None = None
     completed_steps: list[StepState] = []
     checkpoint: CheckpointState | None = None
@@ -232,16 +260,42 @@ class RunState(BaseModel):
 
     pool_selections: list[dict[str, object]] = []
 
-    # Liveness and progress (schema v5, slice 174 D2). None in v3/v4 files.
-    owner: RunOwner | None = None
-    heartbeat_at: datetime | None = None
+    # Progress (schema v5, slice 174 D2). None in v3/v4 files.
     active_step: str | None = None  # the step running now; current_step keeps its meaning
-    progress_at: datetime | None = None  # last step start, item start or step completion
     active_item: ActiveItem | None = None
 
     # Absolute source path when the run started from a pipeline file; None for
     # named runs and for states written before slice 940 (D4).
     pipeline_path: str | None = None
+
+    # True for a run `sq replay` started: a controlled experiment, not an observed run
+    # (#229). Absent in older files, which read as False.
+    replay: bool = False
+
+    # Set for a ``sq run --producer-only`` run (slice 424 D3). Absent in older files,
+    # which read as None; no schema-version bump.
+    producer_only: ProducerOnlyRecord | None = None
+
+    # Absolute directory the run started in; resume keeps it (#303). None in older
+    # files and in scratch runs that never record it.
+    working_directory: str | None = None
+
+    # Resolved root of the checkout the run started in; resume keeps it (slice 481 D7).
+    # None in older files and when git could not be run.
+    project_root: str | None = None
+
+    # The log of a run that was started or resumed with ``sq run --background`` (slice
+    # 482 D9). None in older files and for a run that never was in the background.
+    log_path: str | None = None
+
+    # The model a resume gave the run in place of its ``model`` param (#429). It stays out
+    # of ``params``, which must equal those of the command that started the run for
+    # ``find_matching_run()``. None in older files and while the run keeps its own model.
+    resume_model: str | None = None
+
+    # Set when a git fault ended the run before its step was recorded (#381).
+    halt_step: str | None = None
+    halt_message: str | None = None
 
     @property
     def load_target(self) -> str:
@@ -250,6 +304,42 @@ class RunState(BaseModel):
         The recorded source path when there is one (never lowercased), else the name.
         """
         return self.pipeline_path or self.pipeline
+
+    def resume_params(self, model: str | None = None) -> dict[str, object]:
+        """The params the run goes on with, on *model* or else on its last model (#429)."""
+        params = dict(self.params)
+        if (current := model or self.resume_model) is not None:
+            params["model"] = current
+        return params
+
+    def use_model(self, model: str) -> None:
+        """Go on with *model*, now and in every later resume that names none (#429)."""
+        self.resume_model = model if model != self.params.get("model") else None
+
+    def paused_on_parent_conflict(self, step_name: str) -> bool:
+        """True while *step_name*'s latest record is its parent-conflict pause (438 D5).
+
+        A step that finished, failed or paused again has a newer record or checkpoint.
+        A run killed during the ruled round writes neither, so it resumes the same way.
+        """
+        checkpoint = self.checkpoint
+        if checkpoint is None or not checkpoint.parent_conflict:
+            return False
+        return self._still_paused_at(step_name, checkpoint)
+
+    def paused_not_converging(self, step_name: str) -> bool:
+        """True while *step_name*'s latest record is its not-converging pause (952 D6)."""
+        checkpoint = self.checkpoint
+        if checkpoint is None or not checkpoint.not_converging:
+            return False
+        return self._still_paused_at(step_name, checkpoint)
+
+    def _still_paused_at(self, step_name: str, checkpoint: CheckpointState) -> bool:
+        """Whether *checkpoint* is *step_name*'s and no newer record of the step follows it."""
+        if checkpoint.step != step_name:
+            return False
+        latest = next((s for s in reversed(self.completed_steps) if s.step_name == step_name), None)
+        return latest is not None and latest.status == ExecutionStatus.PAUSED.value
 
     def active_compact_summary_for_resume(self, resume_step_index: int) -> CompactSummary | None:
         """Return the most recent applicable compact summary for resume.
@@ -288,7 +378,7 @@ class RunScan:
     unreadable: list[UnreadableRun]
 
 
-def _unreadable(path: Path, exc: Exception) -> UnreadableRun:
+def unreadable_run(path: Path, exc: Exception) -> UnreadableRun:
     try:
         mtime: datetime | None = datetime.fromtimestamp(path.stat().st_mtime, UTC)
     except OSError:
@@ -319,17 +409,34 @@ def check_run_id(run_id: str) -> None:
         )
 
 
+def new_run_id(pipeline_name: str) -> str:
+    """A run id nobody has used yet: the date, the pipeline's name and a random part."""
+    date = datetime.now(UTC).strftime("%Y%m%d")
+    slug = _SLUG_RE.sub("-", pipeline_name.lower()).strip("-")
+    return f"run-{date}-{slug}-{uuid.uuid4().hex[:8]}"
+
+
 def state_file_name(run_id: str) -> str:
     """The run-state file name for *run_id*; reports beside it share the prefix."""
     return f"{run_id}.json"
 
 
+_RUNS_DIR_UNDER_HOME = Path(".config") / "squadron" / "runs"
+
+
+def runs_dir_under(home: Path) -> Path:
+    """Where run state lives for a process whose ``HOME`` is *home*."""
+    return home / _RUNS_DIR_UNDER_HOME
+
+
 def _default_runs_dir() -> Path:
-    return Path.home() / ".config" / "squadron" / "runs"
+    return runs_dir_under(Path.home())
 
 
 class StateManager:
     """Manages pipeline run state files on disk."""
+
+    kind = RecordKind.RUN
 
     def __init__(self, runs_dir: Path | None = None) -> None:
         self._runs_dir = runs_dir if runs_dir is not None else _default_runs_dir()
@@ -376,13 +483,25 @@ class StateManager:
         *,
         owner: RunOwner | None = None,
         pipeline_path: str | None = None,
+        replay: bool = False,
+        working_directory: str | None = None,
+        project_root: str | None = None,
+        producer_only: ProducerOnlyRecord | None = None,
+        log_path: str | None = None,
     ) -> str:
         """Create an initial state file and return the run_id.
+
+        With *replay*, the run is marked as a replay experiment so observed-run
+        reports leave it out (#229). *producer_only* records a ``--producer-only``
+        run's kept step and skipped steps (slice 424).
 
         With *owner*, the write that creates the ``running`` file also records
         the owner, so no v5 ``running`` file is ever ownerless (slice 174 D13).
         With *pipeline_path*, the absolute source file of a path run is kept so
         resume reloads that file rather than a same-named pipeline (slice 940 D4).
+        *working_directory* is where the run started, so an outside tool can find
+        the checkout to resume it in (#303). *project_root* is that checkout's root
+        (slice 481 D7). *log_path* is the log of a background run (slice 482 D9).
 
         A given *run_id* names a new run: an existing file for it raises
         ``FileExistsError`` rather than being overwritten (slice 177 D4). Resuming
@@ -392,12 +511,10 @@ class StateManager:
         pipeline_name = pipeline_name.lower()
         now = datetime.now(UTC)
         if run_id is None:
-            date = now.strftime("%Y%m%d")
-            slug = _SLUG_RE.sub("-", pipeline_name).strip("-")
-            run_id = f"run-{date}-{slug}-{uuid.uuid4().hex[:8]}"
+            run_id = new_run_id(pipeline_name)
         else:
             check_run_id(run_id)
-            if self._state_path(run_id).exists():
+            if self.has_record(run_id):
                 raise FileExistsError(f"run state for '{run_id}' already exists")
 
         state = RunState(
@@ -412,42 +529,86 @@ class StateManager:
             heartbeat_at=now if owner is not None else None,
             progress_at=now if owner is not None else None,
             pipeline_path=pipeline_path,
+            replay=replay,
+            producer_only=producer_only,
+            working_directory=working_directory,
+            project_root=project_root,
+            log_path=log_path,
         )
         self._save(state)
         self.prune(pipeline_name)
+        remove_stray_logs(self._runs_dir, self.has_record)
         return run_id
 
-    def observer(self, run_id: str) -> RunObserver:
-        """Return the ``RunObserver`` that records *run_id*'s progress (D12)."""
+    def has_record(self, run_id: str) -> bool:
+        """Whether *run_id* has a state file, readable or not."""
+        return self._state_path(run_id).exists()
+
+    def observer(
+        self, run_id: str, has_pause_command: Callable[[RunState], bool] | None = None
+    ) -> RunObserver:
+        """Return the ``RunObserver`` that records *run_id*'s progress (D12).
+
+        *has_pause_command* is passed on to ``record_step_completed()``.
+        """
         from squadron.pipeline.run_observer import RunStateRecorder
 
-        return RunStateRecorder(self, run_id)
+        return RunStateRecorder(self, run_id, has_pause_command)
 
-    def record_step_completed(self, run_id: str, step_result: StepResult) -> None:
-        """Append a completed step and record any compact summaries it produced."""
-        self._append_step(run_id, step_result)
+    def record_step_completed(
+        self,
+        run_id: str,
+        step_result: StepResult,
+        has_pause_command: Callable[[RunState], bool] | None = None,
+    ) -> None:
+        """Append a completed step and record any compact summaries it produced.
+
+        *has_pause_command* tells whether the pause in a run state is left to the configured
+        command. It is called only when the step paused; without it none is (slice 481 D6).
+        """
+        self._append_step(run_id, step_result, has_pause_command)
         self._maybe_record_compact_summaries(run_id, step_result)
 
-    def claim(self, run_id: str, owner: RunOwner) -> None:
+    def claim(
+        self,
+        run_id: str,
+        owner: RunOwner,
+        *,
+        log_path: str | None = None,
+        model: str | None = None,
+    ) -> None:
         """Mark a resumed run ``running`` under *owner*, in one write (D13).
 
-        Raises ``RuntimeError`` when the run is already ``running`` under a
-        live owner. The check and the write are not atomic: two simultaneous
-        resumes of one run can both succeed.
+        With *log_path*, the same write records it; without one, the run keeps the path
+        it has (slice 482 D9). *model* works the same way (#429).
+
+        Raises ``RunLiveError`` when the run is already ``running`` under a live owner.
+        The check and the write happen under ``claim_lock()``, so of two simultaneous
+        resumes only one succeeds. It can wait for that lock, so call it off the event loop.
         """
         from squadron.pipeline.run_liveness import is_live
 
+        with claim_lock(self._runs_dir, run_id):
+            state = self.load(run_id)
+            now = datetime.now(UTC)
+            if state.owner is not None and is_live(state, now=now, hostname=owner.hostname):
+                raise RunLiveError(run_id, state.owner)
+            state.status = RUNNING_STATUS
+            state.owner = owner
+            state.heartbeat_at = now
+            state.progress_at = now
+            state.updated_at = now
+            if log_path is not None:
+                state.log_path = log_path
+            if model is not None:
+                state.use_model(model)
+            self._save(state)
+
+    def record_resume_model(self, run_id: str, model: str) -> None:
+        """Save *model* for a prompt-only run, which nothing claims (#429)."""
         state = self.load(run_id)
-        now = datetime.now(UTC)
-        if state.owner is not None and is_live(state, now=now, hostname=owner.hostname):
-            raise RuntimeError(
-                f"run {run_id} is already running under pid {state.owner.pid} on {state.owner.hostname}"
-            )
-        state.status = RUNNING_STATUS
-        state.owner = owner
-        state.heartbeat_at = now
-        state.progress_at = now
-        state.updated_at = now
+        state.use_model(model)
+        state.updated_at = datetime.now(UTC)
         self._save(state)
 
     def heartbeat(self, run_id: str) -> None:
@@ -533,7 +694,12 @@ class StateManager:
             )
             self.record_compact_summary(run_id, summary)
 
-    def _append_step(self, run_id: str, step_result: StepResult) -> None:
+    def _append_step(
+        self,
+        run_id: str,
+        step_result: StepResult,
+        has_pause_command: Callable[[RunState], bool] | None = None,
+    ) -> None:
         """Append a completed step to the persisted run state."""
         state = self.load(run_id)
         now = datetime.now(UTC)
@@ -574,6 +740,7 @@ class StateManager:
             outputs=outputs,
             action_results=action_results_dicts,
             prior_round_results=prior_round_dicts,
+            loop_commits=step_result.loop_commits,
             accepted=step_result.accepted,
             exhausted=step_result.exhausted,
             iteration=step_result.iteration,
@@ -587,12 +754,26 @@ class StateManager:
 
         if step_result.status == ExecutionStatus.PAUSED:
             state.status = ExecutionStatus.PAUSED.value
+            conflict = step_result.parent_conflict
+            stalled = step_result.not_converging
+            pause = conflict or stalled
             state.checkpoint = CheckpointState(
                 reason=step_result.error or "checkpoint",
                 step=step_result.step_name,
-                verdict=verdict,
+                # A pause before a round has no action results to read a verdict from.
+                verdict=pause.verdict if pause else verdict,
                 paused_at=now,
+                question=conflict.question if conflict else None,
+                review_file=pause.review_file if pause else None,
+                resume_round=pause.resume_round if pause else None,
+                compared_reviews=stalled.compared_reviews if stalled else None,
+                document_path=stalled.document_path if stalled else None,
+                document_lines=stalled.document_lines if stalled else None,
+                max_lines=stalled.max_lines if stalled else None,
+                has_pause_command=False,
             )
+            if has_pause_command is not None:
+                state.checkpoint.has_pause_command = has_pause_command(state)
 
         self._save(state)
 
@@ -628,9 +809,11 @@ class StateManager:
         state.updated_at = datetime.now(UTC)
         self._save(state)
 
-    def finalize(self, run_id: str, result: PipelineResult) -> None:
-        """Write terminal status to the run file."""
+    def finalize(self, run_id: str, result: PipelineResult, *, halt_message: str | None = None) -> None:
+        """Write terminal status to the run file, with the fault that halted it, if any."""
         state = self.load(run_id)
+        state.halt_message = halt_message
+        state.halt_step = state.active_step if halt_message is not None else None
         state.status = result.status.value
         state.updated_at = datetime.now(UTC)
         # Clear current_step for terminal statuses
@@ -722,6 +905,22 @@ class StateManager:
                 iteration = step_state.iteration
         return iteration
 
+    def loop_ledger_for(self, run_id: str, step_name: str) -> LoopCommitLedger | None:
+        """The commit ledger a paused loop *step_name* left to resume with (slice 202).
+
+        Mirrors ``resume_iteration_for``: the last occurrence of the step name wins.
+        ``None`` means the step has no record, so the caller opens a fresh ledger. A
+        record written before ledgers existed carries an unprovable one, so collapse
+        refuses rather than guess which commits were the loop's.
+        """
+        record = None
+        for step_state in self.load(run_id).completed_steps:
+            if step_state.step_name == step_name:
+                record = step_state
+        if record is None:
+            return None
+        return record.loop_commits or LoopCommitLedger(base_sha="", tip_sha="", unprovable=True)
+
     def scan_runs(self) -> RunScan:
         """Every run-state file: the readable states and the unreadable files (174 D9).
 
@@ -734,7 +933,7 @@ class StateManager:
             try:
                 states.append(self._load_raw(path))
             except STATE_READ_ERRORS as exc:
-                unreadable.append(_unreadable(path, exc))
+                unreadable.append(unreadable_run(path, exc))
         return RunScan(states, unreadable)
 
     def _state_files(self) -> list[Path]:
@@ -774,15 +973,27 @@ class StateManager:
         pipeline_name: str,
         params: dict[str, object],
         status: str | None = "paused",
+        *,
+        project_root: Path | None = None,
     ) -> RunState | None:
-        """Find most recent run matching pipeline+params with given status."""
+        """Find most recent run matching pipeline+params with given status.
+
+        With *project_root*, as ``checkout_root()`` gives it, only a run of that checkout
+        counts, and one whose checkout cannot be told (slice 482 D5).
+        """
+        from squadron.pipeline.run_project import run_checkout_root
+
         for run in self.list_runs(pipeline=pipeline_name, status=status):
-            if run.params == params:
+            # The first head is recorded by the run itself, never typed by the caller.
+            stored = {k: v for k, v in run.params.items() if k != RUN_FIRST_HEAD}
+            if stored != params:
+                continue
+            if project_root is None or run_checkout_root(run) in (project_root, None):
                 return run
         return None
 
     def prune(self, pipeline_name: str, keep: int = 10) -> int:
-        """Delete oldest completed/failed runs beyond *keep* for *pipeline_name*.
+        """Delete oldest completed/failed runs beyond *keep* for *pipeline_name*, and their logs.
 
         Paused runs are never pruned. Returns count of deleted files.
         """
@@ -804,5 +1015,10 @@ class StateManager:
                 path.unlink()
                 deleted += 1
             except FileNotFoundError:
-                pass
+                continue  # another process pruned it
+            try:
+                remove_run_log(self._runs_dir, run.run_id)
+            except OSError as exc:
+                # Housekeeping: a leftover log must not stop the run that is starting.
+                _logger.warning("cannot remove the log of run %s: %s", run.run_id, exc)
         return deleted

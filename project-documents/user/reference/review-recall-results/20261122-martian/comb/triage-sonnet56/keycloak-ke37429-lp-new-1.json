@@ -1,0 +1,45 @@
+{
+ "case": "keycloak-ke37429",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Both `messages_lt.properties` bundles (account `totpStep1`, login `loginTotpStep1`) now contain Italian text, so Lithuanian users see Italian on the TOTP setup step."
+  ],
+  "1": [
+   "FIX",
+   "The `zh_CN` account `totpStep1` is now written in Traditional Chinese, so Simplified Chinese users see the wrong script on the TOTP setup page."
+  ],
+  "2": [
+   "FIX",
+   "The prefix and suffix scans can overlap: for `value=\"aa\"` and `sanitized=\"a\"`, `substring(1, 0)` throws. A translation whose sanitized difference falls among repeated characters would crash the verifier with an unchecked exception instead of reporting the offending key."
+  ],
+  "3": [
+   "FIX",
+   "Account and admin UIs render this key with i18next, which only interpolates `{{n}}`. A multivalued size validation error now shows literal `{0}`, `{1}`, `{2}` and the choice syntax; the diff changed both English bundles from `{{n}}`."
+  ],
+  "4": [
+   "MENTION",
+   "Choice bodies are stripped before the HTML check for these keys. Exploiting that needs a malicious translation to get through review, and the HTML emails that use `linkExpirationFormatter` are still passed through `kcSanitize` at runtime."
+  ],
+  "5": [
+   "MENTION",
+   "An unreadable or missing English file still fails the build, with the file path and cause in the exception. Only the exception type and presentation differ."
+  ],
+  "6": [
+   "MENTION",
+   "The stray `n` is real in both the Danish and Lithuanian lines, but it was there before this change, which only fixed other markup on those lines."
+  ]
+ },
+ "cost_usd": 0.1139522,
+ "raw_output": "F1: FIX \u2014 Both `messages_lt.properties` bundles (account `totpStep1`, login `loginTotpStep1`) now contain Italian text, so Lithuanian users see Italian on the TOTP setup step.\nF2: FIX \u2014 The `zh_CN` account `totpStep1` is now written in Traditional Chinese, so Simplified Chinese users see the wrong script on the TOTP setup page.\nF3: FIX \u2014 The prefix and suffix scans can overlap: for `value=\"aa\"` and `sanitized=\"a\"`, `substring(1, 0)` throws. A translation whose sanitized difference falls among repeated characters would crash the verifier with an unchecked exception instead of reporting the offending key.\nF4: FIX \u2014 Account and admin UIs render this key with i18next, which only interpolates `{{n}}`. A multivalued size validation error now shows literal `{0}`, `{1}`, `{2}` and the choice syntax; the diff changed both English bundles from `{{n}}`.\nF5: MENTION \u2014 Choice bodies are stripped before the HTML check for these keys. Exploiting that needs a malicious translation to get through review, and the HTML emails that use `linkExpirationFormatter` are still passed through `kcSanitize` at runtime.\nF6: MENTION \u2014 An unreadable or missing English file still fails the build, with the file path and cause in the exception. Only the exception type and presentation differ.\nF7: MENTION \u2014 The stray `n` is real in both the Danish and Lithuanian lines, but it was there before this change, which only fixed other markup on those lines."
+}

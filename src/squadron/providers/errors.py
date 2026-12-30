@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from squadron.core.usage import CostBasis, RunTelemetry
+from squadron.providers.redaction import redact_account_ids
 
 
 class ProviderError(Exception):
@@ -18,6 +19,8 @@ class ProviderError(Exception):
     failure artifact records turns, tokens, and wall-clock like a success does.
     ``cost_usd`` and ``cost_basis`` are the run's resolved cost (slice 175 D3), set by
     ``review_client`` beside ``duration_seconds``; ``None`` when no cost is known.
+
+    Account ids are removed from the message here, so no provider has to remember to.
     """
 
     def __init__(
@@ -27,7 +30,7 @@ class ProviderError(Exception):
         telemetry: RunTelemetry | None = None,
         duration_seconds: float | None = None,
     ) -> None:
-        super().__init__(*args)
+        super().__init__(*(redact_account_ids(a) if isinstance(a, str) else a for a in args))
         self.tool_calls_made = tool_calls_made
         self.telemetry = telemetry
         self.duration_seconds = duration_seconds
@@ -70,6 +73,23 @@ class ProviderAPIError(ProviderError):
         self.status_code = status_code
 
 
+class BudgetExhaustedError(ProviderAPIError):
+    """The provider stopped a call at the dollar budget the run gave it (slice 424 D9).
+
+    Distinct from a generic API error so the dispatch can stamp ``failure_kind:
+    cost_cap`` and the run ends failed at the cap, not as a provider fault.
+    """
+
+
+class ContextCeilingError(ProviderError):
+    """A step's session could not be rotated to stay under the context ceiling (slice 951 D8).
+
+    Distinct from a generic provider error so the dispatch can stamp ``failure_kind:
+    context_ceiling``. It lives here, not beside the gauge, so ``failure_kind`` does not
+    import the gauge module.
+    """
+
+
 class ProviderRateLimitError(ProviderError):
     """The provider rate-limited the request and retries were exhausted.
 
@@ -82,3 +102,11 @@ class ProviderRateLimitError(ProviderError):
 
 class ProviderTimeoutError(ProviderError):
     """Request timeout errors."""
+
+
+class ReviewNotPerformedError(ProviderError):
+    """A command review ended without having reviewed the diff (slice 957 D4).
+
+    The call itself did not fail, so nothing else says so: without this, a run that read
+    nothing or was answered by a stand-in would look like a review with no findings.
+    """

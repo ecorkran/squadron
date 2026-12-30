@@ -1,0 +1,26 @@
+{
+ "case": "mpv-player-mpv-16061",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`player/loadfile.c:920`, added by this change, overwrites the container value that `add_stream_track()` copied at line 416. Any external file with a container forced flag but no `TRACK_FORCED` (via `sub-add`, `audio-add`, `--sub-files` or autoload) now loses it, which regresses default track auto-selection."
+  ],
+  "1": [
+   "FIX",
+   "On `sub-reload` of a track with no language, `player/command.c:6324` resets `forced_track` to the filename guess, clearing a flag set by `sub-add ... forced` or by the container. The same reset of `hearing_impaired_track` was already there, and only explicit reloads of such tracks are affected."
+  ],
+  "2": [
+   "FIX",
+   "Autoloaded or reloaded names like `movie.en.sdh.forced.srt` or `.en.hi.forced.srt` consume only `forced`, so `sdh` or `hi` is reported as the language, where no language was returned before. This can skew language-based selection, but only for files with combined tags."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.09299550000000001,
+ "raw_output": "F1: BLOCK \u2014 `player/loadfile.c:920`, added by this change, overwrites the container value that `add_stream_track()` copied at line 416. Any external file with a container forced flag but no `TRACK_FORCED` (via `sub-add`, `audio-add`, `--sub-files` or autoload) now loses it, which regresses default track auto-selection.\nF2: FIX \u2014 On `sub-reload` of a track with no language, `player/command.c:6324` resets `forced_track` to the filename guess, clearing a flag set by `sub-add ... forced` or by the container. The same reset of `hearing_impaired_track` was already there, and only explicit reloads of such tracks are affected.\nF3: FIX \u2014 Autoloaded or reloaded names like `movie.en.sdh.forced.srt` or `.en.hi.forced.srt` consume only `forced`, so `sdh` or `hi` is reported as the language, where no language was returned before. This can skew language-based selection, but only for files with combined tags."
+}

@@ -1,0 +1,25 @@
+{
+ "case": "keycloak-ke36882",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed: nothing in `operator/src/main` checks `rolling-updates`, and `UpgradeLogicFactory` picks the strategy from `spec.update.strategy` alone. Operator users are told it \"will fail\" without the preview feature and will enable it on their server for nothing; correct the caution and the example rather than assume a new operator gate is wanted."
+  ],
+  "1": [
+   "FIX",
+   "Confirmed: `shouldSkipRebuild` compares the leaf name (`check`/`metadata`) with `update-compatibility`, so a non-`--optimized` run whose build options differ from the persisted ones can re-augment the installation. The mismatch is older, but the newly documented `--features=rolling-updates` can cause such a difference, or override an existing feature list; this affects only users of the preview command."
+  ],
+  "2": [
+   "SKIP",
+   "The gaps are real (disabled `check` path and exit codes are not asserted), but this is only missing test coverage, and the guards and constants are correct as written."
+  ]
+ },
+ "cost_usd": 0.108097,
+ "raw_output": "F1: FIX \u2014 Confirmed: nothing in `operator/src/main` checks `rolling-updates`, and `UpgradeLogicFactory` picks the strategy from `spec.update.strategy` alone. Operator users are told it \"will fail\" without the preview feature and will enable it on their server for nothing; correct the caution and the example rather than assume a new operator gate is wanted.\n\nF2: FIX \u2014 Confirmed: `shouldSkipRebuild` compares the leaf name (`check`/`metadata`) with `update-compatibility`, so a non-`--optimized` run whose build options differ from the persisted ones can re-augment the installation. The mismatch is older, but the newly documented `--features=rolling-updates` can cause such a difference, or override an existing feature list; this affects only users of the preview command.\n\nF3: SKIP \u2014 The gaps are real (disabled `check` path and exit codes are not asserted), but this is only missing test coverage, and the guards and constants are correct as written."
+}

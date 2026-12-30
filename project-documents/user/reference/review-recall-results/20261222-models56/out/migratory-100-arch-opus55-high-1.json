@@ -1,0 +1,358 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "The neighbor-data contract is never defined, so the 10K+ agent goal can't be met",
+      "description": "Line 33 requires \"tens of thousands of agents\u2026 vectorized computation over arrays of agent state, not object-by-object iteration.\" Line 99 forbids \"Python-level per-agent branching.\" Line 87 says neighbor finding dominates cost. But the document never says what shape neighbor data takes on its way from the spatial query to the forces. That decision is what sets the performance ceiling, and with it left open, the implementation fell into the slowest option:\n- `SpatialQuery.query_radius(position, radius)` answers one point at a time (slice 100 \u00a7Spatial Query Protocol). `src/migratory/engine/tick.py:48-52` calls it in a Python loop for every agent.\n- `BulkForce` takes `neighbor_lists: list[NDArray]`, a ragged Python list. Every force (`src/migratory/engine/flocking.py:30,65,114`) loops over agents in Python.\n- Each agent's radius comes from `profiles[state.profile_indices[idx]]`, another Python lookup per agent. `tick.py:60-63` also rebuilds `max_speeds` with a list comprehension on every tick.\n\nRough estimate: four Python loops per agent, each making about 5\u201310 NumPy calls, comes to roughly 20\u201350 \u00b5s per agent. At 20K agents that is 0.4\u20131 s per tick, against a 50 ms budget at 20 Hz (from 300-arch). That holds even after slice 105 replaces brute force with a spatial hash, because 105 only speeds up neighbor finding, not this overhead.\n\nLine 87 says the strategy \"can be replaced without touching the force computation code.\" That isn't true here: a batched, KD-tree (`cKDTree.query_ball_point` / `sparse_distance_matrix`) or GPU strategy can't sit behind a one-point-per-call interface. The document needs to fix three things:\n- **Batched query:** one call for all active agents, e.g. `query_batch(active_positions, radii)`.\n- **Flat neighbor format:** CSR offsets+indices, or (i, j, distance) pair arrays, so forces can use `np.add.reduceat`/`bincount` over pairs.\n- **Profile parameters as per-agent arrays:** gathered once per tick, not looked up through Python objects.\n\nWithout this, the \"GPU-compatible BulkForce\" claim at line 99 doesn't hold either: CuPy can't consume a `list[BehavioralProfile]` or a list of ragged arrays.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:33-45",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The Envisioned State gives three conflicting accounts of who owns state",
+      "description": "- Line 68 says the tick \"Returns the updated state array.\" Slice 100 (\u00a7Data Flow step 6) and `tick.py:20` mutate in place and return `None`.\n- Line 70 says \"The engine is stateless between ticks.\" Line 81 says the engine's interface includes \"query agent state, register/remove agents.\" An engine that registers agents owns a population, so it isn't stateless.\n- Line 21 says the world server owns the loop. 300-arch line 70 says \"The behavior engine\u2026 does not manage the entity lifecycle itself,\" and `EntityManager` (`src/migratory_server/entities.py`) does own spawn/remove.\n\nThe `SpatialQuery` instance also keeps state between calls (`BruteForceQuery._positions`), and the caller holds it across ticks. The document should state the actual contract:\n- The world server owns the `AgentState` arrays.\n- `tick()` mutates them in place for active indices.\n- There is no engine-side register/remove.\n- Spatial-index instances are caller-owned scratch state, rebuilt every tick.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:62-81",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "There is nowhere to store per-agent memory, and agent indices aren't stable",
+      "description": "Line 39 limits agent state to \"positions, velocities, profile indices.\" Several planned archetypes need per-agent memory that persists across ticks and isn't any of those:\n- herding leader identity / \"experienced individuals\" (line 109, slice plan 102)\n- predator target lock (line 111, \"target selection\")\n- territorial home-range centers (line 113)\n- energy/fatigue (slice plan 107)\n\n\"Forces, not decisions\" (line 41) also sits uneasily with \"target selection.\" Choosing a target is a decision with hysteresis, and without stored state predators would switch targets every tick.\n\nThe document also never defines agent identity. Today the agent index is just its array position, and `AgentState.remove_agent` uses `np.delete`, which shifts every later index. `EntityManager.remove_entity` (`entities.py:167-176`) rebuilds its ID maps for the same reason. Any stored index-valued attribute (a target, a leader) becomes silently wrong after a removal, and so does any `active_indices` schedule the world server keeps for variable-rate ticking.\n\nThe document needs to cover:\n- extensible per-agent attribute arrays: who declares them, and who allocates them\n- whether references between agents use stable IDs or indices\n- whether removal uses swap-remove or compaction, and who remaps references afterward",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:39-41",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Profiles are described as data, but the plan makes every archetype a code change",
+      "description": "Line 29: \"Adding a new species\u2026 means defining a new profile, not writing new simulation logic.\" Line 43: profiles \"swapped at runtime.\" In practice the design has every archetype slice add new `BulkForce` classes (code) and new required fields to one flat `BehavioralProfile` dataclass (slice 101 \u00a7Profile field addition; `src/migratory/engine/profile.py`). This has three consequences:\n- **Irrelevant fields:** every profile must give values for every archetype's parameters. A territorial profile has to supply `cohesion_weight`, `alignment_weight`, and so on.\n- **Broken consumers:** each slice breaks every consumer. `src/migratory_server/simulation.py:18-21` still builds `BehavioralProfile(max_speed=..., query_radius=...)` and will raise `TypeError` against the current dataclass.\n- **No pairwise rules:** profile-to-profile rules (line 91) can't be expressed in a per-profile flat record at all.\n\nThe document should define the profile schema as a composition, e.g. per-force parameter blocks with each force declaring the block it reads. It should also say how forces are enabled per profile, and where a P\u00d7P interaction table lives. Otherwise \"profile as data\" only holds until slice 103.",
+      "file_ref": null,
+      "category": "abstraction",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:29",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Subset ticking has no per-agent timestep and no defined way to keep reduced-rate agents in sync",
+      "description": "Line 49 promises \"some agents evaluated every tick, others at 1/4 or 1/16 rate\" through `active_indices` alone. But `tick()` takes a single scalar `dt`. An agent evaluated every fourth tick with that `dt` moves at a quarter of its intended speed, unless the caller passes per-agent `dt` (not supported) or runs separate `tick()` calls per rate group. Separate calls would rebuild the spatial index once per group.\n\nThe document also doesn't define how inactive neighbors are presented:\n- stale positions, or extrapolated?\n- 300-arch line 105 says \"interpolated positions between evaluations,\" but no component owns that interpolation.\n\nLine 49 claims this is \"the foundation\u2026 without any engine changes later.\" As specified, it isn't. Either add a per-agent `dt` (or elapsed-ticks) array to the contract, or state that the engine supports single-rate subsets only.",
+      "file_ref": null,
+      "category": "extension-points",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:49",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Aggregates can't go through \"the same neighbor query interface\"",
+      "description": "Line 97 and line 115 say aggregates will be \"present[ed] through the same neighbor query interface.\" That interface returns `NDArray[np.intp]` indices into `AgentState`. Aggregates aren't in those arrays, and they carry count, dispersion and heading.\n\nCohesion and alignment (`flocking.py:38,121`) take an unweighted mean over neighbors. An aggregate of 5,000 birds would count the same as one bird, and separation would treat it as a point at its centroid. Supporting aggregates means weighted neighbors plus an extended-body representation, which changes both the query return type and the `BulkForce` signature. Those are the exact interfaces the document says are stable.\n\nEither define a weighted-neighbor contract now (it fits the batched pair format from the FAIL finding), or drop the claim that no re-architecture is needed.",
+      "file_ref": null,
+      "category": "extension-points",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:97",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A read-only environment rules out the swarm archetype the goals promise",
+      "description": "Line 47 makes the environment a \"read-only interface.\" Line 77 and the concept (line 30, \"paths reinforced through use\") make swarm agents *deposit* to the environment through stigmergy. A read-only engine can't reinforce trails.\n\nThe document needs to name a write-back channel and a tick phase for it. For example, the engine returns per-agent deposit arrays and the world server applies them at the step 4 commit (300-arch line 64). Without that, the swarm archetype in the Design Goals has no path to being built.\n\nThe environment interface is also entirely undefined. Line 64 says the tick \"Receives\u2026 environmental context,\" but the actual `tick()` signature has no environment parameter, and no section gives its query shape. It would need to be a vectorized lookup over positions, not a per-agent callback, given line 99.",
+      "file_ref": null,
+      "category": "extension-points",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:47",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Determinism is claimed with no rules about randomness, neighbor order or float behavior",
+      "description": "Line 31 goes further than replay: \"regions must agree on simulation results.\" Nothing in the document backs this up:\n- **Randomness:** there is no rule for where random numbers come from or who owns the seed. Target selection, wander and disaggregation will all need randomness.\n- **Neighbor order:** the spatial query contract doesn't specify the order of returned neighbors. Floating-point sums depend on order, so swapping brute force for a spatial hash will change results at the bit level. That contradicts slice plan 105's \"behavioral output is identical before and after the swap.\" Require sorted neighbor indices, or define equivalence as a tolerance.\n- **Float differences:** there is no position on differences across machines or builds (SIMD paths, NumPy versions). GPU reductions using atomics (line 99) aren't deterministic at all, which conflicts with region agreement.\n\nThe document should scope determinism (\"same process, same build, same seed\" is achievable) and put the randomness and ordering rules into the interfaces.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:31",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No failure policy for numerical blow-ups or invalid inputs",
+      "description": "The document has no error-handling strategy. The concrete risks:\n- **Division by zero:** inverse-square separation (slice 101) divides by `dist\u00b2`, and two coincident agents give `0/0 = NaN`. `AgentState.create` zero-initializes all positions, so every agent starts coincident, and spawning from config can easily stack agents.\n- **No force cap:** Reynolds steering normally caps steering force, but there is no `max_force` here. Only `max_speed` is clamped, so one large force can still destabilize integration (line 93 acknowledges this risk without deciding anything).\n- **No validation:** nothing says what happens to `active_indices` with duplicates or out-of-range values, or to a `profile_indices` entry past the end of `profiles`.\n\nGiven the project rule against silent fallbacks, the document should define:\n- a force-magnitude bound\n- an epsilon or explicit-error policy for coincident agents\n- whether `tick()` validates for NaN/inf at the end and raises, rather than letting NaN spread into client streams and logs",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:93",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Swarm and migration scope is dropped without saying so",
+      "description": "The Overview (line 19) lists \"migration,\" and Design Goals (line 27) and Envisioned State (line 77) commit to five archetypes including swarm. Anticipated Slices has no swarm slice and no migration slice. The slice plan quietly moves both to Future Work (106, 107) because they depend on an Environment Layer initiative that doesn't exist yet.\n\nMigration is the project's namesake, and it has no slice in the architecture at all. The document should either list these slices with their dependency on the environment initiative, or narrow the Design Goals to match what the slices deliver.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:101-115",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The document is behind decisions already made and code already built",
+      "description": "- **Current State (line 53):** says \"No engine exists,\" but slices 100 and 101 are complete with 80 passing tests.\n- **Line 85:** treats SoA versus AoS as open, but slice 100 chose SoA.\n- **Line 93:** says Verlet or semi-implicit Euler \"may be needed,\" but semi-implicit Euler is implemented.\n- **Line 107:** lists \"Spatial query abstraction\" as its own slice that defines the interface. The slice plan put the interface into slice 100 and made 105 an optimization.\n- **Line 115:** lists aggregation as an anticipated slice. The slice plan defers it to Future Work (108).\n\nAgents use this document as the primary guide (`guideRole: primary`), so these stale statements will mislead slice 102\u2013105 design.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:51-58",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The world server is cited under two numbers, and one link points to a file that doesn't exist",
+      "description": "Line 21 cites the world server as \"300-arch.\" Line 122 links `200-arch.world-server-foundation.md`, which doesn't exist; the actual file is `300-arch.worldserver-foundation.md`. The same broken link appears in the slice plan's Notes. 300-arch in turn depends on `001-concept.migratory`, while this document's frontmatter (line 9) and line 119 cite `000-concept.migratory.md`. Only the `000` file exists.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:122",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Scaling material repeats 300-arch instead of stating the engine's constraints",
+      "description": "Lines 97\u201399 restate the world server's 10K\u20134M tiers and aggregation strategy. The parts that bind the engine are only a few constraints:\n- batched array in/array out\n- no per-agent Python calls\n- a weighted-neighbor contract for aggregates\n\nThe rest belongs in 300-arch. The aggregation slice (line 115) has nothing to consume until the world server builds multi-resolution support, so it should be deferred, as the slice plan already did.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:97-99",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "The neighbor-data contract is never defined, so the 10K+ agent goal can't be met",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:33-45",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The Envisioned State gives three conflicting accounts of who owns state",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:62-81",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "There is nowhere to store per-agent memory, and agent indices aren't stable",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:39-41",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "abstraction",
+      "raw_category": null,
+      "summary": "Profiles are described as data, but the plan makes every archetype a code change",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:29",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "extension-points",
+      "raw_category": null,
+      "summary": "Subset ticking has no per-agent timestep and no defined way to keep reduced-rate agents in sync",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:49",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "extension-points",
+      "raw_category": null,
+      "summary": "Aggregates can't go through \"the same neighbor query interface\"",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:97",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "extension-points",
+      "raw_category": null,
+      "summary": "A read-only environment rules out the swarm archetype the goals promise",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:47",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Determinism is claimed with no rules about randomness, neighbor order or float behavior",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:31",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "No failure policy for numerical blow-ups or invalid inputs",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:93",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "Swarm and migration scope is dropped without saying so",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:101-115",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The document is behind decisions already made and code already built",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:51-58",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The world server is cited under two numbers, and one link points to a file that doesn't exist",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:122",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "Scaling material repeats 300-arch instead of stating the engine's constraints",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:97-99",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "arch",
+  "input_files": {
+    "input": "project-documents/user/architecture/100-arch.behavior-engine.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-100-arch"
+  },
+  "timestamp": "2026-12-22T22:22:55.264580",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 18,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/architecture/100-arch.behavior-engine.md",
+      "chars": 14571,
+      "sha256": "92b6d907f78dbb6c1fd76ea48e61e9fc7a9e18e4448fa3bfbcb6ba69fef15df9",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "CLAUDE.md",
+    "pyproject.toml",
+    "project-documents/user/architecture/300-arch.worldserver-foundation.md",
+    "project-documents/user/architecture/100-slices.behavior-engine.md",
+    "project-documents/user/slices/100-slice.agent-state-and-tick-function.md",
+    "project-documents/user/slices/101-slice.flocking-behavior.md",
+    "src/migratory/engine/tick.py",
+    "src/migratory/engine/flocking.py",
+    "src/migratory/spatial/brute_force.py",
+    "src/migratory_server/simulation.py",
+    "src/migratory/engine/profile.py",
+    "src/migratory/engine/state.py",
+    "src/migratory/engine/forces.py"
+  ],
+  "searches": [
+    "list_files project-documents/user/**/*.md in .",
+    "list_files **/{CLAUDE.md,*.toml,package.json,.claude/settings*.json} in .",
+    "list_files src/**/*.py in .",
+    "grep (?i)float32|determin|3D|stigmerg|environment|pheromone|gpu|replay in /Users/manta/.config/squadron/reading-20261122/wt/migratory-100-arch/project-documents/user/project-guides/000-concept.migratory.md",
+    "grep def |remove|swap|index in /Users/manta/.config/squadron/reading-20261122/wt/migratory-100-arch/src/migratory_server/entities.py"
+  ],
+  "sections_in_document": 8,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": "CONCERNS",
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 13,
+    "in_fences": 0,
+    "in_section": 13,
+    "surviving": 13
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 19,
+  "prompt_tokens": 240612,
+  "cached_tokens": 195305,
+  "cache_write_tokens": 45293,
+  "completion_tokens": 12456,
+  "reasoning_tokens": null,
+  "duration_seconds": 129.93269683304243,
+  "cost_usd": 0.6512246,
+  "cost_basis": "provider"
+}

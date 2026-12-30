@@ -1,0 +1,56 @@
+{
+ "case": "google-gemini-gemini-cli-8154",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`applyUpdates` (`commentJson.ts:52-81`) never deletes keys, so `mcp remove` reports success but the server stays on disk and returns at the next load, including when it was the last one. This is a regression from the old full rewrite on an ungated command."
+  ],
+  "1": [
+   "BLOCK",
+   "For a V2-format file, saving `ui.theme` or any other renamed setting adds a V1 key beside the old nested value. On reload, the carry-over loop (`settings.ts:252-254`) replaces the migrated container with the old one, so the change silently reverts."
+  ],
+  "2": [
+   "FIX",
+   "`resolvedValue` is never checked, so editing a value that was loaded from `$VAR` (for example, re-running `mcp add` with a new header) is silently discarded and the old reference is written back. It needs a tracked env-var field to be changed, and renamed keys miss the lookup anyway (F6)."
+  ],
+  "3": [
+   "FIX",
+   "A value like `\"Bearer $TOKEN\"` is resolved at load but not tracked, so any later `setValue` on that scope writes the secret into `settings.json`. The old full rewrite already leaked this, so the change only fails to close it."
+  ],
+  "4": [
+   "FIX",
+   "Array elements such as `args: [\"--token\", \"$TOKEN\"]` are tracked but never restored, so a later save on that scope writes the real token to disk. This leak also predates the change."
+  ],
+  "5": [
+   "FIX",
+   "Mappings use V2 paths but are applied to V1 output, so references under renamed keys (such as `bugCommand.urlTemplate`) are saved resolved on any `setValue` for that scope. The old code did the same, so the new protection is incomplete rather than a new leak."
+  ],
+  "6": [
+   "SKIP",
+   "A file that is unparseable at startup already aborts loading, so this needs corruption during a session. Leaving the file untouched is right, and `saveSettings` already logged and swallowed save errors before this change."
+  ],
+  "7": [
+   "SKIP",
+   "A collision needs dotted key names that line up exactly with another nested path holding an env reference, which is far-fetched."
+  ],
+  "8": [
+   "SKIP",
+   "These are test coverage gaps with no behavior effect; the underlying defects are covered by the findings above."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1596157,
+ "raw_output": "F1: BLOCK \u2014 `applyUpdates` (`commentJson.ts:52-81`) never deletes keys, so `mcp remove` reports success but the server stays on disk and returns at the next load, including when it was the last one. This is a regression from the old full rewrite on an ungated command.\nF2: BLOCK \u2014 For a V2-format file, saving `ui.theme` or any other renamed setting adds a V1 key beside the old nested value. On reload, the carry-over loop (`settings.ts:252-254`) replaces the migrated container with the old one, so the change silently reverts.\nF3: FIX \u2014 `resolvedValue` is never checked, so editing a value that was loaded from `$VAR` (for example, re-running `mcp add` with a new header) is silently discarded and the old reference is written back. It needs a tracked env-var field to be changed, and renamed keys miss the lookup anyway (F6).\nF4: FIX \u2014 A value like `\"Bearer $TOKEN\"` is resolved at load but not tracked, so any later `setValue` on that scope writes the secret into `settings.json`. The old full rewrite already leaked this, so the change only fails to close it.\nF5: FIX \u2014 Array elements such as `args: [\"--token\", \"$TOKEN\"]` are tracked but never restored, so a later save on that scope writes the real token to disk. This leak also predates the change.\nF6: FIX \u2014 Mappings use V2 paths but are applied to V1 output, so references under renamed keys (such as `bugCommand.urlTemplate`) are saved resolved on any `setValue` for that scope. The old code did the same, so the new protection is incomplete rather than a new leak.\nF7: SKIP \u2014 A file that is unparseable at startup already aborts loading, so this needs corruption during a session. Leaving the file untouched is right, and `saveSettings` already logged and swallowed save errors before this change.\nF8: SKIP \u2014 A collision needs dotted key names that line up exactly with another nested path holding an env reference, which is far-fetched.\nF9: SKIP \u2014 These are test coverage gaps with no behavior effect; the underlying defects are covered by the findings above."
+}

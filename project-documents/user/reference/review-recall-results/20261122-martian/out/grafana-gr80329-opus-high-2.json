@@ -1,0 +1,274 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Debug logging at Error level dumps full ID lists on every batch",
+      "description": "Each batch closure calls `r.log.Error(...)` twice: before and after the delete. This happens at lines 534/537 (by time), 554/557 (by count) and 576/579 (orphaned tags). These are not errors. They run on every successful batch, and they log the whole `ids` slice. With the default batch size of 100 that is 100 IDs per line. With larger batch sizes it can be up to 32767 IDs per line, and `untilDoneOrCancelled` repeats this until nothing is left to delete. That will flood Error-level logs and alerting in production. Also, the `\"err\", err` field in the first log of each pair is always `nil`, because `err != nil` already returned on the line above. Remove these logs, or replace them with a single `Debug` line per batch that logs only counts.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:534-537",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Cleanup ticker interval changed from 10 minutes to 1 minute",
+      "description": "`time.NewTicker(time.Minute * 1)` runs all cleanup jobs 10\u00d7 as often: snapshots, dashboard versions, annotations, temp files, and so on. This looks like a leftover from local testing. The PR description doesn't mention it, and nothing else in the diff depends on it. `clean()` at line 89 still uses a 9-minute timeout, which was clearly sized for a 10-minute interval. With a 1-minute ticker, a long run means a tick is always buffered, so the next run starts immediately and the database never gets a break. Revert to `time.Minute * 10`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/cleanup/cleanup.go:77",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Quadratic string building for inline SQLite ID list",
+      "description": "`values = fmt.Sprintf(\"%s, %d\", values, v)` copies the whole growing string on every iteration. That is O(n\u00b2) for up to `AnnotationCleanupJobBatchSize` IDs, about 32k in the new test. Use `strings.Builder` with `strconv.FormatInt`, or build a `[]string` and call `strings.Join`. Inlining the values is safe from injection because they are `int64`.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:609-612",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Parameter-limit handling only covers SQLite",
+      "description": "The new delete binds one placeholder per ID. On Postgres and MySQL, a batch size above 65535 will exceed the bind-parameter limit and the statement will fail. The old single-statement subquery did not have this problem. Either cap the batch size when the config is read, or split `ids` into chunks inside `deleteByIDs` for every dialect. Chunking would also remove the need for the SQLite-only inline path. Separately, the comment says SQLite's limit is 999, but the test name refers to SQLite \u2265 3.32.0, where the limit is 32766. Pick one and document it so they match.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:605-618",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Three near-identical batch closures",
+      "description": "The by-time, by-count and orphaned-tags paths repeat the same steps: fetch IDs, log, delete, log. They differ only in table and condition. The return values are also named `x, y`, which says nothing. A helper such as `r.deleteBatch(ctx, table, cond)` would remove the duplication and is where the log cleanup above would naturally go.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:528-581",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`fetchIDs` takes ORDER BY and LIMIT as part of its \"condition\"",
+      "description": "Callers pass `\"<where> ORDER BY id DESC LIMIT n\"` as `condition`, and it is appended after `WHERE`. This works, but the parameter name doesn't match what callers pass in. The `condition == \"\"` guard also doesn't really stop a full-table fetch, since a string like `\"1=1\"` gets through. This is acceptable for an internal helper, but consider separate parameters for the filter and the limit.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:584-595",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Subtest name no longer matches what the test does",
+      "description": "Before, the subtests shared state, so \"running the max count delete again should not remove any annotations\" really did re-run the cleanup on data that had already been trimmed. Now every subtest creates fresh data (9 annotations, 3 per type, max count 3). So this case checks \"at or below max count deletes nothing\", not idempotency. Rename it, or add a real second `cleaner.Run` call inside the subtest.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/cleanup_test.go:83",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Cleanup registered after setup assertions",
+      "description": "`t.Cleanup` is registered after `createTestAnnotations` and the count assertions. If any of those fail, the rows stay behind and cause confusing failures in the next subtest, because the DB is shared. Register the cleanup before inserting.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/cleanup_test.go:116-127",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Explicit IDs in test fixtures",
+      "description": "Setting `ID: int64(i + 1)` lets the tag rows reference annotation IDs before insert, and batching with `InsertMulti` makes the 40k-row case practical. On Postgres, explicit IDs don't advance the sequence. Any later test in the package that inserts annotations without an ID against the same test DB could hit a primary-key clash. It's worth checking if this package runs against Postgres in CI.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/cleanup_test.go:241",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Batched fetch-then-delete with good integration coverage",
+      "description": "`untilDoneOrCancelled` is a clean generalization with an accurate doc comment. The deadlock rationale is written down in the code. The MaxCount path now goes on to return `nil` instead of returning early, which is consistent with the MaxAge path. Renaming the tests to `TestIntegration*` with `testing.Short()` guards matches Grafana's conventions. The new 40003-annotation case exercises the large-batch SQLite path, and the subtest cleanup now also clears `annotation_tag`.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:640-661",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Debug logging at Error level dumps full ID lists on every batch",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:534-537",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Cleanup ticker interval changed from 10 minutes to 1 minute",
+      "location": "pkg/services/cleanup/cleanup.go:77",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Quadratic string building for inline SQLite ID list",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:609-612",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Parameter-limit handling only covers SQLite",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:605-618",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Three near-identical batch closures",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:528-581",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`fetchIDs` takes ORDER BY and LIMIT as part of its \"condition\"",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:584-595",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Subtest name no longer matches what the test does",
+      "location": "pkg/services/annotations/annotationsimpl/cleanup_test.go:83",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Cleanup registered after setup assertions",
+      "location": "pkg/services/annotations/annotationsimpl/cleanup_test.go:116-127",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Explicit IDs in test fixtures",
+      "location": "pkg/services/annotations/annotationsimpl/cleanup_test.go:241",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "pass",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Batched fetch-then-delete with good integration coverage",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:640-661",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr80329",
+    "diff": "016eb33f5165116c9d6dcdf5a13b21885b092113...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:26:55.834248",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 5,
+  "injected": [],
+  "files_read": [
+    "pkg/services/annotations/annotationsimpl/xorm_store.go",
+    "pkg/services/cleanup/cleanup.go",
+    "pkg/services/annotations/annotationsimpl/cleanup_test.go"
+  ],
+  "searches": [
+    "grep 10 min|every 10|ten minutes in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr80329/pkg/services/cleanup",
+    "grep AnnotationCleanupJobBatchSize in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr80329/pkg/setting"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 15675,
+  "diff_chars_injected": 15675,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 10,
+    "in_fences": 0,
+    "in_section": 10,
+    "surviving": 10
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 6,
+  "prompt_tokens": 64342,
+  "cached_tokens": 53270,
+  "cache_write_tokens": 11066,
+  "completion_tokens": 4735,
+  "reasoning_tokens": null,
+  "duration_seconds": 47.28743695799494,
+  "cost_usd": 0.19484269999999998,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,48 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Client-credentials access tokens get the grant code \"na\" (unknown) in their ID instead of \"cc\". This path calls generateAccessToken() without setting Constants.GRANT_TYPE; UMA permission grants (AuthorizationTokenService:357, expected \"pg\") and V1, impersonation and external token exchange (AbstractTokenExchangeProvider.exchangeClientToOIDCClient:409, expected \"te\") do the same.",
+   "description": "Severity: important. A service account requests a token with grant_type=client_credentials. initToken finds no GRANT_TYPE attribute, so the jti is like trrtna:<uuid> rather than trrtcc:<uuid>, and anything decoding the context cannot tell which grant issued it.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/protocol/oidc/grants/ClientCredentialsGrantType.java:140"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Integration tests would not catch a token issued with the wrong grant code. isAccessTokenId returns false when the extracted text equals the expected shortcut, which is the opposite of the intended check.",
+   "description": "Severity: important. A code-to-token event carries a jti tagged \"na\" or with another grant's code, and expectCodeToToken still passes because the text differs from \"ac\".",
+   "category": null,
+   "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/AssertEvents.java:483"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The test matcher reads the wrong characters for the grant code. substring(3, 5) takes the second token-type character and the first grant character, while the grant code is at indices 4 to 6.",
+   "description": "Severity: important. For onrtac:<uuid> the matcher compares \"ta\" with \"ac\". If only the inverted condition were fixed, every correct token ID would be rejected.",
+   "category": null,
+   "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/AssertEvents.java:483"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A null raw token ID is accepted silently. The constructor's fourth requireNonNull checks grantType again although its message is about rawTokenId.",
+   "description": "Severity: nit. new AccessTokenContext(ONLINE, REGULAR, \"password\", null) succeeds, and encodeTokenId then produces onrtro:null as the token ID.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/protocol/oidc/encode/AccessTokenContext.java:73"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A grant provider that follows the new Javadoc would issue token IDs that cannot be decoded. The Javadoc says the shortcut is usually 3 letters, but getTokenContextFromTokenId requires a context of exactly 6 characters, so 2 per shortcut.",
+   "description": "Severity: nit. A custom grant returns the shortcut \"abc\". Token issuance succeeds with a 7-character prefix, and decoding that ID throws IllegalArgumentException (Expected length of 6).",
+   "category": null,
+   "location": "server-spi-private/src/main/java/org/keycloak/protocol/oidc/grants/OAuth2GrantTypeFactory.java:30"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Deployments with a custom grant type provider built against the previous interface could fail after upgrading. getShortcut() is added without a default, and the new encoder factory calls it for every registered grant in postInit. The SPI is marked internal; if custom providers should keep working, fix by adding a default or handling a missing shortcut.",
+   "description": "Severity: nit. An existing third-party OAuth2GrantTypeFactory JAR is deployed unchanged. postInit calls gtf.getShortcut() and gets AbstractMethodError, which aborts server startup.",
+   "category": null,
+   "location": "server-spi-private/src/main/java/org/keycloak/protocol/oidc/grants/OAuth2GrantTypeFactory.java:33"
+  }
+ ],
+ "cost_usd": 0.40612950000000003,
+ "duration_seconds": 90.32737493515015
+}

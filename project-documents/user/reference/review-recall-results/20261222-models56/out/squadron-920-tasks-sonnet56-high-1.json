@@ -1,0 +1,384 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Task 7's placement lets a persistent `rejected` event retry forever",
+      "description": "`dispatch` sets `progressed = True` as the first statement of the loop body (line 153). The `ResultMessage.is_error` check comes after it (line 156).\n\nTask 7 says to inspect for `RateLimitEvent` \"before the existing `ResultMessage.is_error` check\". The natural placement is between those two lines. Then:\n\n1. A `rejected` event sets `progressed = True` and raises.\n2. The handler resets `retries = 0` (lines 190-191).\n3. The gate passes, sleeps 2s and restarts.\n\nWith a sustained throttle the budget is never exhausted and `dispatch` never returns. This breaks success criteria 5 and 6. The Task 11 test would not catch it, because it rejects only twice and then succeeds.\n\nFix:\n- Task 7 should require that `RateLimitEvent` of any status does not set `progressed`. A status notice is not work coming through.\n- Task 11 should add a test where every attempt is `rejected` and `dispatch` raises after exactly `MAX_RATE_LIMIT_RETRIES` sleeps.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/sdk_session.py:150-192",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Informational events in the agent paths are specified two contradictory ways, and one of them leaks into output",
+      "description": "Task 6 (task file line 61) says to \"continue the loop without yielding it to the caller as a raw SDK type \u2014 let it flow to translation as normal\". Translation only happens to what `_skip_unparseable` yields, so both cannot be true. The design has the same split: D4 says informational events must not reach translation, while D6 and the data flow say they do.\n\nIf the implementer yields the event, Task 4 turns it into a `system` Message with `sdk_type: \"rate_limit_event\"`. Four consumers of agent output do not exclude that type:\n\n| Consumer | Filter | Result |\n| --- | --- | --- |\n| `review/review_client.py:263` | result, tool_use, tool_result | leaks into review prose |\n| `metrology/audit.py:542-559` | same three | leaks into audit output |\n| `pipeline/summary_oneshot.py:139` | same three | leaks into summaries |\n| `pipeline/actions/dispatch.py:165` | result only | leaks into dispatch output |\n\n`server/engine.py:106-109` would also record it in conversation history.\n\nTask 8 asks the implementer only to \"verify no other exclusion list \u2026 also needs the addition\", and names none of these. This contradicts walkthrough step 3, which requires no rate-limit text in the artifact's prose.\n\nTask 4 also gives no `content` for the new Message, although `Message.content` is required (`core/models.py:88`).\n\nFix:\n- The simplest option follows D4: `_skip_unparseable` logs at DEBUG and does not yield. Only pipeline `dispatch` then translates the event, and Task 8 is sufficient.\n- If agent paths must yield it, Task 8 needs to name and update all the filters above, with tests.\n- Either way, specify the `content` value in Task 4.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/providers/sdk/agent.py:97-140",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Budget exhaustion is not correctly classified, and no task addresses it",
+      "description": "Success criterion 6 requires that exhaustion raises `ProviderRateLimitError` and that the audit reports `AuditRunFailure.RATE_LIMITED`. There are two problems.\n\n- **A third substring gate is missed.** Task 6 says there are two `RATE_LIMIT_MARKER in str(exc)` gates. `agent.py` has three: lines 167, 180 and 216. Line 180 chooses between `ProviderRateLimitError` and `ProviderError` in query mode. A `RateLimitRejected` whose message lacks `rate_limit` would become a plain `ProviderError`, and no task fixes the message text.\n- **Client mode never raises `ProviderRateLimitError`.** On exhaustion, line 228 re-raises into the `except (\u2026, ClaudeSDKError)` clause at line 236, which raises `ProviderError`. The audit runs in client mode (`metrology/audit.py:647`) and catches only `ProviderRateLimitError` for `RATE_LIMITED` (line 693). A real exhausted audit is therefore never reported as rate limited, and the campaign does not stop. Reviews also use client mode.\n\nThe client-mode behavior predates this slice, but criterion 6 is unmet and the existing audit tests construct the failure result directly.\n\nFix:\n- Task 6 should use `_is_throttle` at line 180.\n- It should also convert exhausted throttles to `ProviderRateLimitError` in client mode.\n- Task 10 should add a client-mode exhaustion test.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "src/squadron/providers/sdk/agent.py:179-238",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Success criterion 3 cannot be met on the pipeline path as planned",
+      "description": "Criterion 3 requires that on all three dispatch paths `RateLimitStats.throttles` increments and a WARNING names the attempt number. `SDKExecutionSession` has no `RateLimitStats`; its retry branch only logs and sleeps.\n\nNo task adds stats there or records that the criterion is narrowed. Task 15's forced observation (\"in one dispatch path \u2026 `throttles` increments\") is impossible if the pipeline path is chosen.\n\nNo rewritten test asserts the WARNING on any path, or stats for client mode or the pipeline. Either add stats to the session with an assertion in Task 11, or state that criterion 3's stats clause applies to agent paths only. Also add the WARNING assertions.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/sdk_session.py:192-202",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No loop-level test remains for a plain-text 429",
+      "description": "Criterion 7 requires that a plain `ClaudeSDKError` containing `rate_limit` still triggers backoff. Tasks 10 and 11 replace every loop-level test that uses that form with typed events. Only Task 3's test of the `_is_throttle` helper remains.\n\nA gate written as `isinstance(exc, RateLimitRejected)` would pass the whole suite. Keep one retry-loop test per gate, or at least one for the agent and one for `dispatch`, using a plain 429-style error.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "tests/providers/sdk/test_agent.py:514-645",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 10's success grep contradicts the test Task 3 adds",
+      "description": "Task 3 adds `_is_throttle(ClaudeSDKError(\"rate_limit_event: slow down\"))`, by default to `test_agent.py`. Task 10 then requires that `grep` for `ClaudeSDKError(\"rate_limit_event` in that file returns nothing. Both cannot hold.\n\nUse a different message in Task 3, such as `\"429 rate_limit_error\"`, which also fits the path being tested.\n\nThe other half of the grep, `MessageParseError.*rate_limit`, proves nothing. The existing fabrication spans lines 666-669, so it already does not match.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "tests/providers/sdk/test_agent.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`_is_throttle` will fail strict pyright when imported across modules",
+      "description": "Task 2 defines `_is_throttle` in `rate_limit.py`, and Tasks 6 and 7 use it from `agent.py` and `sdk_session.py`. Pyright runs in strict mode over `src`, which reports `reportPrivateUsage` for importing an underscore-prefixed name. Task 13's \"zero errors\" gate would fail.\n\nName it `is_throttle`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pyproject.toml:88-96",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Commit points leave the suite red, and tests trail their implementation",
+      "description": "- **Task 1:** at 0.2.152 the parser accepts `rate_limit_event`. `test_the_shim_absorbs_informational_events` and `test_the_shim_lets_a_rejected_event_raise` then fail.\n- **Task 1 until Tasks 6 and 7:** a `rejected` event is silently dropped.\n- **Task 6:** `test_a_rejected_rate_limit_event_reaches_the_backoff` fails, because the fabricated parse error is now skipped.\n- **Task 7:** informational text can enter `dispatch`'s response until Task 8.\n- **Task 9:** every test that imports the deleted shim fails until Task 10.\n\nNo task runs the existing suite before these commits, and the tests for Tasks 6-9 are deferred to Tasks 10 and 11.\n\nFold the test rewrites into the tasks that change the behavior, and merge Task 8 into Task 7. Put the dependency bump, re-keying and shim removal behind one commit, or place each commit after a green run.",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "tests/providers/sdk/test_agent.py:647-762",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The live audit command does not run",
+      "description": "Task 15 runs `uv run sq metrology audit run -v`. `audit run` has no `-v` option and requires at least one `PROJECT_PATHS` argument, so the command exits with a usage error. The design walkthrough has the same mistake.\n\nUse `uv run sq metrology audit run .`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/cli/commands/metrology.py:784-791",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tasks 14 and 15 hand verification to a person unnecessarily",
+      "description": "\"Run from a straight CLI terminal, not from \u2026 [a] Claude Code session\" cannot be followed by the implementing agent. The session guard keys off the `CLAUDECODE` environment variable, which the agent can unset for the child process:\n\n- `env -u CLAUDECODE uv run sq review code --diff HEAD~1 -v`\n- `env -u CLAUDECODE uv run sq metrology audit run .`",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "src/squadron/cli/commands/run.py:150",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Smaller verification gaps",
+      "description": "- **Review profile:** Task 14 does not pin `--profile sdk`. A configured `default_review_profile` or a model alias could route the review away from the SDK path.\n- **Query mode:** reviews use client mode, so neither live run exercises query mode.\n- **Version check:** Task 1's bare `python -c` may read a different interpreter; use `uv run python -c`.\n- **Criterion 2:** it covers `src/` and `tests/`, but Task 9 greps only `src`. Add `tests` to the grep after the rewrite.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "src/squadron/cli/commands/review.py:490-506",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Some tasks could be merged",
+      "description": "Task 12 changes nothing, and Task 13's full-suite run already covers it. The two partial pytest runs in Task 13 are also subsumed by `uv run pytest -q`.",
+      "file_ref": null,
+      "category": "scope",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/920-tasks.claude-agent-sdk-upgrade-and-rate-limit-parser-shim-retirement.md",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "The remaining criteria trace to tasks, and there is no scope creep",
+      "description": "- Criterion 1 maps to Task 1.\n- Criterion 4 maps to Tasks 8, 10 and 11, subject to the leak finding.\n- Criterion 8 maps to the existing unknown-type tests, which Task 10 keeps.\n- Criteria 9 and 10 map to Tasks 10 and 11.\n- Criterion 11 maps to Task 13.\n\nThe named shim call sites, the four shim tests and the pin string all exist as described. The design restates no NFR, so no load test is required.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "src/squadron/providers/sdk/provider.py:41-43",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "Task 7's placement lets a persistent `rejected` event retry forever",
+      "location": "src/squadron/pipeline/sdk_session.py:150-192",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Informational events in the agent paths are specified two contradictory ways, and one of them leaks into output",
+      "location": "src/squadron/providers/sdk/agent.py:97-140",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "Budget exhaustion is not correctly classified, and no task addresses it",
+      "location": "src/squadron/providers/sdk/agent.py:179-238",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Success criterion 3 cannot be met on the pipeline path as planned",
+      "location": "src/squadron/pipeline/sdk_session.py:192-202",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "No loop-level test remains for a plain-text 429",
+      "location": "tests/providers/sdk/test_agent.py:514-645",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Task 10's success grep contradicts the test Task 3 adds",
+      "location": "tests/providers/sdk/test_agent.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`_is_throttle` will fail strict pyright when imported across modules",
+      "location": "pyproject.toml:88-96",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "Commit points leave the suite red, and tests trail their implementation",
+      "location": "tests/providers/sdk/test_agent.py:647-762",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The live audit command does not run",
+      "location": "src/squadron/cli/commands/metrology.py:784-791",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "Tasks 14 and 15 hand verification to a person unnecessarily",
+      "location": "src/squadron/cli/commands/run.py:150",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Smaller verification gaps",
+      "location": "src/squadron/cli/commands/review.py:490-506",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "scope",
+      "raw_category": null,
+      "summary": "Some tasks could be merged",
+      "location": "project-documents/user/tasks/920-tasks.claude-agent-sdk-upgrade-and-rate-limit-parser-shim-retirement.md",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "pass",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The remaining criteria trace to tasks, and there is no scope creep",
+      "location": "src/squadron/providers/sdk/provider.py:41-43",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/920-tasks.claude-agent-sdk-upgrade-and-rate-limit-parser-shim-retirement.md",
+    "against": "project-documents/user/slices/920-slice.claude-agent-sdk-upgrade-and-rate-limit-parser-shim-retirement.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks"
+  },
+  "timestamp": "2026-12-22T21:13:09.466828",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 36,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/920-tasks.claude-agent-sdk-upgrade-and-rate-limit-parser-shim-retirement.md",
+      "chars": 23344,
+      "sha256": "5f55b77dce2658c602e2f9803b0dbfd385d296e31f2429a0bce0e57df0efdabd",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/920-slice.claude-agent-sdk-upgrade-and-rate-limit-parser-shim-retirement.md",
+      "chars": 25364,
+      "sha256": "5ac1daf01a867945406ec46d4f83202136d6b767df4fafc069b020cc842ffbfd",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/squadron/providers/sdk/agent.py",
+    "src/squadron/pipeline/sdk_session.py",
+    "src/squadron/providers/sdk/translation.py",
+    "src/squadron/providers/sdk/rate_limit.py",
+    "tests/providers/sdk/test_agent.py",
+    "tests/pipeline/test_sdk_session.py",
+    "src/squadron/review/review_client.py",
+    "src/squadron/pipeline/summary_oneshot.py",
+    "src/squadron/pipeline/actions/dispatch.py",
+    "src/squadron/metrology/audit.py",
+    "src/squadron/providers/sdk/provider.py",
+    "src/squadron/server/engine.py",
+    "src/squadron/cli/commands/metrology.py",
+    "tests/providers/sdk/test_translation.py",
+    "src/squadron/pipeline/actions/compact.py",
+    "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md",
+    "src/squadron/cli/commands/run.py"
+  ],
+  "searches": [
+    "grep install_rate_limit_parser_shim|is_rate_limit_event|RATE_LIMIT_MARKER|rate_limit_event|_STATUS_REJECTED|MessageParseError|claude_agent_sdk\\._ in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks/src",
+    "grep install_rate_limit_parser_shim|is_rate_limit_event|RATE_LIMIT_MARKER|rate_limit|_STATUS_REJECTED|MessageParseError|claude_agent_sdk\\._|_skip_unparseable in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks/tests",
+    "grep translate_sdk_message|sdk_type|SDK_RESULT_TYPE in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks/src",
+    "list_files tests/**/*translation*.py in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks",
+    "grep claude.agent.sdk|claude_agent_sdk in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks",
+    "grep class Message\\b|class MessageType in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks/src/squadron/core/models.py",
+    "grep handle_message\\(|ClaudeSDKClient|sdk_query|claude_agent_sdk import|query as  in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks/src",
+    "grep pyright|typeCheckingMode|reportPrivate|strict|include =|testpaths|asyncio_mode in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks/pyproject.toml",
+    "grep SystemMessage in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks/src/squadron/pipeline/actions/compact.py",
+    "grep audit_app|@.*command\\(\"run\"|def audit_run|audit run in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks/src/squadron/cli/commands",
+    "grep \"--diff\"|def review_code|--verbose|\"-v\" in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks/src/squadron/cli/commands/review.py",
+    "list_files {DEVLOG.md,project-documents/DEVLOG.md,project-documents/user/architecture/900-*.md} in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks",
+    "grep \\b18\\.|claude-agent-sdk|920 in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md",
+    "grep ClaudeSDKClient\\(|\\.connect\\(\\)|SDKExecutionSession\\(|receive_response|receive_messages in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks/src",
+    "grep CLAUDECODE|CLAUDE_CODE in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks/src",
+    "grep SystemMessage|rate_limit|metadata\\.get\\(\"sdk_type\"\\)|handle_message in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks/src/squadron/providers/sdk",
+    "grep \"mode\"|ProviderRateLimitError|RATE_LIMITED|rate_limit_stats|except ProviderError in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks/src/squadron/metrology/audit.py",
+    "grep CHANGELOG|DEVLOG|task-checker in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks",
+    "grep \"--profile\"|def _resolve_profile|default_review_profile|ProviderType\\.SDK|\"sdk\" in /Users/manta/.config/squadron/reading-20261122/wt/squadron-920-tasks/src/squadron/cli/commands/review.py"
+  ],
+  "sections_in_document": 3,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 13,
+    "in_fences": 0,
+    "in_section": 13,
+    "surviving": 13
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 37,
+  "prompt_tokens": 955835,
+  "cached_tokens": 850857,
+  "cache_write_tokens": 104956,
+  "completion_tokens": 23172,
+  "reasoning_tokens": null,
+  "duration_seconds": 142.24380262498744,
+  "cost_usd": 0.7389281,
+  "cost_basis": "provider"
+}

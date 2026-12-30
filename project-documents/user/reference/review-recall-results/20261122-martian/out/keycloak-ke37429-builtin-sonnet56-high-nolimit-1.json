@@ -1,0 +1,69 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "The multivalued-size validation error in the Account and Admin consoles now shows raw placeholders and choice syntax. Both UIs translate with i18next, which interpolates `{{0}}` and does not understand MessageFormat `{0}` or `{2,choice,...}`; the same change is in the admin-ui `messages_en.properties` (line 3138).",
+   "description": "A user saves a profile with too many values for a multivalued attribute. `setUserProfileServerError` calls `t(\"error-invalid-multivalued-size\", {0:..,1:..,2:..})`, and the field shows literally \"Attribute {0} must have at least {1} and at most {2} {2,choice,0#values|1#value|1<values}.\" Severity: important.",
+   "category": null,
+   "location": "js/apps/account-ui/maven-resources/theme/keycloak.v3/account/messages/messages_en.properties:188"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Lithuanian users see Italian text on the TOTP setup step. `loginTotpStep1` was replaced with the Italian string, and so was `totpStep1` in the Lithuanian account bundle (`account/messages/messages_lt.properties` line 101).",
+   "description": "A realm with locale `lt` shows the configure-OTP page, which reads \"Installa una delle seguenti applicazioni sul tuo cellulare:\" above otherwise Lithuanian instructions. Severity: important.",
+   "category": null,
+   "location": "themes/src/main/resources-community/theme/base/login/messages/messages_lt.properties:71"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Simplified Chinese users get Traditional Chinese text for the TOTP setup step. The new `totpStep1` in the `zh_CN` account bundle uses Traditional characters and Taiwan wording.",
+   "description": "Locale `zh_CN` renders \"\u5728\u60a8\u7684\u624b\u6a5f\u4e0a\u5b89\u88dd\u4ee5\u4e0b\u61c9\u7528\u7a0b\u5f0f\u4e4b\u4e00\uff1a\" among Simplified Chinese strings. Severity: important.",
+   "category": null,
+   "location": "themes/src/main/resources-community/theme/base/account/messages/messages_zh_CN.properties:112"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The verifier fails the build for a correct translation whose links appear in a different order from English. `santizeAnchors` pairs the n-th anchor tag in the translation with the n-th in English.",
+   "description": "English is `<a href=\"A\">x</a> and <a href=\"B\">y</a>`, and a translation's word order puts B first. The build reports \"Didn't find anchor tag <a href=\\\"B\\\">\", followed by an \"Illegal HTML\" error for the anchors left in the value. Severity: important.",
+   "category": null,
+   "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:154"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A translation with a missing `</a>` passes verification, so broken markup can ship. `santizeAnchors` only checks that the translation's anchor tags are a positional prefix of the English ones, then strips them before sanitizing.",
+   "description": "English is `Some <a href=\"http://example.com\">link</a>` and the translation is `Some <a href=\"http://example.com\">link`. No message is produced, and the unclosed link extends over the rest of the rendered page. Severity: important.",
+   "category": null,
+   "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:153"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Arbitrary HTML inside a choice format gets past the verifier for the exempted keys. For `linkExpirationFormatter.timePeriodUnit*` and `error-invalid-multivalued-size`, the whole `{n,choice,...}` block is replaced with `...` before sanitizing, so its contents are never checked.",
+   "description": "A translation contains `{2,choice,0#<img src=x onerror=alert(1)>|1<values}`. The regex removes the block, verification passes, and MessageFormat later emits the markup. Severity: important.",
+   "category": null,
+   "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:126"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Translators who write valid `<br>` or `<br/>` get a build failure labelled \"Illegal HTML\". The check requires the value to equal the sanitizer's serialization, which is `<br />`; this is why many bundles had to be rewritten.",
+   "description": "A new community translation contains `line one<br/>{0}`, although `br` is allowed. The sanitizer returns `<br />`, the strings differ, and the Maven build fails. Severity: nit.",
+   "category": null,
+   "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:59"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Danish and Lithuanian emails show a stray letter \"n\" at the start of a paragraph (`<p>nHvis`, `<p>nJei`). It is on lines this change edits: `identityProviderLinkBodyHtml` in Danish and `emailVerificationBodyHtml` in Lithuanian (`messages_lt.properties` line 3).",
+   "description": "A Danish user receiving the identity-provider link email reads \"nHvis du ikke vil forbinde disse konti...\". Severity: pre_existing.",
+   "category": null,
+   "location": "themes/src/main/resources-community/theme/base/email/messages/messages_da.properties:9"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Turkish WebAuthn error messages end with a stray comma. The edited `webauthn-error-*` lines, and neighbouring keys in the file, keep a trailing `,` that is part of the property value.",
+   "description": "A failed passkey registration in locale `tr` shows the error detail followed by \",\". Severity: pre_existing.",
+   "category": null,
+   "location": "themes/src/main/resources-community/theme/base/login/messages/messages_tr.properties:469"
+  }
+ ],
+ "cost_usd": 0.48089789999999993,
+ "duration_seconds": 118.51322484016418
+}

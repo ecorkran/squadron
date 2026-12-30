@@ -29,7 +29,7 @@ class TestLoadAllBuiltIns:
     @pytest.mark.parametrize("name", _BUILTIN_NAMES)
     def test_validate_no_errors(self, name: str) -> None:
         defn = load_pipeline(name, project_dir=_NONEXISTENT, user_dir=_NONEXISTENT)
-        errors = validate_pipeline(defn)
+        errors = validate_pipeline(defn, cwd=".")
         # Filter out unknown step type warnings (e.g. "each")
         real_errors = [e for e in errors if not (e.field == "step_type" and "Unknown" in e.message)]
         assert real_errors == [], f"Unexpected errors for {name}: {real_errors}"
@@ -58,7 +58,7 @@ class TestBuiltInPipelineStructure:
             "dispatch",
             "loop",
             "devlog",
-            "branch",
+            "loop",
         ]
 
     def test_review_only_steps(self) -> None:
@@ -69,6 +69,8 @@ class TestBuiltInPipelineStructure:
         )
         assert len(defn.steps) == 1
         assert defn.steps[0].step_type == "review"
+        # Its only step: a pause after it protects nothing (audit 2026-12-22, 05 S5).
+        assert "checkpoint" not in defn.steps[0].config
 
     @pytest.mark.parametrize(
         ("name", "source", "phase_step"),
@@ -79,7 +81,7 @@ class TestBuiltInPipelineStructure:
     )
     def test_plan_batch_shape(self, name: str, source: str, phase_step: str) -> None:
         defn = load_pipeline(name, project_dir=_NONEXISTENT, user_dir=_NONEXISTENT)
-        assert validate_pipeline(defn) == []
+        assert validate_pipeline(defn, cwd=".") == []
         assert len(defn.steps) == 1
         each = defn.steps[0]
         # The step name names the report file: {run_id}.slices.report.md.

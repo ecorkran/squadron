@@ -1,0 +1,282 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`fetch_error_details` can pair error IDs with the wrong event data",
+      "description": "The code zips `error_ids` against `events.values()` from `nodestore.backend.get_multi(node_ids)`. I read `get_multi` in `src/sentry/nodestore/base.py`. It deduplicates the IDs. When some items come from cache it runs `items.update(cache_items)`, which appends cached entries after the uncached ones. Missing nodes may also be absent from the result instead of mapped to `None`. So the order of `events.values()` does not reliably match `error_ids`. A missing node or a mixed cache hit and miss would attach the wrong `id`, title, message and timestamp to an error. The Seer summary would then contain misattributed errors.\n\nThe fix is to key the result by node ID, for example `events.get(Event.generate_node_id(project_id, event_id))`. The blanket `except Exception` returns `[]` after `capture_exception`. That hides partial failures, but it is acceptable here because the failure is reported to Sentry.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py#fetch_error_details",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Table widget visualization is wired into the dashboard chart with hard-coded empty data",
+      "description": "When `use-table-widget-visualization` is enabled, `tableResultComponent` renders `<TableWidgetVisualization columns={[]} tableData={{data: [], meta: {fields: {}, units: {}}}} />`. It ignores `result.data` and `result.meta`. With the flag on, every table widget renders empty. If this is an intentional placeholder, a TODO or a comment saying so would help.\n\nThe rename of the `organization` parameter to `org` in `getCustomFieldRenderer` is also a drive-by change.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "static/app/views/dashboards/widgetCard/chart.tsx:161-178",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Validation in `BrowserReportSerializer` uses truthiness and does not enforce the spec's age/timestamp rule",
+      "description": "`validate_timestamp` and `validate_age` read `self.initial_data.get(\"age\")` and `get(\"timestamp\")` by truthiness. A report with `age: 0` and `timestamp: 0` passes, even though both are present. Neither field is required, so a report with neither also passes. Mixed fields are only caught when the other value is non-zero. Use `\"age\" in self.initial_data`. Consider a `validate()` method for the \"exactly one\" rule.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/issues/endpoints/browser_reporting_collector.py:49-60",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The environment lookup runs a query per issue, and its broad catch is logged at `info`",
+      "description": "`get_environment_info` calls `issue.get_recommended_event()` once per issue while building the comment. That is an extra Snuba or nodestore lookup for each issue. It catches `Exception` and logs at `info` with `\"error\": e` in `extra`, which is not serialized well. The logger name and event string `get_environment_info.no-environment` are misleading when the real cause is an error. Prefer `logger.warning(..., exc_info=True)`.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/sentry/integrations/source_code_management/commit_context.py:584-596",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`format_comment_subtitle` is now dead code, and the comment template output changed",
+      "description": "After this change nothing calls `format_comment_subtitle`. I grepped `src` and found no remaining callers. It is still defined in both `github/integration.py` and `gitlab/integration.py`. The new template ends in `\\n`, and the integration joins entries with `\"\\n\"`, so the output has blank lines between entries. The updated tests encode this. The old `MERGED_PR_SINGLE_ISSUE_TEMPLATE` constants were removed from each integration and replaced by one in the base module, which is good for DRY.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py:394",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Historical migrations 0917 and 0920 were turned into no-ops, and their test was deleted",
+      "description": "Both migrations now `return` immediately and point to 0921. The 0921 file exists. If these migrations really never ran in any environment, this is defensible. Any environment that did run 0917 or 0920 keeps the data they wrote, with no reconciliation. The comment \"was never run\" is a strong claim and should be verified. `test_0917_...` was deleted instead of being replaced.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/migrations/0917_convert_org_saved_searches_to_views.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unrelated behavior changes bundled with the refactors",
+      "description": "The autofix automation default changes from `\"low\"` to `\"off\"` in `constants.py` and `projectoptions/defaults.py`, which changes behavior for every project without an explicit setting. The \"Type\" rows and tooltips are removed from `groupingVariant.tsx` (`static/app/components/events/groupingInfo/groupingVariant.tsx`). The Chonk button transition changes, the `ScrollCarousel` mask changes, and the feedback list grid changes. None of these is mentioned alongside the others. They should be called out or split out so they can be reviewed and reverted on their own.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/constants.py:724",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The preprod analytics event is recorded before the feature-flag check",
+      "description": "`analytics.record(\"preprod_artifact.api.assemble\", ...)` runs before `features.has(...)`. Requests to organizations without the feature are therefore counted too. Move the call after the check if only enabled organizations should be measured. If the intent is to measure all attempts, a comment saying so would help.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/preprod/api/endpoints/organization_preprod_artifact_assemble.py:80-87",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`Visualize` refactor from `yAxes` to a single `yAxis` looks consistent",
+      "description": "I checked the remaining `.yAxes` references (`exploreParams.tsx`, `queryTokens.tsx`, `explore/utils.tsx`, `pageParamsContext/index.tsx`). They operate on `BaseVisualize` or raw saved-query types, not the `Visualize` class, so they are correct. `fromJSON` now returns `Visualize[]`, and the only caller (`aggregateFields.tsx`) was updated. `findAllFieldRefs` switched to `isBaseVisualize` appropriately. The removed `dedupeArray` calls now wrap a single element in an array, which is redundant but harmless.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "static/app/views/explore/contexts/pageParamsContext/visualizes.tsx",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Workflow engine changes are consistent",
+      "description": "`dcg_to_slow_conditions` is now computed once from `event_data.dcg_ids` and passed to both consumers. `dcg_to_groups.keys()` and `dcg_ids` cover the same ID set, so behavior is unchanged. The `event_data` \u2192 `workflow_event_data` log field fix is correct. `log_context.get_logger` returns a Logger-compatible adapter. Tests were updated for the new signatures. Owner handling in the detector validator is covered by new tests.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/workflow_engine/processors/delayed_workflow.py:649-705",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`fetch_error_details` can pair error IDs with the wrong event data",
+      "location": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py#fetch_error_details",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Table widget visualization is wired into the dashboard chart with hard-coded empty data",
+      "location": "static/app/views/dashboards/widgetCard/chart.tsx:161-178",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Validation in `BrowserReportSerializer` uses truthiness and does not enforce the spec's age/timestamp rule",
+      "location": "src/sentry/issues/endpoints/browser_reporting_collector.py:49-60",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "The environment lookup runs a query per issue, and its broad catch is logged at `info`",
+      "location": "src/sentry/integrations/source_code_management/commit_context.py:584-596",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`format_comment_subtitle` is now dead code, and the comment template output changed",
+      "location": "src/sentry/integrations/github/integration.py:394",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Historical migrations 0917 and 0920 were turned into no-ops, and their test was deleted",
+      "location": "src/sentry/migrations/0917_convert_org_saved_searches_to_views.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Unrelated behavior changes bundled with the refactors",
+      "location": "src/sentry/constants.py:724",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "other",
+      "raw_category": null,
+      "summary": "The preprod analytics event is recorded before the feature-flag check",
+      "location": "src/sentry/preprod/api/endpoints/organization_preprod_artifact_assemble.py:80-87",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "`Visualize` refactor from `yAxes` to a single `yAxis` looks consistent",
+      "location": "static/app/views/explore/contexts/pageParamsContext/visualizes.tsx",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Workflow engine changes are consistent",
+      "location": "src/sentry/workflow_engine/processors/delayed_workflow.py:649-705",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5",
+    "diff": "86d8b0b23dd8a70397fea820a112bf8af97beae9...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:18:26.420188",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 14,
+  "injected": [],
+  "files_read": [
+    "static/app/views/explore/savedQueries/exploreParams.tsx",
+    "static/app/views/explore/components/queryTokens.tsx",
+    "static/app/views/explore/utils.tsx"
+  ],
+  "searches": [
+    "list_files src/sentry/migrations/092*.py in .",
+    "grep QuestionTooltip|TextWithQuestionTooltip in static/app/components/events/groupingInfo/groupingVariant.tsx",
+    "grep Visualize\\.fromJSON|\\.yAxes\\b in static/app",
+    "grep get_multi in src/sentry/nodestore/base.py",
+    "grep dcg_ids|dcg_to_groups in src/sentry/workflow_engine/processors/delayed_workflow.py",
+    "grep get_slow_conditions_for_groups in src/sentry/workflow_engine/processors/data_condition_group.py",
+    "grep def get_logger in src/sentry/workflow_engine/utils/log_context.py",
+    "grep parameterization\\.traceparent|ParameterizationRegexExperiment in .",
+    "grep MERGED_PR_SINGLE_ISSUE_TEMPLATE|format_comment_subtitle in src",
+    "grep subtitle in src/sentry/integrations"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 1,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 248902,
+  "diff_chars_injected": 248902,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 10,
+    "in_fences": 0,
+    "in_section": 10,
+    "surviving": 10
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 15,
+  "prompt_tokens": 734509,
+  "cached_tokens": 612597,
+  "cache_write_tokens": 121900,
+  "completion_tokens": 6206,
+  "reasoning_tokens": null,
+  "duration_seconds": 57.19658287498169,
+  "cost_usd": 0.6650202000000001,
+  "cost_basis": "provider"
+}

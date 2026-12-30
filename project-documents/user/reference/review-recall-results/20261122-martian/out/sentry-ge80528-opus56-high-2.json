@@ -1,0 +1,202 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Converted `schedule_type` is computed and then discarded",
+      "description": "`get_monitor_environment_context` copies the monitor config and replaces `schedule_type` with its display name (lines 160-162). It then returns `monitor_environment.monitor.config`, the unmodified original. The copy is dead code, and the event's monitor context carries the raw integer instead of the readable name.\n\nThe serializer does the same conversion at `src/sentry/monitors/serializers.py:242`, which suggests the display value was intended here too. The fix is to return `\"config\": config`.\n\nThe existing test hides this. `tests/sentry/monitors/logic/test_mark_failed.py:119` asserts `\"schedule_type\": 2`, so it needs updating with the fix. The bug predates this change.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:168",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Threshold check treats \"no OK check-ins\" as \"N failures\"",
+      "description": "For thresholds above 1, the code takes up to `failure_issue_threshold` recent check-ins and returns early only if one is `OK`. That lets an incident open too early in two cases:\n\n- **Too few check-ins:** The number of rows returned is never compared to the threshold. If a new monitor environment has a threshold of 8 and its first check-in fails, the list has one entry and no `OK`. An incident opens after a single failure.\n- **Check-ins that did not fail:** `IN_PROGRESS` and `UNKNOWN` rows count towards the threshold. With overlapping jobs, two running check-ins plus one error satisfy a threshold of 3. The loop at `src/sentry/monitors/logic/incidents.py:93-100` then also sends an occurrence for each check-in still running.\n\n`get_failure_reason` ignores those statuses (`src/sentry/monitors/logic/incident_occurrence.py:139-143`). The second case would therefore report \"An error check-in was detected\" for a threshold of 3.\n\nRequire `len(previous_checkins) >= failure_issue_threshold`, and decide explicitly how non-failure statuses count. The threshold tests don't catch the first case. Two of them create an `OK` check-in first, and `test_mark_failed_issue_threshold_disabled` only checks the state after all 8 check-ins. This behaviour also predates the change.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:48-53",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Repeated queries for each occurrence",
+      "description": "When the threshold is first reached, the loop calls `create_incident_occurrence` once per check-in. Each freshly loaded check-in lazily fetches `monitor_environment` and `monitor`, then runs `get_last_successful_checkin()` (`src/sentry/monitors/logic/incident_occurrence.py:37-46`). All of these return the same data on every iteration.\n\nPassing in the existing `monitor_env` and computing the last successful check-in once would remove the repetition.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:93-100",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Docstrings and comments do not match the code",
+      "description": "The `get_failure_reason` docstring has typos (\"humam readible\") and examples the function cannot produce:\n\n- For mixed statuses, the actual output looks like \"3 timeout, 3 missed and 2 error check-ins detected\", as asserted at `tests/sentry/monitors/logic/test_mark_failed.py:310`.\n- \"A failed check-in was detected\" is not in the singular status map.\n\nThere are related problems in the other new module:\n\n- `src/sentry/monitors/logic/incidents.py:51` says \"threshold of commits\" where it means check-ins.\n- `src/sentry/monitors/logic/incidents.py:55` mentions updating a fingerprint timestamp, but only `status` is saved.\n- `src/sentry/monitors/logic/incidents.py:14` defines `try_incident_threshold`, now a cross-module entry point, with no docstring explaining its boolean return value.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:131-137",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unused loggers in the new modules",
+      "description": "`logger` is defined but never used here or at `src/sentry/monitors/logic/incident_occurrence.py:25`. The one left at `src/sentry/monitors/logic/mark_failed.py:11` is also unused. Remove them, or log when an incident is created.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Extraction preserves behaviour and references",
+      "description": "- **References:** No references to the old monitor function names remain. The remaining `create_issue_platform_occurrence` matches belong to the separate uptime module.\n- **Imports:** `SimpleCheckIn` now lives in `types.py`, which does not import the monitor models or logic modules, so the split adds no import cycle.\n- **Tests:** The Kafka producer is still imported inside the function, so the existing patches of `sentry.issues.producer.produce_occurrence_to_kafka` still apply. The moved code is still exercised through `mark_failed` in `test_mark_failed.py`.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/mark_failed.py:79",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Converted `schedule_type` is computed and then discarded",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:168",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Threshold check treats \"no OK check-ins\" as \"N failures\"",
+      "location": "src/sentry/monitors/logic/incidents.py:48-53",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Repeated queries for each occurrence",
+      "location": "src/sentry/monitors/logic/incidents.py:93-100",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Docstrings and comments do not match the code",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:131-137",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unused loggers in the new modules",
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Extraction preserves behaviour and references",
+      "location": "src/sentry/monitors/logic/mark_failed.py:79",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528",
+    "diff": "b695d416e601becddb96a381968cc3b5c8f1bd40...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:53:25.645601",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 12,
+  "injected": [],
+  "files_read": [
+    "src/sentry/monitors/logic/mark_failed.py",
+    "src/sentry/monitors/types.py",
+    "src/sentry/monitors/logic/incident_occurrence.py",
+    "src/sentry/monitors/logic/incidents.py",
+    "tests/sentry/monitors/logic/test_mark_failed.py",
+    "src/sentry/monitors/models.py"
+  ],
+  "searches": [
+    "grep mark_failed_threshold|create_issue_platform_occurrence|SimpleCheckIn|get_failure_reason|get_monitor_environment_context|HUMAN_FAILURE_STATUS_MAP|logic\\.mark_failed|logic\\.incident|try_incident_threshold|create_incident_occurrence in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528",
+    "list_files tests/sentry/monitors/**/*.py in .",
+    "grep def active_incident|def get_last_successful_checkin|def get_schedule_type_display|def get_environment|def owner_actor|def grouphash|UniqueConstraint|is_muted|class MonitorIncident|class MonitorEnvironment in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/src/sentry/monitors/models.py",
+    "grep humam|config\\[\"schedule_type\"\\]|\"schedule_type\":|incident_occurrence|mark_failed_threshold in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/src/sentry",
+    "grep contexts\\.monitor|contexts\\?\\.monitor|MonitorContext|schedule_type in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/static/app",
+    "grep MonitorCheckIn\\.objects\\.create|status=CheckInStatus\\.(IN_PROGRESS|UNKNOWN)|mark_failed\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/src/sentry/monitors"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 21046,
+  "diff_chars_injected": 21046,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 13,
+  "prompt_tokens": 95604,
+  "cached_tokens": 62330,
+  "cache_write_tokens": 33268,
+  "completion_tokens": 5135,
+  "reasoning_tokens": null,
+  "duration_seconds": 41.257580917095765,
+  "cost_usd": 0.38225299999999995,
+  "cost_basis": "provider"
+}

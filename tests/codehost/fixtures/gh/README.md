@@ -14,12 +14,23 @@ the wire.
 |---|---|---|
 | `pr83-resolve.json` | `gh api graphql` PR query | PR 83, MERGED, cross-repository |
 | `repo.json` | `gh api repos/ecorkran/squadron` | `default_branch` is `main` |
-| `user.json` | `gh api user` | operator identity |
+| `viewer.json` | `gh api graphql -f query='query{viewer{login}}'` | operator identity |
 | `branch-404.json` | `gh api repos/.../branches/no-such-branch-xyz` | REST 404; carries `"status": "404"` as a **string** |
 | `pr83-reviewthreads.json` | `gh api graphql` reviewThreads | the **empty** case |
 | `reviewthreads-populated.json` | `gh api graphql` reviewThreads | see caveat below |
 | `graphql-notfound.json` | `gh api graphql` on a nonexistent repo | GraphQL `NOT_FOUND` error type |
 | `rest-422.json` | `gh api repos/.../pulls -X POST` with a bad head | REST 422 |
+| `reviewthreads-with-state.json` | `gh api graphql -F owner=cli -F name=cli -F number=15310 -F cursor= -f query="$REVIEW_THREADS_QUERY"` | 387: threads with `id`, `isResolved`, `isOutdated`; three resolved-and-outdated threads with `line: null`. Source: `cli/cli` PR 15310, captured 20261222 with gh 2.102.0 |
+| `review-post.json` | `gh api -X POST repos/ecorkran/squadron/pulls/420/reviews --input -` (the Task 11 payload shape) | 387: success; `id`, `html_url`. Scratch PR 420, captured 20261222 with gh 2.102.0 |
+| `review-post-422-pending.json` | the same call while a pending review of the operator's existed | 387: 422; `errors` is a list of **strings**; `message` is "Unprocessable Entity" |
+| `review-post-422-line.json` | the same call with a comment on line 5, far from any hunk | 387: 422; `errors` is `["Line could not be resolved"]` |
+| `issue-edited-comment.json` | `gh api graphql` `ISSUE_QUERY`, issue 126 | first comment has a non-null `lastEditedAt` |
+| `issue-never-edited.json` | `ISSUE_QUERY`, issue 304 | two comments, no edits, no renames |
+| `issue-title-renamed.json` | `ISSUE_QUERY`, issue 257 | one `RenamedTitleEvent` |
+| `issue-is-pull-request.json` | `ISSUE_QUERY`, number 83 | `__typename` is `PullRequest` |
+| `issue-not-found.json` | `ISSUE_QUERY`, number 99999 | GraphQL `NOT_FOUND`; `gh` exits 1 and writes this to stdout |
+
+The `issue-*` files (slice 422) were captured 20261107 (`author`, `authorAssociation` and `viewerDidAuthor` added from a second capture on 20261228) on `ecorkran/squadron` with the command in the comment above `ISSUE_QUERY` in `github_queries.py`.
 
 ## Caveat: the populated `reviewThreads` fixture
 

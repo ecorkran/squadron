@@ -110,8 +110,10 @@ async def test_single_task_file_review_is_unchanged(
     assert result.error is None
     assert result.outputs == {
         "response": _review_result().raw_output,
-        "review_file": str(REVIEWS_DIR / _SAVED_NAME),
+        "review_file": str(tmp_path / REVIEWS_DIR / _SAVED_NAME),
         "input_file": _TASK_PATH,
+        # Slice 268 D6: the reviewed file's parent documents.
+        "context_files": [_DESIGN_FILE, _SLICE_INFO["arch_file"]],
     }
     assert result.verdict == "CONCERNS"
     assert result.provenance == "review"
@@ -125,6 +127,14 @@ async def test_single_task_file_review_is_unchanged(
             "summary": "Task 3 lacks a test",
             "location": _TASK_PATH,
             "location_verified": None,
+            # Slice 402: the structured finding gained this key; null unless a template
+            # normalizes categories. The saved review file above is unchanged.
+            "raw_category": None,
+            # Slice 438: null unless the finding carries a conflicts-with: tag.
+            "conflicts_with": None,
+            # Slice 954: a later review carries a finding from this dict alone.
+            "description": "No test covers the loop exit.",
+            "carried_from": None,
         }
     ]
     assert result.metadata == {
@@ -132,4 +142,5 @@ async def test_single_task_file_review_is_unchanged(
         "requested_model": _MODEL,
         "profile": "sdk",
         "template": "tasks",
+        "effort_sent": None,  # slice 420: stamped on every review result
     }

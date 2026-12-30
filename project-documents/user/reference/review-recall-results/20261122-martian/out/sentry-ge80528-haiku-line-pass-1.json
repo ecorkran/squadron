@@ -1,0 +1,189 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "schedule_type transform in monitor context is computed and discarded",
+      "description": "`get_monitor_environment_context` copies the monitor config into `config` and rewrites `schedule_type` to its display name (lines 160-162). The returned dict then uses `monitor_environment.monitor.config` (line 168), not `config`, so the transform never reaches the event payload. The sibling code in `src/sentry/monitors/serializers.py:240-251` performs the same transform and returns `config`, so this looks like a slip. The existing test `tests/sentry/monitors/logic/test_mark_failed.py:118-123` asserts the raw `\"schedule_type\": 2`, so the test currently locks in the bug. Fixing it means changing the code and that assertion together. The bug predates this diff, since the function was moved verbatim from `mark_failed.py`, but this change creates the module, so it is the right place to fix it.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:159-171",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`get_monitor_environment_context` modifies a copied config but returns the original",
+      "description": "The function copies the config into `config` and rewrites `config[\"schedule_type\"]` to the display string. It then returns `monitor_environment.monitor.config` instead of `config`, so the `schedule_type` rewrite never reaches the event context. The logic is moved verbatim from `mark_failed.py`, but it is new code in this diff, so it is in scope. Either return `config` or drop the dead copy-and-rewrite block.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py#get_monitor_environment_context",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Docstring examples don't match the actual failure-reason output",
+      "description": "The `get_failure_reason` docstring gives \"2 missed check-ins, 1 timeout check-in and 1 error check-in were detected\" and \"A failed check-in was detected\". The real format is \"3 timeout, 3 missed and 2 error check-ins detected\", as asserted at `test_mark_failed.py:310`. \"A failed check-in was detected\" cannot be produced, because `SINGULAR_HUMAN_FAILURE_MAP` (lines 123-127) only contains the error, missed and timeout phrases. The docstring also has a typo, \"humam readible\" (line 132). No behavior change is needed; the examples should just be updated.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:130-137",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unused logger in new modules",
+      "description": "`incidents.py:11` and `incident_occurrence.py:25` both define `logger = logging.getLogger(__name__)` and never call it. `mark_failed.py:11` has the same unused logger, though that predates this diff. Either use the logger on these paths or drop it along with the `import logging` lines.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Per-check-in lookups repeat inside the occurrence loop",
+      "description": "For a failure threshold of N, the loop calls `create_incident_occurrence` once per failed check-in. The existing test expects N Kafka messages (`test_mark_failed.py:300`), so the per-check-in produce is intended. Each call still repeats lookups: `failed_checkin.monitor_environment` on a queryset with no `select_related` (line 93), and `monitor_env.get_last_successful_checkin()` (`src/sentry/monitors/models.py:707-711`). The last lookup returns the same row on every iteration, so it could be computed once before the loop. This is pre-existing and was moved verbatim.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:93-100",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Relocation and renames are complete",
+      "description": "`mark_failed_threshold` and `create_issue_platform_occurrence` have no remaining references in `src/` or `tests/`. The only tests that touch this code import `mark_failed`, so they still cover the moved logic through that entry point. `monitors/types.py` already imports `TypedDict` and `datetime`, so the new `SimpleCheckIn` resolves. The module graph is `mark_failed \u2192 incidents \u2192 incident_occurrence`, and none of these import back into `mark_failed`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/mark_failed.py:79",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "schedule_type transform in monitor context is computed and discarded",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:159-171",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`get_monitor_environment_context` modifies a copied config but returns the original",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py#get_monitor_environment_context",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Docstring examples don't match the actual failure-reason output",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:130-137",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unused logger in new modules",
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Per-check-in lookups repeat inside the occurrence loop",
+      "location": "src/sentry/monitors/logic/incidents.py:93-100",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Relocation and renames are complete",
+      "location": "src/sentry/monitors/logic/mark_failed.py:79",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "adeea5595aeb6618995b375d4fdf2ba8ff41c476...HEAD"
+  },
+  "timestamp": "2026-12-07T15:20:34.597856",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 14,
+  "injected": [],
+  "files_read": [
+    "src/sentry/monitors/logic/mark_failed.py",
+    "src/sentry/monitors/logic/incidents.py",
+    "src/sentry/monitors/logic/incident_occurrence.py",
+    "src/sentry/monitors/types.py",
+    "tests/sentry/monitors/logic/test_mark_failed.py",
+    "src/sentry/monitors/serializers.py"
+  ],
+  "searches": [
+    "grep mark_failed_threshold|create_issue_platform_occurrence|SimpleCheckIn|get_failure_reason|get_monitor_environment_context|try_incident_threshold|create_incident_occurrence|HUMAN_FAILURE_STATUS_MAP|SINGULAR_HUMAN_FAILURE_MAP in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80528/src",
+    "grep mark_failed_threshold|create_issue_platform_occurrence|monitors\\.logic\\.mark_failed|monitors\\.logic\\.incident|SimpleCheckIn|get_failure_reason|get_monitor_environment_context|HUMAN_FAILURE_STATUS_MAP|SINGULAR_HUMAN_FAILURE_MAP|try_incident_threshold|create_incident_occurrence in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80528",
+    "grep check-ins detected|was detected|check-in was detected|missed check-in in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80528",
+    "grep from sentry\\.monitors\\.logic\\.mark_failed import|mark_failed\\(|import mark_failed in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80528",
+    "grep occurrence|Failure reason|evidence|schedule_type|check-ins? detected|produce_occurrence|monitor_environment_failed|get_failure_reason in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80528/tests/sentry/monitors/logic/test_mark_failed.py",
+    "grep produce_occurrence_to_kafka|get_monitor_environment_context|create_issue_platform|incident_occurrence|monitors\\.logic\\.incidents|try_incident in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80528/tests",
+    "grep def get_last_successful_checkin|def get_environment\\b|def active_incident|monitor_environment = models\\.ForeignKey|def get_schedule_type_display|schedule_type in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80528/src/sentry/monitors"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 16,
+  "prompt_tokens": 252188,
+  "cached_tokens": 190628,
+  "cache_write_tokens": 61546,
+  "completion_tokens": 24867,
+  "reasoning_tokens": null,
+  "duration_seconds": 106.81809966597939,
+  "cost_usd": 0.028677380000000002,
+  "cost_basis": null
+}

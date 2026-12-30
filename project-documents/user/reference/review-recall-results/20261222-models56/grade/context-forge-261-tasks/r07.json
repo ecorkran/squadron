@@ -1,0 +1,54 @@
+{
+ "review": "r07",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Guide fixture cannot support the Task 9T and Task 12 expectations",
+   "description": "Task 9T builds the brownfield guide fixture as a copy of `test-project`'s prompt file with \"a `brownfield-adoption: [...]` profile line\" added. Task 12 then asserts \"concept prompt\" in fixtures 1, 2, 6, 7 and 9, and \"the Phase 2 prompt\" in fixture 10. The fixture has none of what that needs.\n- It has no fenced `context_profiles:` block. `ContextProfileParser.parseProfiles` only reads a yaml fence containing `context_profiles:\\n`, so a bare profile line parses to `{}`.\n- It has no Concept prompt and no Architecture prompt. Its prompts are Context Initialization, Tool Usage, implementation, design, review and Task Breakdown (Phase 5).\n\nAs written, \"concept prompt\" and \"Phase 2 prompt\" can't be told apart, or told apart from the fallback. Task 9T also needs a \"profile present, prompt missing\" variant, which the fixture spec doesn't describe. Tasks 9T and 12 should say the fixture adds three things: a yaml-fenced `context_profiles` block, distinctively worded Concept and Architecture prompt sections, and a Brownfield Adoption section. Task 9T should also say how to derive the profile-only variant.",
+   "location": "packages/core/tests/fixtures/test-project/project-documents/ai-project-guide/project-guides/prompt.ai-project.system.md:1-30"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "A required `adoptionStateWrites` parameter cannot follow `generateContext`'s optional parameters",
+   "description": "Task 11 adds a \"required `adoptionStateWrites` parameter\" to `generateContext(projectId, overrides?, additionalInstructions?, worktreeId?)`. Task 13 calls `generateContext(..., 'persist')`, which implies the last position. TypeScript rejects a required parameter after optional ones, and the task gives no position. Name the position: either first-position or an `options` object, or `adoptionStateWrites: AdoptionStateWrites | undefined`. Then update the two call sites at lines 200 and 264 and the Task 13 call to match.",
+   "location": "packages/mcp-server/src/tools/contextTools.ts:57-62"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Task 5T mixes real git and a hoisted `vi.mock` of gitExec in one file",
+   "description": "Task 5T builds real repos with `spawnSync('git')` and runs `readHistory` against them. In the same `history.test.ts` it also asks to `vi.mock` the gitExec module for the timeout case. `vi.mock` is hoisted and applies to the whole file, so every real-git case would then run against the mock. Specify one of these:\n- a separate test file for the timeout case;\n- a pass-through mock built with `importOriginal` that overrides one call with `mockRejectedValueOnce`.\n\nNote too that real timeouts surface as `git \u2026 failed in <cwd>: timed out after 5s`. The mock should return that full message shape, not only `timed out after 5s`.",
+   "location": "packages/core/src/guides/gitExec.ts:73"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "State is written before the render-only facts are gathered, and those facts can fail with a plain Error",
+   "description": "Task 9 persists `in_progress` in step 5. Step 6 then gathers `readHistory`, `presentPaths` and `recognizeCi`. `presentPaths` and `recognizeCi` go through `pathPresent`, which rethrows every non-ENOENT error as a plain `Error` (`packages/core/src/detection/pathPresent.ts:15-31`). Examples are `ENOTDIR` when `docs` is a file, or `EACCES`. Task 4T asserts the `ENOTDIR` throw.\n\n`ContextIntegrator.generateContextFromProject` rethrows only `AdoptionError` and turns anything else into the error stub (`ContextIntegrator.ts:113-117`). So a step 6 failure leaves `adoption.state = in_progress` on disk. The build still returns an error stub, and the \"state set by this build\" notice never reaches the user. Every later build then resumes the brownfield prompt and fails the same way. Nothing in the plan undoes or explains this state; only the user's `cf config set` does.\n\nGather the facts first and write the state second, then render with `stateSetByBuild`. Or wrap step 6 failures in `AdoptionError` with the override commands, as the walk and planning-artifact errors already are. Task 9T needs a case where step 6 fails and the state stays `''`.",
+   "location": "unverified"
+  },
+  {
+   "i": 4,
+   "severity": "NOTE",
+   "title": "Task 3T entry-cap test creates 20,001 files",
+   "description": "`MAX_WALK_ENTRIES` isn't injectable, so the test must create `MAX_WALK_ENTRIES + 1` files on disk. It works but is slow and heavy on file-system-bound CI. Accepting an optional limit parameter on `measureSourceVolume` defaulting to the constant would keep the test cheap without adding a second definition.",
+   "location": "packages/core/tests/detection/sourceVolume.test.ts"
+  },
+  {
+   "i": 5,
+   "severity": "NOTE",
+   "title": "Task 4 and Task 5 are small and could be one task",
+   "description": "Task 4 and Task 4T (`presentPaths` plus three lists, one test file) are only about 10 lines of work. They could fold into Task 5, since both feed the same commit (5C). This is optional.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:107-113"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "Task 15 step 5 allows a `BLOCKED:` line when no headless MCP client exists",
+   "description": "This is acceptable: Task 13 gives automated parity coverage, and the `BLOCKED:` line is recorded by the agent, not handed to a person. Nothing needs to change.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:265"
+  }
+ ]
+}

@@ -1,0 +1,456 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Per-position neighbor query forces a per-agent Python loop in the tick",
+      "description": "`SpatialQuery` offers only `query_radius(position, radius)`, one position per call. Data Flow step 3 (line 88) calls it \"for each *active* agent\". `tick()` must therefore loop in Python over agents, allocating one array per agent, and hand `BulkForce` a ragged `list[NDArray]` (line 145). Each bulk force then has to loop over that list or flatten it first.\n\nThis contradicts:\n- line 247: \"No Python-level per-agent loops in the hot path\"\n- line 109: vectorized computation avoids Python-level loops over agents\n- `100-arch` line 33: the hot loop must be structured for vectorized computation\n- `100-arch` line 99: bulk array-in/array-out, no per-agent branching, no dynamic allocation in the hot loop\n\nThese are the interfaces that 101\u2013105 build on, so changing them later means rewriting every force and the spatial hash.\n\n**Fix:** make the query batched, for example `query_radius(positions[k\u00d72], radii[k])` returning flat `(neighbor_indices, offsets)` or `(source, target)` pair arrays. Pass that structure to `BulkForce` in place of the list.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:156-171",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Per-agent `Force` protocol has no path through `tick()`",
+      "description": "The design says four incompatible things:\n- `tick()` accepts only `forces: list[BulkForce]` (line 185).\n- \"The tick loop prefers the bulk variant when available\" (line 152).\n- Data Flow step 4 describes per-agent force calls (line 89).\n- Placeholder forces must \"exercise both the `Force` and `BulkForce` protocol paths\" (line 248).\n\nNo `Force` path through the tick exists. There is also no registry, although line 223 says slices \"register\" forces. An implementer must invent an adapter or ship a protocol that nothing calls.\n\nThe per-agent protocol is also unnecessary weight. The slice plan does not ask for it, and line 247 and `100-arch` line 99 rule it out of the hot path.\n\n**Fix:** cut `Force` and its placeholder implementation. Keep `BulkForce` only, and update lines 38, 89, 116, 152, 223 and 248.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:122-154",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Neighbor results do not say whether they include self or in what order",
+      "description": "- **Self:** \"All agents within radius of position\" includes the querying agent at distance 0. The design never says whether `tick()` removes it. Every separation or flee force in 101 and 103 depends on the answer, and getting it wrong divides by zero or biases cohesion on every tick. The task file (5.3) leaves this as \"or is, depending on design decision\".\n- **Order:** floating-point force sums depend on neighbor order. Slice 105 must give identical output after swapping in a spatial hash (slice plan line 34), and a hash naturally returns neighbors in cell order.\n- **Boundary:** `<` versus `<=` at exactly `radius` is also unstated, and two implementations could differ.\n\n**Fix:** state that self is excluded (or included), results are in ascending index order, and the boundary is inclusive (or not). Add a test line for each.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:165-170",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`neighbor_lists` indexing is undefined under subset evaluation",
+      "description": "The design does not say whether `neighbor_lists` has length N, indexed by agent id, or length `len(active_indices)`, aligned by position in the subset. Only active agents are queried (line 88). Both readings work when `active_indices is None`, which is what most tests use (line 311). A force written for the wrong one fails or silently reads another agent's neighbors once a subset is passed.\n\n**Fix:** define the alignment in the `BulkForce` contract, including for the batched structure proposed above.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:141-149",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Brute-force `build()` computes a distance matrix that the query cannot use",
+      "description": "`build()` precomputes all pairwise distances, but `query_radius` receives a position, not an agent index. The query cannot look up a row without first searching for the position. It would have to recompute distances anyway, or make a fragile float match. Task 5.2 already shows the confusion (\"find the query position\u2026 or compute distances\").\n\nThe matrix also costs O(N\u00b2) time and memory on every tick, even when only three agents are active. At 10,000 agents that is about 800 MB, before the intermediate difference array.\n\n**Fix:** `build()` stores the positions, and the query computes distances for the requested positions only.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:173",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The architecture's performance target is not restated",
+      "description": "`100-arch` line 33 requires tens of thousands of agents at full behavioral fidelity on a single CPU process. This slice creates the tick and query path that target applies to. The design mentions only \"the hundreds-of-agents scale this slice targets\".\n\n**Fix:** restate the target. Say that brute force is a reference implementation for hundreds of agents, that the target is reached with 105, and that this slice's interfaces must not prevent it.",
+      "file_ref": null,
+      "category": "nfr",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:173",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`AgentState` creation and mutation API is not specified",
+      "description": "The design gives signatures for tick, forces and spatial query, but none for `create`, add or remove. \"Initialize state\" (line 40) is never defined. The only hint is `AgentState.create(n=100, profiles=[profile])` (line 275), which leaves open:\n- how profile indices are assigned when there are several profiles (line 235 requires each agent to get one)\n- what initial positions and velocities are\n- how a caller sets them\n\n**Fix:** give the three signatures, the initial values, and the assignment rule (an explicit `profile_indices` argument is the simplest).",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:93-102",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`accelerations` array has no writer or reader",
+      "description": "`accelerations` is declared (lines 35 and 96), but no data flow step, force, or integration formula reads or writes it. The slice plan entry lists only positions, velocities and profile indices. It would stay all zeros while every add and remove has to maintain it, and a consumer could mistake it for real data.\n\n**Fix:** cut it. A later slice can add it when something needs it.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:96",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Speed clamp is not defined as a magnitude clamp",
+      "description": "`clamp(velocity_new, max_speed)` applies a scalar limit to a vector. A per-component `np.clip` satisfies the text but lets diagonal agents exceed `max_speed` by about 41% and changes their heading. Clamping happens in normal use.\n\n**Fix:** add a test line: \"velocity (10, 10), max_speed 5 \u2192 (3.54, 3.54); zero velocity stays zero, with no divide warning\".",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:207-213",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Verification walkthrough cannot run as written",
+      "description": "- **Step 1:** `cd migratory` fails from the repository root, which has no `migratory/` directory. The tasks install from the project root. State whether the tree at line 56 is the repository root, and if so drop the `cd`.\n- **Step 3:** `forces=[...]` is a list containing `Ellipsis`, so calling it raises `TypeError`. `np` is also never imported. Use a real placeholder force and add `import numpy as np`.\n- **Step 3:** with zero-initialized state (task 3.1), all 100 agents are identical at the origin, so the determinism check is very weak. Give them distinct initial positions and velocities.\n- **Step 4:** semi-implicit Euler gives `x = a\u00b7dt\u00b2\u00b7N(N+1)/2`, not exactly proportional to t\u00b2. Growth becomes linear once `max_speed` clamps. State that formula and the condition `a\u00b7N\u00b7dt \u2264 max_speed`.",
+      "file_ref": null,
+      "category": "testability",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:250-290",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tooling departs from the project's Python rules",
+      "description": "`.claude/rules/python.md` requires:\n- `uv` as the package manager (line 57)\n- pinned direct dependencies (line 58)\n- `ruff` (line 26)\n- strict `mypy` or `pyright` with zero errors (line 53)\n\nThe design uses `pip` (line 257) and mentions none of the others. This slice sets the workflow for all later engine work (line 29). A type checker is also what would actually verify conformance to the `Protocol` classes.\n\n**Fix:** list `uv`, `ruff` and one type checker here, pin the dependencies, and use the `uv` commands in the walkthrough.",
+      "file_ref": null,
+      "category": "conventions",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:106-112",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "No Test Cases section for edge inputs",
+      "description": "These are worth one line each, with the expected result:\n- empty `active_indices` changes nothing\n- duplicate indices in `active_indices` (fancy-index `+=` applies only once)\n- out-of-range or negative `active_indices`\n- a negative `profile_index`, which NumPy and Python would silently wrap to another profile\n- N=0 ticks without error\n- removal shifts later indices, or swaps the last agent in, so callers know which held indices are invalidated",
+      "file_ref": null,
+      "category": "testability",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md#success-criteria",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Smaller internal inconsistencies",
+      "description": "- Line 152 says integration can \"add force to velocity for all\". Lines 90 and 215 say only active agents are integrated, and that is the correct version.\n- Line 39 says the tick will \"return updated state\", but the signature returns `None` (line 187).\n- Lines 205\u2013215 are indented four spaces, so the Integration heading and its content render as a code block.\n- `DIMS` has no home in the component structure (lines 55\u201380).",
+      "file_ref": null,
+      "category": "documentation",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:152",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Two architecture items are left implicit",
+      "description": "- `100-arch` lines 47 and 64 describe environmental input to the tick. Deferring it is reasonable, but it should appear under Excluded. That also qualifies the claim that later slices never modify the tick (line 225).\n- `100-arch` line 95 says the engine should provide a conversion path to Float32. Line 49 assigns conversion to the world server. Nothing consumes it yet, so deferring is fine, but say it is deferred.",
+      "file_ref": null,
+      "category": "scope",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:43-49",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Restated material can be trimmed",
+      "description": "The Value section and Special Considerations (lines 306\u2013311) largely repeat the slice plan and earlier sections. `DIMS`, for example, is explained three times (lines 102, 120 and 309). Cutting them loses nothing.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:23-29",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Scope matches the slice plan entry",
+      "description": "Every item in the slice 100 entry is covered: project structure, SoA state, profile, subset-evaluable tick, semi-implicit Euler, and the query interface with brute force. Behavioral forces, spatial hashing and world server concerns are correctly excluded. Add and remove match the engine interface in `100-arch` line 81.",
+      "file_ref": null,
+      "category": "alignment",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:33-49",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Subset evaluation keeps the full population visible",
+      "description": "The index is built from all agents, only active agents are integrated, and the caller chooses the subset. This matches `100-arch` lines 49 and 65.",
+      "file_ref": null,
+      "category": "alignment",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:175",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Layering and dependency direction",
+      "description": "The tick depends on the `SpatialQuery` protocol rather than on brute force, and state carries no behavior. Profiles are plain data with no defaults, consistent with `CLAUDE.md` line 6. The slice has no I/O paths, so no I/O failure modes need listing.",
+      "file_ref": null,
+      "category": "architecture",
+      "raw_category": null,
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:55-80",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "Per-position neighbor query forces a per-agent Python loop in the tick",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:156-171",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "Per-agent `Force` protocol has no path through `tick()`",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:122-154",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "Neighbor results do not say whether they include self or in what order",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:165-170",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "`neighbor_lists` indexing is undefined under subset evaluation",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:141-149",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "Brute-force `build()` computes a distance matrix that the query cannot use",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:173",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "nfr",
+      "raw_category": null,
+      "summary": "The architecture's performance target is not restated",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:173",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "`AgentState` creation and mutation API is not specified",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:93-102",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "`accelerations` array has no writer or reader",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:96",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "Speed clamp is not defined as a magnitude clamp",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:207-213",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "testability",
+      "raw_category": null,
+      "summary": "Verification walkthrough cannot run as written",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:250-290",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "conventions",
+      "raw_category": null,
+      "summary": "Tooling departs from the project's Python rules",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:106-112",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "testability",
+      "raw_category": null,
+      "summary": "No Test Cases section for edge inputs",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md#success-criteria",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "documentation",
+      "raw_category": null,
+      "summary": "Smaller internal inconsistencies",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:152",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "scope",
+      "raw_category": null,
+      "summary": "Two architecture items are left implicit",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:43-49",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "note",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "Restated material can be trimmed",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:23-29",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "pass",
+      "category": "alignment",
+      "raw_category": null,
+      "summary": "Scope matches the slice plan entry",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:33-49",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "pass",
+      "category": "alignment",
+      "raw_category": null,
+      "summary": "Subset evaluation keeps the full population visible",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:175",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "pass",
+      "category": "architecture",
+      "raw_category": null,
+      "summary": "Layering and dependency direction",
+      "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:55-80",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "slice",
+  "input_files": {
+    "input": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md",
+    "against": "project-documents/user/architecture/100-slices.behavior-engine.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-100-slice"
+  },
+  "timestamp": "2026-12-22T21:33:30.061900",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 8,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md",
+      "chars": 17766,
+      "sha256": "0c5bd4f0c58d60c83cddf053f18bbc79244958ce9c49406c6126b4dbd1876d0e",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/architecture/100-slices.behavior-engine.md",
+      "chars": 6602,
+      "sha256": "952c9a4808699a46340a08c8068529ab34542e2c7cb1bbb68c3b81ffc382f050",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "project-documents/user/architecture/100-arch.behavior-engine.md",
+    "project-documents/user/project-guides/001-concept.migratory.md",
+    "project-documents/user/tasks/100-tasks.agent-state-and-tick-function.md",
+    "CLAUDE.md",
+    ".claude/rules/python.md",
+    ".gitignore"
+  ],
+  "searches": [
+    "list_files **/* in .",
+    "grep (?i)tick|determin|float32|active|aggregat|multi-resolution|spatial quer in /Users/manta/.config/squadron/reading-20261122/wt/migratory-100-slice/project-documents"
+  ],
+  "sections_in_document": 25,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 18,
+    "in_fences": 0,
+    "in_section": 18,
+    "surviving": 18
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 9,
+  "prompt_tokens": 79288,
+  "cached_tokens": 46006,
+  "cache_write_tokens": 33276,
+  "completion_tokens": 16159,
+  "reasoning_tokens": null,
+  "duration_seconds": 101.06943058292381,
+  "cost_usd": 0.3003867,
+  "cost_basis": "provider"
+}

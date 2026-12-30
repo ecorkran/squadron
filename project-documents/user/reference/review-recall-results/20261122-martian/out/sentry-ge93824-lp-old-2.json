@@ -1,0 +1,232 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Hung flusher processes are never killed on restart",
+      "description": "The original `_ensure_process_alive` called `self.process.kill()` unconditionally and caught only `ValueError`. The new code gates the kill on `isinstance(process, multiprocessing.Process)`. Production processes come from `self.mp_context = multiprocessing.get_context(\"spawn\")` (flusher.py:53, 105), so they are `SpawnProcess` instances. In CPython 3.13, `SpawnProcess` subclasses `process.BaseProcess` directly, and only `context.Process` (the class `multiprocessing.Process` refers to) is a sibling. The check is therefore always False in production. A process reported as \"hang\" stays alive, and `_create_process_for_shards` starts a replacement on the same shards. Two flushers then read and delete the same `span-buf:q:{shard}` entries, and leaked processes accumulate up to `MAX_PROCESS_RESTARTS` per index. The tests use threads (`produce_to_pipe`), so this branch is never exercised. Fix: guard with `if not isinstance(process, threading.Thread):` and drop the `AttributeError` catch. The same wrong check also exists in `join()` (see the NOTE below).\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"The `isinstance(process, multiprocessing.Process)` guard skips `kill()` for the spawn processes this flusher actually creates\" (src/sentry/spans/consumers/process/flusher.py#_ensure_processes_alive)\n\nIn `_ensure_processes_alive`, the restart path now calls `process.kill()` only inside `if isinstance(process, multiprocessing.Process):`. Processes are created via `self.mp_context.Process` where `mp_context = multiprocessing.get_context(\"spawn\")`, which returns a `SpawnProcess`. `SpawnProcess` derives from `BaseProcess` and is not a subclass of `multiprocessing.Process`, so the check is False and the hung or dead process is never killed before `_create_process_for_shards` replaces it. The original code called `self.process.kill()` unconditionally inside a `try/except ValueError`. The new guard silently changes that. Hung processes will accumulate and keep their shard resources. The same isinstance pattern in `join()` has the same problem, so terminate is skipped too. The check should be against `BaseProcess`, or it should test for the `kill`/`terminate` attributes directly. I could not confirm the class hierarchy against the installed Python version without reading the source, so this rests on the standard `multiprocessing` class layout.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/spans/consumers/process/flusher.py:253-257",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`--flusher-processes` accepts values that crash or silently change behavior",
+      "description": "The option uses `type=int` with no range check. A negative value passes through to `SpanFlusher.__init__`: `min(-1, n)` is -1, `range(-1)` is empty, and `i % -1` is 0, so `self.process_to_shards_map[0]` raises a `KeyError` at startup (flusher.py:60-66). A value of 0 is silently treated as \"one process per shard\" by `max_processes or len(...)` (flusher.py:51). Use `click.IntRange(min=1)`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/sentry/consumers/__init__.py:432-437",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The `shard` metric tag has different meanings across flusher metrics",
+      "description": "`spans.buffer.flusher.produce` and `segment_size_bytes` tag `shard` with a comma-joined list such as `\"0,2\"`. `wait_produce` uses a different key, `shards`, for the same value. `flusher_unhealthy` (lines 243-245) tags `shard` with a single integer. Existing buffer metrics use `shard_i` (buffer.py:372, 447). A dashboard filter on `shard:0` will miss the produce timers for process `0,2`. Pick one key and one value shape.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/spans/consumers/process/flusher.py:185-199",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`join()` keeps the same wrong `isinstance` check, and the new deadline `break` skips remaining terminates",
+      "description": "The `isinstance(process, multiprocessing.Process)` terminate guard at line 346 predates this diff and is never true for spawn processes, so it has no effect in production. The processes are daemons, so they still exit with the parent. The new `break` at lines 340-341 also skips the terminate step for every process after the deadline passes. Fix the guard together with the FAIL above.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/spans/consumers/process/flusher.py:336-347",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Dead guards and an unused loop variable in the new flusher code",
+      "description": "`if not process: continue` never fires, because `Process` and `Thread` objects are always truthy and `self.processes` always has entries. The `AttributeError` in the `except` at line 256 is unreachable after the isinstance guard. `process_index` is unused in the `join()` loop (line 337).\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/spans/consumers/process/flusher.py:221-223",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The name `num_processes` means different things in the factory and the flusher",
+      "description": "In `factory.py:38`, `num_processes` is the consumer's process-pool size. In the flusher it is the computed flusher process count (`min(max_processes, len(shards))`). The same option is also named `flusher_processes` (CLI and factory) and `max_processes` (flusher constructor). Use one name for the flusher count.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/spans/consumers/process/flusher.py:60",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "CLI wiring and shard partitioning are correct",
+      "description": "I verified the following:\n- `cmd_context.invoke(strategy_factory_cls, **cmd_context.params, ...)` (consumers/__init__.py:508-513) passes `flusher_processes` into the factory, which forwards it to `SpanFlusher(max_processes=...)` (factory.py:74).\n- `multiprocessing_options` returns a list (consumers/__init__.py:45), so the splat at line 431 is valid.\n- Round-robin assignment in flusher.py:59-66 gives each shard exactly one process.\n- Spans are routed to queues keyed by partition index (buffer.py:243-246), so the per-process buffers flush disjoint queues.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/consumers/__init__.py:430-438",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Metric tag key is `shards` in one call and `shard` everywhere else",
+      "description": "The `spans.buffer.flusher.wait_produce` timer uses `tags={\"shards\": shard_tag}`, while the other metrics in the same function and in `_ensure_processes_alive` use `\"shard\"`. Dashboards filtering on `shard` will miss this series. Use one key consistently.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/spans/consumers/process/flusher.py#main",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Hung flusher processes are never killed on restart",
+      "location": "src/sentry/spans/consumers/process/flusher.py:253-257",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`--flusher-processes` accepts values that crash or silently change behavior",
+      "location": "src/sentry/consumers/__init__.py:432-437",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "The `shard` metric tag has different meanings across flusher metrics",
+      "location": "src/sentry/spans/consumers/process/flusher.py:185-199",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`join()` keeps the same wrong `isinstance` check, and the new deadline `break` skips remaining terminates",
+      "location": "src/sentry/spans/consumers/process/flusher.py:336-347",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Dead guards and an unused loop variable in the new flusher code",
+      "location": "src/sentry/spans/consumers/process/flusher.py:221-223",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "The name `num_processes` means different things in the factory and the flusher",
+      "location": "src/sentry/spans/consumers/process/flusher.py:60",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "CLI wiring and shard partitioning are correct",
+      "location": "src/sentry/consumers/__init__.py:430-438",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Metric tag key is `shards` in one call and `shard` everywhere else",
+      "location": "src/sentry/spans/consumers/process/flusher.py#main",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "c1449270812b3fd722c26d64b8530922be72789e...HEAD"
+  },
+  "timestamp": "2026-12-15T09:40:57.399911",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 18,
+  "injected": [],
+  "files_read": [
+    "src/sentry/spans/consumers/process/flusher.py",
+    "src/sentry/spans/consumers/process/factory.py",
+    "src/sentry/spans/buffer.py",
+    "tests/sentry/spans/consumers/process/test_consumer.py",
+    "tests/sentry/spans/consumers/process/test_flusher.py",
+    "src/sentry/processing/backpressure/memory.py",
+    "src/sentry/consumers/__init__.py"
+  ],
+  "searches": [
+    "grep assigned_shards|def get_memory_info|def record_stored_segments|def __init__ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge93824/src/sentry/spans/buffer.py",
+    "grep def multiprocessing_options|_create_process_for_shard\\b|flusher_processes|flusher-processes in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge93824",
+    "list_files **/multiprocessing/context.py in /Library/Frameworks/Python.framework/Versions",
+    "list_files **/multiprocessing/context.py in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge93824",
+    "grep click_options|ProcessSpansStrategyFactory\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge93824/src",
+    "grep ^class (Process|SpawnProcess|ForkProcess|ForkServerProcess)\\b in /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/multiprocessing/context.py",
+    "grep ^class (Process|SpawnProcess|ForkProcess|ForkServerProcess)\\b|Process = Process|SpawnProcess\\b in /Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/multiprocessing/context.py",
+    "grep python_requires|requires-python|python_version in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge93824/pyproject.toml"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 21,
+  "prompt_tokens": 272477,
+  "cached_tokens": 220562,
+  "cache_write_tokens": 51899,
+  "completion_tokens": 41546,
+  "reasoning_tokens": null,
+  "duration_seconds": 177.9732179590501,
+  "cost_usd": 0.03514601999999999,
+  "cost_basis": null
+}

@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Team admins who are not also owners get \"you_do_not_have_permission\" when adding guests. The check joins isTeamAdmin and isTeamOwner with &&, and isTeamAdmin already matches both ADMIN and OWNER, so only owners pass.",
+   "description": "A user with role ADMIN, who is neither organizer nor attendee, adds a guest to a team booking. isTeamOwner returns false, so the request fails with FORBIDDEN.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:46"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Adding a guest to a collective or team booking can remove the co-hosts from the calendar event, and they get no email. The rebuilt CalendarEvent never sets `team`, so GoogleCalendar.getAttendees and the team-member loop in sendAddGuestsEmails see no members.",
+   "description": "A collective booking has hosts A and B, and a guest is added. updateCalendarAttendees replaces the Google event's attendee list with only the organizer and booking attendees, so B is dropped and not notified.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:124"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Added guests are lost when the booking is later rescheduled. The handler creates Attendee rows but leaves booking.responses.guests unchanged, and the reschedule form is prefilled from bookingData.responses (useInitialFormValues).",
+   "description": "A booking has no guests, g@x.com is added through the dialog, and the attendee reschedules. The form submits the old empty guests list, so the new booking and its invites omit g@x.com.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:92"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The invite sent after adding guests can appear as a second calendar entry instead of updating the original. evt sets no iCalUID or iCalSequence, so generateIcsString uses the bare booking.uid with sequence 0, while original invites use booking.iCalUID (normally `<uid>@<APP_NAME>`).",
+   "description": "An attendee already has the event from the original .ics with UID abc@Cal.com. The \"guests added\" .ics carries UID abc, so their calendar client creates a duplicate event.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:137"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Adding a guest rewrites the external calendar event with booking details missing. evt omits responses, userFieldsResponses, customInputs and additionalNotes, and puts booking.description (the booker's notes) in the description field, yet the calendar update replaces the whole event description from evt.",
+   "description": "A booking has answers to custom questions, such as a phone number or agenda. After a guest is added, updateCalendarAttendees regenerates the description and those answers disappear from the calendar event.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:165"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Guests can be added to cancelled, rejected, pending or already finished bookings, and they are sent a CONFIRMED invite. The handler never checks booking.status or endTime, and the UI also offers the action on past bookings.",
+   "description": "A user opens the Past tab, chooses Edit then Add guests (or calls addGuests with a cancelled booking's id). The new guest receives a confirmed meeting invitation for a meeting that is over or cancelled.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:44"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The server accepts duplicate guests, creating duplicate attendee rows and emails. uniqueGuests only removes exact-string matches against existing attendees, not repeats within the input or case variants; the dialog's check is client-side only and also case-sensitive.",
+   "description": "guests=[\"a@x.com\",\"a@x.com\"] inserts two Attendee rows. \"Bob@x.com\" is added again when bob@x.com already attends.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:74"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A blacklisted email can be added by changing its capitalisation or using a plus alias. The blacklist is lowercased but the guest is not, and unlike handleNewBooking it does not apply extractBaseEmail.",
+   "description": "With BLACKLISTED_GUEST_EMAILS=spam@x.com, adding Spam@x.com or spam+1@x.com passes the filter, and that address is saved and invited.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:77"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Existing attendees who appear in the request get a brand-new \"scheduled\" invite instead of the \"guests added\" notice. The handler passes the raw `guests` input, not the filtered `uniqueGuests`, to sendAddGuestsEmails, which uses it to decide who is new.",
+   "description": "guests=[\"existing@x.com\",\"new@x.com\"]: existing@x.com is filtered from the insert but still matches newGuests.includes, so they receive AttendeeScheduledEmail.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:168"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Hosts and attendees receive these emails even when the event type has disabled standard emails. sendAddGuestsEmails takes no eventTypeMetadata and skips the eventTypeDisableHostEmail and eventTypeDisableAttendeeEmail checks that sendLocationChangeEmails applies.",
+   "description": "An event type has disableStandardEmails.all.attendee=true because a workflow replaces the default mail. Adding a guest still emails every attendee.",
+   "category": null,
+   "location": "packages/emails/email-manager.ts:525"
+  }
+ ],
+ "cost_usd": 0.3627821,
+ "duration_seconds": 77.94755220413208
+}

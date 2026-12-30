@@ -1,0 +1,34 @@
+{
+ "case": "discourse-graphite-ai6",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Anonymous viewers receive a TL0 user\u2019s website host and sometimes its path through `website_name`, even when `website` is withheld."
+  ],
+  "F2": [
+   "KEEP",
+   "The serializer checks `include_website_name?`, so the misnamed hook is ignored and profiles without a website serialize `website_name` as null."
+  ],
+  "F3": [
+   "DROP",
+   "The rescue is broad, but the finding identifies no reachable unexpected exception that it silently suppresses."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  3,
+  4,
+  5
+ ],
+ "cost_usd": 0.0457613
+}

@@ -1,0 +1,15 @@
+{
+ "case": "sentry-ge80168",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The claim holds: `MetricAlertDetectorHandler` implements none of the four abstract members, so `Detector.detector_handler` raises `TypeError` for any `metric_alert_fire` detector, where it previously returned `[]`, and this would abort the whole `process_detectors` loop. I found no production caller of `process_detectors` yet, but this change broke a registered handler's contract, so implement stubs or revert it to a plain `DetectorHandler` returning `{}`."
+  ]
+ },
+ "cost_usd": 0.0761265,
+ "raw_output": "F1: FIX \u2014 The claim holds: `MetricAlertDetectorHandler` implements none of the four abstract members, so `Detector.detector_handler` raises `TypeError` for any `metric_alert_fire` detector, where it previously returned `[]`, and this would abort the whole `process_detectors` loop. I found no production caller of `process_detectors` yet, but this change broke a registered handler's contract, so implement stubs or revert it to a plain `DetectorHandler` returning `{}`."
+}

@@ -1,0 +1,255 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Pause, Delete and Silence are broken for Grafana rules in the new list views",
+      "description": "`GrafanaRuleListItem` now passes only `promRule` to `RuleActionsButtons`, so `rule` and `rulerRule` are undefined in the grouped and filter views. Three actions still depend on the ruler rule:\n\n- **Pause:** `AlertRuleMenu.tsx:123` requires `rulerRuleType.grafana.rule(rulerRule)`, so the item never renders.\n- **Delete:** `AlertRuleMenu.tsx:165` requires `canDelete && rulerRule`, so the item never renders.\n- **Silence:** the menu item shows, but `RuleActionsButtons.V2.tsx:104` only mounts the drawer when `rulerRuleType.grafana.alertingRule(rule)`. Clicking it does nothing.\n\nThe new abilities correctly compute `canPause`, `canDelete` and `canSilence`, but nothing downstream can use them. These actions need to work from the rule UID, or fetch the ruler rule when the user picks the action.\n\nThe new test at `GrafanaGroupLoader.test.tsx:171-207` grants delete permission, then asserts there are exactly four menu items, with no Delete or Pause. It locks in the regression, and it never clicks Silence.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/rule-list/GrafanaRuleListItem.tsx:47",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Data-source rules get \"Duplicate\" based on Grafana create permission",
+      "description": "For non-Grafana rules, callers pass `skipToken`, which becomes `undefined` in `useAllGrafanaPromRuleAbilities`. In that case:\n\n- `loading` is `false`, so `MaybeSupported` is `true`.\n- `isPluginProvided` is `false`, so `duplicateSupported` is `true`.\n- `Duplicate` becomes `[true, hasPermission(AlertingRuleCreate)]`.\n\n`AlertRuleMenu.tsx:91-92` ORs this with the ruler result. A user with Grafana rule-create permission therefore sees Duplicate on a Mimir or Loki rule, even without external write permission or an available ruler. This affects both `RuleActionsButtons` variants that render the menu.\n\nReturn `[false, false]` for every action when `rule` is undefined. Add a test for the `skipToken` case. `RulesTable.test.tsx` mocks these hooks, so it can't catch this.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/hooks/useAbilities.ts:313",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Filter view renders Grafana rows without a `key`",
+      "description": "The replaced `GrafanaRuleLoader` had `key={key}`, but the new `GrafanaRuleListItem` does not. The other two branches still pass it. React will warn and match these rows by position. Row state (delete modal, silence drawer, clone redirect) can then attach to the wrong rule, especially with mixed keyed and unkeyed siblings. Add `key={key}`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/rule-list/FilterView.tsx:157-162",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Grafana recording rules lose Export, Pause and related abilities",
+      "description": "The ruler-based hook gates `ModifyExport`, `Pause`, `Restore` and `DeletePermanently` on `rulerRuleType.grafana.rule` (lines 268-272), which includes recording rules. The new hook gates them on `prometheusRuleType.grafana.alertingRule`. In the list views, recording rules therefore lose \"Export\", and would still have no Pause after the gating problem above is fixed.\n\nUse `prometheusRuleType.grafana.rule(rule)` for these four, and keep the alerting-only check for Silence.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/hooks/useAbilities.ts:324-330",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "View links no longer carry `returnTo`",
+      "description": "The removed component built the link with `createRelativeUrl(..., { returnTo })` using `createReturnTo()`. The new one drops it, so going back from the rule view loses the user's list filters and position. `DataSourceRuleListItem.tsx:36-42` still passes it. Restore it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/rule-list/GrafanaRuleListItem.tsx:40",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "New permission logic has no direct tests",
+      "description": "`useAllGrafanaPromRuleAbilities` and `useIsGrafanaPromRuleEditable` decide what users may do, but I found no test that runs them directly. `useAbilities.test.tsx` covers only the older hook, and `RulesTable.test.tsx` mocks the new ones.\n\nCover these cases:\n- provisioned rules\n- plugin-provided rules\n- recording rules\n- missing folder permissions\n- `skipToken`\n\nThe `GrafanaGroupLoader` test \"should not render edit button\" is the only negative permission case I saw for the new list path. The filter view's new rendering path also needs a test for its row actions.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/hooks/useAbilities.ts:287",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Filter view rows no longer refresh",
+      "description": "`GrafanaRuleLoader` subscribed to the group query. The new rows render the snapshot held in `rules` state. Once Pause and Delete work again, the filter view will keep showing the old state until the search is rerun.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/rule-list/FilterView.tsx:157",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Stale comments and duplicated ability logic",
+      "description": "- `GrafanaGroupLoader.tsx:19` and `:25` still describe the Ruler endpoint.\n- `prometheusGroupsGenerator.ts:81-84` still mentions preloading ruler rules (`cacheAndRulerPreload`).\n- `useAbilities.ts:289` has a leftover `// duplicate` comment.\n\n`useAllGrafanaPromRuleAbilities` and `useIsGrafanaPromRuleEditable` also largely copy their ruler counterparts. The recording-rule difference above shows the two have already drifted apart.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/rule-list/GrafanaGroupLoader.tsx:25",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Pause, Delete and Silence are broken for Grafana rules in the new list views",
+      "location": "public/app/features/alerting/unified/rule-list/GrafanaRuleListItem.tsx:47",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Data-source rules get \"Duplicate\" based on Grafana create permission",
+      "location": "public/app/features/alerting/unified/hooks/useAbilities.ts:313",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Filter view renders Grafana rows without a `key`",
+      "location": "public/app/features/alerting/unified/rule-list/FilterView.tsx:157-162",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Grafana recording rules lose Export, Pause and related abilities",
+      "location": "public/app/features/alerting/unified/hooks/useAbilities.ts:324-330",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "View links no longer carry `returnTo`",
+      "location": "public/app/features/alerting/unified/rule-list/GrafanaRuleListItem.tsx:40",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "New permission logic has no direct tests",
+      "location": "public/app/features/alerting/unified/hooks/useAbilities.ts:287",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Filter view rows no longer refresh",
+      "location": "public/app/features/alerting/unified/rule-list/FilterView.tsx:157",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Stale comments and duplicated ability logic",
+      "location": "public/app/features/alerting/unified/rule-list/GrafanaGroupLoader.tsx:25",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr106778",
+    "diff": "5e9d2108d0b700e58f104fd97a35a805e38e0397...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:57:47.711576",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 25,
+  "injected": [],
+  "files_read": [
+    "public/app/features/alerting/unified/hooks/useAbilities.ts",
+    "public/app/features/alerting/unified/rule-list/components/RuleActionsButtons.V2.tsx",
+    "public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx",
+    "public/app/features/alerting/unified/rule-list/GrafanaRuleListItem.tsx",
+    "public/app/features/alerting/unified/utils/rules.ts",
+    "public/app/features/alerting/unified/hooks/useIsRuleEditable.ts",
+    "public/app/features/alerting/unified/hooks/useFolder.ts",
+    "public/app/features/alerting/unified/rule-list/FilterView.tsx",
+    "public/app/features/alerting/unified/rule-list/GrafanaGroupLoader.tsx",
+    "public/app/features/alerting/unified/rule-list/hooks/prometheusGroupsGenerator.ts",
+    "public/app/features/alerting/unified/components/rules/RulesTable.test.tsx",
+    "public/app/features/alerting/unified/rule-list/StateView.tsx"
+  ],
+  "searches": [
+    "grep GrafanaRuleLoader|GrafanaRuleListItem|matchRules|useAllAlertRuleAbilities|useAllRulerRuleAbilities|RuleActionsButtons|useAlertRuleAbility|useAlertRuleAbilities in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr106778/public/app",
+    "grep provenance|interface GrafanaPromRuleDTOBase|GrafanaPromRuleDTO\\b|folderUid|isPaused in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr106778/public/app/types/unified-alerting-dto.ts",
+    "grep returnTo|createReturnTo in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr106778/public/app/features/alerting/unified/rule-list",
+    "grep cannot-load-rule-details-for|cannot-find-rule-details-for in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr106778/public",
+    "grep cannot-load-rule-details-for|cannot-find-rule-details-for|\"silence-notifications\"|unable to construct in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr106778/public/locales/en-US",
+    "grep RuleActionsButtons|AlertRuleMenu|useGrafanaPromRule|useAllGrafanaPromRule in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr106778/public/app/features/alerting/unified/components/rules/RulesTable.tsx",
+    "grep isPluginProvidedRule|function isPluginInstalled in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr106778/public/app/features/alerting/unified/utils/rules.ts",
+    "grep RulerRuleLoadingError|AlertRuleListItemSkeleton in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr106778/public/app",
+    "grep GrafanaRuleWithOrigin|origin: 'grafana'|rule: GrafanaPromRuleDTO|useGrafanaGroupsGenerator|populateCache in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr106778/public/app/features/alerting/unified",
+    "grep Provenance|FolderUID .*json:\"folderUid|IsPaused .*json:\"isPaused|type AlertingRule struct|type Rule struct in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr106778/pkg/services/ngalert/api",
+    "grep SilenceGrafanaRuleDrawer = |rulerRule|interface Props|type Props in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr106778/public/app/features/alerting/unified/components/silences/SilenceGrafanaRuleDrawer.tsx",
+    "grep AlertRuleMenu\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr106778/public/app",
+    "grep type AlertingRule struct in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr106778/pkg/services/ngalert/api/tooling/definitions/prom.go"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 61662,
+  "diff_chars_injected": 61662,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 8,
+    "in_fences": 0,
+    "in_section": 8,
+    "surviving": 8
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 26,
+  "prompt_tokens": 478179,
+  "cached_tokens": 409763,
+  "cache_write_tokens": 68404,
+  "completion_tokens": 12286,
+  "reasoning_tokens": null,
+  "duration_seconds": 77.39756816602312,
+  "cost_usd": 0.4402441,
+  "cost_basis": "provider"
+}

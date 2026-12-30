@@ -1,0 +1,20 @@
+{
+ "case": "grafana-gr97529",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The old build-wide lock made `GetIndex` wait, so a second caller usually got the finished index. Now a search and a watch event (`search.go:148`, `:237`) for an unindexed key can both build it, and the later store can replace an index that already took the event, leaving search stale (file-backed builds can instead fail on the existing path); add per-key singleflight with a cache re-check."
+  ],
+  "1": [
+   "FIX",
+   "`TotalDocs` (`bleve.go:146`) iterates `b.cache` without `cacheMu`, and the new startup log calls it after the watch goroutine can already be writing the map through `BuildIndex`. The window is narrow, but a concurrent map read and write kills the process; take `RLock` in `TotalDocs`, which also covers the existing metrics collector."
+  ]
+ },
+ "cost_usd": 0.08830299999999999,
+ "raw_output": "F1: FIX \u2014 The old build-wide lock made `GetIndex` wait, so a second caller usually got the finished index. Now a search and a watch event (`search.go:148`, `:237`) for an unindexed key can both build it, and the later store can replace an index that already took the event, leaving search stale (file-backed builds can instead fail on the existing path); add per-key singleflight with a cache re-check.\nF2: FIX \u2014 `TotalDocs` (`bleve.go:146`) iterates `b.cache` without `cacheMu`, and the new startup log calls it after the watch goroutine can already be writing the map through `BuildIndex`. The window is narrow, but a concurrent map read and write kills the process; take `RLock` in `TotalDocs`, which also covers the existing metrics collector."
+}

@@ -1,0 +1,1 @@
+Map historical review category strings onto the ReviewCategory vocabulary. A string in the table maps to its category. A missing or 'uncategorized' string stays missing. Any other string is recorded as OTHER with the original string kept.

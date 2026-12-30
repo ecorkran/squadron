@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "An application with two full crypto providers on the classpath now starts with whichever one is listed first, instead of failing. detectProvider dropped the 'Multiple crypto providers loaded' exception, but DefaultCryptoProvider, FIPS1402Provider and WildFlyElytronProvider all return order 200, so the stable sort leaves classpath order to decide.",
+   "description": "A FIPS deployment has keycloak-crypto-fips1402 and, transitively, keycloak-crypto-default on the classpath. Before, init() threw IllegalStateException. Now, if the default jar is listed first, DefaultCryptoProvider (non-FIPS BouncyCastle) is selected and the only trace is a debug message.",
+   "category": null,
+   "location": "common/src/main/java/org/keycloak/common/crypto/CryptoIntegration.java:57"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Creating an AuthzClient can break unrelated Keycloak crypto in the same JVM. CryptoIntegration.init sets a static provider once, and here it uses AuthzClient's own class loader, so the mostly unimplemented AuthzClientCryptoProvider can be fixed as the provider for everyone.",
+   "description": "keycloak-common and authz-client are loaded by a parent or module class loader that cannot see keycloak-crypto-default, which is in the application's loader. AuthzClient.create() runs first and pins AuthzClientCryptoProvider. The application's later CryptoIntegration.init(appLoader) does nothing, so PemUtils.decodePublicKey, JWE decryption or certificate parsing throws UnsupportedOperationException.",
+   "category": null,
+   "location": "authz/client/src/main/java/org/keycloak/authorization/client/AuthzClient.java:95"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "getBouncyCastleProvider() returns the JDK provider of the default keystore type, not BouncyCastle as the interface promises. BouncyIntegration.PROVIDER is then fixed to a name such as 'SUN', and an unavailable default keystore type throws during init.",
+   "description": "Code calling Cipher.getInstance or KeyFactory.getInstance(alg, BouncyIntegration.PROVIDER) asks 'SUN' for algorithms it does not have and gets NoSuchAlgorithmException. Also, with keystore.type set to a type no installed provider supports, the first AuthzClient.create() fails with ExceptionInInitializerError from the debugv call in CryptoIntegration.init, even for client-secret authentication that needs no keystore.",
+   "category": null,
+   "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/AuthzClientCryptoProvider.java:61"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Existing third-party CryptoProvider implementations stop working after this upgrade. order() was added to the public interface as an abstract method, and detectProvider calls it as soon as there is more than one provider to sort, which is now common because authz-client ships its own.",
+   "description": "An application has a custom CryptoProvider compiled against the previous version plus the new authz-client jar. ServiceLoader finds both, the sort calls order() on the custom one, and CryptoIntegration.init fails with AbstractMethodError. Recompiling the custom provider fails until order() is added.",
+   "category": null,
+   "location": "common/src/main/java/org/keycloak/common/crypto/CryptoProvider.java:44"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Applications that have only the authz-client provider cannot verify PS256 tokens or parse EC JWKs. getSignature, createECParams and getKeyFactory throw UnsupportedOperationException('Not supported yet.'), although AsymmetricSignatureVerifierContext and AbstractJWKParser in keycloak-core call them.",
+   "description": "An application uses AuthzClient without keycloak-crypto-default and verifies a PS256 token with keycloak-core. The JDK does not know the 'SHA256withRSAandMGF1' name, so the verifier falls back to getProvider().getSignature(), which throws, and a valid token is rejected with a VerificationException. Parsing an EC JWK fails the same way in createECParams.",
+   "category": null,
+   "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/AuthzClientCryptoProvider.java:219"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Malformed DER signatures can cause unchecked exceptions instead of the declared IOException. readLength() returns -1 for indefinite length, but readInteger, readNext and readSequence use the value without checking it; readSequence also accepts elements that run past the declared length.",
+   "description": "readInteger() on bytes 02 80 calls read(-1) and throws NegativeArraySizeException. An integer with length 0 (02 00) throws NumberFormatException from new BigInteger(new byte[0]). A sequence whose declared length is shorter than its two integers is accepted as valid.",
+   "category": null,
+   "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/ASN1Decoder.java:134"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "ECDSA signatures of the wrong size are not rejected cleanly. concatenatedRSToASN1DER copies signLength bytes without checking signature.length, so extra bytes are ignored and short input throws an unchecked exception. The BouncyCastle and Elytron versions have the same gap.",
+   "description": "A 64-byte ES256 signature with extra bytes appended converts to the same DER value and still verifies, so the encoded token is malleable. A 40-byte signature throws ArrayIndexOutOfBoundsException from System.arraycopy instead of IOException.",
+   "category": null,
+   "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/AuthzClientCryptoProvider.java:103"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Two statements in concatenatedRSToASN1DER do nothing. ASN1Encoder.create().write(rBigInteger) and the same call for s build encoders that are thrown away, and the return statement then encodes both values again.",
+   "description": "Every ECDSA conversion encodes r and s twice and discards the first result. The output is correct, but the work is wasted and the code suggests a side effect that does not exist.",
+   "category": null,
+   "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/AuthzClientCryptoProvider.java:114"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new test can pass while the ECDSA conversion is wrong. It only checks that R||S survives a round trip through the same encoder and decoder, never that the result is a valid signature, and it uses the default EC key for all three algorithms.",
+   "description": "If the encoder and decoder both swapped r and s, or shared the same length-encoding mistake, rsConcat would still equal rsConcat2 and the test would pass, while the server rejected every client assertion. DER lengths over 127 bytes, which P-521 signatures need, are never tested.",
+   "category": null,
+   "location": "authz/client/src/test/java/org/keycloak/authorization/client/test/ECDSAAlgorithmTest.java:56"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The 'Ignored crypto providers' debug message is passed as a format string and ends with a stray comma. logger.debugf(builder.toString()) treats the assembled text as the format.",
+   "description": "With debug logging on and two providers present, the log reads 'Ignored crypto providers: org.keycloak...AuthzClientCryptoProvider, ' with a trailing separator. Any '%' in the text would be read as a format specifier.",
+   "category": null,
+   "location": "common/src/main/java/org/keycloak/common/crypto/CryptoIntegration.java:69"
+  }
+ ],
+ "cost_usd": 0.6706492,
+ "duration_seconds": 99.33349299430847
+}

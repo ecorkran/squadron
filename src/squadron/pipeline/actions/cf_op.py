@@ -13,12 +13,20 @@ from squadron.integrations.context_forge import (
     ContextForgeError,
 )
 from squadron.pipeline.actions import ActionType, register_action
+from squadron.pipeline.actions.cf_decisions import pending_decisions
 from squadron.pipeline.intelligence.pools.models import PoolNotFoundError
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError
+from squadron.pipeline.resume_command import resume_command
 from squadron.providers.profiles import is_sdk_profile
 
 _logger = logging.getLogger(__name__)
+
+#: Why SET_SLICE refuses a retroactive plan entry (440 D11).
+RETROACTIVE_REFUSAL = (
+    "slice {index} is a retroactive entry (recorded history, not planned work); "
+    "phase steps do not run on it"
+)
 
 
 class CfOperation(StrEnum):
@@ -29,6 +37,7 @@ class CfOperation(StrEnum):
     SET_SLICE = "set_slice"
     BUILD_CONTEXT = "build_context"
     SUMMARIZE = "summarize"
+    CHECK_DECISIONS = "check_decisions"
 
 
 class CfOpAction:
@@ -71,11 +80,11 @@ class CfOpAction:
                 )
             )
 
-        if operation == CfOperation.SET_SLICE and "slice" not in config:
+        if operation in (CfOperation.SET_SLICE, CfOperation.CHECK_DECISIONS) and "slice" not in config:
             errors.append(
                 ValidationError(
                     field="slice",
-                    message="'slice' is required for SET_SLICE operation",
+                    message=f"'slice' is required for {str(operation).upper()} operation",
                     action_type=self.action_type,
                 )
             )
@@ -111,13 +120,14 @@ class CfOpAction:
                     # cf resolves the index (arch doc, else initiative-plan entry)
                     # and switches the initiative and its slice plan together.
                     plan = str(context.params["plan"])
-                    stdout = cf_client._run(["set", "arch", plan])  # pyright: ignore[reportPrivateUsage]
+                    stdout = cf_client.run(["set", "arch", plan])
                 case CfOperation.SET_PHASE:
                     phase = context.params["phase"]
-                    stdout = cf_client._run(["set", "phase", str(phase)])  # pyright: ignore[reportPrivateUsage]
+                    stdout = cf_client.run(["set", "phase", str(phase)])
                 case CfOperation.SET_SLICE:
-                    slice_id = context.params["slice"]
-                    stdout = cf_client.set_slice(str(slice_id))
+                    slice_id = str(context.params["slice"])
+                    _refuse_retroactive(cf_client, slice_id)
+                    stdout = cf_client.set_slice(slice_id)
                 case CfOperation.BUILD_CONTEXT:
                     build_args = ["build", "--json"]
                     # Use --embed when the step model can't read files natively,
@@ -140,7 +150,7 @@ class CfOpAction:
                             "cf_op build_context: model resolution failed; --embed skipped "
                             "(prompt may reference files unreadable by the eventual model)"
                         )
-                    raw = cf_client._run_json(build_args)  # pyright: ignore[reportPrivateUsage]
+                    raw = cf_client.run_json(build_args)
                     data_dict = cast(dict[str, object], raw) if isinstance(raw, dict) else {}
                     stdout = str(data_dict.get("context", ""))
                     extra_outputs = {
@@ -148,7 +158,12 @@ class CfOpAction:
                         "guide_version": _read_guide_version(Path(context.cwd)),
                     }
                 case CfOperation.SUMMARIZE:
-                    stdout = cf_client._run(["summarize"])  # pyright: ignore[reportPrivateUsage]
+                    stdout = cf_client.run(["summarize"])
+                case CfOperation.CHECK_DECISIONS:
+                    pending = pending_decisions(cf_client, str(context.params["slice"]), context.cwd)
+                    if pending:
+                        return _decisions_pending(context, pending)
+                    stdout = ""
         except ContextForgeError as exc:
             return ActionResult(
                 success=False,
@@ -162,6 +177,28 @@ class CfOpAction:
             action_type=self.action_type,
             outputs={"stdout": stdout, "operation": operation.value, **extra_outputs},
         )
+
+
+def _decisions_pending(context: ActionContext, pending: list[str]) -> ActionResult:
+    """Hand the run to the Project Manager: an implement step must not start on these."""
+    error = (
+        f"slice design has {len(pending)} pending PM decision(s): {'; '.join(pending)}. "
+        f"Decide them in the design (Status: decided), then resume: {resume_command(context.run_id)}"
+    )
+    _logger.warning("cf_op check_decisions: %s", error)
+    return ActionResult(
+        success=False, action_type=ActionType.CF_OP, outputs={}, error=error, awaits_human=True
+    )
+
+
+def _refuse_retroactive(cf_client: ContextForgeClient, slice_id: str) -> None:
+    """Raise ``ContextForgeError`` when *slice_id* is a retroactive plan entry.
+
+    An index absent from the plan is left for ``cf set slice`` to judge.
+    """
+    for entry in cf_client.list_slices():
+        if str(entry.index) == slice_id and entry.retroactive:
+            raise ContextForgeError(RETROACTIVE_REFUSAL.format(index=entry.index))
 
 
 def _best_effort_cf_version(cf_client: ContextForgeClient) -> str | None:

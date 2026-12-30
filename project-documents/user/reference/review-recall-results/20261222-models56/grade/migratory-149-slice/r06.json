@@ -1,0 +1,96 @@
+{
+ "review": "r06",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Gate baseline, gate workload and the occupancy premise come from three different workloads",
+   "description": "The design describes the gate as \"Baseline 38 TPS at N=50k\" (line 19), measured at \"two-flock density \u2026 p99 cell occupancy ~5000\" (line 17), with `mid-flock-50k` as the gate workload (line 128). Step 3 expects the baseline to \"reproduce slice 145 ~38 TPS\" on that workload (line 161). The code and notes don't support this:\n- **The 38 TPS figure came from a different workload.** It was measured on the density-matched 756\u00d7756 series with a 95% flocker / 5% leader mix (`project-documents/user/notes/145-notes.fused-tick-measurements.md:26-49`). The cell occupancy there is close to uniform: p99 \u2248 184 (`148-notes.envelope-measurement.md:100`).\n- **The p99 \u2248 5000 figure came from yet another workload.** It is from a 148 measurement script using a two-flock layout with `cluster_radius=80` in a 756\u00d7756 world (`148-notes.envelope-measurement.md:68-94`).\n- **`bench/workloads/mid-flock-50k.yaml` is not an N=50k workload.** It sets `n: 100000`, a `world_size` of `[1536.0, 1536.0]` and `cluster_radius: 45.0` (lines 7\u201313). Its own description says the world is 400\u00d7400.\n- **Slice 145 found TPS density-independent at N=50k.** TPS stayed flat across a 9\u00d7 density range (`145-notes\u2026:89-103`). That suggests candidate count is not what limits the measured baseline. The design doesn't address this, and it is the main risk to A2/A3.\n\nFix:\n- Name one workload file for the gate, and correct `mid-flock-50k.yaml` or add a new N=50k two-flock workload.\n- Re-measure the S=1 baseline inside this slice on that file, using the pre-change commit.\n- Record the baseline `force_total_ns` value that A2's 5\u00d7 is measured against.\n- Add a rule for what happens when A2/A3 miss, as slice 148's R5 did. For example: record the result and the measured iteration counts, then re-diagnose.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:17-19"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Every verification command uses a CLI that doesn't exist",
+   "description": "- **`scripts/bench.py` doesn't exist.** The entry point is `python -m migratory.bench.cli` (`src/migratory/bench/cli.py`), and it only accepts `--workload`, `--backend`, `--workload-dir`, `--results-dir` and `--list-*`.\n- **These flags don't exist:** `--config`, `--N`, `--ticks`, `--subdivision-factor` and `--parity-check`. N and tick counts come from the workload YAML (`n`, `measure_ticks`).\n- **Step 1 has no test behind it.** It asks pytest to check that `--subdivision-factor 3` gives equivalent results, but no such test or flag exists.\n- **Step 5 overlaps an existing test.** Its parity check is what `tests/bench/test_quadrants_fused_parity.py` already does, and that test has no input for S.\n\nFix: rewrite the walkthrough as `uv run python -m migratory.bench.cli --backend quadrants-fused --workload <name>`. Either list the new flags as design deliverables, with their parser changes, or express S=1 and S=3 as workload YAMLs (for example `mid-flock-50k-s3.yaml`). Point Step 5 at a parity test that takes S as a parameter.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:141-191"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Step 3's ablation runs identical commands for different configurations",
+   "description": "\"Baseline (S=1, counter-gating)\" and \"Early exit only (S=1, break enabled)\" are the same command. So are \"S=3, counter-gating\" and \"S=3, break enabled\". The design adds no switch to turn the break on or off, so the four-way comparison can't be produced.\n\nFix (lighter option): measure the counter-gating rows from the pre-change commit, e.g. `git worktree add ../migratory-baseline main`, then run the same CLI command there. Either keep the \"S=3 counter-gating\" row only if that tree gains S, or drop the row. Don't add a runtime toggle to the kernel just for the ablation.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:161-176"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The source of `S` and `cell_size` is undefined and misdescribed",
+   "description": "- **`BenchConfig` doesn't exist.** Lines 69 and 85 refer to it; there is no such type in the code.\n- **The harness doesn't pass `cell_size`.** Line 80 says \"The bench harness passes `cell_size` at setup; it reads from config.\" In fact, `GpuAgentState.setup()` computes it as `max_query_radius * DEFAULT_CELL_SIZE_MULTIPLIER` (`quadrants_fused_state.py:150`). It also derives `grid_w`/`grid_h` there (lines 151\u2013153), not in `build_spatial_hash`.\n- **The obvious config home has a strict schema.** The only config input is `Workload`. Its schema requires every field and states that \"missing fields raise rather than defaulting silently\" (`workload.py:10-11, 130-136`, enforced by `tests/bench/test_workload.py:75`).\n- **Both ways of adding the field have costs.** A required `subdivision_factor` breaks all six `bench/workloads/*.yaml` files and the inline workloads in `tests/bench/test_quadrants_fused*.py` and `scripts/148_measure_cell_occupancy.py`. An optional one goes against the stated policy.\n\nFix:\n- Say where `S` lives. The recommended home is a `GpuAgentState.setup(workload, subdivision_factor=1)` parameter, with the workload field optional and the policy exception stated.\n- Change `cell_size = max_query_radius / S` in `quadrants_fused_state.py:150`.\n- Store `self.subdivision_factor` on the state.\n- Put the validation in that setup path. A `ValueError` there is already caught and reported by `cli.py:93`.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:69-92"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Component Interactions names the wrong class and method, and misses one kernel call site",
+   "description": "- **Wrong class name.** The backend is `QuadrantsFusedTickRunner` (`quadrants_fused_backend.py:66`), not `QuadrantsFusedBackend`.\n- **Wrong method name.** Its interface is `setup()` / `tick_once()` / `finalize()`, not `tick()` (line 80).\n- **Grid values live elsewhere.** `grid_w`, `grid_h` and `cell_size` are stored on `GpuAgentState`, not on the backend.\n- **Two call sites, not one.** `fused_force_integrate_kernel` is called with six positional arguments from `QuadrantsFusedTickRunner.tick_once` (`quadrants_fused_backend.py:116-123`) and from `run_fused_tick` (`quadrants_fused_kernels.py:400-407`). `run_fused_tick` is what `tests/bench/test_quadrants_fused_kernels.py` drives (lines 79, 154).\n\nAdding an `S: qd.i32` parameter breaks both call sites unless both are updated. Fix: correct the names and list both call sites, plus the 3\u00d73 docstring (`quadrants_fused_kernels.py:201`), in the change set.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:90-99"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Option A moves the selection rule out of the seam, against the slice 145 isolation rule",
+   "description": "Option A puts `if k_found >= max_neighbors and max_neighbors > 0: break` directly in the kernel body. Slice 145's A5/A7 rule says the k-selection logic lives only in `get_neighbors_first_k`. `tests/bench/test_quadrants_fused_kernels.py:217-250` enforces that rule, but only by grepping for `k_found < k_max` and `k_found < max_neighbors`. The new `>=` form passes the test while breaking the rule it exists to protect.\n\nOnce the break is added, the seam only ever returns 1 when it is reached. Its docstring (\"Counter-gating is used (not `break`) \u2026 replaces the body without changing the fused kernel structure\", `quadrants_fused_kernels.py:164-169`) becomes false.\n\nLines 33 and 112 say the A7 swap point \"remains intact\", but it doesn't. A distance-ranked k-nearest selection can't stop at the first k accepted, so a future A7 swap also has to remove the caller's break.\n\nFix: put the stop condition in a seam function, e.g. `@qd.func neighbors_cap_reached(k_found, k_max) -> i32`, and call it as `if neighbors_cap_reached(...) != 0: break`. Update the seam docstring. Extend the isolation test to grep for `>=` as well. Record that the A7 swap replaces both seam functions.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:31-46"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "A5's register-spill check names tools that aren't on the CUDA host",
+   "description": "A5 and Step 4 (lines 180\u2013182) say to confirm spill status \"via `nvcc --ptxas-info` or benchmark log\", or \"`TI_PRINT_KERNEL_STATS=1` or equivalent\". Slice 148 found that `ptxas`, `cuobjdump` and `nvcc` are not installed on that host (`148-notes.envelope-measurement.md:25-27`). The bench log prints nothing about `lmem`.\n\nFix: use the method slice 148 actually used. After a CUDA run, inspect the cached PTX at `~/.cache/quadrants/qdcache/ptx_cache_sm_86/*.ptx` for the fused kernel, e.g. `grep -l -E '__local_depot|\\.local' <file>`, and pass when nothing matches. Record the PTX filename in the notes.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:124"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "No Test Cases section, although the design already settles several edge cases",
+   "description": "The design decides several edge cases but lists none as tests. The fix is a Test Cases section with one line per case:\n- **Validation errors.** S=0, S=-1, S=2.5, S=9 \u2192 `ValueError` at setup. Also add S=`True`, since `isinstance(True, int)` passes the check as written.\n- **Bit-identity at S=1.** Breaking at the cap keeps the same first-k set and the same accumulation order. So the new kernel at S=1 should give results identical to the pre-change kernel on `mid-flock`: same positions and velocities after 10 ticks. This is a much stronger check than A1's 20% tolerance, and it guards against the regression that breaks behavior in normal use.\n- **Uncapped path.** With `max_neighbors=0`, every candidate inside the radius is accepted.\n- **Parity at S=3.** Parity within 20% of numpy on `mid-flock`. The existing parity test can't set S, so it needs a parameter.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md#success-criteria"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "The interface to slice 146 has no route for `S`",
+   "description": "Line 111 says \"Slice 146 is unblocked\", and line 80 makes `S` a bench \"configuration input\". Slice 146 wires the GPU tick into `engine.tick.tick()` (plan line 44), and that path has no bench `Workload`. If `S` can only be set through bench config, the production engine runs at S=1, and the gain this slice measures never reaches the live server.\n\nFix: expose `S` on the `GpuAgentState` setup API (see the configuration finding). State in the interfaces line that slice 146 must pass it, with 3 as the recommended value from the gate run.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:111"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "The \"S=3 alone\" candidate count is wrong",
+   "description": "\"With S=3 alone: candidates loaded drops to ~5000\" is wrong. A 7\u00d77 scan \u00d7 ~555 per cell \u2248 27,000 candidates (`148-notes.rediagnosis.md:108-111`), only about 1.7\u00d7 fewer than 45,000. \"With both: candidates loaded ~555\" should also say that scanning continues across cells until the cap is reached. Correct the numbers so the ablation expectations are right.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:58"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "The S \u2264 8 cap's rationale is wrong, and an existing guard already covers memory",
+   "description": "- **Same neighborhood at S=8.** A 17\u00d717 scan at `cell_size = r/8` covers the same physical neighborhood as 3\u00d73 at `r`, not a larger one.\n- **Wrong array size.** The auxiliary arrays are sized `n_cells` (+1), not `grid_w * grid_h * cell_count`.\n- **Memory is already guarded.** `MAX_CELLS_SANITY_CAP` (`quadrants_fused_state.py:55, 154-160`) handles it: `mid-flock-50k`'s 1536 world at S=8 gives about 60k cells, well under the 4M cap.\n\nOnly S=1 and S=3 are used. Either drop the upper bound and rely on the existing cap, or keep it with a correct reason, such as per-agent scan-loop overhead.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:74-78"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "The early exit leaves only the per-cell loop",
+   "description": "The `break` exits only the `for kk` loop. After the cap is reached, the `drow`/`dcol` loops still visit all (2S+1)\u00b2 cells, reading `_cell_start` twice per cell. At S=3 that is 49 cells per agent. This is small next to the savings. If A2 falls short, an `if k_found < max_neighbors or max_neighbors <= 0` guard around the cell body, routed through the seam, is cheap.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:38-44"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "First-k-found still biases neighbors toward the (\u2212S, \u2212S) corner",
+   "description": "\"Correct neighborhood is preserved\" is true of what the scan covers. But at roughly 555\u20135000 agents per cell, the first 32 accepted neighbors all come from the earliest cells in row-major order, so cohesion and alignment sample one direction. This was already true under counter-gating, and S changes which cells come first. Mean speed and mean NN distance (A4) won't catch a drift in direction. This is informational, since statistical parity is the accepted bar.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:56"
+  }
+ ]
+}

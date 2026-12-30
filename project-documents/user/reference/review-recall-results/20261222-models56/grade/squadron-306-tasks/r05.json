@@ -1,0 +1,89 @@
+{
+ "review": "r05",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "T3 and T5 leave `review/addressed/` importing the pipeline package, which creates an import cycle",
+   "description": "T3 keeps `verification.py`'s import of `RoundDiff` from `pipeline.actions.findings_addressed.screens`, and calls this \"the pipeline\u2192review direction\". It is the reverse: `review/` would be importing `pipeline/`, the inversion F002 exists to prevent. T5's `judge_residue_core(..., diff, ...)` needs the same type.\n\nIt also cycles at runtime:\n1. Importing `review.addressed` (with T7's exports) loads `verification`.\n2. `verification` imports `screens`, which first runs `findings_addressed/__init__.py`.\n3. That loads `policy`.\n4. `policy` imports from the partly initialized `review.addressed.verification` and raises `ImportError`.\n\n`review/` has no `squadron.pipeline` imports today.\n\nMove `RoundDiff` into `review/addressed/` before T3, have `screens.py` import it from there, and delete the \"do not move\" wording for that type. File 2's T21 also imports `RoundDiff` and `screen_byte_identical` from `screens.py` into `review/resolution.py`. Decide where both live now, so file 2 does not reintroduce the cycle.",
+   "location": "src/squadron/pipeline/actions/findings_addressed/verification.py:17"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Moving `models.py` verbatim carries a `pipeline.models` import into `review/`",
+   "description": "`models.py` imports `ActionResult` from `squadron.pipeline.models` for `read_findings`. T1 says to move it verbatim with no changes. Any import of `review.addressed.models` would then run `squadron/pipeline/__init__.py`, which pulls in the prompt renderer and executor.\n\nT1 should either put that import under `TYPE_CHECKING` (it is only an annotation, and the file already has `from __future__ import annotations`) or keep `read_findings` in the pipeline package. In the second case, drop it from T7's export list.",
+   "location": "src/squadron/pipeline/actions/findings_addressed/models.py:14"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "T6 cannot pass: the judge tests patch a symbol that T5 moves away",
+   "description": "Both `test_findings_addressed_judge.py:32` and `test_findings_addressed_e2e.py:27` patch `...pipeline.actions.findings_addressed.judge.run_review_with_profile`. After T5, the call lives in `review/addressed/judge.py`.\n- If the wrapper drops the import, `patch` raises `AttributeError`.\n- If it keeps an unused import, the mock no longer intercepts and the tests reach the real transport.\n\nT6 says tests must pass unchanged, and that any needed rewrite means \"stop and reconcile\". A correct extraction therefore hits a dead end. T5 should update both `_JUDGE_TRANSPORT` strings to `squadron.review.addressed.judge.run_review_with_profile`. T6 should allow patch-target and import-path edits and forbid only assertion changes.",
+   "location": "tests/pipeline/test_findings_addressed_judge.py:32"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "T5 misdescribes `judge_residue` and omits behavior the wrapper must keep",
+   "description": "T5 defines the core as the body \"from `_resolve_model` onward (template load, \u2026)\". In the code, the template load (lines 106-113) comes before `_resolve_model` (line 116). The wrapper also needs `template.model` to call `_resolve_model`.\n\nT5 should state that the wrapper keeps:\n- the empty-residue early return\n- the template load and the missing-template failed leg\n- the `except ModelResolutionError` that returns `failed=True` (lines 115-119)\n\nWithout that catch, a resolution failure raises out of the gate instead of yielding UNKNOWN. T5 should also say which side loads the template for the core.",
+   "location": "src/squadron/pipeline/actions/findings_addressed/judge.py:103-119"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The importer grep in T1 and T3 misses files and over-matches others",
+   "description": "T3 reuses `findings_addressed.models\\|findings_addressed import`. That pattern cannot match `findings_addressed.parsing` or `findings_addressed.verification`. It therefore misses `judge.py:16`, `policy.py:26` and `__init__.py:40,57`.\n\nIn T1 it also matches imports of names that are not moving, such as `GateEvidence` in `tests/metrology/test_capture_discovery.py:100`. Yet T1 says to repoint every match to `review.addressed.models`. `test_findings_addressed_e2e.py` does not match at all, although T1 lists it as an expected importer.\n\nGive T3 its own pattern (`findings_addressed\\.(parsing|verification)|findings_addressed import`). State that only moved names are repointed.",
+   "location": "src/squadron/pipeline/actions/findings_addressed/judge.py:16"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "T10 has no correct `cwd` for resolving HEAD",
+   "description": "`run_git` requires `cwd`, but `save_review_result` has no such parameter. None of its CLI callers passes one (`cli/commands/review.py:451, 523, 610, 746`). Resolving from the process directory stamps the wrong repository's SHA when `--cwd` or a configured cwd points elsewhere. File 2 then uses that SHA as the diff base.\n\nThe pipeline action also has two persistence branches (`pipeline/actions/review.py:253-280`):\n- one calls `save_review_result` and needs `context.cwd`\n- one calls `format_review_markdown` directly\n\nT10 should add a `cwd` (or `reviewed_sha`) parameter to `save_review_result`, list all four CLI callers, and cover both pipeline branches.",
+   "location": "src/squadron/review/persistence.py:257-267"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "T11 tests only one of the two persistence paths",
+   "description": "The first success criterion requires the stamp from both the CLI and the pipeline paths. T11 allows either \"`save_review_result` (or the pipeline review action, whichever is more directly testable)\". Require a test for each, including the pipeline's fallback branch without `slice_info`.",
+   "location": "src/squadron/pipeline/actions/review.py:244-280"
+  },
+  {
+   "i": 7,
+   "severity": "FAIL",
+   "title": "The overwrite guard misses the path `sq review code` uses",
+   "description": "T12 guards only `save_review_file`. `save_review_result` does not call it; it writes with `path.write_text` directly. All CLI review commands go through `save_review_result`, and so does the pipeline action when `slice_info` exists. Only the pipeline's fallback branch would be protected.\n\nThe success criterion \"Re-running `sq review code <N>` \u2026 archives the prior content\" stays unmet, while T13 passes because it tests `save_review_file`. The design names only `save_review_file`, so it carries the same error.\n\nT12 should put the guard in a shared helper used by both writers, including the `.json` branch, and should cover:\n- **Archive location:** use `path.parent / \"archive\"`, because both `cwd` and `reviews_dir` can relocate the reviews directory.\n- **Failure contract:** `save_review_result` returns `Path`, not `Path | None`. Its four CLI callers print \"Saved review to \u2026\" and the pipeline stringifies the result. All need to handle the aborted save.\n\nT13 should test the re-save through `save_review_result`.",
+   "location": "src/squadron/review/persistence.py:298-312"
+  },
+  {
+   "i": 8,
+   "severity": "FAIL",
+   "title": "A second overwrite destroys the first archived copy",
+   "description": "T12 archives to `archive/{original filename}`, and review filenames are the same on every run. Take this sequence:\n1. A person edits the review.\n2. A re-review archives the edited file.\n3. Another re-review archives the generated file over it.\n\nThe hand-written content is then permanently gone, with only the routine WARNING. Re-reviewing repeatedly is normal use, and the success criterion says nothing is silently destroyed.\n\nUse a unique, never-overwritten archive name (a sequence number or timestamp), and add a test that saves three times. The design says \"with its original name\", so update that line too.",
+   "location": "src/squadron/review/persistence.py:243-245"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "T13 does not test the unverifiable-copy abort or the success WARNING",
+   "description": "The success criterion covers a \"failed or unverifiable archive copy\". T13's unwritable-directory test covers only \"failed\". Add a case where the copy succeeds but the read-back differs, and assert the original is untouched. Also assert the WARNING in the successful-archive test, since the criterion says \"archives the prior content and warns\".",
+   "location": "unverified"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "T14 is sequenced after the work it gates",
+   "description": "T14 decides the archive filename, yet it follows T12, T13 and T13's commit. T12 is told to stay unchecked until T14 finishes. The design requires the check to come before Part D lands. Move T14 ahead of T12 and renumber, then drop the gating caveats.\n\nIn the recursive case, the suggested `{original}.archived` suffix still contains `-review.`. That contradicts the instruction to alter that segment, so keep only the replacement option.",
+   "location": "project-documents/user/tasks/306-tasks.review-resolution-recording-that-findings-were-addressed-1.md:275-296"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "T14 hands a checkable fact to the Project Manager",
+   "description": "T14 points to `ai-project-guide/tool-guides/context-forge/`, which I did not find in this worktree. Its fallback is to ask the Project Manager.\n\nThe agent can settle this itself. It can read the installed Context Forge source (`npm root -g`, then `@context-forge/cli` and its dependencies, searching for how `reviews` is enumerated). It can also place a file in `reviews/archive/` of a temporary project and run the `cf` review and check commands against it. Replace the \"ask\" step with these.",
+   "location": "project-documents/user/tasks/306-tasks.review-resolution-recording-that-findings-were-addressed-1.md:276-284"
+  }
+ ]
+}

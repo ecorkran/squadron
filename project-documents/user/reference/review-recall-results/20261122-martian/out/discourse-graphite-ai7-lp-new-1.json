@@ -1,0 +1,149 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Light-theme lightness changed at five sites while adding the dark arm",
+      "description": "Every other hunk keeps the original primary lightness and only adds the dark arm. These five do not:\n- `mobile/modal.scss:102` (`.custom-message-length`): was `scale-color($primary, $lightness: 70%)`, now `dark-light-choose(scale-color($primary, $lightness: 30%), scale-color($secondary, $lightness: 70%))`. The desktop rule at `desktop/modal.scss:94` uses 70% light / 30% dark, so the mobile arms are swapped. The light-theme hint text goes from light grey to dark.\n- `desktop/topic-post.scss:291` (`.topic-meta-data h5 a`): was 30%, now 70% in the light arm, with 30% in the dark arm. Links in the default theme become much lighter.\n- `desktop/user.scss:522` (`.group-member-info .name`): was 30%, now 50%.\n- `mobile/user.scss:497` (`.group-member-info .name`): was 30%, now 50%.\n- `mobile/topic-post.scss:182` (`h3`): was 20%, now 50%. The desktop `h3` in `desktop/topic-post.scss` still uses 20%, so the two layouts now differ.\n\nThe commit message (\"change under review\") does not say these changes are intentional. Restoring the original primary values with mirrored secondary values (X and 100% \u2212 X) would be the fix: 70/30 for the mobile modal, 30/70 for the desktop h5 link, 30/70 for both `.name` rules, and 20/80 for the mobile `h3`. If the lightness changes are deliberate design updates, they need to be stated in the commit and the light theme re-checked.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"Mobile modal light-mode color changes its primary lightness from 70% to 30%\" (app/assets/stylesheets/mobile/modal.scss:102)\n\nThe `.custom-message-length` color was `scale-color($primary, $lightness: 70%)`. The new value is `dark-light-choose(scale-color($primary, $lightness: 30%), scale-color($secondary, $lightness: 70%))`. The light-theme branch now uses 30%, which is much darker than the original, so the light-mode color changes even though this is a dark/light parity change. The secondary branch is a plausible counterpart, but the primary argument was altered without reason.\n\nAlso raised by haiku: \"Desktop user name light-mode color changes its primary lightness from 30% to 50%\" (app/assets/stylesheets/desktop/user.scss:522)\n\nThe `.name` color inside the user card was `scale-color($primary, $lightness: 30%)`. It is now `dark-light-choose(scale-color($primary, $lightness: 50%), scale-color($secondary, $lightness: 50%))`. The light-theme name color is lightened from 30% to 50%, which makes the name visually match the `.title` rather than remaining distinct. The original dark/light pairing does not match this change.\n\nAlso raised by haiku: \"Mobile user name light-mode color changes its primary lightness from 30% to 50%\" (app/assets/stylesheets/mobile/user.scss:497)\n\nThe `.name` color in the mobile user card was `scale-color($primary, $lightness: 30%)`. It is now `dark-light-choose(scale-color($primary, $lightness: 50%), scale-color($secondary, $lightness: 50%))`. The same unexplained change from 30% to 50% appears here, and the name color is altered in light mode.\n\nAlso raised by haiku: \"Mobile topic-post heading h3 changes its primary lightness from 20% to 50%\" (app/assets/stylesheets/mobile/topic-post.scss:182)\n\nThe `h3` color in `a.star` was `scale-color($primary, $lightness: 20%)`. It is now `dark-light-choose(scale-color($primary, $lightness: 50%), scale-color($secondary, $lightness: 50%))`. The light-theme heading color is changed from 20% to 50%, which makes it much lighter. The matching desktop rule in the same change keeps 20%/80%, so the mobile and desktop headings now disagree.\n\nAlso raised by haiku: \"Desktop topic-post author link changes its primary lightness from 30% to 70%\" (app/assets/stylesheets/desktop/topic-post.scss:291)\n\nThe `a` color under the post-meta block was `scale-color($primary, $lightness: 30%)`. It is now `dark-light-choose(scale-color($primary, $lightness: 70%), scale-color($secondary, $lightness: 30%))`. The light-theme link color changes from 30% to 70%, which inverts its contrast against the background. The secondary branch uses the same 30% value that appears in other rules, so the primary value appears to be a copy error.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/mobile/modal.scss:102",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Brace-spacing churn in five one-line rules",
+      "description": "The rewritten one-line rules gained a space before the closing brace (`; }`), where the originals had `;}`. The other sites are `desktop/queued-posts.scss:14`, `desktop/topic-post.scss:113`, `desktop/topic-post.scss:294`, and `desktop/topic-post.scss:941`. This has no functional effect, but it adds noise to the diff.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/desktop/topic-list.scss:54",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "No test or visual check covers these color values",
+      "description": "The diff touches only stylesheets, with no spec or screenshot change. Nothing in this change would catch light-theme regressions like the five above. A light and dark render of the affected pages before merge would catch them.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Argument order is consistent across the changed declarations",
+      "description": "`dark-light-choose($light-theme-result, $dark-theme-result)` returns its first argument when `brightness($primary) < brightness($secondary)`. In every changed declaration the `$primary`-derived value is first and the `$secondary`-derived value is second. A grep for `dark-light-choose(scale-color($secondary` across `app/assets/stylesheets` returned no matches, so no arguments are reversed.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/foundation/variables.scss:46",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Light-theme lightness changed at five sites while adding the dark arm",
+      "location": "app/assets/stylesheets/mobile/modal.scss:102",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Brace-spacing churn in five one-line rules",
+      "location": "app/assets/stylesheets/desktop/topic-list.scss:54",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No test or visual check covers these color values",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Argument order is consistent across the changed declarations",
+      "location": "app/assets/stylesheets/common/foundation/variables.scss:46",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "1e6fee6c7bc61eedeba48dccd25886ba7e31cfe3...HEAD"
+  },
+  "timestamp": "2026-12-15T09:24:35.257456",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 12,
+  "injected": [],
+  "files_read": [
+    "app/assets/stylesheets/common/foundation/variables.scss",
+    "app/assets/stylesheets/desktop/topic-post.scss",
+    "app/assets/stylesheets/mobile/modal.scss",
+    "app/assets/stylesheets/desktop/user.scss",
+    "app/assets/stylesheets/mobile/user.scss",
+    "app/assets/stylesheets/mobile/topic-post.scss",
+    "app/assets/stylesheets/common/base/discourse.scss"
+  ],
+  "searches": [
+    "grep dark-light-choose|dark-light-diff in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7",
+    "grep @function\\s+dark-light-choose|def\\s+dark_light_choose|dark-light-choose\" in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7",
+    "grep dark-light-choose\\(\\s*scale-color\\(\\$secondary in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets/stylesheets",
+    "grep \\{color: dark-light-choose|\\{ ?color: dark-light-choose\\([^)]*\\)\\); \\}|\\); \\}$ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets/stylesheets",
+    "grep custom-message-length \\{|color: dark-light-choose\\(scale-color\\(\\$primary, \\$lightness: (30|70)%\\) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets/stylesheets"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 15,
+  "prompt_tokens": 217395,
+  "cached_tokens": 149377,
+  "cache_write_tokens": 68004,
+  "completion_tokens": 27807,
+  "reasoning_tokens": null,
+  "duration_seconds": 119.67998045822605,
+  "cost_usd": 0.03395467,
+  "cost_basis": null
+}

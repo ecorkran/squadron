@@ -10,7 +10,13 @@ import pytest
 import squadron.pipeline.steps.loop  # noqa: F401 — register the loop step type
 from squadron.pipeline.actions.commit import CommitAction
 from squadron.pipeline.executor import ExecutionStatus, execute_pipeline
-from squadron.pipeline.models import ActionContext, ActionResult, PipelineDefinition, StepConfig
+from squadron.pipeline.models import (
+    DISPATCH_MODEL_KEY,
+    ActionContext,
+    ActionResult,
+    PipelineDefinition,
+    StepConfig,
+)
 from squadron.pipeline.steps import register_step_type
 from tests.conftest import run_test_git
 from tests.pipeline.conftest import phase_artifact_cf_client
@@ -38,8 +44,14 @@ def _action(effect: object) -> MagicMock:
     return action
 
 
-async def _run_loop(repo: Path, *, revise_design: bool, verdicts: list[str], tag: str) -> list[str]:
-    """Run a P4-style loop and return the commit messages it made, oldest first."""
+async def _run_loop(
+    repo: Path, *, revise_design: bool, verdicts: list[str], tag: str, model: str | None = None
+) -> list[str]:
+    """Run a P4-style loop and return the messages its round commits were made with, oldest first.
+
+    Read from the commit action's results: a completed loop collapses its commits (slice 202),
+    so by then history no longer holds the per-round messages.
+    """
     register_step_type(f"_lc_dispatch_{tag}", _step_type([("dispatch", {})]))
     register_step_type(
         f"_lc_review_{tag}",
@@ -51,12 +63,22 @@ async def _run_loop(repo: Path, *, revise_design: bool, verdicts: list[str], tag
     async def revise(_ctx: ActionContext) -> ActionResult:
         if revise_design:
             _write(repo, DESIGN, f"design v{next(rounds) + 1}\n")
-        return ActionResult(success=True, action_type="dispatch", outputs={})
+        metadata: dict[str, object] = {} if model is None else {DISPATCH_MODEL_KEY: model}
+        return ActionResult(success=True, action_type="dispatch", outputs={}, metadata=metadata)
 
     async def review(_ctx: ActionContext) -> ActionResult:
         verdict = next(verdict_iter)
         _write(repo, REVIEW, f"---\ndocType: review\nverdict: {verdict}\n---\n")
         return ActionResult(success=True, action_type="review", outputs={}, verdict=verdict)
+
+    round_messages: list[str] = []
+    real_commit = CommitAction()
+
+    async def commit(ctx: ActionContext) -> ActionResult:
+        committed = await real_commit.execute(ctx)
+        if committed.outputs.get("committed") is True:
+            round_messages.append(str(committed.outputs["message"]))
+        return committed
 
     cf_client = phase_artifact_cf_client(SLICE, DESIGN, "105-tasks.stub.md")
     cf_client.get_config.return_value = ""
@@ -86,12 +108,11 @@ async def _run_loop(repo: Path, *, revise_design: bool, verdicts: list[str], tag
         _action_registry={
             "dispatch": _action(revise),
             "review": _action(review),
-            "commit": CommitAction(),
+            "commit": _action(commit),
         },
     )
     assert result.status in {ExecutionStatus.COMPLETED, ExecutionStatus.FAILED}
-    log = run_test_git(repo, "log", "--format=%s", "--reverse")
-    return log.splitlines()[2:]  # skip "init" and the design committed before the loop
+    return round_messages
 
 
 @pytest.fixture
@@ -133,3 +154,17 @@ async def test_no_internal_step_names_reach_history(repo_with_design: Path) -> N
     messages = await _run_loop(repo_with_design, revise_design=True, verdicts=["PASS"], tag="names")
 
     assert not any("phase-" in m or "loop" in m for m in messages)
+
+
+@pytest.mark.asyncio
+async def test_every_round_commit_names_the_model_that_revised(repo_with_design: Path) -> None:
+    messages = await _run_loop(
+        repo_with_design,
+        revise_design=True,
+        verdicts=["CONCERNS", "CONCERNS", "PASS"],
+        tag="writer",
+        model="claude-opus-5-5",
+    )
+
+    assert len(messages) == 3
+    assert all(m.endswith("\n\nCo-Authored-By: claude-opus-5-5") for m in messages)

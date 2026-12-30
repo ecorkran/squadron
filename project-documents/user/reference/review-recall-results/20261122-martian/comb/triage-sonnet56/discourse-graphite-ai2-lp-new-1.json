@@ -1,0 +1,35 @@
+{
+ "case": "discourse-graphite-ai2",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A logged-in user with no `TopicUser` row for the topic (for example, someone opening a forwarded unsubscribe link for a topic they never visited) makes `find_by` return nil. `tu.notification_level` then raises `NoMethodError` and the request returns a 500."
+  ],
+  "1": [
+   "FIX",
+   "`tu.save!` leaves `notifications_reason_id` nil on rows that had none, so once read time passes the auto-track threshold, `update_last_read` moves the muted or regular user back to `tracking`, silently undoing the unsubscribe. It also skips the MessageBus publish, so open tabs show the old level."
+  ],
+  "2": [
+   "MENTION",
+   "The GET does change state without CSRF protection, but one-click unsubscribe from an email link is evidently the intent. It requires a logged-in session, so anonymous scanners can't trigger it, and the harm is a reversible drop in notification level."
+  ],
+  "3": [
+   "MENTION",
+   "The copy overstates the result, since a user moved to `regular` still gets mention and reply notifications. The stepped downgrade looks deliberate, and the same page shows the notification-level button where the user can see and change the level."
+  ],
+  "4": [
+   "DROP",
+   "The custom resolver's `findTemplate` decamelizes `topicUnsubscribe` to `topic_unsubscribe` and replaces the first underscore with `/` (`resolver.js.es6:158`), so it finds `topic/unsubscribe`."
+  ]
+ },
+ "cost_usd": 0.14931650000000002,
+ "raw_output": "F1: FIX \u2014 A logged-in user with no `TopicUser` row for the topic (for example, someone opening a forwarded unsubscribe link for a topic they never visited) makes `find_by` return nil. `tu.notification_level` then raises `NoMethodError` and the request returns a 500.\nF2: FIX \u2014 `tu.save!` leaves `notifications_reason_id` nil on rows that had none, so once read time passes the auto-track threshold, `update_last_read` moves the muted or regular user back to `tracking`, silently undoing the unsubscribe. It also skips the MessageBus publish, so open tabs show the old level.\nF3: MENTION \u2014 The GET does change state without CSRF protection, but one-click unsubscribe from an email link is evidently the intent. It requires a logged-in session, so anonymous scanners can't trigger it, and the harm is a reversible drop in notification level.\nF4: MENTION \u2014 The copy overstates the result, since a user moved to `regular` still gets mention and reply notifications. The stepped downgrade looks deliberate, and the same page shows the notification-level button where the user can see and change the level.\nF5: DROP \u2014 The custom resolver's `findTemplate` decamelizes `topicUnsubscribe` to `topic_unsubscribe` and replaces the first underscore with `/` (`resolver.js.es6:158`), so it finds `topic/unsubscribe`."
+}

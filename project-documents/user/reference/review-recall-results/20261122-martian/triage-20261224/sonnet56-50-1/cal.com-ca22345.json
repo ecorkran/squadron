@@ -1,0 +1,30 @@
+{
+ "case": "cal.com-ca22345",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True: org and team authorization (`insightsBooking.ts:171-207`) and the lone `eventTypeId` filter return a bare `(A) OR (B)`, so a caller adding `AND ...` to `getBaseConditions()` would have it apply to only one branch and get wrong rows, though both branches stay within the authorized scope. A search found no non-test callers of the service, so nobody hits this yet; wrapping the composite fragments in parentheses is a cheap fix."
+  ],
+  "1": [
+   "SKIP",
+   "This is about test coverage and brittle assertions, including the removed caching tests, and has no behaviour effect. The finding shows no failure in the `= ANY(...)` binding, and the precedence problem is covered by F1."
+  ],
+  "2": [
+   "SKIP",
+   "The looser type is true but evidently intentional. A team scope without `teamId` fails schema validation and returns `1=0`, so it fails closed, and no production caller exists."
+  ],
+  "3": [
+   "SKIP",
+   "The branches are indeed unreachable because authorization conditions are always a `Prisma.Sql` object, so this is dead code with no behaviour effect."
+  ]
+ },
+ "cost_usd": 0.0820399,
+ "raw_output": "F1: FIX \u2014 True: org and team authorization (`insightsBooking.ts:171-207`) and the lone `eventTypeId` filter return a bare `(A) OR (B)`, so a caller adding `AND ...` to `getBaseConditions()` would have it apply to only one branch and get wrong rows, though both branches stay within the authorized scope. A search found no non-test callers of the service, so nobody hits this yet; wrapping the composite fragments in parentheses is a cheap fix.\nF2: SKIP \u2014 This is about test coverage and brittle assertions, including the removed caching tests, and has no behaviour effect. The finding shows no failure in the `= ANY(...)` binding, and the precedence problem is covered by F1.\nF3: SKIP \u2014 The looser type is true but evidently intentional. A team scope without `teamId` fails schema validation and returns `1=0`, so it fails closed, and no production caller exists.\nF4: SKIP \u2014 The branches are indeed unreachable because authorization conditions are always a `Prisma.Sql` object, so this is dead code with no behaviour effect."
+}

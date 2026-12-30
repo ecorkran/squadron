@@ -1,0 +1,50 @@
+{
+ "case": "grafana-gr106778",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Choosing \"Silence notifications\" on any Grafana alerting rule in the new list view does nothing. `GrafanaRuleListItem` passes only `promRule`, but the drawer is gated on `rulerRuleType.grafana.alertingRule(rule)`. Only reached with the private-preview `alertingListViewV2` flag or preview toggle on (off by default), and silencing still works from the rule detail page."
+  ],
+  "1": [
+   "FIX",
+   "Users with permission lose Pause and Delete from the More menu on Grafana rules in the new list view, because both items still require a `rulerRule` that is no longer passed. Limited to the off-by-default `alertingListViewV2` private preview, and both actions remain on the rule detail page."
+  ],
+  "2": [
+   "FIX",
+   "`useAllAlertRuleAbilities` used to check `isFederatedRuleGroup(rule.group)` and now delegates to a hook that hardcodes `false`, so the Edit button appears on federated Mimir rules for users who can edit cloud rules. This is on the default list and detail page with no flag, but only affects the uncommon, experimental federated groups; Delete in the menu already lacked the check, and Pause stays Grafana-only."
+  ],
+  "3": [
+   "FIX",
+   "The Grafana branch in `FilterView.tsx` dropped `key={key}`, so every filtered result list with Grafana rules triggers a React key warning and reconciles those rows by position. Impact is small because results are only appended and the view remounts on filter change; behind the `alertingListViewV2` preview flag."
+  ],
+  "4": [
+   "FIX",
+   "Opening a Grafana rule from the new list view no longer passes `returnTo`, so the detail page's back button falls back to `/alerting/list` and loses the user's filters. Data source rules still pass it; behind the `alertingListViewV2` preview flag."
+  ],
+  "5": [
+   "FIX",
+   "`ModifyExport` is gated on `isAlertingRule` in the Prometheus-based hook, so Grafana recording rules in the new list view lose the Export menu item they had before. Limited to recording rules behind the `alertingListViewV2` preview flag."
+  ],
+  "6": [
+   "SKIP",
+   "The duplication and OR-merge are real, but this is a structural concern. The backend returns `provenance` on Prometheus rules, so both sources normally agree, and a brief stale mismatch would only show a menu item; the concrete recording-rule divergence is covered by F6."
+  ],
+  "7": [
+   "SKIP",
+   "This is a missing-tests finding with no behavior effect of its own; the actual defects in the hook are covered by the other findings."
+  ]
+ },
+ "cost_usd": 0.7866962000000001,
+ "raw_output": "F1: FIX \u2014 Choosing \"Silence notifications\" on any Grafana alerting rule in the new list view does nothing. `GrafanaRuleListItem` passes only `promRule`, but the drawer is gated on `rulerRuleType.grafana.alertingRule(rule)`. Only reached with the private-preview `alertingListViewV2` flag or preview toggle on (off by default), and silencing still works from the rule detail page.\nF2: FIX \u2014 Users with permission lose Pause and Delete from the More menu on Grafana rules in the new list view, because both items still require a `rulerRule` that is no longer passed. Limited to the off-by-default `alertingListViewV2` private preview, and both actions remain on the rule detail page.\nF3: FIX \u2014 `useAllAlertRuleAbilities` used to check `isFederatedRuleGroup(rule.group)` and now delegates to a hook that hardcodes `false`, so the Edit button appears on federated Mimir rules for users who can edit cloud rules. This is on the default list and detail page with no flag, but only affects the uncommon, experimental federated groups; Delete in the menu already lacked the check, and Pause stays Grafana-only.\nF4: FIX \u2014 The Grafana branch in `FilterView.tsx` dropped `key={key}`, so every filtered result list with Grafana rules triggers a React key warning and reconciles those rows by position. Impact is small because results are only appended and the view remounts on filter change; behind the `alertingListViewV2` preview flag.\nF5: FIX \u2014 Opening a Grafana rule from the new list view no longer passes `returnTo`, so the detail page's back button falls back to `/alerting/list` and loses the user's filters. Data source rules still pass it; behind the `alertingListViewV2` preview flag.\nF6: FIX \u2014 `ModifyExport` is gated on `isAlertingRule` in the Prometheus-based hook, so Grafana recording rules in the new list view lose the Export menu item they had before. Limited to recording rules behind the `alertingListViewV2` preview flag.\nF7: SKIP \u2014 The duplication and OR-merge are real, but this is a structural concern. The backend returns `provenance` on Prometheus rules, so both sources normally agree, and a brief stale mismatch would only show a menu item; the concrete recording-rule divergence is covered by F6.\nF8: SKIP \u2014 This is a missing-tests finding with no behavior effect of its own; the actual defects in the hook are covered by the other findings."
+}

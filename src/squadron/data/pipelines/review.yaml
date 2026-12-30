@@ -3,10 +3,11 @@ description: Run a review against existing artifacts
 
 params:
   slice: required
-  model: sonnet
+  # The reviewer P6 runs: see the review-model note in P6.yaml.
+  model: sonnet-high-behavior
 
 steps:
   - review:
       template: code
       model: "{model}"
-      checkpoint: on-concerns
+      slice: "{slice}"

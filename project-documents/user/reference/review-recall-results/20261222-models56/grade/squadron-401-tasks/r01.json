@@ -1,0 +1,117 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Task 2 cannot meet \"the full `tests/metrology/` suite passes unchanged\"",
+   "description": "Adding the four enum members and narrowing `PythonAdapter.metrics` (lines 43-45) breaks existing tests:\n\n- `test_render.py`: `python_snapshot()` builds a `LanguageSnapshot` with only the four old metrics. The validator at `snapshot_models.py:190-193` raises \"missing metrics\", so both tests fail.\n- `test_snapshot_models.py:225-248`: `test_json_round_trip_is_lossless` also lists only four measurements and fails the same way.\n- `test_python_length.py:60`: `assert adapter.metrics == set(SnapshotMetric)` is false from Task 2 until Task 25. That covers every commit in between.\n\nNo rule in the task file covers these, and \"unchanged\" forbids the fix. Task 2 should name the three updates: add absent rows for the new metrics to the two builders, and assert an explicit metric set at line 60. Tasks 8 and 12 should then extend that set.",
+   "location": "tests/metrology/snapshot/test_render.py:31-65"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "The Python Success Criterion 3 fixture scores 7, not 6",
+   "description": "Under Task 3 (lines 51-54) and D2, a comprehension adds 1 for its `for` and 1 for each `if`. A comprehension `if` cannot exist without a `for`. The fixture therefore scores 1 + `if` + `elif` + `and` + comprehension `for` + comprehension `if` + `except` = 7.\n\nA junior AI would either get a failing test or bend the counter to reach 6. The slice design's criterion 3 (line 266) has the same error. Correct the expected value to 7 in both places, or change D2.\n\nLine 63's \"each scoring 2\" is also wrong for two cases: `elif` needs an outer `if`, and a comprehension `if` needs its `for`, so both score 3.\n\nThe TypeScript fixture's 6 is correct.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:65"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "The `Tokenizer` type gets no path, so `.tsx` cannot be tokenized correctly",
+   "description": "Task 10 (line 119) defines `Tokenizer` as \"file text in\". The TSX grammar is chosen from the file suffix: `_parser(Path(path).suffix.lower() == _TSX_SUFFIX)`.\n\nA text-only tokenizer has to parse `.tsx` with the TypeScript grammar. JSX then produces error nodes and Task 14 puts the file in `unparsed_files`. Task 15's \"a `.tsx` file with a shared JSX block does too\" cannot pass. Define the type as `(path, text)`, matching `FunctionExtractor` (`lengths.py:153`), in Tasks 10, 11, 12 and 14.",
+   "location": "src/squadron/metrology/snapshot/typescript_length.py:119-120"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Task 14 lists `MemoryError` as a per-file token error, which yields a partial figure",
+   "description": "Task 10 (line 121) says any of `token_errors` marks the file unparsed and the pass continues. Task 14 puts `MemoryError` in `token_errors`.\n\nA TypeScript `MemoryError` would then produce a present `duplicated_lines` with a file silently left out of the comparison. Line 123 and D3 require `tool_failed`, \"never a partial figure\". Remove `MemoryError` from Task 14's token errors. Task 11's `MemoryError` test uses a test tokenizer and would not catch this.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:160"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "TypeScript does not catch `RecursionError`, and no task requires iterative walks",
+   "description": "The design's failure table says `RecursionError` is \"already one of the adapter's parse errors\". That holds for Python only. TypeScript's tuple is `(TypeScriptParseError, MemoryError)`.\n\nThe existing TypeScript walk is iterative (lines 125-138). Tasks 5 and 14 do not require the new complexity and token walks to be. A recursive walk on a long `a + b + c \u2026` chain would crash the whole snapshot.\n\nRequire iterative walks in both tasks. Add a deeply nested TypeScript case to Task 9, and have the RecursionError case assert the WARNING too.",
+   "location": "src/squadron/metrology/snapshot/typescript_length.py:151"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Task 9's function-set comparison cannot be made from the measurements",
+   "description": "The complexity measurement has only a `distribution`: no `per_file` and no `over_limit` (line 101, D2). It exposes no (path, qualified name, start line) set to compare with function length.\n\nThe task should say to compare `distribution.count` on the measurements. Names and start lines should be checked on the extractor's `MeasuredFunction` list.\n\nThe design's claim that 403 can join the two on (path, qualified name) does not hold for stored records either.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:110"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "No test checks complexity values through the adapters",
+   "description": "Tasks 4 and 6 test the counting functions alone. Task 9 checks counts, unparsed files, tool names and empty fields, but no value.\n\nA wiring error would pass every test: `complexity` left at 1, or the distribution built from `length`. Add an assertion on `distribution` values (total and max) for a known fixture in each language, through the adapter's measurement path.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:108-113"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Lines covered by a multi-line token are undefined and would be undercounted",
+   "description": "A token carries one line number. Python docstrings, triple-quoted strings and multi-line TypeScript template or JSX text are single tokens spanning many lines. Marking \"every line under both windows\" (line 125) from start lines drops the continuation lines. This is common in normal Python code.\n\nHave the tokenizer report each token's line span, count only its non-blank lines (D3), and add a test with a multi-line string inside a clone.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:119"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Success Criterion 10's \"other metrics are unchanged\" is untested",
+   "description": "Task 11 lowers `DUPLICATION_MAX_TOKENS` only through `measure_duplication`, which returns one measurement. Nothing shows the language's other metrics are unaffected. Add an adapter-level case in Task 13 that lowers the constant and compares the other measurements with a normal run.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:138"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Task 13's \"function length is unaffected\" has no achievable obvious reading",
+   "description": "An unterminated triple-quoted string and bad indentation also make `ast.parse` fail. Both files will be in function length's `unparsed_files`, as in 400. A junior AI asserting that they are not there will fail.\n\nState the expected result: file length and function length equal what `measure_lengths` returns for the same files. To show a tokenizer-only failure, patch the tokenizer to raise on a valid file.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:154"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "A coverage fixture named `coverage.xml` would be silently gitignored",
+   "description": "The pattern `coverage.xml` matches at any depth. Task 18 does not name the fixture files, and the natural name for the coverage.py capture is `coverage.xml`.\n\nThe commit would omit it while local tests pass, and a fresh clone would fail. Name the fixtures in Task 18, for example `cobertura_coveragepy.xml` and `cobertura_istanbul.xml`, and check them with `git ls-files`.",
+   "location": ".gitignore:56"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Joining `filename` with every `<source>` misattributes coverage when there are several",
+   "description": "A coverage.py report from several source roots (`--cov=a --cov=b`) lists several `<source>` elements. A `<class filename>` does not say which one it belongs to.\n\nJoining with each source (as D4 and line 196 say) gives a same-named file under every root, such as `__init__.py`, the same line data. Nonexistent joins are harmless, but real ones produce wrong counts.\n\nTask 19 should define the ambiguous case: keep only joins that exist, and define what happens when more than one does. Task 20 should test a two-source report.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:196"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "\"Edited only for the rename\" forbids the edit Task 7 forces",
+   "description": "`complexity: int` is a new required field. The positional `FunctionLength(...)` calls here and at `test_render.py:36` need a fifth argument, not just a new name. Task 7 (line 96) should allow adding the `complexity` argument, with all expected values unchanged.",
+   "location": "tests/metrology/snapshot/test_lengths.py:103-107"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Commit markers are written as checkboxes",
+   "description": "Every commit item is a `- [ ] Commit:` checkbox (lines 46, 68, 88, 97, 115, 142, 156, 171, 183, 191, 208, 229, 246, 262, 271, 276, 283). Commit markers should be plain `**Commit**:` lines.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:46"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "The duplication summary line hides unparsed files",
+   "description": "Task 27 uses the existing \"N in M file(s)\" form, which ignores `unparsed_files`. A `duplicated_lines` figure that skipped files would look complete in the summary. Appending `_unparsed(measurement)` would match function length.",
+   "location": "src/squadron/metrology/snapshot/render.py:54-63"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Two small input cases are unspecified",
+   "description": "- A non-string `metrology.coverage_report` in TOML should raise `SnapshotPreflightError`, as `_read_exclusions` does (`preflight.py:111-114`).\n- Task 3 does not say whether a function's own decorators and default expressions count. D2 says \"the function's own body\".",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:175"
+  }
+ ]
+}

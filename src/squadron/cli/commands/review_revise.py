@@ -14,10 +14,10 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 
-import click
 import typer
-from click.core import ParameterSource
+from typer.core import TyperOption
 
+from squadron.cli.commands.param_parsing import was_passed
 from squadron.integrations.context_forge import ContextForgeClient
 from squadron.pipeline.actions.review_outputs import ReviewOutputKey
 from squadron.pipeline.branch_ops import dirty_paths, slice_facts
@@ -32,7 +32,7 @@ from squadron.pipeline.git_ops import (
 )
 from squadron.pipeline.intelligence.pools.backend import DefaultPoolBackend
 from squadron.pipeline.loop_config import last_with_verdict
-from squadron.pipeline.models import ActionResult, PipelineDefinition
+from squadron.pipeline.models import REQUIRED_PARAM, ActionResult, PipelineDefinition
 from squadron.pipeline.review_revise import REVIEW_STEP_NAME, build_review_revise_definition
 from squadron.pipeline.run_lock import RunLockError, pipeline_mutates, project_run_lock
 from squadron.pipeline.run_session import classify_for_run, pipeline_session, run_resolver
@@ -44,7 +44,7 @@ from squadron.review.templates import BuiltinReviewTemplate
 # The only options `--max` honors (D6), by Python parameter name. Any other option given
 # on the command line is refused: the loop's review steps cannot honor it, and silently
 # ignoring it would be a fallback. Options added to `sq review` later are refused by default.
-MAX_SUPPORTED_OPTIONS = frozenset({"max_rounds", "model", "revise_model", "cwd", "verbose"})
+MAX_SUPPORTED_OPTIONS = frozenset({"max_rounds", "model", "param", "revise_model", "cwd", "verbose"})
 
 _logger = logging.getLogger(__name__)
 
@@ -224,7 +224,7 @@ async def _run(
     }
     if revise_model is not None:
         overrides["model"] = revise_model
-    params = {k: v for k, v in definition.params.items() if v != "required"} | overrides
+    params = {k: v for k, v in definition.params.items() if v != REQUIRED_PARAM} | overrides
     reviser = params.get(REVISER_PARAM)
     if reviser is None:
         typer.echo(
@@ -233,7 +233,9 @@ async def _run(
         )
         return EXIT_RUN_FAILED
     try:
-        classification = classify_for_run(definition, model_override=None, params=params, strict=False)
+        classification = classify_for_run(
+            definition, model_override=None, params=params, strict=False, cwd=cwd
+        )
     except ClassificationError as exc:
         typer.echo(f"Error: pipeline classification failed: {exc}", err=True)
         return EXIT_RUN_FAILED
@@ -300,10 +302,9 @@ def validate_max_options(
         raise _refuse("--max requires a slice index")
     for param in ctx.command.params:
         # The positional index is an Argument and is exempt.
-        if not isinstance(param, click.Option) or param.name is None:
+        if not isinstance(param, TyperOption):
             continue
-        given = ctx.get_parameter_source(param.name) == ParameterSource.COMMANDLINE
-        if given and param.name not in MAX_SUPPORTED_OPTIONS:
+        if was_passed(ctx, param.name) and param.name not in MAX_SUPPORTED_OPTIONS:
             raise _refuse(f"{param.opts[0]} is not supported with --max")
     _require_branch_preconditions(kind, int(slice_input), cwd)
 

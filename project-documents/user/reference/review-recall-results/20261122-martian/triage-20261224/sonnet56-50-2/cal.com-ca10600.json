@@ -1,0 +1,60 @@
+{
+ "case": "cal.com-ca10600",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "A direct sign-in request with `totpCode=x`, a valid `backupCode` and any password skips the check at `next-auth-options.ts:121` and logs in, so the new path accepts a backup code without the password. The older skip is worse than reported: with 2FA off, any non-empty `totpCode` logs into an account by email alone, so fix line 121 too (require the password unless a verified third-party `totpEmail` flow applies) and keep that flow working."
+  ],
+  "1": [
+   "FIX",
+   "Concurrent sign-ins read the same list before either writes (`next-auth-options.ts:139-156`), so one code can be used twice, or a spent code can be restored. It needs near-simultaneous requests with valid codes; make the update conditional on the value read."
+  ],
+  "2": [
+   "FIX",
+   "A user recovering an account who types a code in uppercase, for example through mobile auto-capitalisation, is rejected at login and disable because the stored codes are lowercase hex. Retyping in lowercase works; lowercase the input in both places."
+  ],
+  "3": [
+   "SKIP",
+   "Only a hand-crafted non-string `backupCode` triggers this, and the result is just a failed request for that caller. The decrypted list is written only by the server."
+  ],
+  "4": [
+   "SKIP",
+   "This is a structural refactor with no behaviour effect of its own; the copied log wording is cosmetic."
+  ],
+  "5": [
+   "FIX",
+   "Dismissing the codes step with Escape or an outside click, during 2FA setup, skips `onEnable()`. The settings switch still shows 2FA as off although it is enabled, and the modal stays on the codes step until Close is used or the page reloads."
+  ],
+  "6": [
+   "FIX",
+   "Users who enabled 2FA before this change and try \"Lost access\" at login or disable are told to generate codes in settings, but no such feature exists. Correct the message."
+  ],
+  "7": [
+   "FIX",
+   "If `writeText` rejects during 2FA setup, the success toast still appears, so the user may close the dialog without having saved the codes. The codes remain on screen and can also be downloaded."
+  ],
+  "8": [
+   "SKIP",
+   "The claim is true, but `tabIndex={-1}` is a deliberate edit to keep the toggle out of the tab order, and password entry itself is unaffected."
+  ],
+  "9": [
+   "SKIP",
+   "This is missing test coverage with no behaviour effect. The weak `isChecked()` assertion was there before this change, which only adds a comment about it."
+  ]
+ },
+ "cost_usd": 0.1799091,
+ "raw_output": "F1: BLOCK \u2014 A direct sign-in request with `totpCode=x`, a valid `backupCode` and any password skips the check at `next-auth-options.ts:121` and logs in, so the new path accepts a backup code without the password. The older skip is worse than reported: with 2FA off, any non-empty `totpCode` logs into an account by email alone, so fix line 121 too (require the password unless a verified third-party `totpEmail` flow applies) and keep that flow working.\nF2: FIX \u2014 Concurrent sign-ins read the same list before either writes (`next-auth-options.ts:139-156`), so one code can be used twice, or a spent code can be restored. It needs near-simultaneous requests with valid codes; make the update conditional on the value read.\nF3: FIX \u2014 A user recovering an account who types a code in uppercase, for example through mobile auto-capitalisation, is rejected at login and disable because the stored codes are lowercase hex. Retyping in lowercase works; lowercase the input in both places.\nF4: SKIP \u2014 Only a hand-crafted non-string `backupCode` triggers this, and the result is just a failed request for that caller. The decrypted list is written only by the server.\nF5: SKIP \u2014 This is a structural refactor with no behaviour effect of its own; the copied log wording is cosmetic.\nF6: FIX \u2014 Dismissing the codes step with Escape or an outside click, during 2FA setup, skips `onEnable()`. The settings switch still shows 2FA as off although it is enabled, and the modal stays on the codes step until Close is used or the page reloads.\nF7: FIX \u2014 Users who enabled 2FA before this change and try \"Lost access\" at login or disable are told to generate codes in settings, but no such feature exists. Correct the message.\nF8: FIX \u2014 If `writeText` rejects during 2FA setup, the success toast still appears, so the user may close the dialog without having saved the codes. The codes remain on screen and can also be downloaded.\nF9: SKIP \u2014 The claim is true, but `tabIndex={-1}` is a deliberate edit to keep the toggle out of the tab order, and password entry itself is unaffected.\nF10: SKIP \u2014 This is missing test coverage with no behaviour effect. The weak `isChecked()` assertion was there before this change, which only adds a comment about it."
+}

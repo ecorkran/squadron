@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from squadron.skills.models import PackEntry, SkillSourceError
-from squadron.skills.pack_layouts import PACK_LAYOUTS, validate_agents_source
+from squadron.skills.pack_layouts import PACK_LAYOUTS, read_skill_frontmatter, validate_agents_source
 from squadron.skills.targets import CommandTarget
 
 PREFIX_ENTRY = PackEntry(source="bundled", prefix="demo")
@@ -217,3 +217,24 @@ def test_bundled_analysis_pack_passes_validation() -> None:
 
     entry = PackEntry(source="bundled", prefix="analysis")
     validate_agents_source("analysis", entry, resolve_source(entry, "analysis"))
+
+
+# ---------------------------------------------------------------------------
+# read_skill_frontmatter
+# ---------------------------------------------------------------------------
+
+
+def test_read_skill_frontmatter_joins_a_folded_description(tmp_path: Path) -> None:
+    skill_md = tmp_path / "SKILL.md"
+    skill_md.write_text(
+        "---\nname: demo\ndescription: >\n  Does one thing\n  over two lines.\n---\nbody\n"
+    )
+    frontmatter = read_skill_frontmatter(skill_md)
+    assert frontmatter["name"] == "demo"
+    assert str(frontmatter["description"]).strip() == "Does one thing over two lines."
+
+
+def test_read_skill_frontmatter_skips_a_leading_html_comment(tmp_path: Path) -> None:
+    skill_md = tmp_path / "SKILL.md"
+    skill_md.write_text("<!-- forked\nfrom elsewhere -->\n---\nname: demo\n---\nbody\n")
+    assert read_skill_frontmatter(skill_md) == {"name": "demo"}

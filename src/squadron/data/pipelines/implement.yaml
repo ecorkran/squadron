@@ -3,9 +3,11 @@ description: Implementation when design and tasks already exist
 
 params:
   slice: required
-  model: sonnet
-  review-model: minimax
+  # model and review-model: see the notes in P6.yaml.
+  model: opus-high
+  review-model: sonnet-high-behavior
   max-revisions: "2"
+  merge-attempts: "3"
   pass-threshold: review.pass
   accept-threshold: review.concerns_or_better
   merge: "true"
@@ -21,8 +23,7 @@ steps:
   - dispatch:
       name: close-out
       model: "{model}"
-      slice: "{slice}"
-      prompt: "Close out the task file for this slice. The current git branch name starts with the slice index; the task file(s) are the files in project-documents/user/tasks/ whose names start with that index. Compare each task item against the branch's diff from the target branch and check off ONLY the items the diff shows are done. Use the task-checker agent if it is available; otherwise edit the checkboxes directly. Never check off an item you cannot verify in the diff. Leave a task unchecked when it is unfinished, or when work stopped at a point that needs the Project Manager. Commit the task file change."
+      prompt: "Close out the task file for this slice. The current git branch name starts with the slice index; the task file(s) are the files in project-documents/user/tasks/ whose names start with that index. Compare each task item against the branch's diff from the target branch. Check off an item when the diff shows it done. An item that leaves nothing in the diff (a test run, a walkthrough step, opening a pull request) is verified by its result: run the command or read the result yourself, and when it holds, check the item off and add one line under it saying what was run and what it showed. Never check off an item you have not verified in one of those two ways. Use the task-checker agent if it is available; otherwise edit the checkboxes directly. Leave an item unchecked only when its work is not done; add one line under it saying what is missing. An item that waits on the Project Manager stays unchecked only when it needs one of: spending money beyond what is authorized; credentials or access you do not have; a deploy, a release, or a merge or push to main that nobody has authorized; an action that cannot be undone; a change of scope, or of another slice's or repo's contract. Carry out any other waiting item yourself, then verify it and check it off as above. Commit the task file change."
   - loop:
       name: revise-code
       max: "{max-revisions}"
@@ -32,7 +33,22 @@ steps:
       commit_each_iteration: true
       on_exhaust: checkpoint
       steps:
-        - dispatch: { name: revise, model: "{model}", feedback: review }
+        - dispatch:
+            name: revise
+            model: "{model}"
+            feedback: review
+            prompt: "The slice design and task file are binding for this code. The current git branch name starts with the slice index; the design is in project-documents/user/slices/ and the task file(s) in project-documents/user/tasks/, in the files whose names start with that index. Before you change anything for a finding below, read what they say about the code it names. When the fix would contradict something they state (a signature, a field, an error behavior, a command, code they say to leave unchanged), keep the code as they state it and answer that finding `intended`, quoting the line it would contradict. If following that line causes a real failure, say so in the same answer. Fix every other real finding, including error handling and edge cases they do not mention. Never edit the design or task file to make a finding's fix fit. These rules come before the general guidance below."
         - review: { template: code, model: "{review-model}", slice: "{slice}" }
   - devlog: auto
-  - branch: { op: merge, when: "{merge}" }
+  - loop:
+      name: merge
+      when: "{merge}"
+      max: "{merge-attempts}"
+      until: action.success
+      on_exhaust: checkpoint
+      steps:
+        - dispatch: { name: fix, model: "{model}", feedback: merge }
+        - branch: { op: update }
+        - checks:
+        - review: { template: code, model: "{review-model}", slice: "{slice}", round_scope: unreviewed }
+        - branch: { op: merge, accept: "{accept-threshold}" }

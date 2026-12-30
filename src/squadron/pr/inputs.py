@@ -20,9 +20,11 @@ from squadron.review.git_utils import (
     CommitRecord,
     GitRangeUnavailableError,
     commits_in_range,
+    diff_stat_in_range,
     run_git,
 )
 from squadron.review.models import Verdict
+from squadron.review.parts import VERDICT_RANK, unsplit_stem
 from squadron.review.persistence import TASKS_DIR, CfClientProtocol, SliceInfo, resolve_slice_info
 from squadron.review.reviews_dir import resolve_reviews_dir
 
@@ -54,6 +56,7 @@ class PrInputs:
 
     commits: tuple[CommitRecord, ...]
     slice: SliceInputs
+    diff_stat: str = ""
 
 
 def gather_commits_and_slice(
@@ -79,10 +82,12 @@ def gather_commits_and_slice(
             f"{head} has no commits that {base} lacks, so there is no pull request to open."
         )
 
+    diff_stat = diff_stat_in_range(base, head, cwd=cwd)
+
     index = parse_slice_branch(head)
     if index is None:
         no_slice = SliceInputs(index=None, design_file=None, design_text=None, task_items=None)
-        return PrInputs(commits=commits, slice=no_slice)
+        return PrInputs(commits=commits, slice=no_slice, diff_stat=diff_stat)
 
     try:
         info: SliceInfo = resolve_slice_info(cf_client, index)
@@ -94,7 +99,7 @@ def gather_commits_and_slice(
             exc,
         )
         unresolved = SliceInputs(index=index, design_file=None, design_text=None, task_items=None)
-        return PrInputs(commits=commits, slice=unresolved)
+        return PrInputs(commits=commits, slice=unresolved, diff_stat=diff_stat)
 
     slice_inputs = SliceInputs(
         index=index,
@@ -102,7 +107,7 @@ def gather_commits_and_slice(
         design_text=_read_design_text(info, cwd),
         task_items=_read_task_items(info, cwd),
     )
-    return PrInputs(commits=commits, slice=slice_inputs)
+    return PrInputs(commits=commits, slice=slice_inputs, diff_stat=diff_stat)
 
 
 @dataclass(frozen=True)
@@ -130,9 +135,11 @@ def find_latest_in_range_review(
     ancestor branch is an ancestor of head but not in the range, so it never
     qualifies. This is what keeps a neighboring slice's review off this PR.
 
-    An artifact with no ``reviewedSha``, an unparseable sha, or a sha git
-    does not recognize is skipped with a WARNING naming the file — not
-    fatal, and not silent.
+    A split review counts as one: its verdict is the worst of the parts of that sha.
+
+    An artifact with unreadable frontmatter is skipped with a WARNING naming the file.
+    Older reviews carry no ``reviewedSha``; they are skipped with one WARNING giving
+    their count, and each file's name at DEBUG.
     """
     reviews_dir, _rule = resolve_reviews_dir(
         flag=reviews_dir_flag, cwd=cwd, host=host, owner=owner, repository=repository
@@ -144,6 +151,7 @@ def find_latest_in_range_review(
 
     best: ReviewProvenance | None = None
     best_index = -1
+    without_sha = 0
     for path in sorted(reviews_dir.glob("*-review.*.md")):
         frontmatter = read_frontmatter(path)
         if frontmatter is None:
@@ -152,7 +160,8 @@ def find_latest_in_range_review(
 
         raw_sha = frontmatter.get("reviewedSha")
         if not isinstance(raw_sha, str) or not raw_sha.strip():
-            _logger.warning("sq pr create: %s carries no reviewedSha; skipping", path.name)
+            _logger.debug("sq pr create: %s carries no reviewedSha; skipping", path.name)
+            without_sha += 1
             continue
         sha = raw_sha.strip()
 
@@ -162,10 +171,20 @@ def find_latest_in_range_review(
         verdict = _parse_verdict(frontmatter.get("verdict"))
 
         index = in_range_shas.index(sha)
-        if index > best_index:
+        is_worse_part = (
+            best is not None
+            and index == best_index
+            and unsplit_stem(path.stem) == unsplit_stem(best.path.stem)
+            and VERDICT_RANK[verdict] > VERDICT_RANK[best.verdict]
+        )
+        if index > best_index or is_worse_part:
             best_index = index
             best = ReviewProvenance(path=path, verdict=verdict, reviewed_sha=sha)
 
+    if without_sha:
+        _logger.warning(
+            "sq pr create: skipped %d review file(s) that carry no reviewedSha", without_sha
+        )
     return best
 
 
@@ -221,18 +240,23 @@ def _read_design_text(info: SliceInfo, cwd: str) -> str | None:
 
 
 def _read_task_items(info: SliceInfo, cwd: str) -> TaskItems | None:
-    """Read and parse the slice's first task file, or None when absent/unreadable."""
+    """The items of all the slice's task files, in order, or None when any is unreadable.
+
+    None rather than the readable part: half a breakdown would misstate what is done.
+    """
     if not info["task_files"]:
         return None
-    path = Path(cwd) / TASKS_DIR / info["task_files"][0]
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        _logger.warning(
-            "sq pr create: slice %d's task file %s could not be read; "
-            "leaving the design file as the only 'why' input",
-            info["index"],
-            path,
-        )
-        return None
-    return parse_task_items(text)
+    texts: list[str] = []
+    for name in info["task_files"]:
+        path = Path(cwd) / TASKS_DIR / name
+        try:
+            texts.append(path.read_text(encoding="utf-8"))
+        except OSError:
+            _logger.warning(
+                "sq pr create: slice %d's task file %s could not be read; "
+                "leaving the design file as the only 'why' input",
+                info["index"],
+                path,
+            )
+            return None
+    return parse_task_items("\n".join(texts))

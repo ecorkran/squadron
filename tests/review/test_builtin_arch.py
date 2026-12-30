@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from squadron.review.templates import load_template
 
 
@@ -22,10 +24,10 @@ class TestArchTemplate:
         assert "slice design review" in t.description.lower()
         assert t.allowed_tools == ["read_file", "list_files", "grep"]
         assert t.permission_mode == "bypassPermissions"
-        assert t.setting_sources == ["project"]
+        assert t.setting_sources == []
         assert t.prompt_builder is None
         assert t.prompt_template is not None
-        assert t.model == "opus"
+        assert t.model == "haiku-xhigh"
 
     def test_required_inputs(self) -> None:
         t = load_template(_slice_yaml())
@@ -57,3 +59,38 @@ class TestArchTemplate:
         )
         assert "slice.md" in prompt
         assert "arch.md" in prompt
+
+
+def test_slice_template_asks_for_the_conflict_tag() -> None:
+    """Slice 438 D1: the design review names the file a finding contradicts."""
+    assert "conflicts-with:" in load_template(_slice_yaml()).system_prompt
+
+
+@pytest.mark.parametrize("name", ["tasks", "arch", "code"])
+def test_other_templates_do_not_ask_for_the_conflict_tag(name: str) -> None:
+    """Slice 438 D3: only design reviews tag parent conflicts."""
+    template = load_template(_slice_yaml().with_name(f"{name}.yaml"))
+
+    assert "conflicts-with" not in template.system_prompt
+
+
+def _slice_prompt() -> str:
+    return " ".join(load_template(_slice_yaml()).system_prompt.split())
+
+
+def test_conflict_tag_is_only_for_a_change_of_scope_or_contract() -> None:
+    """Audit 2026-12-22 (05 S2): a name or count that differs is the writer's to fix."""
+    prompt = _slice_prompt()
+    assert "would change this slice's scope or another slice's contract" in prompt
+    assert "the writer changes the design to match the parent" in prompt
+    assert "only for a contradiction of a named file" not in prompt
+
+
+def test_a_design_step_handed_to_a_person_is_a_finding() -> None:
+    """Audit 2026-12-22 (05 T5)."""
+    prompt = _slice_prompt()
+    assert "the design hands to a person" in prompt
+    assert "the Project Manager, an operator" in prompt
+    assert "an action that cannot be undone" in prompt
+    assert "names the command the agent runs instead" in prompt
+    assert "merges or pushes the slice branch or the target branch is a CONCERN" in prompt

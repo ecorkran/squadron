@@ -1,0 +1,15 @@
+{
+ "case": "dotnet-aspnetcore-62734",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "The claim is accurate: none of the listed test cases targets the new upper bound at `PasswordHasher.cs:265`. But it is only a missing test with no behavior effect, and the condition is correct as written (8192 accepted, 8193 rejected)."
+  ]
+ },
+ "cost_usd": 0.0273758,
+ "raw_output": "F1: SKIP \u2014 The claim is accurate: none of the listed test cases targets the new upper bound at `PasswordHasher.cs:265`. But it is only a missing test with no behavior effect, and the condition is correct as written (8192 accepted, 8193 rejected)."
+}

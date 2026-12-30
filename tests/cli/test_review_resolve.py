@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import click.exceptions
 import pytest
+import typer
 
 from squadron.cli.commands.review import _resolve_slice_number
 from squadron.integrations.context_forge import (
@@ -26,12 +27,14 @@ SLICE_ENTRIES = [
         name="Claude Code Commands — Composed Workflows",
         design_file="project-documents/user/slices/118-slice.composed-workflows.md",
         status="complete",
+        retroactive=False,
     ),
     SliceEntry(
         index=119,
         name="Conversation Persistence",
         design_file=None,
         status="not_started",
+        retroactive=False,
     ),
 ]
 
@@ -88,7 +91,7 @@ def test_resolve_slice_no_design_file() -> None:
 def test_resolve_slice_not_found() -> None:
     """Exits with error when slice number doesn't exist."""
     with _patch_client():
-        with pytest.raises((SystemExit, click.exceptions.Exit)):
+        with pytest.raises((SystemExit, typer.Exit)):
             _resolve_slice_number("999")
 
 
@@ -98,7 +101,7 @@ def test_resolve_slice_cf_not_installed() -> None:
         "squadron.cli.commands.review.ContextForgeClient",
     ) as mock_cls:
         mock_cls.return_value.list_slices.side_effect = ContextForgeNotAvailable("cf not found")
-        with pytest.raises((SystemExit, click.exceptions.Exit)):
+        with pytest.raises((SystemExit, typer.Exit)):
             _resolve_slice_number("118")
 
 
@@ -169,6 +172,7 @@ def test_review_tasks_split_files_reviews_each_part(
                 "project-documents/user/slices/161-slice.summary-step-with-emit-destinations.md"
             ),
             status="not_started",
+            retroactive=False,
         ),
     ]
 
@@ -198,6 +202,41 @@ def test_review_tasks_split_files_reviews_each_part(
     second_save_kwargs = mock_save.call_args_list[1][1]  # type: ignore[union-attr]
     assert first_save_kwargs["name_suffix"] == "part-1"
     assert second_save_kwargs["name_suffix"] == "part-2"
+
+
+@pytest.mark.parametrize(
+    ("target", "part_2_stays"),
+    [("118", False), ("project-documents/user/tasks/118-tasks.composed-workflows.md", True)],
+)
+@patch("squadron.cli.commands.review._gate_task_parts", new=_no_gate_hits)
+@patch("squadron.cli.commands.review.save_review_result")
+@patch("squadron.cli.commands.review._run_review_command")
+def test_review_tasks_archives_an_earlier_split_only_when_it_covers_the_slice(
+    mock_review: MagicMock,
+    mock_save: MagicMock,
+    tmp_path: Path,
+    target: str,
+    part_2_stays: bool,
+) -> None:
+    from typer.testing import CliRunner
+
+    from squadron.cli.app import app
+
+    mock_review.return_value = MagicMock(verdict=Verdict.PASS)
+    saved = tmp_path / "118-review.tasks.composed-workflows.md"
+    saved.write_text("new\n")
+    old_part = tmp_path / "118-review.tasks.composed-workflows.part-2.md"
+    old_part.write_text("old\n")
+    mock_save.return_value = saved
+    against = "project-documents/user/slices/118-slice.composed-workflows.md"
+
+    with _patch_client():
+        result = CliRunner().invoke(app, ["review", "tasks", target, "--against", against])
+
+    assert result.exit_code == 0, result.output
+    assert mock_save.called
+    assert saved.exists()
+    assert old_part.exists() is part_2_stays
 
 
 @patch("squadron.cli.commands.review._gate_task_parts", new=_no_gate_hits)
@@ -267,6 +306,7 @@ def test_review_tasks_split_files_aggregates_verdict(
                 "project-documents/user/slices/161-slice.summary-step-with-emit-destinations.md"
             ),
             status="not_started",
+            retroactive=False,
         ),
     ]
 
@@ -296,7 +336,7 @@ def test_review_tasks_split_files_unknown_part_does_not_crash(
     """A part that parses UNKNOWN folds to UNKNOWN instead of raising KeyError.
 
     The old rank table had no UNKNOWN entry. UNKNOWN exits like a single-file
-    UNKNOWN review does: on the verdict, which is not FAIL, so exit 0.
+    UNKNOWN review does: 1, because a review nobody could read is not a pass (#360).
     """
     from typer.testing import CliRunner
 
@@ -324,6 +364,7 @@ def test_review_tasks_split_files_unknown_part_does_not_crash(
                 "project-documents/user/slices/161-slice.summary-step-with-emit-destinations.md"
             ),
             status="not_started",
+            retroactive=False,
         ),
     ]
 
@@ -338,8 +379,8 @@ def test_review_tasks_split_files_unknown_part_does_not_crash(
     ):
         result = runner.invoke(app, ["review", "tasks", "161"])
 
-    assert result.exception is None
-    assert result.exit_code == 0
+    assert not isinstance(result.exception, KeyError)
+    assert result.exit_code == 1
     assert mock_review.call_count == 2
     assert mock_save.call_count == 2
 

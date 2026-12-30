@@ -1,0 +1,229 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`enableSqlExpressions` returns false whether or not the flag is on",
+      "description": "Both the `if enabled` branch and the fall-through return `false`, so the feature flag lookup has no effect. The local variable is also inverted: `enabled := !h.features.IsEnabledGlobally(...)` is true when the flag is **off**.\n\nAs a result, `ReadQuery` always returns at `pkg/expr/reader.go:131`, and the SQL parsing at `pkg/expr/reader.go:133-138` can never run. An operator who turns on `sqlExpressions` still gets \"sqlExpressions is not implemented\".\n\nIf the flag should gate the feature, the body should be `return h.features.IsEnabledGlobally(featuremgmt.FlagSqlExpressions)`. If SQL expressions are being disabled outright, remove the helper and the unreachable code, and return the error directly.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/expr/reader.go:194-200",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "SQL engine replaced by a stub while the feature is still offered to users",
+      "description": "`RunCommands`, `QueryFramesInto` and `TablesList` all return `errors.New(\"not implemented\")`. The callers were switched to this stub at `pkg/expr/sql/parser.go:23` and `pkg/expr/sql_command.go:96`, so SQL expressions that worked through `go-duck` now always fail, even with the toggle on.\n\nThe feature is still advertised elsewhere:\n- `public/app/features/expressions/types.ts:67-73` shows the \"SQL\" expression type, described as supporting DuckDB functions, when the toggle is set.\n- `pkg/services/featuremgmt/registry.go:1083-1084` still registers the toggle as \"Enables using SQL and DuckDB functions as Expressions.\"\n\nUsers can therefore pick and save an expression type that cannot run. Either supply a working engine behind `DB`, or remove or update the toggle, its description and the UI option in the same change.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/expr/sql/db.go:12-22",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The new gate covers only one of two SQL parse paths",
+      "description": "The check exists only in `ExpressionQueryReader.ReadQuery`. `buildCMDNode` uses that reader only when `FlagExpressionParser` is enabled (`pkg/expr/nodes.go:123`). Otherwise it calls `UnmarshalSQLCommand(rn)` at `pkg/expr/nodes.go:159-160` with no `sqlExpressions` check, although `toggles` is available there.\n\nToday that path fails only because the stub errors. Once a real engine is plugged into `DB`, SQL would run there with the flag off. Apply the same check in both places, for example by passing `toggles` as `UnmarshalThresholdCommand` does.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/expr/reader.go:129-132",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A missing engine is reported to users as invalid SQL",
+      "description": "On the `buildCMDNode` path, the stub's \"not implemented\" error passes through `TablesList` to `NewSQLCommand`. There, `pkg/expr/sql_command.go:31-35` logs \"invalid sql query\" and returns a `BadRequest` with the public message \"error reading SQL command\".\n\nA user with valid SQL is told the query is at fault, and the original cause is dropped from the returned error. Each attempt also writes an error log at `pkg/expr/sql/parser.go:28`. Use a sentinel error such as `ErrNotImplemented`, and have `NewSQLCommand` report it as an unavailable feature.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/expr/sql/parser.go:23",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No active test covers the gate or the stubbed SQL path",
+      "description": "The change adds no tests. `pkg/expr/reader_test.go` covers only reduce queries, so nothing checks `QueryTypeSQL` with the flag on or off. A two-case test would have caught the always-false helper.\n\nExisting SQL tests cannot catch it either. Every test in `pkg/expr/sql/parser_test.go` and `TestNewCommand` in `pkg/expr/sql_command_test.go:9` calls `t.Skip()`; those skips predate this change. Add reader tests for both flag states, plus a test of the `buildCMDNode` path.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/expr/reader.go:128-132",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`DB` is undocumented and its `TablesList` method is unused",
+      "description": "The exported `DB` type, its methods and `NewInMemoryDB` have no doc comments, and nothing says they are placeholders. `(*DB).TablesList` has no callers; `NewSQLCommand` uses the package-level `sql.TablesList` in `pkg/expr/sql/parser.go:22`, so the package has two functions of the same name. Remove the unused method and document the type as a stub.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "pkg/expr/sql/db.go:9-26",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "DuckDB naming remains after the dependency was removed",
+      "description": "The variable is still called `duckDB` here, while `pkg/expr/sql_command.go:96` was renamed to `db`. The comment at `pkg/expr/query.go:30` also still says \"SQL query via DuckDB\". Update both to match the new code.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "pkg/expr/sql/parser.go:23",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`enableSqlExpressions` returns false whether or not the flag is on",
+      "location": "pkg/expr/reader.go:194-200",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "SQL engine replaced by a stub while the feature is still offered to users",
+      "location": "pkg/expr/sql/db.go:12-22",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "The new gate covers only one of two SQL parse paths",
+      "location": "pkg/expr/reader.go:129-132",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "A missing engine is reported to users as invalid SQL",
+      "location": "pkg/expr/sql/parser.go:23",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No active test covers the gate or the stubbed SQL path",
+      "location": "pkg/expr/reader.go:128-132",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`DB` is undocumented and its `TablesList` method is unused",
+      "location": "pkg/expr/sql/db.go:9-26",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "DuckDB naming remains after the dependency was removed",
+      "location": "pkg/expr/sql/parser.go:23",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr94942",
+    "diff": "00101eef1aa1d1acd93e97289a309b348a657d7d...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:55:28.062208",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 19,
+  "injected": [],
+  "files_read": [
+    "pkg/expr/reader.go",
+    "pkg/expr/sql_command.go",
+    "pkg/expr/sql/parser.go",
+    "pkg/expr/sql/parser_test.go",
+    "pkg/expr/sql_command_test.go",
+    "pkg/expr/nodes.go",
+    "pkg/expr/reader_test.go",
+    "public/app/features/expressions/types.ts",
+    "pkg/services/featuremgmt/registry.go",
+    "pkg/registry/apis/query/parser_test.go",
+    "pkg/registry/apis/query/testdata/with-expressions.json"
+  ],
+  "searches": [
+    "grep FlagSqlExpressions|TablesList\\(|NewSQLCommand|UnmarshalSQLCommand|NewExpressionQueryReader|go-duck|enableSqlExpressions|TypeSQL|QueryTypeSQL in .",
+    "list_files pkg/expr/**/*sql* in .",
+    "list_files pkg/expr/sql/* in .",
+    "grep sqlExpressions|SqlExpressions in .",
+    "grep apache/thrift v0\\.|storage/azblob v1|go-replayers|araddon/dateparse|JohnCGriffin/overflow|gotest.tools/v3 v3.5.1|apache/arrow/go/v15  in .",
+    "grep \"type\":\\s*\"sql\" in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr94942/pkg",
+    "grep duckdb|go-duck in .",
+    "grep ReadQuery\\(|ExpressionParser in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr94942/pkg"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 19087,
+  "diff_chars_injected": 19087,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 20,
+  "prompt_tokens": 178490,
+  "cached_tokens": 152895,
+  "cache_write_tokens": 25585,
+  "completion_tokens": 4516,
+  "reasoning_tokens": null,
+  "duration_seconds": 35.39081683405675,
+  "cost_usd": 0.3270558,
+  "cost_basis": "provider"
+}

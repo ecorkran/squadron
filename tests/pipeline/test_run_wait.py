@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from squadron.pipeline.executor import ExecutionStatus
+from squadron.pipeline.run_liveness import RunLiveness
 from squadron.pipeline.run_wait import WAIT_EXIT_CODES, WaitOutcome, WaitResult, wait_for_run
 from squadron.pipeline.state import StateManager
 from tests.pipeline.liveness_support import exited_pid
@@ -255,3 +256,70 @@ class TestWaitLiveness:
         result = _wait_live(sm, run_id, _FakeTime(), timeout=6.0)
 
         assert result.outcome is WaitOutcome.TIMED_OUT
+
+
+class TestWaitAfter:
+    """``after``: a terminal state the caller already saw is not an outcome (resume race)."""
+
+    def test_pause_already_seen_keeps_waiting_until_the_state_changes(self, sm: StateManager) -> None:
+        run_id = begin(sm, "steps")
+        end(sm, run_id, ExecutionStatus.PAUSED)
+        seen = sm.load(run_id).updated_at
+        fake = _FakeTime(lambda n: end(sm, run_id, ExecutionStatus.COMPLETED) if n == 2 else None)
+
+        result = wait_for_run(
+            sm, run_id, timeout=None, poll_interval=2.0, clock=fake.clock, sleep=fake.sleep, after=seen
+        )
+
+        assert result.outcome is WaitOutcome.COMPLETED
+        assert fake.sleeps == 2
+
+    def test_pause_already_seen_times_out_when_nothing_resumes_it(self, sm: StateManager) -> None:
+        run_id = begin(sm, "steps")
+        end(sm, run_id, ExecutionStatus.PAUSED)
+        seen = sm.load(run_id).updated_at
+        fake = _FakeTime()
+
+        result = wait_for_run(
+            sm, run_id, timeout=6.0, poll_interval=2.0, clock=fake.clock, sleep=fake.sleep, after=seen
+        )
+
+        assert result.outcome is WaitOutcome.TIMED_OUT
+
+    def test_a_newer_pause_is_reported(self, sm: StateManager) -> None:
+        run_id = begin(sm, "steps")
+        end(sm, run_id, ExecutionStatus.PAUSED)
+        earlier = sm.load(run_id).updated_at - timedelta(seconds=1)
+
+        result = wait_for_run(sm, run_id, timeout=0, after=earlier)
+
+        assert result.outcome is WaitOutcome.PAUSED
+
+
+class TestWaitReportsLiveness:
+    """A timed-out wait says whether anything is driving the run."""
+
+    def test_stale_run(self, sm: StateManager) -> None:
+        run_id = begin_owned(sm, "p", os.getpid())
+        later = datetime.now(UTC) + _OVERDUE
+
+        result = _wait_live(sm, run_id, _FakeTime(), timeout=4.0, now=lambda: later)
+
+        assert result.outcome is WaitOutcome.TIMED_OUT
+        assert result.liveness is RunLiveness.STALE
+
+    def test_unowned_run(self, sm: StateManager) -> None:
+        run_id = begin(sm, "p")
+
+        assert _wait_live(sm, run_id, _FakeTime(), timeout=4.0).liveness is RunLiveness.UNOWNED
+
+    def test_live_run(self, sm: StateManager) -> None:
+        run_id = begin_owned(sm, "p", os.getpid())
+
+        assert _wait_live(sm, run_id, _FakeTime(), timeout=4.0).liveness is RunLiveness.LIVE
+
+    def test_finished_run_has_none(self, sm: StateManager) -> None:
+        run_id = begin(sm, "p")
+        end(sm, run_id, ExecutionStatus.COMPLETED)
+
+        assert _wait_live(sm, run_id, _FakeTime(), timeout=4.0).liveness is None

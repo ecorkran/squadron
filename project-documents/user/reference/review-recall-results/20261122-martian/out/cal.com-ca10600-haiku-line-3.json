@@ -1,0 +1,145 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Backup-code component's default export is named `TwoFactor`",
+      "description": "The new file `BackupCode.tsx` declares `export default function TwoFactor({ center = true })`. The name does not match the file or the component's purpose. `TwoFactor.tsx` already has a default export with that name, so the two components are easy to confuse in imports, stack traces, and React DevTools. The function should be renamed to `BackupCode`.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "apps/web/components/auth/BackupCode.tsx:4",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Disable endpoint logs a message that refers to backup-code login",
+      "description": "The new backup-code branch in the disable handler logs `\"Missing encryption key; cannot proceed with backup code login.\"`. This handler disables 2FA and does not perform a login. The message appears to be copied from the login provider in `next-auth-options.ts`, so operators would be misled when debugging a disable failure.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "apps/web/pages/api/auth/two-factor/totp/disable.ts#handler",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Untyped `useState([])` makes `backupCodes` a `never[]`",
+      "description": "`const [backupCodes, setBackupCodes] = useState([]);` infers `never[]`. The later `backupCodes.map(formatBackupCode)` and the `setBackupCodes(body.backupCodes)` call rely on `any` from `response.json()` rather than a declared type. The state should be typed as `useState<string[]>([])`, which would also catch a malformed API response.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "apps/web/components/settings/EnableTwoFactorModal.tsx#EnableTwoFactorModal",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Password visibility toggle is removed from keyboard tab order",
+      "description": "The `tabIndex={-1}` added to the show/hide password button takes it out of keyboard navigation. Keyboard-only users can no longer reveal the password they typed. This affects every `PasswordField`, including the new required password field in the disable modal and the login page, and is a regression in accessibility beyond the stated 2FA scope.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "packages/ui/components/form/inputs/Input.tsx#PasswordField",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Backup-code component's default export is named `TwoFactor`",
+      "location": "apps/web/components/auth/BackupCode.tsx:4",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Disable endpoint logs a message that refers to backup-code login",
+      "location": "apps/web/pages/api/auth/two-factor/totp/disable.ts#handler",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Untyped `useState([])` makes `backupCodes` a `never[]`",
+      "location": "apps/web/components/settings/EnableTwoFactorModal.tsx#EnableTwoFactorModal",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Password visibility toggle is removed from keyboard tab order",
+      "location": "packages/ui/components/form/inputs/Input.tsx#PasswordField",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10600",
+    "diff": "a23cab01b20e33a0a8dee9c5d42f07da237335a7...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:49:40.135024",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 28845,
+  "diff_chars_injected": 28845,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 15560,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 13473,
+  "completion_tokens": 4136,
+  "reasoning_tokens": null,
+  "duration_seconds": 19.06117816711776,
+  "cost_usd": 0.006199250000000001,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

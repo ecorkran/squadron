@@ -1,0 +1,212 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Several grant flows encode the grant type as \"na\"",
+      "description": "The encoder reads `Constants.GRANT_TYPE` from the `ClientSessionContext` and silently falls back to `na` when it is missing. Only some issuing paths set it. These token endpoint flows create access tokens without setting it:\n\n- **Client credentials:** `services/src/main/java/org/keycloak/protocol/oidc/grants/ClientCredentialsGrantType.java:140-141` calls `generateAccessToken()` directly and bypasses `createTokenResponse`. The `cc` shortcut is therefore never emitted.\n- **UMA permission grant:** `services/src/main/java/org/keycloak/authorization/authorization/AuthorizationTokenService.java:357-358` does the same, so `pg` is never emitted.\n- **Token exchange other than standard:** `services/src/main/java/org/keycloak/protocol/oidc/tokenexchange/AbstractTokenExchangeProvider.java:409-410` (`exchangeClientToOIDCClient`) sets nothing. Only `StandardTokenExchangeProvider` sets `te`.\n\nSet the attribute in each of these paths before the token is generated. Add a test per grant that asserts the shortcut in the issued `jti`. Because the fallback is silent, nothing else will show that a path was missed.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/encode/DefaultTokenContextEncoderProvider.java:57-60",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "`isAccessTokenId` never rejects a wrong grant shortcut",
+      "description": "The check `if (items[0].substring(3, 5).equals(expectedGrantShortcut)) return false;` has two errors that hide each other:\n\n- **Wrong offset:** the grant shortcut is at `substring(4, 6)`. In `onrtac`, `substring(3, 5)` is `ta`, which is the end of the token type plus the start of the grant.\n- **Inverted condition:** it returns `false` on a match, when it should return `false` on a mismatch.\n\nThe extracted text is always `t` plus one character, so it never equals `ac`, `dg`, `rt` or `ci`. The assertions for code, device, refresh and CIBA tokens therefore pass whatever grant is encoded. A prefix shorter than 5 characters would also throw instead of failing the match.\n\nUse `if (items[0].length() != 6 || !items[0].substring(4, 6).equals(expectedGrantShortcut)) return false;`.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/AssertEvents.java:483",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`testIncorrectGrantType` passes because of a NullPointerException",
+      "description": "The test never calls `postInit`, so `sessionFactory` is null. Decoding the unknown shortcut `ac` reaches the refresh branch in `getGrantTypeByShortcut`, which dereferences `sessionFactory` and throws an NPE. `catch (RuntimeException)` swallows it, so the intended \"Unknown value for grant type\" path is never exercised.\n\nGive the factory a stub `KeycloakSessionFactory` and assert `IllegalArgumentException`.\n\nThe new tests also pass `assertEquals` its arguments as (actual, expected) in most places, which makes failure messages misleading. None of them covers `getTokenContextFromClientSessionContext`.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "services/src/test/java/org/keycloak/protocol/oidc/encode/DefaultTokenContextEncoderProviderTest.java:77-85",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`rawTokenId` is never null-checked",
+      "description": "`Objects.requireNonNull(grantType, \"Null rawTokenId not allowed\")` checks `grantType` a second time. A null `rawTokenId` is accepted and would be encoded as the literal `...:null`. Pass `rawTokenId` to this check.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/encode/AccessTokenContext.java:73",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`getShortcut()` contract says 3 letters, but the decoder requires 2",
+      "description": "The Javadoc says the shortcut is \"usually like 3-letters\". Every implementation uses 2, and `DefaultTokenContextEncoderProvider.java:74` rejects any encoded context that isn't exactly 6 characters. A grant written to the Javadoc would register and encode normally, then fail on decode.\n\nState that the shortcut must be exactly 2 characters and unique, and enforce the length in `DefaultTokenContextEncoderProviderFactory.postInit`. The same check is needed in the lazy refresh in `getShortcutByGrantType` and `getGrantTypeByShortcut`, which currently also skips the duplicate check.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "server-spi-private/src/main/java/org/keycloak/protocol/oidc/grants/OAuth2GrantTypeFactory.java:30-33",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The first token of an `offline_access` request is marked online",
+      "description": "`createTokenResponse` creates the access token from the online user session, before `generateRefreshToken()` creates the offline one. The initial token is therefore encoded `on`, while tokens refreshed from it are `of`. This holds even when the online session is then removed at line 120. Anything that later relies on the session-type shortcut needs to allow for this.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/grants/OAuth2GrantTypeBase.java:109-110",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Several grant flows encode the grant type as \"na\"",
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/encode/DefaultTokenContextEncoderProvider.java:57-60",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "`isAccessTokenId` never rejects a wrong grant shortcut",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/AssertEvents.java:483",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "`testIncorrectGrantType` passes because of a NullPointerException",
+      "location": "services/src/test/java/org/keycloak/protocol/oidc/encode/DefaultTokenContextEncoderProviderTest.java:77-85",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`rawTokenId` is never null-checked",
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/encode/AccessTokenContext.java:73",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "`getShortcut()` contract says 3 letters, but the decoder requires 2",
+      "location": "server-spi-private/src/main/java/org/keycloak/protocol/oidc/grants/OAuth2GrantTypeFactory.java:30-33",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "The first token of an `offline_access` request is marked online",
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/grants/OAuth2GrantTypeBase.java:109-110",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37634",
+    "diff": "fbd9543bab513d8f2124cf583d1b9388ec492635...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:49:41.221817",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 23,
+  "injected": [],
+  "files_read": [
+    "services/src/main/java/org/keycloak/protocol/oidc/TokenManager.java",
+    "services/src/main/java/org/keycloak/protocol/oidc/grants/PreAuthorizedCodeGrantType.java",
+    "services/src/main/java/org/keycloak/protocol/oidc/grants/OAuth2GrantTypeBase.java",
+    "services/src/main/java/org/keycloak/protocol/oidc/grants/ClientCredentialsGrantType.java",
+    "services/src/main/java/org/keycloak/authorization/authorization/AuthorizationTokenService.java",
+    "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/AssertEvents.java",
+    "services/src/main/java/org/keycloak/protocol/oidc/tokenexchange/AbstractTokenExchangeProvider.java"
+  ],
+  "searches": [
+    "grep implements .*OAuth2GrantTypeFactory|extends .*GrantTypeFactory|OAuth2GrantTypeFactory in .",
+    "grep OAuth2GrantType\\.Context\\b|new (OAuth2GrantType\\.)?Context\\(|extends OAuth2GrantType\\.Context|super\\(context\\) in .",
+    "grep createClientAccessToken\\(|\\.initToken\\(|[^a-zA-Z]initToken\\(|generateAccessToken\\(\\)|transformAccessToken\\( in .",
+    "grep getShouldUseLightweightToken|USE_LIGHTWEIGHT_ACCESS_TOKEN_ENABLED in .",
+    "grep TOKEN_ID, isUUID|isUUID\\(\\)|TOKEN_ID|isAccessTokenId in testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite",
+    "grep class .*TokenExchangeProvider|createClientAccessToken|generateAccessToken|responseBuilder\\(|createTokenResponse|GRANT_TYPE|clientSessionCtx\\.setAttribute in services/src/main/java/org/keycloak/protocol/oidc/tokenexchange",
+    "grep createTokenResponse\\(|createClientAccessToken|generateAccessToken|responseBuilder\\(|createTokenResponseBuilder|validateToken|getId\\(\\)\\.|token\\.getId|\\.getId\\(\\), *UUID|UUID\\.fromString in services/src/main/java/org/keycloak/protocol/oidc/grants",
+    "grep \\.getId\\(\\)|TOKEN_ID|UUID|isRevoked|SingleUseObject|singleUseObjects|revokedToken in services/src/main/java/org/keycloak/protocol/oidc/endpoints/TokenRevocationEndpoint.java",
+    "grep (accessToken|token|subjectToken)\\.getId\\(\\) in .",
+    "grep isAccessTokenId|TOKEN_ID, *isUUID|TOKEN_ID, *AssertEvents\\.isUUID|getId\\(\\)\\.length|UUID\\.fromString\\(.*[Tt]oken in testsuite",
+    "grep setFormParams|GRANT_TYPE|grantType in services/src/main/java/org/keycloak/protocol/oidc/endpoints/TokenEndpoint.java",
+    "grep setFormParams\\( in .",
+    "grep getId\\(\\)\\s*,\\s*isUUID|isUUID\\(\\)\\.matches\\(.*[Tt]oken|UUID\\.fromString\\(.*getId|getId\\(\\)\\.length\\(\\) in testsuite",
+    "grep TokenContextEncoder|DefaultTokenContextEncoder in .",
+    "grep getAttribute\\(Constants\\.GRANT_TYPE|grantType = UNKNOWN|encodedContext\\.length|Null rawTokenId|String getShortcut\\(\\)|shortcut of specific|testIncorrectGrantType|catch \\(RuntimeException|substring\\(3, 5\\) in ."
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 54272,
+  "diff_chars_injected": 54272,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 24,
+  "prompt_tokens": 338401,
+  "cached_tokens": 295646,
+  "cache_write_tokens": 42743,
+  "completion_tokens": 11134,
+  "reasoning_tokens": null,
+  "duration_seconds": 71.06467116600834,
+  "cost_usd": 0.3142967,
+  "cost_basis": "provider"
+}

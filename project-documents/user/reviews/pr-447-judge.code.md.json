@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-447-review.code.md",
+  "review_sha256": "28034c989fae1f0b27e5349eecc3b04dc34a0644ca86b0d1e00ff8ae2a981c55",
+  "reviewed_sha": "63646aad12f277af2e3e4258aaf66e7d410e4fe5",
+  "judged_at": "2026-12-27T20:29:27Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 4,
+    "prompt_tokens": 80705,
+    "cached_tokens": 57377,
+    "cache_write_tokens": 23322,
+    "completion_tokens": 1115,
+    "reasoning_tokens": null,
+    "duration_seconds": 10.356398375006393,
+    "cost_usd": 0.1116818,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "True: with a user profile pinning `workspace-write` or wider (no built-in profile does; the write-step refusal message suggests it), `agent.py:245` sends `config=None`, so a review of a hostile PR in a trusted repository still loads its `.codex/config.toml` and can run a program. This is opt-in, predates the change and is partly documented in `docs/COMMANDS.md`, so it need not hold the merge, but the CHANGELOG's unqualified claim is wrong for it; keep `projects`, `features`, `web_search` and `mcp_servers` whenever `reads_only_cwd` is set."
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+# Kept for reproducing stored benchmark results; no longer shipped (#389).
+name: haiku-sol-opus
+reviewers: [haiku-xhigh, sol]
+pool: false
+combs: [opus-high]

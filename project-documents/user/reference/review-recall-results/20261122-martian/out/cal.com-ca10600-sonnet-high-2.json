@@ -1,0 +1,219 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`TwoFactorAuthAPI.disable` now requires a third argument that another caller doesn't pass",
+      "description": "`TwoFactorAuthAPI.disable(password, code, backupCode)` in `apps/web/components/settings/TwoFactorAuthAPI.ts` takes a required third `backupCode: string`. A second caller, `apps/web/components/security/DisableTwoFactorModal.tsx:38`, still calls `disable(password, totpCode)`. That file is outside the diff, and I didn't run `tsc`, but the call should fail type-checking. Make the parameter optional (`backupCode?: string`) or update that caller.\n\nThe `components/security/*` directory looks like a stale duplicate of `components/settings/*`. Its `EnableTwoFactorModal` was not updated. If it is still reachable, it would call `setup`, which now generates and stores backup codes, but the user would never see them. `TwoFactorAuthSection` has no importers in `apps`, so it appears to be dead code and could be deleted.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "apps/web/components/security/DisableTwoFactorModal.tsx:38",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Backup-code verification has no atomicity and is not constant-time",
+      "description": "Login reads the encrypted code list, uses `indexOf` to find a match, nulls that entry, and writes the list back. This is a read-modify-write with no transaction or optimistic check. Two concurrent logins with the same code can both succeed, so a \"single-use\" code can be used twice. `indexOf` on strings also isn't a constant-time comparison. Rate limiting by email does exist above this code (line 109), which reduces the practical risk.\n\nThe disable endpoint (`apps/web/pages/api/auth/two-factor/totp/disable.ts:48-64`) has no rate limit on backup-code guesses. It does require a session and the password, so exposure is lower.\n\nBoth endpoints also call `credentials.backupCode.replaceAll(...)` / `req.body.backupCode.replaceAll(...)` without checking the type. In `disable.ts`, a non-string JSON body such as `{\"backupCode\": 1}` throws a `TypeError` and returns a 500 instead of a 400.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/features/auth/lib/next-auth-options.ts:131-156",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Backup-code login and disable have no automated tests",
+      "description": "The new login and disable paths consume codes, re-encrypt the list, and clear all codes on disable. The only coverage added is an e2e check of the download and copy buttons during enable. The author left `// TODO: add more backup code tests, e.g. login + disabling 2fa with backup`, and the download and clipboard contents aren't asserted either. The security-relevant server logic, such as single use, rejection of a wrong code, and `MissingBackupCodes`, is untested. The `FIXME` added at line 50 also records an existing assertion that passes vacuously. That problem is separate from this change, but the added comment leaves it unresolved.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "apps/web/playwright/login.2fa.e2e.ts:12",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The enable modal leaves stale state, and closing the dialog skips cleanup",
+      "description": "`resetState` clears the password, the error and the step. It doesn't clear `backupCodes`, `secret` or `dataUri`, so plaintext backup codes stay in component state after the dialog closes. The blob URL (`backupCodesUrl`) is only revoked when the next setup runs, so it is never revoked on close or unmount.\n\nThe Dialog's `onOpenChange` (the X button or Escape) is passed through unchanged. If the user dismisses the dialog on the backup-codes step that way, `resetState` and `onEnable` don't run. The step stays at `DisplayBackupCodes` and the parent isn't told 2FA is now enabled. The user may never have saved their codes.\n\n`useState([])` is inferred as `never[]`. Use `useState<string[]>([])`. Also, `formatBackupCode` is declared after `handleSetup`, which uses it. This works at runtime, but only because the call happens later.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:71-75",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Backup codes are persisted at setup, before 2FA is verified",
+      "description": "Codes are generated and written to the database during `setup`, while `twoFactorEnabled` is still `false`. Abandoned setups leave unused codes in the table. Each setup call also silently replaces earlier codes. This is acceptable, but codes would be cleaner if they were generated at `enable` time. No endpoint exists to regenerate codes later. The `missing_backup_codes` string (\"generate them in your settings\") points to a feature that this diff doesn't add, and that is also true for users who enabled 2FA before this change.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "apps/web/pages/api/auth/two-factor/totp/setup.ts:60-72",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Duplicated backup-code verification, and a misleading component name",
+      "description": "The decrypt, parse, `replaceAll(\"-\",\"\")` and `indexOf` logic is copied between `next-auth-options.ts` and `disable.ts`, and the encryption-key guard is repeated too. A shared helper in `@calcom/features/auth/lib` would prevent drift. `BackupCode.tsx` exports a component named `TwoFactor`, which copies the name from `TwoFactor.tsx`. Rename it to `BackupCode`. `login.tsx` also has a nested ternary (`twoFactorRequired ? !twoFactorLostAccess ? ... : ... : null`) that is hard to read. The new `lost_access` button in `DisableTwoFactorModal` is fine, because `Button` defaults to `type=\"button\"`.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "apps/web/components/auth/BackupCode.tsx:7",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Related changes",
+      "description": "The error handling in the disable modal had a real bug: the final `else` was attached only to the last `if`, so a password error was overwritten with `something_went_wrong`. It is now a proper `else if` chain. Backup codes are generated with `crypto.randomBytes`, stored encrypted, and the password is still verified on the backup-code login path. The `PasswordField` toggle gets `tabIndex={-1}`, the migration and schema change are consistent, and the locale strings were added.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "apps/web/components/settings/DisableTwoFactorModal.tsx:66-78",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`TwoFactorAuthAPI.disable` now requires a third argument that another caller doesn't pass",
+      "location": "apps/web/components/security/DisableTwoFactorModal.tsx:38",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Backup-code verification has no atomicity and is not constant-time",
+      "location": "packages/features/auth/lib/next-auth-options.ts:131-156",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Backup-code login and disable have no automated tests",
+      "location": "apps/web/playwright/login.2fa.e2e.ts:12",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The enable modal leaves stale state, and closing the dialog skips cleanup",
+      "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:71-75",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Backup codes are persisted at setup, before 2FA is verified",
+      "location": "apps/web/pages/api/auth/two-factor/totp/setup.ts:60-72",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Duplicated backup-code verification, and a misleading component name",
+      "location": "apps/web/components/auth/BackupCode.tsx:7",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Related changes",
+      "location": "apps/web/components/settings/DisableTwoFactorModal.tsx:66-78",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca10600",
+    "diff": "e7d2ec5bc829377fbcf7ca715b6b3815392ce675...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:27:46.102369",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 10,
+  "injected": [],
+  "files_read": [
+    "apps/web/pages/api/auth/two-factor/totp/disable.ts",
+    "packages/features/auth/lib/next-auth-options.ts",
+    "apps/web/components/settings/EnableTwoFactorModal.tsx",
+    "apps/web/pages/api/auth/two-factor/totp/setup.ts",
+    "apps/web/pages/auth/login.tsx"
+  ],
+  "searches": [
+    "grep backup_code|lost_access|backup_codes|\"copy\"|\"download\"|\"close\"|\"go_back\" in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca10600/apps/web/public/static/locales/en/common.json",
+    "grep type=|type\\b.*button in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca10600/packages/ui/components/button/Button.tsx",
+    "grep EnableTwoFactorModal|DisableTwoFactorModal in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca10600/apps/web",
+    "grep formSchema|signIn\\(|totpCode|backupCode in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca10600/apps/web/pages/auth/login.tsx",
+    "grep TwoFactorAuthAPI\\.disable|TwoFactorAuthSection in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca10600/apps"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 28845,
+  "diff_chars_injected": 28845,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 11,
+  "prompt_tokens": 115593,
+  "cached_tokens": 100504,
+  "cache_write_tokens": 15081,
+  "completion_tokens": 5661,
+  "reasoning_tokens": null,
+  "duration_seconds": 42.40241512499051,
+  "cost_usd": 0.1284165,
+  "cost_basis": "provider"
+}

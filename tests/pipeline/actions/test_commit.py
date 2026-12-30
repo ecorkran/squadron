@@ -12,7 +12,7 @@ from squadron.integrations.context_forge import ProjectInfo, SliceEntry, TaskEnt
 from squadron.pipeline.actions.commit import CommitAction
 from squadron.pipeline.actions.protocol import Action
 from squadron.pipeline.git_ops import GitEnvironmentError, GitStateUnknownError
-from squadron.pipeline.models import ActionContext
+from squadron.pipeline.models import DISPATCH_MODEL_KEY, ActionContext, ActionResult
 from tests.conftest import run_test_git
 
 SLICE = 105
@@ -31,7 +31,13 @@ def action() -> CommitAction:
 def _cf(integration_branch: str = "") -> MagicMock:
     client = MagicMock()
     client.list_slices.return_value = [
-        SliceEntry(index=SLICE, name="Batch Foo", design_file=DESIGN_FILE, status="in_progress")
+        SliceEntry(
+            index=SLICE,
+            name="Batch Foo",
+            design_file=DESIGN_FILE,
+            status="in_progress",
+            retroactive=False,
+        )
     ]
     client.list_tasks.return_value = [TaskEntry(index=SLICE, files=["105-tasks.batch-foo.md"])]
     client.get_project.return_value = ProjectInfo(
@@ -152,6 +158,34 @@ async def test_loop_round_message_carries_the_round(action: CommitAction, temp_g
 
 
 @pytest.mark.asyncio
+async def test_slice_scoped_commit_outputs_its_subject_and_slice(
+    action: CommitAction, temp_git_repo: Path
+) -> None:
+    _write(temp_git_repo, DESIGN_FILE)
+
+    result = await action.execute(_context(temp_git_repo, params=_design_params()))
+
+    assert result.outputs["commit_subject"] == "design"
+    assert result.outputs["slice"] == SLICE
+    assert "plan" not in result.outputs
+
+
+@pytest.mark.asyncio
+async def test_plan_scoped_commit_outputs_its_subject_and_plan(
+    action: CommitAction, temp_git_repo: Path
+) -> None:
+    _write(temp_git_repo, ARCH_FILE)
+    params = {"commit_subject": "architecture", "plan": "100", "review_template": "arch"}
+
+    result = await action.execute(_context(temp_git_repo, params=params))
+
+    assert result.outputs["committed"] is True
+    assert result.outputs["commit_subject"] == "architecture"
+    assert result.outputs["plan"] == "100"
+    assert "slice" not in result.outputs
+
+
+@pytest.mark.asyncio
 async def test_content_already_in_the_index_is_not_swept_into_the_commit(
     action: CommitAction, temp_git_repo: Path
 ) -> None:
@@ -243,6 +277,32 @@ async def test_code_on_its_slice_branch_stages_everything(
     assert result.outputs["committed"] is True
     assert result.outputs["message"] == "feat: implement slice 105"
     assert _porcelain(temp_git_repo) == ""
+
+
+@pytest.mark.asyncio
+async def test_a_commit_names_the_model_dispatched_before_it(
+    action: CommitAction, temp_git_repo: Path
+) -> None:
+    run_test_git(temp_git_repo, "checkout", "-q", "-b", SLICE_BRANCH)
+    _write(temp_git_repo, "src/feature.py")
+    context = _context(temp_git_repo, params=_code_params())
+    context.prior_outputs["dispatch-0"] = ActionResult(
+        success=True,
+        action_type="dispatch",
+        outputs={},
+        metadata={DISPATCH_MODEL_KEY: "claude-sonnet-5-5"},
+    )
+
+    result = await action.execute(context)
+
+    assert result.outputs["message"] == (
+        "feat: implement slice 105\n\nCo-Authored-By: claude-sonnet-5-5"
+    )
+    # Read back the way `sq stats defects` will: as git parses the trailer.
+    parsed = run_test_git(
+        temp_git_repo, "log", "-1", "--format=%(trailers:key=Co-Authored-By,valueonly)"
+    )
+    assert parsed.strip() == "claude-sonnet-5-5"
 
 
 @pytest.mark.asyncio
@@ -351,7 +411,7 @@ async def test_a_git_timeout_raises_state_unknown_and_logs_error(
 
     _write(temp_git_repo, DESIGN_FILE)
     with (
-        patch("squadron.pipeline.actions.commit.run_git", side_effect=fake_run_git),
+        patch("squadron.pipeline.actions.commit.run_git_write", side_effect=fake_run_git),
         caplog.at_level(logging.ERROR, logger="squadron.pipeline.actions.commit"),
     ):
         with pytest.raises(GitStateUnknownError, match=f"git {hung_command} timed out"):

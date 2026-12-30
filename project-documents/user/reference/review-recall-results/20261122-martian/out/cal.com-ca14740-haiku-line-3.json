@@ -1,0 +1,185 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Team admin/owner check uses `&&`, so it requires both roles instead of either",
+      "description": "The `isTeamAdminOrOwner` expression is `(await isTeamAdmin(...)) && (await isTeamOwner(...))`. The name says \"admin or owner\", but the code only passes when the user is both. A team admin who is not also an owner falls through to the `FORBIDDEN` check unless they are the organizer or an attendee. Changing `&&` to `||` matches the name and the intended permission model. Verify against the existing team-permission helpers before merging.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:46-48",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Email dispatch receives all input guests instead of the filtered list",
+      "description": "`sendAddGuestsEmails(evt, guests)` passes the raw input `guests`, not `uniqueGuests`. Guests that were filtered out as duplicates of existing attendees or as blacklisted are still passed as \"new\". In `sendAddGuestsEmails` (packages/emails/email-manager.ts, `newGuests.includes(attendee.email)`), they then receive the \"scheduled\" email even though they were never added. `uniqueGuests` is the intended argument.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:167",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Blacklist check compares un-normalized guest emails",
+      "description": "`blacklistedGuestEmails` is lowercased when built, but the filter calls `blacklistedGuestEmails.includes(guest)` with the raw `guest`. A mixed-case address such as `Blocked@Example.com` will bypass a blacklist entry of `blocked@example.com`. The guest should be lowercased before the comparison.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:76-77",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Error-handling and error-message fallback never fires",
+      "description": "`const message = \\`${err.data?.code}: ${t(err.message)}\\`` always produces a non-empty string, so `message || t(\"unable_to_add_guests\")` always selects `message`. The fallback is dead code. If a fallback is wanted, check `err.message` or `err.data?.code` before building the string.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "apps/web/components/dialog/AddGuestsDialog.tsx:44",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Validation error is never cleared after the user fixes input",
+      "description": "`setIsInvalidEmail(true)` runs on a failed validation, but nothing resets it to `false` on a later successful submit or on edit. The \"emails must be unique and valid\" message stays on screen after the input is corrected, until the dialog is cancelled. The reset should happen on successful validation or when the input changes.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "apps/web/components/dialog/AddGuestsDialog.tsx#handleAdd",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Mutation failure is caught and only logged with `console.log`",
+      "description": "The `catch (err)` block discards the error. It logs a fixed string through `console.log` without the error object, and the handler still returns `\"Guests added\"`. A failed notification therefore looks like a success to the caller. The error should be logged with its details through the project logger, and the caller should be told that notifications failed if that matters to the feature.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:168-170",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Team admin/owner check uses `&&`, so it requires both roles instead of either",
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:46-48",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Email dispatch receives all input guests instead of the filtered list",
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:167",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Blacklist check compares un-normalized guest emails",
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:76-77",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Error-handling and error-message fallback never fires",
+      "location": "apps/web/components/dialog/AddGuestsDialog.tsx:44",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Validation error is never cleared after the user fixes input",
+      "location": "apps/web/components/dialog/AddGuestsDialog.tsx#handleAdd",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Mutation failure is caught and only logged with `console.log`",
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:168-170",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14740",
+    "diff": "727ce43337184249d174cc06314c8cd7209320be...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:49:30.896176",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 26333,
+  "diff_chars_injected": 26333,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 14636,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 12549,
+  "completion_tokens": 7646,
+  "reasoning_tokens": null,
+  "duration_seconds": 33.196716542122886,
+  "cost_usd": 0.007675550000000001,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

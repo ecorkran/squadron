@@ -1,0 +1,55 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Account console users see raw placeholders instead of the attribute name and limits when a multivalued attribute has too few or too many values. This UI translates with i18next, which only fills `{{0}}` and has no `choice` support, and ThemeResource sends the string unconverted. The same mistake is in js/apps/admin-ui/maven-resources/theme/keycloak.v2/admin/messages/messages_en.properties:3138.",
+   "description": "An attribute has a multivalued validator with max=2 and the user submits 3 values. setUserProfileServerError calls t('error-invalid-multivalued-size', {0:..,1:..,2:..}) and the field shows the literal text 'Attribute {0} must have at least {1} and at most {2} {2,choice,0#values|1#value|1<values}.' Locales that fall back to English are affected too.",
+   "category": null,
+   "location": "js/apps/account-ui/maven-resources/theme/keycloak.v3/account/messages/messages_en.properties:188"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Lithuanian users see an Italian sentence as the first step of OTP setup. The change replaced the Lithuanian `loginTotpStep1` with 'Installa una delle seguenti applicazioni sul tuo cellulare:'. The same Italian text was put in `totpStep1` at themes/src/main/resources-community/theme/base/account/messages/messages_lt.properties:101.",
+   "description": "A user with locale lt opens the Configure OTP page. login-config-totp.ftl renders loginTotpStep1 in Italian, while the other steps are in Lithuanian.",
+   "category": null,
+   "location": "themes/src/main/resources-community/theme/base/login/messages/messages_lt.properties:71"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The Simplified Chinese bundle now has a Traditional Chinese sentence for `totpStep1`. The change replaced the Simplified text with '\u5728\u60a8\u7684\u624b\u6a5f\u4e0a\u5b89\u88dd\u4ee5\u4e0b\u61c9\u7528\u7a0b\u5f0f\u4e4b\u4e00\uff1a', while the lines around it stay Simplified.",
+   "description": "A theme based on the base account theme shows totpStep1 to a zh_CN user. The user gets Traditional characters and Taiwan wording (\u624b\u6a5f, \u61c9\u7528\u7a0b\u5f0f) in a Simplified Chinese page.",
+   "category": null,
+   "location": "themes/src/main/resources-community/theme/base/account/messages/messages_zh_CN.properties:112"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The theme verifier can crash with StringIndexOutOfBoundsException instead of reporting illegal HTML. The common prefix (`start`) and common suffix (`end`) are counted separately, so they can overlap when the sanitizer drops a repeated tag, and `substring(start, length - end)` then gets an end before its start.",
+   "description": "The English text contains HTML and a translation has `x<b>y</b></b>`. The sanitizer returns `x<b>y</b>`, so start=9 and end=4, and sanitized.substring(9, 5) throws. The build aborts with a stack trace that names neither the key nor the file, and all other collected errors are lost.",
+   "category": null,
+   "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:111"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A translation that loses its link passes the verifier. santizeAnchors only loops over the anchors in the translation and never checks whether the English text has anchors left over.",
+   "description": "A translated passwordResetBodyHtml omits `<a href=\"{0}\">...</a>`. verify() returns no error, and users with that locale get a password reset HTML email with no link to click.",
+   "category": null,
+   "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:153"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Translations whose locale contains digits skip the comparison with English. The pattern `_[a-zA-Z-_]*\\.properties` does not match names like messages_es_419.properties, so in themes/src/main/resources or in tests the file is compared with itself, and under resources-community the lookup points to a file that does not exist.",
+   "description": "messages_es_419.properties is added under a `resources` folder with `<a href=\"http://malicious.com\">`. englishFile resolves to the same file, so the anchor matches itself and is accepted. Under resources-community the build instead fails with 'unable to read file .../resources/.../messages_es_419.properties'.",
+   "category": null,
+   "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:75"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The anchor error does not say which translation is wrong. The message holds only the tag text, although `key` is passed to santizeAnchors and is unused there, and `file` is a field.",
+   "description": "A translator changes a link in one of the many message files. The build prints \"Didn't find anchor tag <a href=...> in original string\" with no key or file, so the reader has to infer the location from other messages in the list.",
+   "category": null,
+   "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:157"
+  }
+ ],
+ "cost_usd": 0.9443729999999999,
+ "duration_seconds": 102.49896597862244
+}

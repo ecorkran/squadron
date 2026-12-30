@@ -4,30 +4,40 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from codex_cli_bin import bundled_codex_path
 
 from squadron.core.models import AgentConfig, AgentState, Effort, Message, MessageType
 from squadron.core.usage import TokenUsage
 from squadron.data import data_dir
 from squadron.providers.codex.agent import CodexAgent
-from squadron.providers.errors import ProviderError
+from squadron.providers.codex.turn_result import CodexLimitCode
+from squadron.providers.errors import ProviderError, ProviderTimeoutError
+from squadron.providers.sdk.rate_limit import UsageLimitReached
 from squadron.review.templates import load_template
 from squadron.tools.builtin import READ_FILE_NAME, WRITE_FILE_NAME, WRITE_TOOL_NAMES
 from squadron.tools.cf_tools import CF_SET_PHASE_NAME
 from tests.providers.codex.fake_sdk import (
+    TURN_ID,
     ApprovalMode,
     CodexError,
     CodexRpcError,
     FakeSdk,
+    Notification,
     ReasoningEffort,
     RetryLimitExceededError,
     Sandbox,
     ServerBusyError,
     ThreadTokenUsage,
     TransportClosedError,
+    Turn,
+    TurnCompletedNotification,
+    TurnError,
+    TurnErrorInfo,
     TurnResult,
     TurnStatus,
     Usage,
@@ -108,6 +118,21 @@ class TestClientLifecycle:
         assert kwargs["model"] == "gpt-5.3-codex"
         assert kwargs["cwd"] == "/tmp/test-project"
 
+    def test_thread_is_ephemeral_by_default(self, agent: CodexAgent, fake_sdk: FakeSdk) -> None:
+        # A saved thread shows up in the Codex and ChatGPT desktop sidebars: one per call.
+        _send(agent, "hi")
+        assert fake_sdk.client.thread_start.call_args.kwargs["ephemeral"] is True
+
+    def test_thread_is_saved_when_configured(self, agent: CodexAgent, fake_sdk: FakeSdk) -> None:
+        from squadron.config.manager import get_typed_config
+
+        def config(key: str, type_: type) -> object:
+            return True if key == "codex.persist_threads" else get_typed_config(key, type_)
+
+        with patch(_CONFIG, side_effect=config):
+            _send(agent, "hi")
+        assert fake_sdk.client.thread_start.call_args.kwargs["ephemeral"] is False
+
     def test_base_instructions_absent_when_unset(self, agent: CodexAgent, fake_sdk: FakeSdk) -> None:
         _send(agent, "hi")
         assert fake_sdk.client.thread_start.call_args.kwargs["base_instructions"] is None
@@ -127,6 +152,66 @@ class TestClientLifecycle:
         with pytest.raises(ProviderError, match="model is required"):
             _send(CodexAgent(name="no-model", config=config), "hi")
         fake_sdk.async_codex.assert_not_called()
+
+
+class TestReadsOnlyCwd:
+    """A review reads its own directory only; the read-only sandbox reads the whole disk."""
+
+    @pytest.mark.parametrize("credentials", [{}, {"sandbox": "read-only"}])
+    def test_the_profile_replaces_the_sandbox(
+        self, agent_config: AgentConfig, fake_sdk: FakeSdk, credentials: dict[str, str]
+    ) -> None:
+        config = agent_config.model_copy(update={"reads_only_cwd": True, "credentials": credentials})
+        fake_sdk.client._client.request.return_value.config.model_dump.return_value = {
+            "mcp_servers": {"files": {"command": "x"}, "mail": {"url": "y"}}
+        }
+        _send(CodexAgent(name="test-codex", config=config), "hi")
+
+        kwargs = fake_sdk.client.thread_start.call_args.kwargs
+        # Codex lets a sandbox override the profile, so none may be sent with it.
+        assert kwargs["sandbox"] is None
+        profile = kwargs["config"]["permissions"][kwargs["config"]["default_permissions"]]
+        assert profile["network"] == {"enabled": False}
+        granted = {path for path, access in profile["filesystem"].items() if access != "none"}
+        codex_itself = str(bundled_codex_path().resolve().parent.parent)
+        assert granted == {":minimal", ":workspace_roots", codex_itself}
+        assert "write" not in profile["filesystem"].values()
+
+        sent = kwargs["config"]
+        assert sent["mcp_servers"] == {"files": {"enabled": False}, "mail": {"enabled": False}}
+        assert sent["features"] == {"apps": False, "plugins": False, "hooks": False}
+        assert sent["web_search"] == "disabled"
+        checkout = str(Path("/tmp/test-project").resolve())
+        assert sent["projects"] == {checkout: {"trust_level": "untrusted"}}
+
+    def test_unknown_servers_stop_the_review(
+        self, agent_config: AgentConfig, fake_sdk: FakeSdk
+    ) -> None:
+        fake_sdk.client._client.request.side_effect = fake_sdk.module.CodexError("no config")
+        config = agent_config.model_copy(update={"reads_only_cwd": True})
+        with pytest.raises(ProviderError, match="no config"):
+            _send(CodexAgent(name="test-codex", config=config), "hi")
+        fake_sdk.client.thread_start.assert_not_called()
+
+    def test_without_it_no_profile_is_sent(self, agent: CodexAgent, fake_sdk: FakeSdk) -> None:
+        _send(agent, "hi")
+        assert fake_sdk.client.thread_start.call_args.kwargs["config"] is None
+
+    def test_a_pinned_wider_sandbox_is_kept_and_reported(
+        self, agent_config: AgentConfig, fake_sdk: FakeSdk, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        config = agent_config.model_copy(
+            update={"reads_only_cwd": True, "credentials": {"sandbox": "workspace-write"}}
+        )
+        with caplog.at_level("WARNING"):
+            _send(CodexAgent(name="test-codex", config=config), "hi")
+
+        kwargs = fake_sdk.client.thread_start.call_args.kwargs
+        assert kwargs["sandbox"] is Sandbox.workspace_write
+        # Only the read limit gives way; the checkout's own config stays out.
+        assert "default_permissions" not in kwargs["config"]
+        assert {"projects", "features", "web_search", "mcp_servers"} <= set(kwargs["config"])
+        assert "is not limited to reading its directory" in caplog.text
 
 
 class TestSandbox:
@@ -252,7 +337,7 @@ class TestTurnResultChecks:
                 await agent.shutdown()
 
         with patch(_CONFIG, return_value=0):
-            with pytest.raises(ProviderError, match="Codex turn timed out after 0 s"):
+            with pytest.raises(ProviderTimeoutError, match="Codex turn timed out after 0 s"):
                 asyncio.run(run())
         fake_sdk.turn.interrupt.assert_awaited_once()
         fake_sdk.client.close.assert_awaited_once()
@@ -268,7 +353,7 @@ class TestTurnResultChecks:
         fake_sdk.turn.run.side_effect = hang
         fake_sdk.turn.interrupt.side_effect = RuntimeError("runtime gone")
         with patch(_CONFIG, return_value=0), caplog.at_level(logging.WARNING):
-            with pytest.raises(ProviderError, match="Codex turn timed out after 0 s"):
+            with pytest.raises(ProviderTimeoutError, match="Codex turn timed out after 0 s"):
                 _send(agent, "hi")
         assert "interrupt after timeout did not complete" in caplog.text
 
@@ -278,6 +363,20 @@ class TestTurnResultChecks:
         with pytest.raises(ProviderError, match="401 Unauthorized") as exc_info:
             _send(agent, "hi")
         assert exc_info.value.__cause__ is sdk_error
+
+    def test_turn_failed_on_a_used_up_limit_is_a_usage_limit(
+        self, agent: CodexAgent, fake_sdk: FakeSdk
+    ) -> None:
+        """Issue #370: the run pauses on this error instead of spending a review round."""
+        message = "Your workspace is out of credits. Add credits to continue."
+        error = TurnError(message, TurnErrorInfo(CodexLimitCode.USAGE_LIMIT))
+        fake_sdk.events = [Notification(TurnCompletedNotification(Turn(TURN_ID, error)))]
+        fake_sdk.turn.run.side_effect = RuntimeError(message)
+
+        with pytest.raises(UsageLimitReached, match="out of credits") as exc_info:
+            _send(agent, "hi")
+
+        assert exc_info.value.resets_at is None
 
     def test_interrupted_turn_raises(self, agent: CodexAgent, fake_sdk: FakeSdk) -> None:
         fake_sdk.turn.run.return_value = TurnResult(status=TurnStatus.interrupted)

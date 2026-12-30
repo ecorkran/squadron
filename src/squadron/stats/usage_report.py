@@ -43,10 +43,11 @@ PARTIAL_LOOP_NOTE = "partial loop not recorded"
 class RunUsageLoadError(Exception):
     """The run's state file is missing or unreadable; the message names what and where."""
 
-    def __init__(self, message: str, *, run_id: str, path: Path) -> None:
+    def __init__(self, message: str, *, run_id: str, path: Path, missing: bool) -> None:
         super().__init__(message)
         self.run_id = run_id
         self.path = path
+        self.missing = missing  # no file at all, as opposed to one that cannot be read
 
 
 @dataclass(frozen=True)
@@ -118,12 +119,14 @@ def run_usage_report(run_id: str, state_manager: StateManager) -> RunUsageReport
         state = state_manager.load(run_id)
     except FileNotFoundError as exc:
         raise RunUsageLoadError(
-            f"no run {run_id!r} in {state_manager.runs_dir}", run_id=run_id, path=path
+            f"no run {run_id!r} in {state_manager.runs_dir}", run_id=run_id, path=path, missing=True
         ) from exc
     except (OSError, ValueError, SchemaVersionError) as exc:
         # ValueError covers invalid JSON, undecodable text, a top-level value that is not
         # an object, and a failed model validation.
-        raise RunUsageLoadError(f"cannot read {path}: {exc}", run_id=run_id, path=path) from exc
+        raise RunUsageLoadError(
+            f"cannot read {path}: {exc}", run_id=run_id, path=path, missing=False
+        ) from exc
 
     rows = report_rows(state)
     records = [row.record for row in rows if row.record is not None]

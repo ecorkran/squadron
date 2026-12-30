@@ -1,0 +1,85 @@
+{
+ "case": "discourse-graphite-ai10",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`embed_category` defaults to `''`, so most sites have no matching row, and indexing `[0]` on the empty result raises before the fallback at lines 14-16. The migration aborts on fresh installs and on upgrades that never set the category or whose named category is gone."
+  ],
+  "1": [
+   "SKIP",
+   "`update` does nothing, but no template calls `saveChanges` and every host is saved through its own endpoint, so users see no effect."
+  ],
+  "2": [
+   "SKIP",
+   "The fabricator file contents are swapped, but all of them still load, so only readability suffers."
+  ],
+  "3": [
+   "BLOCK",
+   "Legacy entries such as `http://host` or `host/path` matched under the old code but are inserted verbatim here, bypassing `before_validation`. After upgrade, embedding and feed retrieval for those sites are silently refused."
+  ],
+  "4": [
+   "FIX",
+   "A legacy `embeddable_hosts` entry containing a quote breaks the migration, and crafted admin-set text is run as SQL during the upgrade. Quote the value."
+  ],
+  "5": [
+   "FIX",
+   "An admin who saves `host:port` passes validation, but the entry never matches because `uri.host` drops the port, so that host's embeds are rejected. The old matcher also failed on a bare `host:port`."
+  ],
+  "6": [
+   "FIX",
+   "An admin can add the same host twice with different categories, and the unordered `.first` then picks the category for new embedded topics arbitrarily. Only the admin UI/API reaches this."
+  ],
+  "7": [
+   "SKIP",
+   "The nil paths need an admin acting on an already-deleted row or sending a hand-crafted request, and the only harm is a 500 instead of a 404 or validation error."
+  ],
+  "8": [
+   "FIX",
+   "If an admin's host delete request fails, there is no rejection handler, so the row stays with no error message."
+  ],
+  "9": [
+   "SKIP",
+   "The embedding payload sideloads every referenced host, so ids always resolve, and no other current `__rest_serializer` payload appears to have a top-level `*_ids` key. The unresolved-id cases are hypothetical."
+  ],
+  "10": [
+   "SKIP",
+   "New records are not put in the identity map, and the adapter underscores both spellings to the same paths and payload keys, so behavior is unaffected."
+  ],
+  "11": [
+   "DROP",
+   "The project's `@computed` decorator passes the dependent keys' values to the function (`handle-descriptor.js.es6:48-54`), so `cantSave` receives the real host and `isSaving`."
+  ],
+  "12": [
+   "SKIP",
+   "Browsers send lowercase hosts in the Referer, so only a hand-typed mixed-case embed or feed URL would miss. The old case-sensitive comparison rejected these too."
+  ],
+  "13": [
+   "SKIP",
+   "Every model name in `ADMIN_MODELS` has at most one separator and callers always pass `type`, so nothing fails."
+  ],
+  "14": [
+   "DROP",
+   "`pluralize` is defined on the store (`store.js.es6:41-43`), so `*_ids` payloads do not throw. The leftover `|| []` has no effect."
+  ]
+ },
+ "cost_usd": 0.22332199999999996,
+ "raw_output": "F1: BLOCK \u2014 `embed_category` defaults to `''`, so most sites have no matching row, and indexing `[0]` on the empty result raises before the fallback at lines 14-16. The migration aborts on fresh installs and on upgrades that never set the category or whose named category is gone.\nF2: SKIP \u2014 `update` does nothing, but no template calls `saveChanges` and every host is saved through its own endpoint, so users see no effect.\nF3: SKIP \u2014 The fabricator file contents are swapped, but all of them still load, so only readability suffers.\nF4: BLOCK \u2014 Legacy entries such as `http://host` or `host/path` matched under the old code but are inserted verbatim here, bypassing `before_validation`. After upgrade, embedding and feed retrieval for those sites are silently refused.\nF5: FIX \u2014 A legacy `embeddable_hosts` entry containing a quote breaks the migration, and crafted admin-set text is run as SQL during the upgrade. Quote the value.\nF6: FIX \u2014 An admin who saves `host:port` passes validation, but the entry never matches because `uri.host` drops the port, so that host's embeds are rejected. The old matcher also failed on a bare `host:port`.\nF7: FIX \u2014 An admin can add the same host twice with different categories, and the unordered `.first` then picks the category for new embedded topics arbitrarily. Only the admin UI/API reaches this.\nF8: SKIP \u2014 The nil paths need an admin acting on an already-deleted row or sending a hand-crafted request, and the only harm is a 500 instead of a 404 or validation error.\nF9: FIX \u2014 If an admin's host delete request fails, there is no rejection handler, so the row stays with no error message.\nF10: SKIP \u2014 The embedding payload sideloads every referenced host, so ids always resolve, and no other current `__rest_serializer` payload appears to have a top-level `*_ids` key. The unresolved-id cases are hypothetical.\nF11: SKIP \u2014 New records are not put in the identity map, and the adapter underscores both spellings to the same paths and payload keys, so behavior is unaffected.\nF12: DROP \u2014 The project's `@computed` decorator passes the dependent keys' values to the function (`handle-descriptor.js.es6:48-54`), so `cantSave` receives the real host and `isSaving`.\nF13: SKIP \u2014 Browsers send lowercase hosts in the Referer, so only a hand-typed mixed-case embed or feed URL would miss. The old case-sensitive comparison rejected these too.\nF14: SKIP \u2014 Every model name in `ADMIN_MODELS` has at most one separator and callers always pass `type`, so nothing fails.\nF15: DROP \u2014 `pluralize` is defined on the store (`store.js.es6:41-43`), so `*_ids` payloads do not throw. The leftover `|| []` has no effect."
+}

@@ -2,9 +2,31 @@
 
 from __future__ import annotations
 
-from squadron.pipeline.models import StepConfig, ValidationError
+from collections.abc import Sequence
 
-__all__ = ["unpack_inner_steps", "validate_allowed_tools"]
+from squadron.pipeline.models import StepConfig, ValidationError
+from squadron.review.rounds.scope import ROUND_SCOPE_KEY, RoundScope
+
+__all__ = [
+    "any_step_needs_context_forge",
+    "unpack_inner_steps",
+    "validate_allowed_tools",
+    "validate_round_scope",
+]
+
+
+def any_step_needs_context_forge(steps: Sequence[StepConfig]) -> bool:
+    """True when any of *steps* calls Context Forge (#288); containers answer for their body."""
+    # Deferred: the step registry imports the step types, which import this module.
+    from squadron.pipeline.steps import bootstrap_step_types, get_step_type, list_step_types
+
+    bootstrap_step_types()
+    registered = list_step_types()
+    # A step type nobody registered declares nothing, so it keeps the pre-flight.
+    return any(
+        step.step_type not in registered or get_step_type(step.step_type).needs_context_forge(step)
+        for step in steps
+    )
 
 
 def unpack_inner_steps(raw_steps: list[dict[str, object]]) -> list[StepConfig]:
@@ -33,8 +55,8 @@ def validate_allowed_tools(config: StepConfig, action_type: str) -> list[Validat
     """Validate a step config's optional ``allowed_tools`` field.
 
     Absence is valid. When present the value must be a list of strings, each naming a
-    tool registered in :mod:`squadron.tools`. Unknown names accumulate one error each so
-    a YAML with two typos reports both in a single pass.
+    tool group or a tool registered in :mod:`squadron.tools`. Unknown names accumulate one
+    error each so a YAML with two typos reports both in a single pass.
     """
     if "allowed_tools" not in config.config:
         return []
@@ -67,15 +89,43 @@ def validate_allowed_tools(config: StepConfig, action_type: str) -> list[Validat
     # which is otherwise reached only through the lazily loaded openai provider. A
     # module-scope import would change import ordering for every step type.
     from squadron import tools
+    from squadron.tools.builtin import ToolGroup
+    from squadron.tools.groups import expand_tool_names
 
     registered = tools.list_tools()
-    for name in names:
+    groups = sorted(group.value for group in ToolGroup)
+    for name in expand_tool_names(names):
         if name not in registered:
             errors.append(
                 ValidationError(
                     field="allowed_tools",
-                    message=(f"Tool '{name}' is not registered. Available tools: {registered}"),
+                    message=(
+                        f"Tool '{name}' is not registered. Available tools: {registered}; "
+                        f"groups: {groups}"
+                    ),
                     action_type=action_type,
                 )
             )
     return errors
+
+
+def validate_round_scope(
+    review: dict[str, object], *, step_name: str, field: str, action_type: str
+) -> list[ValidationError]:
+    """Refuse a ``round_scope`` value outside ``RoundScope`` (954 D4), naming step and key.
+
+    Serves a review step's config and a phase step's embedded ``review:`` dict alike.
+    """
+    if ROUND_SCOPE_KEY not in review:
+        return []
+    value = review[ROUND_SCOPE_KEY]
+    valid = [scope.value for scope in RoundScope]
+    if isinstance(value, str) and value in valid:
+        return []
+    return [
+        ValidationError(
+            field=field,
+            message=(f"step '{step_name}': '{ROUND_SCOPE_KEY}' must be one of {valid}, got {value!r}"),
+            action_type=action_type,
+        )
+    ]

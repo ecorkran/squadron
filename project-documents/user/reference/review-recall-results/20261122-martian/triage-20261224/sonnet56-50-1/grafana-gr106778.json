@@ -1,0 +1,50 @@
+{
+ "case": "grafana-gr106778",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "With `alertingListViewV2` on (private preview), both the grouped and filter views pass only `promRule`. \"Silence notifications\" is offered, but the drawer requires a ruler rule (`RuleActionsButtons.V2.tsx:104`), so clicking it does nothing."
+  ],
+  "1": [
+   "BLOCK",
+   "In the same flag-gated list views, `rulerRule` is now always undefined, so the guards at `AlertRuleMenu.tsx:123` and `:165` hide Pause and Delete from users who have permission. Both actions were available there before this change."
+  ],
+  "2": [
+   "FIX",
+   "`useAlertRuleAbility` no longer treats federated Mimir rules as immutable, so the default list and viewer now show an Edit button for them, though the editor still refuses federated rules. The menu's Delete already used the ruler hook with `isFederated = false` before this change."
+  ],
+  "3": [
+   "FIX",
+   "`key={key}` was dropped at `FilterView.tsx:157`, so anyone using the V2 filter view (flag-gated) gets a React key warning and position-based reconciliation. The fix is one line."
+  ],
+  "4": [
+   "FIX",
+   "Opening a Grafana rule from the V2 list (flag-gated) no longer passes `returnTo`, so the viewer's back button goes to the unfiltered `/alerting/list` and the user's filters are lost."
+  ],
+  "5": [
+   "FIX",
+   "`ModifyExport` is now gated on `isAlertingRule` in the Prometheus-based hook, so recording rules in the V2 list (flag-gated) lose the Export action they had through the ruler rule."
+  ],
+  "6": [
+   "SKIP",
+   "This is mainly a structural and duplication concern. The Prometheus API does send `provenance`, so the OR only diverges under hypothetical stale data, and the concrete disagreement over recording rules is covered by F6."
+  ],
+  "7": [
+   "SKIP",
+   "This only reports missing tests and an unused mock, with no behaviour effect."
+  ]
+ },
+ "cost_usd": 0.3567828,
+ "raw_output": "F1: BLOCK \u2014 With `alertingListViewV2` on (private preview), both the grouped and filter views pass only `promRule`. \"Silence notifications\" is offered, but the drawer requires a ruler rule (`RuleActionsButtons.V2.tsx:104`), so clicking it does nothing.\nF2: BLOCK \u2014 In the same flag-gated list views, `rulerRule` is now always undefined, so the guards at `AlertRuleMenu.tsx:123` and `:165` hide Pause and Delete from users who have permission. Both actions were available there before this change.\nF3: FIX \u2014 `useAlertRuleAbility` no longer treats federated Mimir rules as immutable, so the default list and viewer now show an Edit button for them, though the editor still refuses federated rules. The menu's Delete already used the ruler hook with `isFederated = false` before this change.\nF4: FIX \u2014 `key={key}` was dropped at `FilterView.tsx:157`, so anyone using the V2 filter view (flag-gated) gets a React key warning and position-based reconciliation. The fix is one line.\nF5: FIX \u2014 Opening a Grafana rule from the V2 list (flag-gated) no longer passes `returnTo`, so the viewer's back button goes to the unfiltered `/alerting/list` and the user's filters are lost.\nF6: FIX \u2014 `ModifyExport` is now gated on `isAlertingRule` in the Prometheus-based hook, so recording rules in the V2 list (flag-gated) lose the Export action they had through the ruler rule.\nF7: SKIP \u2014 This is mainly a structural and duplication concern. The Prometheus API does send `provenance`, so the OR only diverges under hypothetical stale data, and the concrete disagreement over recording rules is covered by F6.\nF8: SKIP \u2014 This only reports missing tests and an unused mock, with no behaviour effect."
+}

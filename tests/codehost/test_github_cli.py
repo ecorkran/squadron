@@ -34,7 +34,10 @@ from squadron.codehost.github_cli import (
     HOST_COMMAND_TIMEOUT_SECONDS,
     MAX_DISCUSSION_PAGES,
     GitHubCli,
+    build_github_host,
 )
+from squadron.codehost.github_parse import author_login
+from squadron.codehost.github_queries import VIEWER_QUERY
 from squadron.codehost.models import (
     HostComment,
     PullRequestRecord,
@@ -154,15 +157,23 @@ def test_resolve_by_number_argv_and_record(host: str) -> None:
 
 
 def test_identify_operator_argv_and_login() -> None:
-    cli, runner = _host([(["gh", "api"], _ok(_fixture("user.json")))])
+    cli, runner = _host([(["gh", "api"], _ok(_fixture("viewer.json")))])
     identity = cli.identify_operator(GITHUB)
     assert identity.login == "ecorkran"
     assert identity.host == GITHUB
-    assert runner.calls[0].argv == ("gh", "api", "user", "--hostname", GITHUB)
+    assert runner.calls[0].argv == (
+        "gh",
+        "api",
+        "graphql",
+        "-f",
+        f"query={VIEWER_QUERY}",
+        "--hostname",
+        GITHUB,
+    )
 
 
 def test_identify_operator_without_login_raises() -> None:
-    cli, _ = _host([(["gh", "api"], _ok(json.dumps({"name": "nobody"})))])
+    cli, _ = _host([(["gh", "api"], _ok(json.dumps({"data": {"viewer": None}})))])
     with pytest.raises(OperatorUnidentifiedError):
         cli.identify_operator(GITHUB)
 
@@ -662,6 +673,12 @@ def test_find_marked_comments_returns_another_authors_marker() -> None:
     assert found[0].author_login == "someone-else"
 
 
+def test_find_marked_comments_ignores_letter_case() -> None:
+    """Two clones can spell one repository differently in their remote URLs (#425)."""
+    page = _comments_page(_comment(1, "ecorkran", _MARKER.upper(), "2026-01-01T00:00:00Z"))
+    assert [comment.id for comment in _find_marked(page)] == ["1"]
+
+
 def test_find_marked_comments_missing_created_at_sorts_first() -> None:
     page = _comments_page(
         _comment(2, "ecorkran", f"has date {_MARKER}", "2026-01-01T00:00:00Z"),
@@ -771,3 +788,39 @@ def test_review_thread_page_limit_warning_is_not_tagged(caplog: pytest.LogCaptur
     with caplog.at_level(logging.WARNING, logger="squadron.codehost.github_cli"):
         cli.list_unresolved_discussions(_record())
     assert getattr(_only(caplog, "stopped at"), RENDERED_BY_CALLER, False) is False
+
+
+# --- A GitHub App's installation token (#459) ------------------------------
+
+
+@pytest.mark.parametrize(
+    ("author", "expected"),
+    [
+        ({"__typename": "Bot", "login": "github-actions"}, "github-actions[bot]"),
+        ({"__typename": "Bot", "login": "github-actions[bot]"}, "github-actions[bot]"),
+        ({"__typename": "User", "login": "github-actions"}, "github-actions"),
+        ({"login": "ecorkran"}, "ecorkran"),
+        (None, ""),
+    ],
+)
+def test_an_apps_graphql_login_reads_as_rest_and_viewer_give_it(
+    author: dict[str, str] | None, expected: str
+) -> None:
+    assert author_login({"author": author}) == expected
+
+
+@pytest.mark.parametrize("variable", ["GH_TOKEN", "GITHUB_TOKEN"])
+def test_a_token_in_the_environment_serves_ghe_com_subdomains(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, variable: str
+) -> None:
+    monkeypatch.setenv("GH_CONFIG_DIR", str(tmp_path))
+    for name in ("GH_TOKEN", "GITHUB_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    assert not build_github_host(FakeProcessRunner([])).serves_host("acme.ghe.com")
+
+    monkeypatch.setenv(variable, "a-token")
+    host = build_github_host(FakeProcessRunner([]))
+    assert host.serves_host("acme.ghe.com")
+    assert host.serves_host(GITHUB)
+    assert not host.serves_host("ghe.corp.example")
+    assert not host.serves_host("notghe.com")

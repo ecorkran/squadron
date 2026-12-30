@@ -1,0 +1,258 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Two providers with the same order are now picked silently",
+      "description": "`DefaultCryptoProvider`, `FIPS1402Provider` (and so `Fips1402StrictCryptoProvider`) and `WildFlyElytronProvider` all return 200. Before this change, having two of them on the classpath threw `IllegalStateException`. Now the stable sort keeps `ServiceLoader` discovery order, so classpath order decides, and the only trace is a debug log. An embedder that has both the default and FIPS jars could run on the non-FIPS provider without noticing.\n\nThe two production paths I checked are not affected. Quarkus calls `setProvider` explicitly (`KeycloakRecorder.java:214`), and the admin CLI filters the jars before loading them (`ClassLoaderUtil.java:40-41`).\n\nThe priority only needs to separate the fallback (100) from the real providers. Keep the fail-fast check by throwing when the top two entries have the same `order()`.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "common/src/main/java/org/keycloak/common/crypto/CryptoIntegration.java:57",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The ECDSA test does not exercise the curves it names",
+      "description": "`KeyPairGenerator.getInstance(\"EC\")` is never initialized, so all three tests (lines 61, 66 and 71) sign with the JDK's default curve. That is 256-bit before JDK 19 and 384-bit from JDK 19.\n\n- **ES512:** it never signs with P-521. The short `r` and `s` are only zero-padded, so the long-form DER length branches in `ASN1Encoder.writeLength` and `ASN1Decoder.readLength` are never reached.\n- **ES256 on JDK 19 or later:** `integerToBytes` silently truncates the 48-byte values to 32. The round trip still matches, so the test passes on a corrupted signature.\n- **Encoder output:** it is only read back by the matching decoder. It is never checked with `Signature.verify`.\n\nInitialize the generator per algorithm with `secp256r1`, `secp384r1` or `secp521r1`. Then verify the re-encoded DER against the public key.\n\nThe new selection logic in `CryptoIntegration` (priority and ties) also has no test in this diff.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "authz/client/src/test/java/org/keycloak/authorization/client/test/ECDSAAlgorithmTest.java:42",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The DER decoder accepts malformed input and can throw unchecked exceptions",
+      "description": "- **Sequence length:** `readSequence` never checks that the elements add up to the declared length. An element that overruns it drives `length` negative, and the loop exits as if successful.\n- **Trailing data:** bytes after the sequence are ignored.\n- **Tags:** `readSequence` (line 51) and `readInteger` (line 67) compare only the low five bits, so the class and constructed bits are ignored.\n- **Empty integer:** an element `02 00` reaches `new BigInteger(new byte[0])` at line 73. That throws `NumberFormatException` instead of the declared `IOException`.\n\nReject a non-zero remainder and trailing bytes, compare the full tag byte, and throw `IOException` for a zero-length integer. Add negative tests for these cases.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/ASN1Decoder.java:57-61",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Two encoder calls have no effect",
+      "description": "`ASN1Encoder.create().write(rBigInteger)` and the matching `sBigInteger` call build encoders and discard them. The same values are encoded again at lines 119-120. Delete lines 114-115.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/AuthzClientCryptoProvider.java:114-115",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The fallback provider is installed globally but implements very little",
+      "description": "If no stronger provider is visible to `AuthzClient`'s class loader, the stub becomes the process-wide `CryptoProvider`. Later calls to `PemUtils`, `getKeyFactory`, `getSignature` and similar then throw `UnsupportedOperationException(\"Not supported yet.\")`.\n\nSigned-JWT client authentication appears to work, since its keystore loading and ECDSA conversion are both implemented. The module's POM also says it is only for the testsuite, which limits the impact. A message naming the stub and the missing crypto dependency would make failures easier to diagnose.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/AuthzClient.java:95",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "ECDSA conversion logic is copied again",
+      "description": "The R/S splitting and `integerToBytes` padding closely repeat `ElytronECDSACryptoProvider`. A shared helper in `common` would keep fixes from drifting between the copies.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/AuthzClientCryptoProvider.java:101-165",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`order()` is a new abstract method on a public interface",
+      "description": "All implementations I found in this repository are updated. Any outside implementation would no longer compile, and an already compiled one would fail with `AbstractMethodError` when sorted. A `default` method would avoid that, if outside implementations are supported.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "common/src/main/java/org/keycloak/common/crypto/CryptoProvider.java:44",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Ignored-provider log message is built awkwardly",
+      "description": "The message ends with a trailing `\", \"` and is passed to `debugf` as the format string. `logger.debugf(\"Ignored crypto providers: %s\", names)`, with `names` joined by `Collectors.joining(\", \")`, is cleaner.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "common/src/main/java/org/keycloak/common/crypto/CryptoIntegration.java:65-69",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Two providers with the same order are now picked silently",
+      "location": "common/src/main/java/org/keycloak/common/crypto/CryptoIntegration.java:57",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "The ECDSA test does not exercise the curves it names",
+      "location": "authz/client/src/test/java/org/keycloak/authorization/client/test/ECDSAAlgorithmTest.java:42",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The DER decoder accepts malformed input and can throw unchecked exceptions",
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/ASN1Decoder.java:57-61",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Two encoder calls have no effect",
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/AuthzClientCryptoProvider.java:114-115",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "The fallback provider is installed globally but implements very little",
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/AuthzClient.java:95",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "ECDSA conversion logic is copied again",
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/AuthzClientCryptoProvider.java:101-165",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`order()` is a new abstract method on a public interface",
+      "location": "common/src/main/java/org/keycloak/common/crypto/CryptoProvider.java:44",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Ignored-provider log message is built awkwardly",
+      "location": "common/src/main/java/org/keycloak/common/crypto/CryptoIntegration.java:65-69",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke33832",
+    "diff": "9e01551928c12485c55ca9e77d60d663de9966f9...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:09:46.679877",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 28,
+  "injected": [],
+  "files_read": [
+    "common/src/main/java/org/keycloak/common/crypto/CryptoIntegration.java",
+    "authz/client/pom.xml",
+    "common/src/main/java/org/keycloak/common/util/BouncyIntegration.java",
+    "crypto/elytron/src/main/java/org/keycloak/crypto/elytron/ElytronECDSACryptoProvider.java",
+    "crypto/default/src/main/java/org/keycloak/crypto/def/BCECDSACryptoProvider.java",
+    "core/src/main/java/org/keycloak/crypto/ECDSAAlgorithm.java",
+    "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/KeycloakRecorder.java",
+    "authz/client/src/main/java/org/keycloak/authorization/client/AuthzClient.java",
+    "integration/client-cli/admin-cli/src/main/java/org/keycloak/client/cli/common/Globals.java",
+    "core/src/main/java/org/keycloak/protocol/oidc/client/authentication/JWTClientCredentialsProvider.java",
+    "common/src/main/java/org/keycloak/common/util/KeystoreUtil.java",
+    "integration/client-cli/admin-cli/src/main/java/org/keycloak/client/cli/util/ClassLoaderUtil.java"
+  ],
+  "searches": [
+    "grep implements CryptoProvider\\b|extends (DefaultCryptoProvider|FIPS1402Provider|WildFlyElytronProvider)|new CryptoProvider\\b in .",
+    "grep CryptoIntegration\\.(init|getProvider|setProvider) in .",
+    "grep getEcdsaCryptoProvider|getBouncyCastleProvider\\(\\)|BouncyIntegration\\.PROVIDER\\s*= in .",
+    "list_files **/*ECDSACryptoProvider*.java in .",
+    "list_files **/META-INF/services/org.keycloak.common.crypto.CryptoProvider in .",
+    "grep keycloak-authz-client(-tests)? in .",
+    "grep ECDSA|Algorithm\\.ES|JWTClientCredentialsProvider|ClientCredentialsProvider|JWSBuilder|AsymmetricSignature in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke33832/authz/client/src/main",
+    "grep CryptoIntegration|BouncyIntegration|KeystoreUtil|PemUtils|KeyUtils|Signature|getAlgorithmProvider in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke33832/core/src/main/java/org/keycloak/protocol/oidc/client/authentication",
+    "grep keycloak-crypto-(default|fips1402|elytron) in .",
+    "grep crypto|cryptoProvider|CLASSPATH|classpath|\\.jar in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke33832/integration/client-cli",
+    "grep CryptoIntegration|getProvider\\(\\)|Signature\\.getInstance|BouncyIntegration in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke33832/core/src/main/java/org/keycloak/crypto",
+    "grep crypto|fips|jar in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke33832/integration/client-cli/admin-cli/src/main/java/org/keycloak/client/cli/util/ClassLoaderUtil.java",
+    "grep keycloak-authz-client|keycloak-crypto in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke33832/testsuite/utils/pom.xml",
+    "grep ASN1Encoder\\.create|integerToBytes|public int order|UnsupportedOperationException\\(\"Not supported|getBouncyCastleProvider in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke33832/authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/AuthzClientCryptoProvider.java",
+    "grep readSequence|readInteger|tagNo|while \\(length|new BigInteger in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke33832/authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/ASN1Decoder.java",
+    "grep KeyPairGenerator|test\\(ECDSAAlgorithm|assert in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke33832/authz/client/src/test"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 31609,
+  "diff_chars_injected": 31609,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 8,
+    "in_fences": 0,
+    "in_section": 8,
+    "surviving": 8
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 29,
+  "prompt_tokens": 384744,
+  "cached_tokens": 327689,
+  "cache_write_tokens": 57039,
+  "completion_tokens": 13153,
+  "reasoning_tokens": null,
+  "duration_seconds": 82.89370283298194,
+  "cost_usd": 0.3938509,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,69 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Custom emoji are no longer resized, because the resize job now crashes. `downsize` is defined twice, so the 3-4 argument version at line 149 silently replaces the `(from, to, max_width, max_height, opts)` one that `app/jobs/regular/resize_emoji.rb:14` still calls with 5 arguments.",
+   "description": "An admin uploads a custom emoji. `Jobs::ResizeEmoji` calls `OptimizedImage.downsize(path, path, 100, 100, opts)`, which raises ArgumentError (5 for 3..4), so the emoji stays at full size.",
+   "category": null,
+   "location": "app/models/optimized_image.rb:149"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Large images can be shrunk far more than needed and then still rejected as too large. ImageOptim 0.20.2 replaces the file by rename, but `tempfile.size` reads the already-open handle, so the loop (and the filesize passed to `Upload.create_for` at line 72) sees a stale size.",
+   "description": "The first 80% pass writes 3.5 MB and ImageOptim replaces it with a 2.9 MB file, under the 3 MB limit. `tempfile.size` stays at 3.5 MB, so all 5 passes run (about 33% of the original dimensions) and the validator then rejects the upload on the stale 3.5 MB.",
+   "category": null,
+   "location": "app/controllers/uploads_controller.rb:66"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The browser now enforces a fixed 10 MB limit for every upload and ignores `max_image_size_kb` and `max_attachment_size_kb`. The 413 handler at line 246 also always reports 10 MB, and the existing JS test \"prevents files that are too big\" (5 KB limit, 10 KB file) now fails.",
+   "description": "With `max_attachment_size_kb` = 51200, a 20 MB attachment the server allows is blocked in the browser. With the default 3072, a 9 MB attachment uploads fully and is only then rejected by the server.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/lib/utilities.js:182"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An API upload by URL of an image over 10 MB can be saved as a corrupted, partial picture. `FileHelper.download` stops writing shortly after the cap instead of failing, and the new downsize step can then bring the truncated file under the size limit.",
+   "description": "A URL points to a 25 MB JPEG. Only about 10.5 MB is written, ImageMagick re-encodes the partial data with the missing area blank, and it passes validation. With `max_image_size_kb` above 10240, a truncated file passes even without downsizing.",
+   "category": null,
+   "location": "app/controllers/uploads_controller.rb:55"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Oversized animated GIFs are never reduced and are still rejected. With animation allowed (the default), the string \"80%\" reaches `gifsicle --resize-fit 80%`, but that option takes WIDTHxHEIGHT, so it fails; the return value is ignored and the same failure repeats 5 times.",
+   "description": "A user uploads a 5 MB animated `.gif` with a 3 MB limit. Every gifsicle call errors, the file is unchanged and the upload fails as too large.",
+   "category": null,
+   "location": "app/controllers/uploads_controller.rb:67"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An oversized animated GIF silently loses its animation when `allow_animated_thumbnails` is off. The thumbnail setting now controls the uploaded original, and the non-animated path runs `convert file.gif[0]`, which keeps only the first frame.",
+   "description": "With `allow_animated_thumbnails` = false, a 4 MB animated GIF is uploaded. It is accepted as a single static frame instead of being rejected.",
+   "category": null,
+   "location": "app/controllers/uploads_controller.rb:67"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Oversized SVG uploads are run through ImageMagick and overwritten, which can rasterize or mangle the vector file. `FileHelper.is_image?` includes `svg`, and the output keeps the `.svg` extension.",
+   "description": "A 4 MB `diagram.svg` is uploaded with a 3 MB limit. `convert diagram.svg[0] -resize 80%> diagram.svg` rewrites it up to 5 times, so the upload is stored degraded, grows, or fails later when `create_for` reads its width and height.",
+   "category": null,
+   "location": "app/controllers/uploads_controller.rb:64"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An API caller can inject shell commands through the `type` parameter on URL uploads. `type` becomes part of the tempfile name, and `convert_with` joins the path into a backtick command unescaped; the new downsize call adds another route to this, alongside `Upload.fix_image_orientation`.",
+   "description": "A request sends `type=x;id;` with `url=http://host/a.png`. The tempfile path contains the semicolons, and the shell runs `id` when ImageMagick is invoked on it.",
+   "category": null,
+   "location": "app/controllers/uploads_controller.rb:55"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A failed URL download crashes the upload instead of returning an error. `rescue nil` leaves `tempfile` nil; the new block guards against that, but `tempfile.size` in the `create_for` call does not.",
+   "description": "An API upload with a URL that returns 404 raises NoMethodError on `nil.size`. In the asynchronous path no MessageBus result is published, so the client gets no answer.",
+   "category": null,
+   "location": "app/controllers/uploads_controller.rb:72"
+  }
+ ],
+ "cost_usd": 0.2295491,
+ "duration_seconds": 70.3168158531189
+}

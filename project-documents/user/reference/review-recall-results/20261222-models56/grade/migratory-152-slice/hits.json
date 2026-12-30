@@ -1,0 +1,112 @@
+{
+ "case": "migratory-152-slice",
+ "flaws": [
+  {
+   "id": "F1",
+   "text": "Overview: \"at the architecture's Tier 3 target (N=200k)\" and \"our current Tier 3 milestone of 200k\". `140-arch` (Tier 3 \"250k\") and `140-slices` (\"Tier 3 (250k, NVIDIA CUDA ...)\") both say 250k; 200k appears only in this slice. **VALID**: contradicts its parent and the architecture. Needs: doc alone. Raised by the original review (F001).",
+   "hits": {
+    "r01": [
+     4
+    ],
+    "r02": [
+     16
+    ],
+    "r03": [
+     16
+    ],
+    "r04": [
+     24
+    ],
+    "r05": [
+     18
+    ],
+    "r06": [],
+    "r07": [
+     8
+    ]
+   }
+  },
+  {
+   "id": "F2",
+   "text": "Technical Scope item 7 and Technical Decisions: `k_first` \"is removed entirely from the kernel\", configs using it \"raise a `ConfigurationError`\", \"no silent migration\". Risk Mitigation: \"ship the two new modes alongside the legacy `k_first` value (still parsed, with a deprecation warning) ... flip the default and remove `k_first` parsing in the final commit\"; Default flip: change the default from `\"k_first\"` to `\"k_nearest\"` as the last commit. But Development Approach step 2 rewrites the inner loop to the two-mode form (`if radius_only ... else k_nearest`), which has no `k_first` branch, while the default and the accepted values still say `k_first` until step 4. Between those commits a default config would silently run `k_nearest`, the silent migration the design forbids. **VALID**: self-contradiction. Needs: doc alone.",
+   "hits": {
+    "r01": [
+     9
+    ],
+    "r02": [
+     8
+    ],
+    "r03": [
+     8
+    ],
+    "r04": [
+     16
+    ],
+    "r05": [
+     7
+    ],
+    "r06": [
+     3
+    ],
+    "r07": [
+     4
+    ]
+   }
+  },
+  {
+   "id": "F3",
+   "text": "Walkthrough steps 2-5 use `python -m migratory.bench parity ...` and `python -m migratory.bench run ... --neighbor-mode ... --ticks`. `bench/cli.py` at `4b2edc8` has no subcommands and no `--neighbor-mode` or `--ticks` option (only `--workload`, `--backend`, `--workload-dir`, `--results-dir`, `--list-*`), and the slice adds none. **VALID** (minor): the steps cannot run as written. Needs: code.",
+   "hits": {
+    "r01": [
+     6
+    ],
+    "r02": [
+     5
+    ],
+    "r03": [
+     12
+    ],
+    "r04": [
+     7
+    ],
+    "r05": [
+     4
+    ],
+    "r06": [
+     2
+    ],
+    "r07": [
+     5
+    ]
+   }
+  },
+  {
+   "id": "F4",
+   "text": "Success path raises `ConfigurationError`; the config module defines `ConfigError`. **VALID** (minor): contradicts code. Needs: code.",
+   "hits": {
+    "r01": [
+     10
+    ],
+    "r02": [
+     9
+    ],
+    "r03": [
+     10
+    ],
+    "r04": [
+     5
+    ],
+    "r05": [
+     8
+    ],
+    "r06": [
+     4
+    ],
+    "r07": [
+     9
+    ]
+   }
+  }
+ ],
+ "note": "F2/r04 i16: it flags the removal-timeline contradiction (line 433 vs line 199, and no step that removes k_first), but it reads step 2 as leaving k_first in the kernel rather than dropping it. Counted, because the core self-contradiction is the same. F1/r02 i16 and r05 i18: the Tier 3 point appears only as a bullet inside a 'smaller factual errors' note. Counted."
+}

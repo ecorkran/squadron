@@ -1,0 +1,70 @@
+{
+ "case": "cal.com-ca14740",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`isTeamAdmin` already matches ADMIN and OWNER, so `&&`-ing it with `isTeamOwner` admits only owners. A team ADMIN who is neither organizer nor attendee gets FORBIDDEN."
+  ],
+  "1": [
+   "FIX",
+   "A guest entered as `Blocked@Example.com` gets past a `blocked@example.com` blacklist entry and is added and emailed. The same case-sensitive comparison also re-adds existing attendees typed in different case."
+  ],
+  "2": [
+   "FIX",
+   "The raw `guests` array is passed to `sendAddGuestsEmails`. If a user includes an existing attendee alongside a new one, that attendee is treated as new and gets the first-invitation email instead of the update."
+  ],
+  "3": [
+   "MENTION",
+   "The server doesn't dedupe the input, but the dialog rejects exact duplicates. Only a hand-crafted API call would insert one twice, with little harm."
+  ],
+  "4": [
+   "FIX",
+   "On an event type with standard host or attendee emails disabled, adding guests still sends them, because neither the handler nor `sendAddGuestsEmails` checks the metadata as the location-change path does."
+  ],
+  "5": [
+   "MENTION",
+   "There is no array cap or rate limit, but letting attendees add guests is evidently intended, since the handler checks `isAttendee` explicitly. Abuse requires a logged-in account that is already on the booking, so this is hardening."
+  ],
+  "6": [
+   "FIX",
+   "There is no status check, so a stale tab or direct call on a cancelled or rejected booking adds attendees, updates the calendar and sends CONFIRMED invitations for a meeting that isn't happening."
+  ],
+  "7": [
+   "MENTION",
+   "The email error is logged without its details and calendar result failures are ignored, but the guests are already saved, so reporting success is largely right. This is mainly a diagnostics gap."
+  ],
+  "8": [
+   "MENTION",
+   "The raw key can reach the HTML `<title>`, but the actual mail subject header is translated correctly, so recipients would rarely see it."
+  ],
+  "9": [
+   "MENTION",
+   "`you_do_not_have_permission` is missing from `en/common.json`, but it only appears on a refused request, which should be uncommon once the admin check is fixed. The effect is a raw key in a toast."
+  ],
+  "10": [
+   "MENTION",
+   "\"undefined: \u2026\" and the unreachable fallback are real, but they only affect the wording of the toast on non-tRPC failures."
+  ],
+  "11": [
+   "MENTION",
+   "The caught error is dropped from the log. This affects only diagnostics, not behaviour."
+  ]
+ },
+ "cost_usd": 0.1287893,
+ "raw_output": "F1: FIX \u2014 `isTeamAdmin` already matches ADMIN and OWNER, so `&&`-ing it with `isTeamOwner` admits only owners. A team ADMIN who is neither organizer nor attendee gets FORBIDDEN.\nF2: FIX \u2014 A guest entered as `Blocked@Example.com` gets past a `blocked@example.com` blacklist entry and is added and emailed. The same case-sensitive comparison also re-adds existing attendees typed in different case.\nF3: FIX \u2014 The raw `guests` array is passed to `sendAddGuestsEmails`. If a user includes an existing attendee alongside a new one, that attendee is treated as new and gets the first-invitation email instead of the update.\nF4: MENTION \u2014 The server doesn't dedupe the input, but the dialog rejects exact duplicates. Only a hand-crafted API call would insert one twice, with little harm.\nF5: FIX \u2014 On an event type with standard host or attendee emails disabled, adding guests still sends them, because neither the handler nor `sendAddGuestsEmails` checks the metadata as the location-change path does.\nF6: MENTION \u2014 There is no array cap or rate limit, but letting attendees add guests is evidently intended, since the handler checks `isAttendee` explicitly. Abuse requires a logged-in account that is already on the booking, so this is hardening.\nF7: FIX \u2014 There is no status check, so a stale tab or direct call on a cancelled or rejected booking adds attendees, updates the calendar and sends CONFIRMED invitations for a meeting that isn't happening.\nF8: MENTION \u2014 The email error is logged without its details and calendar result failures are ignored, but the guests are already saved, so reporting success is largely right. This is mainly a diagnostics gap.\nF9: MENTION \u2014 The raw key can reach the HTML `<title>`, but the actual mail subject header is translated correctly, so recipients would rarely see it.\nF10: MENTION \u2014 `you_do_not_have_permission` is missing from `en/common.json`, but it only appears on a refused request, which should be uncommon once the admin check is fixed. The effect is a raw key in a toast.\nF11: MENTION \u2014 \"undefined: \u2026\" and the unreachable fallback are real, but they only affect the wording of the toast on non-tRPC failures.\nF12: MENTION \u2014 The caught error is dropped from the log. This affects only diagnostics, not behaviour."
+}

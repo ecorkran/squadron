@@ -8,6 +8,7 @@ import time
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
+from squadron.config.keys import CODEX_PERSIST_THREADS_KEY
 from squadron.config.manager import get_typed_config
 from squadron.core.models import AgentConfig, AgentState, Message, MessageType
 from squadron.core.teardown import close_best_effort
@@ -15,7 +16,9 @@ from squadron.core.usage import TokenUsage
 from squadron.logging import get_logger
 from squadron.providers.base import TURNS_KEY, USAGE_KEY, ProviderType
 from squadron.providers.codex.auth import OAuthFileStrategy
-from squadron.providers.errors import ProviderError
+from squadron.providers.codex.reviewer_limits import RUNTIME_ENV, reviewer_thread_config
+from squadron.providers.codex.turn_result import collect_turn
+from squadron.providers.errors import ProviderError, ProviderTimeoutError
 from squadron.tools.builtin import READ_TOOL_NAMES
 
 if TYPE_CHECKING:
@@ -40,6 +43,10 @@ _READ_ONLY_WRITES_REFUSAL = (
 _WRITE_STEP_SANDBOX_INFO = (
     "Codex profile `%s` sets no sandbox; this write step runs with workspace-write "
     '(set `sandbox = "read-only"` in the profile to refuse write steps instead)'
+)
+_PINNED_SANDBOX_REVIEW = (
+    "Codex profile `%s` pins the sandbox %s, so this review is not limited to reading its "
+    "directory; remove `sandbox` from the profile credentials to limit it"
 )
 
 
@@ -165,14 +172,15 @@ class CodexAgent:
         try:
             async with asyncio.timeout(timeout_s):
                 turn = await self._thread.turn(prompt, **self._turn_options())
-                return await turn.run()
+                return await collect_turn(turn)
         except TimeoutError as exc:
             if turn is not None:
                 await self._interrupt(turn)
-            raise ProviderError(f"Codex turn timed out after {timeout_s} s") from exc
+            raise ProviderTimeoutError(f"Codex turn timed out after {timeout_s} s") from exc
         except RuntimeError as exc:
             # The SDK reports a failed turn (and a missing completion event)
-            # as a bare RuntimeError carrying the runtime's error message.
+            # as a bare RuntimeError carrying the runtime's error message. A turn that
+            # failed on a used-up limit left collect_turn as UsageLimitReached instead.
             raise ProviderError(f"Codex turn failed: {exc}") from exc
 
     def _turn_options(self) -> dict[str, Any]:
@@ -218,9 +226,10 @@ class CodexAgent:
 
         sandbox = self._resolve_sandbox()
         self._check_sandbox_allows_writes(sandbox)
+        limit_reads = self._limits_reads(sandbox)
 
         started = time.monotonic()
-        codex = AsyncCodex(CodexConfig())
+        codex = AsyncCodex(CodexConfig(env=RUNTIME_ENV if limit_reads else None))
         try:
             # Spawn + initialize: CodexError from the protocol, OSError when the
             # binary cannot run, RuntimeError from initialize-metadata checks.
@@ -228,13 +237,23 @@ class CodexAgent:
         except (CodexError, OSError, RuntimeError) as exc:
             raise ProviderError(f"Codex runtime failed to start: {exc}") from exc
         _log.debug("Codex runtime started in %.2fs", time.monotonic() - started)
+        cwd = self._config.cwd or os.getcwd()
         try:
+            config = (
+                await reviewer_thread_config(self._codex, cwd, limit_reads=limit_reads)
+                if self._config.reads_only_cwd
+                else None
+            )
             self._thread = await self._codex.thread_start(
                 model=model,
-                sandbox=sandbox,
-                cwd=self._config.cwd or os.getcwd(),
+                sandbox=None if limit_reads else sandbox,
+                config=config,
+                cwd=cwd,
                 approval_mode=ApprovalMode.deny_all,
                 base_instructions=self._config.instructions or None,
+                # A saved thread is listed in the Codex and ChatGPT desktop apps: one
+                # sidebar entry per squadron call.
+                ephemeral=not get_typed_config(CODEX_PERSIST_THREADS_KEY, bool),
             )
         except CodexError as exc:
             await self._close_client()
@@ -252,6 +271,17 @@ class CodexAgent:
 
         if sandbox == Sandbox.read_only and self._config.requires_writes:
             raise ProviderError(_READ_ONLY_WRITES_REFUSAL.format(profile=self._config.provider))
+
+    def _limits_reads(self, sandbox: Sandbox) -> bool:
+        """Whether the permission profile that reads only ``cwd`` replaces *sandbox*."""
+        from openai_codex import Sandbox
+
+        if not self._config.reads_only_cwd:
+            return False
+        if sandbox == Sandbox.read_only:
+            return True
+        _log.warning(_PINNED_SANDBOX_REVIEW, self._config.provider, sandbox.value)
+        return False
 
     def _resolve_sandbox(self) -> Sandbox:
         """Validate ``credentials["sandbox"]`` against the SDK enum.

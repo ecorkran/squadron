@@ -71,7 +71,9 @@ def fake_cf_client(task_files: list[str] | None = None) -> MagicMock:
     ]
     files = ["178-tasks.example.md"] if task_files is None else task_files
     cf_client.list_tasks.return_value = [SimpleNamespace(index=178, files=files)]
-    cf_client.get_project.return_value = SimpleNamespace(arch_file=str(ARCH_REL), name="squadron")
+    cf_client.get_project.return_value = SimpleNamespace(
+        arch_file=str(ARCH_REL), slice_plan="", name="squadron"
+    )
     return cf_client
 
 

@@ -50,11 +50,22 @@ async def test_foreground_bash_and_other_tools_are_left_alone(
     assert output == {}
 
 
+async def _rotation_hook(*_: Any) -> Any:
+    return {}
+
+
 def test_pipeline_hooks_route_bash_pre_tool_use_to_the_guard() -> None:
-    (matcher,) = pipeline_hooks()["PreToolUse"]
+    (matcher,) = pipeline_hooks(_rotation_hook)["PreToolUse"]
 
     assert matcher.matcher == "Bash"
     assert matcher.hooks == [deny_background_shell]
+
+
+def test_pipeline_hooks_match_the_rotation_hook_on_every_tool() -> None:
+    (matcher,) = pipeline_hooks(_rotation_hook)["PostToolUse"]
+
+    assert matcher.matcher is None
+    assert matcher.hooks == [_rotation_hook]
 
 
 @pytest.mark.asyncio
@@ -78,4 +89,8 @@ async def test_open_pipeline_session_installs_the_guard() -> None:
     ):
         await sdk_session.open_pipeline_session()
 
-    assert captured["options"].hooks == pipeline_hooks()
+    hooks = captured["options"].hooks
+    assert set(hooks) == {"PreToolUse", "PostToolUse"}
+    assert [m.matcher for m in hooks["PreToolUse"]] == ["Bash"]
+    assert hooks["PreToolUse"][0].hooks == [deny_background_shell]
+    assert [m.matcher for m in hooks["PostToolUse"]] == [None]

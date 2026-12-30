@@ -1,0 +1,15 @@
+{
+ "case": "sentry-ge80528",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "The claim is true (`incident_occurrence.py:168` returns the raw config, not the modified copy), but the code moved verbatim from `mark_failed.py`, so the problem predates this change and isn't made worse. It only affects how `schedule_type` appears in the occurrence's monitor context, and the existing test expects the raw value."
+  ]
+ },
+ "cost_usd": 0.0500864,
+ "raw_output": "F1: SKIP \u2014 The claim is true (`incident_occurrence.py:168` returns the raw config, not the modified copy), but the code moved verbatim from `mark_failed.py`, so the problem predates this change and isn't made worse. It only affects how `schedule_type` appears in the occurrence's monitor context, and the existing test expects the raw value."
+}

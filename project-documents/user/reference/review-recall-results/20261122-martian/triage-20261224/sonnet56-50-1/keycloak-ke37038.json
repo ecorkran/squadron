@@ -1,0 +1,40 @@
+{
+ "case": "keycloak-ke37038",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`GroupPermissionsV2.canManage()` accepts `VIEW`, and `GroupsResource.addTopLevelGroup` relies on it alone. An admin with only `view` on all groups can create top-level groups or move any subgroup to the top level, which is a privilege escalation, though only with the experimental FGAP V2 feature on."
+  ],
+  "1": [
+   "BLOCK",
+   "Per-group resources are created without a type, so `findByType(\"Groups\")` returns only the all-groups resource, and its internal ID is then used as a group ID. Group-scoped admins get a count of 0 and short or empty search pages, and all-groups `view-members`/`manage-members` holders get no users at all (FGAP V2 only, but this is the change's core path)."
+  ],
+  "2": [
+   "FIX",
+   "Any per-group permission (e.g. only `manage-membership`) stops the all-groups `view`/`manage` grant applying to that group, so its holder is hidden or forbidden there while `GroupUtils` hierarchy listing still shows it. User permissions use the same fallback so precedence may be intended, but the paths should agree (experimental FGAP V2 only)."
+  ],
+  "3": [
+   "FIX",
+   "If admin permissions were enabled and later disabled, or the admin-permissions client predates the `Groups` resource, `getResourceTypeResource` returns null and `policyStore.findByResource` dereferences it. A non-role admin's group check then returns a 500 instead of a denial (FGAP V2 only)."
+  ],
+  "4": [
+   "SKIP",
+   "This is only missing test coverage; the defects it points to are covered by F1 to F4."
+  ],
+  "5": [
+   "SKIP",
+   "These are Javadoc wording errors with no effect on behaviour."
+  ]
+ },
+ "cost_usd": 0.3792577,
+ "raw_output": "F1: BLOCK \u2014 `GroupPermissionsV2.canManage()` accepts `VIEW`, and `GroupsResource.addTopLevelGroup` relies on it alone. An admin with only `view` on all groups can create top-level groups or move any subgroup to the top level, which is a privilege escalation, though only with the experimental FGAP V2 feature on.\nF2: BLOCK \u2014 Per-group resources are created without a type, so `findByType(\"Groups\")` returns only the all-groups resource, and its internal ID is then used as a group ID. Group-scoped admins get a count of 0 and short or empty search pages, and all-groups `view-members`/`manage-members` holders get no users at all (FGAP V2 only, but this is the change's core path).\nF3: FIX \u2014 Any per-group permission (e.g. only `manage-membership`) stops the all-groups `view`/`manage` grant applying to that group, so its holder is hidden or forbidden there while `GroupUtils` hierarchy listing still shows it. User permissions use the same fallback so precedence may be intended, but the paths should agree (experimental FGAP V2 only).\nF4: FIX \u2014 If admin permissions were enabled and later disabled, or the admin-permissions client predates the `Groups` resource, `getResourceTypeResource` returns null and `policyStore.findByResource` dereferences it. A non-role admin's group check then returns a 500 instead of a denial (FGAP V2 only).\nF5: SKIP \u2014 This is only missing test coverage; the defects it points to are covered by F1 to F4.\nF6: SKIP \u2014 These are Javadoc wording errors with no effect on behaviour."
+}

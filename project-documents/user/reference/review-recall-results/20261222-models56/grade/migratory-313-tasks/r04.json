@@ -1,0 +1,54 @@
+{
+ "review": "r04",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "No task makes `config_to_yaml` serialize `BoundsPolicy`",
+   "description": "The plan adds a `StrEnum` field (Task 1.2) and a round-trip test (Task 1.4, line 88), but never changes `config_to_yaml`. The slice design (lines 224-227) says `yaml.dump` will write a `StrEnum` as a plain string, and the plan relies on that. This is wrong.\n\nPyYAML matches `str` by exact type only. A `StrEnum` member falls through to the `object` representer, which emits a `!!python/object/apply:` tag that `yaml.safe_load` rejects. I confirmed this in PyYAML's `representer.py`. The current code needed an extra `_serialize_for_yaml` helper for this reason.\n\nThe default `OPEN` is also an enum member, so Task 1.2 alone would break every emitted config:\n- The existing round-trip tests in `tests/test_config.py` would fail.\n- `SimulationReader` would fail to load log headers, which breaks replay and the reader tests in `tests/test_logging_sim.py`.\n- Task 1.4's \"Full `test_config.py` still passes\" could not be met.\n- Task 1.4 runs only `test_config.py`, so the logging breakage would not show until Task 3.5, after two commits.\n\nAdd a step before Task 1.4 that converts enum values to plain strings in `config_to_yaml`. Also run `tests/test_logging_sim.py` before the Task 1.5 commit.",
+   "location": "src/migratory_server/config.py:657-681"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The single-step reflect test cannot pass with the setup it implies",
+   "description": "Task 3.4 (line 231) places an agent at `(99, 50)` with velocity `(10, 0)`, steps once and expects `vx < 0`. It gives no `dt` or `max_speed`.\n\n`tests/test_simulation.py` uses `dt=0.05` and `max_speed=5.0` almost everywhere. The integrator clamps the velocity to 5, so the agent reaches x=99.25 and never crosses the edge. Even without clamping it would only reach 99.5.\n\nState the values in the task, for example `dt=1.0` with `max_speed >= 10`.",
+   "location": "src/migratory/engine/integration.py:42-44"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The file says complete, but Task 3.4's tests do not exist",
+   "description": "The frontmatter says `status: complete` (line 9), yet every checkbox is unchecked.\n\nThe code also differs from the plan:\n- **Missing tests:** there is no `TestBoundsPolicyIntegration` class and none of the five Task 3.4 tests. No test under `tests/` runs `SimulationManager.step` with `WRAP` or `REFLECT` and checks positions, or asserts that `OPEN` skips the call. Success criteria 10 and 11 are therefore unverified.\n- **Different signature:** Task 3.1 requires `world_bounds`, as the design does. `simulation.py:64` makes it optional and falls back to `entity_manager.world_bounds`.\n\nAdd the tests and reconcile the signature, or reopen the status.",
+   "location": "tests/test_simulation.py"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The viewer walkthrough is handed to a person",
+   "description": "Task 5.2 is a manual viewer check, and none of its steps needs anything the agent lacks. The agent can do the following:\n1. Copy `config/test.yaml` to a temporary file for each policy (`wrap`, `reflect`, `open`).\n2. Start `python -m migratory_server --config <tmp>.yaml`.\n3. Run a short WebSocket client that decodes snapshots with `migratory_server.protocol.deserialize_message`.\n4. Assert that positions stay inside the rectangle for `wrap` and `reflect`, and leave it for `open`.\n\nUsing temporary copies also fixes a second problem. Steps 6-8 edit the tracked `config/test.yaml`, so an interrupted run leaves it on `reflect` or `open`. Step 8 also allows keeping any policy, which contradicts success criterion 12.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:295-308"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Commit markers are written as checkboxes",
+   "description": "`**Commit:**` markers should be plain lines. Lines 96, 179, 249, 286 and 325 all write them as `- [ ]` items.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:96"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The round-trip test checks less than success criterion 5",
+   "description": "Criterion 5 requires the reloaded YAML to produce an equal `ServerConfig`. Task 1.4 (line 88) asserts only that the policy matches. Change the assertion to `reloaded == original`.",
+   "location": "tests/test_config.py:207-219"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "Smaller test and accuracy points",
+   "description": "- **Reflect edge-exact:** the design's scope asks for edge-exact cases for each policy. Only `WRAP` has one.\n- **Redundant test:** the parametrized dispatch test (line 171) repeats what the per-policy tests already cover.\n- **Half-open claim:** line 134 says `np.mod` yields values in `[0, width)`. For a tiny negative input such as `-1e-15` with width 300, floating-point rounding returns exactly 300.0. This is rare, but criterion 7 promises the half-open range.\n- **`StrEnum` printing:** line 265 says the output may be `BoundsPolicy.WRAP`. On Python 3.12 or later, which the project requires, `print` gives `wrap`.\n- **Import overhead:** line 209 asks to confirm zero import-time overhead on the `OPEN` path, but the module is imported unconditionally. Line 329 is garbled on the same point.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md"
+  }
+ ]
+}

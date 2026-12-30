@@ -1,0 +1,85 @@
+{
+ "case": "discourse-graphite-ai4",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7,
+  "F9": 8,
+  "F10": 9,
+  "F11": 10
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The template\u2019s `end if` has no condition, so the view fails to compile regardless of whether the topic has posts."
+  ],
+  "F2": [
+   "KEEP",
+   "Feed imports bypass the normal HTML sanitizer and store content that the forum renders without escaping."
+  ],
+  "F3": [
+   "KEEP",
+   "The URL prefix check does not make the URL safe to interpolate into the footer\u2019s HTML attribute."
+  ],
+  "F4": [
+   "KEEP",
+   "The rewrite corrupts protocol-relative URLs, leaves path-relative URLs unresolved, and drops ports that are nondefault for the scheme."
+  ],
+  "F5": [
+   "KEEP",
+   "An exception while importing one item escapes the loop and skips the rest of the feed."
+  ],
+  "F6": [
+   "KEEP",
+   "If the worker dies between `setnx` and `expire`, the throttle key can persist indefinitely without a TTL."
+  ],
+  "F7": [
+   "KEEP",
+   "The fetch leaves its handle unclosed explicitly and follows redirects without revalidating the destination host."
+  ],
+  "F8": [
+   "DROP",
+   "The finding shows neither a script breakout nor a broken target-origin check; `postMessage` ignores the referrer\u2019s path and query."
+  ],
+  "F9": [
+   "KEEP",
+   "The substring check admits origins other than the forum\u2019s, and the script throws if the comments container is missing."
+  ],
+  "F10": [
+   "KEEP",
+   "Either migration can drop an existing table and erase its rows when it runs with `force: true`."
+  ],
+  "F11": [
+   "KEEP",
+   "The importer no longer honors the category option or preserves topic timestamps, and an uncaught fetch error aborts the remaining threads."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16
+ ],
+ "cost_usd": 0.0852778
+}

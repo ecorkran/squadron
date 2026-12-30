@@ -1,0 +1,55 @@
+{
+ "case": "discourse-graphite-ai8",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A group with an exact multiple of 50 members (e.g. 100) reports one page too many, so \"next\" lands on an empty 3/3 page. Removing the only member on the last page also reloads at the same offset and shows an empty page."
+  ],
+  "1": [
+   "FIX",
+   "A non-automatic group with more than 50 members now shows only the first 50 on the public Members tab, which has no paging controls. Before this change it listed everyone."
+  ],
+  "2": [
+   "FIX",
+   "Submitting a username that is already a member (likely, since the input is never cleared) makes `users.push` violate the unique `(group_id, user_id)` index and return a 500. Names after the duplicate are not added."
+  ],
+  "3": [
+   "FIX",
+   "On Rails 4.1.8, `group.users.delete` on this has_many :through removes the join row with `delete_all` and does not decrement the `user_count` counter cache. Every removal leaves the stored count, shown in admin group listings, too high."
+  ],
+  "4": [
+   "MENTION",
+   "Enter in the form can activate the Add button, the first submit button, but it does nothing when the selector is empty and otherwise only adds names the admin had typed. New groups have no Add button, so the harm is small."
+  ],
+  "5": [
+   "FIX",
+   "A failed add or remove (such as the duplicate-member 500) gives the admin no feedback because the promise is dropped with no rejection handler. Paging also advances `offset` even when the request fails."
+  ],
+  "6": [
+   "DROP",
+   "`{{each x in list itemView=\"...\"}}` is valid in this Ember version and already used in `topic-list.hbs` and `share.hbs`."
+  ],
+  "7": [
+   "DROP",
+   "The `member in members` keyword form preserves the parent context and only adds `member` as a keyword, so `automatic` resolves against the group controller."
+  ],
+  "8": [
+   "DROP",
+   "In Rails 4.1.8, association `delete` accepts Integer or String ids and looks up the records itself, so no `AssociationTypeMismatch` is raised."
+  ]
+ },
+ "cost_usd": 0.1547327,
+ "raw_output": "F1: FIX \u2014 A group with an exact multiple of 50 members (e.g. 100) reports one page too many, so \"next\" lands on an empty 3/3 page. Removing the only member on the last page also reloads at the same offset and shows an empty page.\nF2: FIX \u2014 A non-automatic group with more than 50 members now shows only the first 50 on the public Members tab, which has no paging controls. Before this change it listed everyone.\nF3: FIX \u2014 Submitting a username that is already a member (likely, since the input is never cleared) makes `users.push` violate the unique `(group_id, user_id)` index and return a 500. Names after the duplicate are not added.\nF4: FIX \u2014 On Rails 4.1.8, `group.users.delete` on this has_many :through removes the join row with `delete_all` and does not decrement the `user_count` counter cache. Every removal leaves the stored count, shown in admin group listings, too high.\nF5: MENTION \u2014 Enter in the form can activate the Add button, the first submit button, but it does nothing when the selector is empty and otherwise only adds names the admin had typed. New groups have no Add button, so the harm is small.\nF6: FIX \u2014 A failed add or remove (such as the duplicate-member 500) gives the admin no feedback because the promise is dropped with no rejection handler. Paging also advances `offset` even when the request fails.\nF7: DROP \u2014 `{{each x in list itemView=\"...\"}}` is valid in this Ember version and already used in `topic-list.hbs` and `share.hbs`.\nF8: DROP \u2014 The `member in members` keyword form preserves the parent context and only adds `member` as a keyword, so `automatic` resolves against the group controller.\nF9: DROP \u2014 In Rails 4.1.8, association `delete` accepts Integer or String ids and looks up the records itself, so no `AssociationTypeMismatch` is raised."
+}

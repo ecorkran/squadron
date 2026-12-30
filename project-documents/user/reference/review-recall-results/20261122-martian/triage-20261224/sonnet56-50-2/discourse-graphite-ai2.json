@@ -1,0 +1,40 @@
+{
+ "case": "discourse-graphite-ai2",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A signed-in user with no `TopicUser` row, such as someone opening a forwarded or shared link to a topic they never visited, hits `nil.notification_level` and gets a 500. Ordinary email recipients are unlikely to hit it, because the mailer calls `TopicUser.change` for them, which creates the row."
+  ],
+  "1": [
+   "FIX",
+   "The GET writes state with no CSRF protection, so any page can make a signed-in visitor's browser lower or mute a topic's notification level. A reload or second click also takes watching or tracking from regular on to muted; the harm is limited to per-topic preferences the user can restore."
+  ],
+  "2": [
+   "FIX",
+   "Every use of the link saves directly, so no `MessageBus` update reaches other tabs and `notifications_changed_at` and the reason are not recorded. If the reason was `nil`, later reading past the auto-track threshold can turn a muted topic back into tracking (`topic_user.rb:160-166`)."
+  ],
+  "3": [
+   "FIX",
+   "Watching or tracking users are told notifications will stop but are only moved to regular, so mentions and replies still notify them. A client-side transition into the route, such as from an in-app link, shows the same message without calling the unsubscribe action."
+  ],
+  "4": [
+   "FIX",
+   "After visiting the unsubscribe page, `set` overrides the computed `notificationReasonText` on the `TopicDetails` instance the identity map reuses. Later views of that topic in the same session show no reason text, even after the level changes."
+  ],
+  "5": [
+   "SKIP",
+   "This only asks for missing tests and has no behaviour effect of its own; the concrete defects are covered in the findings above."
+  ]
+ },
+ "cost_usd": 0.14609470000000002,
+ "raw_output": "F1: FIX \u2014 A signed-in user with no `TopicUser` row, such as someone opening a forwarded or shared link to a topic they never visited, hits `nil.notification_level` and gets a 500. Ordinary email recipients are unlikely to hit it, because the mailer calls `TopicUser.change` for them, which creates the row.\nF2: FIX \u2014 The GET writes state with no CSRF protection, so any page can make a signed-in visitor's browser lower or mute a topic's notification level. A reload or second click also takes watching or tracking from regular on to muted; the harm is limited to per-topic preferences the user can restore.\nF3: FIX \u2014 Every use of the link saves directly, so no `MessageBus` update reaches other tabs and `notifications_changed_at` and the reason are not recorded. If the reason was `nil`, later reading past the auto-track threshold can turn a muted topic back into tracking (`topic_user.rb:160-166`).\nF4: FIX \u2014 Watching or tracking users are told notifications will stop but are only moved to regular, so mentions and replies still notify them. A client-side transition into the route, such as from an in-app link, shows the same message without calling the unsubscribe action.\nF5: FIX \u2014 After visiting the unsubscribe page, `set` overrides the computed `notificationReasonText` on the `TopicDetails` instance the identity map reuses. Later views of that topic in the same session show no reason text, even after the level changes.\nF6: SKIP \u2014 This only asks for missing tests and has no behaviour effect of its own; the concrete defects are covered in the findings above."
+}

@@ -3,7 +3,7 @@
 # environment (slice 923, issue #47). It passes only if the suite's own
 # isolation wins over every host value planted here.
 #
-# Usage: scripts/test-hostile-env [ref]     (ref defaults to HEAD)
+# Usage: scripts/test-hostile-env [--shard INDEX/COUNT] [ref]     (ref defaults to HEAD)
 #
 # The hostile values deliberately differ from the pins in tests/_hermetic.py,
 # so a test that reads host state instead of the pinned state fails here.
@@ -14,6 +14,11 @@ fail() {
     exit 1
 }
 
+shard=()
+if [[ "${1:-}" == "--shard" ]]; then
+    shard=(--shard "${2:?--shard needs INDEX/COUNT}")
+    shift 2
+fi
 ref="${1:-HEAD}"
 src_repo="$(git rev-parse --show-toplevel)" || fail "locate-repo"
 sha="$(git -C "$src_repo" rev-parse --verify "${ref}^{commit}")" || fail "resolve-ref"
@@ -70,11 +75,16 @@ for var in $cred_vars; do
 done
 printf '%s\n' "${hostile_vars[@]}" > "$clone/.env"
 
-# 4. Minimal PATH: the clone's venv, then system dirs only.
+# 4. Minimal PATH: the clone's venv, a dir holding only uv, then system dirs.
+#    The benchmark sandbox links uv from the harness PATH (slice 421), so uv
+#    must be reachable; a dedicated dir keeps the rest of uv's home dir (and cf)
+#    off the PATH.
+mkdir -p "$work/tools"
+ln -s "$uv_bin" "$work/tools/uv"
 hostile_env=(
     env -i
     HOME="$hostile_home"
-    PATH="$clone/.venv/bin:/usr/bin:/bin"
+    PATH="$clone/.venv/bin:$work/tools:/usr/bin:/bin"
     "${hostile_vars[@]}"
 )
 
@@ -93,17 +103,26 @@ probe_value="$(sed -E -e "s/${esc}\[[0-9;]*m//g" -e 's/^[^=]*=[[:space:]]*([^[:s
 [[ "$probe_value" == "1" ]] || { echo "$probe" >&2; fail "hostile-config-probe"; }
 
 # 5. Run the suite. host_cf tests need cf's real registry, so they are left
-#    to the main CI job. --color=no keeps the log readable; the hostile
-#    FORCE_COLOR still reaches the code under test.
+#    to the main CI job. real_history tests take ~42 minutes and live_docker
+#    tests need Docker and the Claude CLI; both are excluded from the default
+#    run in pyproject addopts; passing -m here replaces that
+#    expression, so it must be repeated. --color=no keeps the log readable; the
+#    hostile FORCE_COLOR still reaches the code under test.
+selected="not host_cf and not real_history and not live_docker"
+
+# In a parallel run, pytest's summary does not say how many tests were deselected, so count them first.
+collected="$(cd "$clone" && "${hostile_env[@]}" pytest --collect-only -q -p no:cacheprovider --color=no -m "$selected" | tail -n 1)" \
+    || fail "collect"
+deselected="$(grep -oE '[0-9]+ deselected' <<<"$collected")" || { echo "$collected" >&2; fail "deselected-count"; }
+
 echo "hostile-env: running pytest at $sha"
 set +e
-(cd "$clone" && "${hostile_env[@]}" pytest -q -p no:cacheprovider --color=no -m "not host_cf") 2>&1 \
+(cd "$clone" && "${hostile_env[@]}" scripts/test-parallel -m "$selected" ${shard[@]+"${shard[@]}"} -q -p no:cacheprovider --color=no) 2>&1 \
     | tee "$work/pytest.log"
 status="${PIPESTATUS[0]}"
 set -e
 
-summary="$(tail -n 1 "$work/pytest.log")"
-deselected="$(grep -oE '[0-9]+ deselected' <<<"$summary" || echo "0 deselected")"
-echo "hostile-env: result: $summary"
-echo "hostile-env: host_cf ${deselected}"
+# One summary line each for the parallel part and the timing tests.
+grep -E '(passed|failed|error).* in [0-9.]+s' "$work/pytest.log" | sed 's/^/hostile-env: result: /'
+echo "hostile-env: ${deselected}"
 exit "$status"

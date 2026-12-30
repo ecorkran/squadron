@@ -2,11 +2,14 @@
 ``BLOCKED:`` task markers (slice 947 D7).
 
 An agent that cannot finish a task without the Project Manager writes a
-``BLOCKED:`` line under it and stops. This pauses the run at that step, printing
-the blocker text, so the review and close-out that follow never run on an
-incomplete slice. It is bound before squadron.dispatch-branch-work: a blocked
-agent often commits nothing, and the hand-off has to win over the "no commits"
-failure.
+``BLOCKED:`` line under it and stops. A marker whose text names one of the
+guide's ``BlockReason`` reasons pauses the run at that step, printing the blocker text, so the
+review and close-out that follow never run on an incomplete slice. It is bound
+before squadron.dispatch-branch-work: a blocked agent often commits nothing, and
+the hand-off has to win over the "no commits" failure.
+
+A marker naming no reason is not a hand-off: it is logged at WARNING and ignored,
+so an agent marking anything unusual as BLOCKED cannot stop an unattended run.
 """
 
 from __future__ import annotations
@@ -17,12 +20,12 @@ import logging
 from squadron.events import EventType, register_event_action
 from squadron.events.contexts import EventContext, PostActionContext
 from squadron.integrations.context_forge import ContextForgeError, ContextForgeNotAvailable
-from squadron.pipeline.actions.dispatch import SKIPPED_KEY
 from squadron.pipeline.branch_ops import slice_task_paths
 from squadron.pipeline.git_ops import parse_slice_index
-from squadron.pipeline.models import ActionResult, ValidationError
+from squadron.pipeline.models import SKIPPED_KEY, ActionResult, ValidationError
+from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.steps import StepTypeName
-from squadron.pr.tasks import BLOCKED_MARKER, parse_blocked_markers
+from squadron.pr.tasks import BLOCKED_MARKER, block_reason, parse_blocked_markers
 
 _logger = logging.getLogger(__name__)
 
@@ -68,6 +71,15 @@ class BlockedTasksAction:
             _logger.error("blocked-tasks: %s", msg)
             return ActionResult(success=False, action_type=self.name, outputs={}, error=msg)
 
+        unfounded = [marker for marker in markers if block_reason(marker) is None]
+        if unfounded:
+            _logger.warning(
+                "blocked-tasks: ignoring %d %s line(s) that name no Project Manager reason: %s",
+                len(unfounded),
+                BLOCKED_MARKER,
+                "; ".join(unfounded[:_MARKERS_NAMED]),
+            )
+        markers = tuple(marker for marker in markers if block_reason(marker) is not None)
         if not markers:
             return ActionResult(success=True, action_type=self.name, outputs={})
 
@@ -76,7 +88,7 @@ class BlockedTasksAction:
         msg = (
             f"{len(markers)} blocked task(s) need the Project Manager: {shown}. "
             f"Resolve them, remove the {BLOCKED_MARKER} lines, then resume: "
-            f"sq run --resume {context.run_id}"
+            f"{resume_command(context.run_id)}"
         )
         _logger.warning("blocked-tasks: %s", msg)
         return ActionResult(

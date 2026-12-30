@@ -1,0 +1,213 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "website_name bypasses the TL0 anonymous restriction on website",
+      "description": "`website` is registered through `untrusted_attributes` (app/serializers/user_serializer.rb:105-111), so `include_website?` returns false when `scope.restrict_user_fields?(object)` is true. That helper (lib/guardian/user_guardian.rb:58-60) is true for a TL0 user viewed by an anonymous visitor. `website_name` is not in that list. `include_website_name` (lines 153-155) checks only `website.present?`, and `website_name` (lines 137-151) reads the URL through the ungated `website` method. For a restricted user, the JSON therefore omits `website` but still includes `website_name`, which carries the host and path of the same URL. For example, a TL0 user with `http://spam.example/landing` would return `\"website_name\": \"spam.example/landing\"` to anonymous visitors. The TL0 context in spec/serializers/user_serializer_spec.rb:6-16 never asserts `website_name`, so nothing catches this. Fix: add `website_name` to the `untrusted_attributes` call, and add a spec that serializes a TL0 user with a website as anonymous and expects no `website_name` key.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:153-155",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Header keeps a stale website name after the website is edited",
+      "description": "The removed `websiteName` property depended on `model.website`, so the header updated as the field changed. `website_name` is now a server snapshot. `preferences` is nested under `user` (app/assets/javascripts/discourse/routes/app-route-map.js.es6:74), so the header stays rendered on the preferences pages. The website input binds `model.website` (templates/user/preferences.hbs:158). The model's `save()` success handler (models/user.js.es6:209-213) copies back only `bio_excerpt`. After a save, the `href` shows the new URL but the label still shows the old `website_name`. The user route's `afterModel` calls `findDetails()` (routes/user.js.es6:54), so the value refreshes when the route is re-entered. The stale label persists only on the same page. Fix: refresh `website_name` in `save()`, either from the response or by calling `findDetails()`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/templates/user/user.hbs:66-71",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Same-site heuristic is inconsistent and misclassifies multi-part TLDs",
+      "description": "Two cases give inconsistent results:\n- `www.example.com` on forum `forum.example.com` takes the elsif branch (line 146), which compares parent domains and returns the path. The same website on forum `example.com` falls to the else branch (line 149). There, `\"example.com\".ends_with?(\".www.example.com\")` is false, so only the host is returned. The site is the same in both cases, but the output differs.\n- The label-count check ignores public suffixes. `mysite.co.uk` on forum `othersite.co.uk` has three labels on each side, both parents are `co.uk`, and the full path is shown as if it were the same site.\n\nThe impact is limited to the display label. Consider a public-suffix-aware comparison, or a simpler rule that is documented and applied consistently.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:141-150",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Rescue modifier catches every StandardError",
+      "description": "`URI(website.to_s).host rescue nil` rescues any StandardError, not only the parse failure. `URI()` raises `URI::InvalidURIError` for bad input, so rescuing that class would be narrower and would not hide unrelated bugs. The risk is low here; this is a style point.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:138",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Removal of websiteName leaves no dangling references",
+      "description": "A repo-wide search for `websiteName` and `website_name` finds no remaining `websiteName` references. The `website_name` references are the serializer, the template at user.hbs:66-71, and the new spec. The controller's `linkWebsite` and `removeNoFollow` are unchanged and still used by the template.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/controllers/user.js.es6",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Model doc comment corrected",
+      "description": "The `@property` tag above `profileBackground` previously read `websiteName`, which was wrong. It now reads `profileBackground`, which matches the property. No action needed.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/models/user.js.es6:59",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Changed hunks show no slips in identifiers, conditions, or return values",
+      "description": "Read line by line, the changed hunks look correct. The new `website_name` serializer method returns the host, or host plus path, in each branch as its comments describe. The three new specs match the branches: `example.com` against `discourse.org` gives `example.com`, the same host gives `example.com/user`, and `example.com` as parent of `forums.example.com` gives `example.com/user`. The template now reads `model.website_name`, which the serializer attribute supplies, and the removed `websiteName` property is no longer referenced in the changed template lines. This review used only the diff text because no file reads were available, so references outside the hunks, such as any remaining callers of the removed `websiteName` property, are unverified.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb#website_name",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "website_name bypasses the TL0 anonymous restriction on website",
+      "location": "app/serializers/user_serializer.rb:153-155",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Header keeps a stale website name after the website is edited",
+      "location": "app/assets/javascripts/discourse/templates/user/user.hbs:66-71",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Same-site heuristic is inconsistent and misclassifies multi-part TLDs",
+      "location": "app/serializers/user_serializer.rb:141-150",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Rescue modifier catches every StandardError",
+      "location": "app/serializers/user_serializer.rb:138",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Removal of websiteName leaves no dangling references",
+      "location": "app/assets/javascripts/discourse/controllers/user.js.es6",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Model doc comment corrected",
+      "location": "app/assets/javascripts/discourse/models/user.js.es6:59",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Changed hunks show no slips in identifiers, conditions, or return values",
+      "location": "app/serializers/user_serializer.rb#website_name",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "c49ca5ea63ffedcf975193b44ad65232e521badc...HEAD"
+  },
+  "timestamp": "2026-12-15T09:50:59.969642",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 17,
+  "injected": [],
+  "files_read": [
+    "app/serializers/user_serializer.rb",
+    "spec/serializers/user_serializer_spec.rb",
+    "app/assets/javascripts/discourse/templates/user/user.hbs",
+    "app/assets/javascripts/discourse/controllers/user.js.es6",
+    "app/assets/javascripts/discourse/models/user.js.es6"
+  ],
+  "searches": [
+    "grep def restrict_user_fields\\?|def self\\.current_hostname|def current_hostname in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6",
+    "grep websiteName|website_name in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6",
+    "grep website in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app/models/user_profile.rb",
+    "grep website in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app",
+    "grep website in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/spec",
+    "grep website in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app/assets/javascripts",
+    "grep frozen_string_literal in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app/serializers",
+    "grep findByUsername|findDetails in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app/assets/javascripts/discourse/routes",
+    "grep preferences in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app/assets/javascripts/discourse/config/routes.js.es6",
+    "grep 'preferences'|\"preferences\"|preferences\\b.*function|this\\.resource\\('user' in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app/assets/javascripts/discourse",
+    "grep this\\.resource\\(\\s*['\"]user['\"]|this\\.resource\\(\\s*['\"]preferences['\"]|this\\.route\\(\\s*['\"]preferences in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app/assets/javascripts"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 19,
+  "prompt_tokens": 364217,
+  "cached_tokens": 322969,
+  "cache_write_tokens": 41228,
+  "completion_tokens": 28827,
+  "reasoning_tokens": null,
+  "duration_seconds": 124.0738867498003,
+  "cost_usd": 0.026638590000000004,
+  "cost_basis": null
+}

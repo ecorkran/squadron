@@ -11,9 +11,14 @@ from typer.testing import CliRunner
 
 from squadron.cli.app import app
 from squadron.core.usage import CostBasis, TokenUsage, UsageRecord
+from squadron.metrology.identity import derive_project_id
 from squadron.models.aliases import ModelAlias
 from squadron.pipeline.state import StateManager
 from squadron.providers.base import USAGE_KEY
+from squadron.stats.outcome_report import NO_RECORDS
+from tests.metrology.outcome_store_fake import FakeOutcomeStore
+from tests.pipeline.actions.review_outcome_support import project_repo
+from tests.stats.outcome_support import outcome_finding, outcome_record
 
 runner = CliRunner()
 _RUN = "run-20261014-p4-ab12cd34"
@@ -237,3 +242,41 @@ def test_reviews_missing_dir_json_is_json(tmp_path: Path, monkeypatch: pytest.Mo
     assert result.exit_code == 0
     payload = json.loads(result.output)
     assert payload["missing_dir"] is True and payload["rows"] == []
+
+
+# --- sq stats outcomes (slice 955 D7) ---
+
+
+@pytest.fixture
+def outcome_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeOutcomeStore:
+    """A project with one outcome record, in an in-memory store."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.chdir(project_repo(repo))
+    store = FakeOutcomeStore()
+    project_id = derive_project_id(str(repo))
+    store.save(outcome_record("a", outcome_finding(), project_id=project_id))
+    monkeypatch.setattr("squadron.cli.commands.stats.metrology_outcome_store", lambda cwd: store)
+    return store
+
+
+def test_outcomes_prints_the_three_tables(outcome_store: FakeOutcomeStore) -> None:
+    result = runner.invoke(app, ["stats", "outcomes"])
+
+    assert result.exit_code == 0, result.output
+    for header in ("Recipe", "Reviewer", "Category"):
+        assert f"| Template | {header} | Reviews | Findings |" in result.output
+
+
+def test_outcomes_since_after_every_record(outcome_store: FakeOutcomeStore) -> None:
+    result = runner.invoke(app, ["stats", "outcomes", "--since", "20270101"])
+
+    assert result.exit_code == 0
+    assert result.output.strip() == NO_RECORDS
+
+
+def test_outcomes_bad_since_exits_1(outcome_store: FakeOutcomeStore) -> None:
+    result = runner.invoke(app, ["stats", "outcomes", "--since", "soon"])
+
+    assert result.exit_code == 1
+    assert "not a YYYYMMDD date" in result.output

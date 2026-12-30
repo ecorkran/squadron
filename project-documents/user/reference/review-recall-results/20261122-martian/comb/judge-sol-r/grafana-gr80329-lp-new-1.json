@@ -1,0 +1,33 @@
+{
+ "case": "grafana-gr80329",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "All six calls log normal cleanup at Error level, and the three pre-delete calls dump every ID in the batch."
+  ],
+  "F2": [
+   "KEEP",
+   "The uncapped batch size lets PostgreSQL and MySQL receive more than 65,535 bind parameters in one DELETE, aborting cleanup when a batch exceeds that limit."
+  ],
+  "F3": [
+   "DROP",
+   "The pre-delete `err` fields are always nil, but they are redundant rather than masking failures, which still propagate to the caller."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  3,
+  4
+ ],
+ "cost_usd": 0.0693273
+}

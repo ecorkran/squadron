@@ -11,14 +11,9 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable
 
-from squadron.core.models import SDK_RESULT_TYPE
+from squadron.core.models import NON_PROSE_SDK_TYPES
 
 _logger = logging.getLogger(__name__)
-
-#: ``sdk_type`` values whose messages are not response prose: the SDK's
-#: duplicate ResultMessage and its tool-call narration. The same set
-#: ``run_review_with_profile`` and ``summary_oneshot`` skip.
-_NON_PROSE_SDK_TYPES = (SDK_RESULT_TYPE, "tool_use", "tool_result")
 
 Composer = Callable[[str], Awaitable[str]]
 
@@ -103,9 +98,9 @@ async def compose_one_shot(prompt: str, *, model: str | None, profile: str) -> s
             async for response in agent.handle_message(message):
                 # SDK providers emit both an AssistantMessage and a
                 # ResultMessage with identical content (skip the duplicate),
-                # plus tool_use/tool_result narration that is not prose —
+                # plus tool narration and rate-limit notices that are not prose —
                 # non-SDK providers never set sdk_type and are unaffected.
-                if response.metadata.get("sdk_type") in _NON_PROSE_SDK_TYPES:
+                if response.metadata.get("sdk_type") in NON_PROSE_SDK_TYPES:
                     continue
                 output_parts.append(response.content)
         finally:

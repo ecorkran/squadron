@@ -1,0 +1,15 @@
+{
+ "case": "n8n-io-n8n-15362",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "True: the root `testRegex` (`jest.config.js:20`) requires `.test`/`.spec` and no other Jest config overrides it, so the file doesn't run. It didn't run at its old CLI path either, so the move made nothing worse, and it has no effect on runtime behavior."
+  ]
+ },
+ "cost_usd": 0.42152360000000005,
+ "raw_output": "F1: SKIP \u2014 True: the root `testRegex` (`jest.config.js:20`) requires `.test`/`.spec` and no other Jest config overrides it, so the file doesn't run. It didn't run at its old CLI path either, so the move made nothing worse, and it has no effect on runtime behavior."
+}

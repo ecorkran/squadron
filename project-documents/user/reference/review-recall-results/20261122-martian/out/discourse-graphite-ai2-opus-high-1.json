@@ -1,0 +1,261 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`unsubscribe` crashes when the user has no TopicUser row",
+      "description": "`TopicUser.find_by(user_id: current_user.id, topic_id: params[:topic_id])` can return `nil`. That happens when the user gets emails for a topic they never opened, for example through a mention, a watched category or a PM invite. In that case `tu.notification_level` on line 107 raises `NoMethodError`, and the user clicking \"click here\" in the email gets a 500 error. Use `TopicUser.change(current_user.id, topic_id, notification_level: ...)` or `find_or_initialize_by` instead. `TopicUser.change` (app/models/topic_user.rb) also creates the row and publishes the `notification_level_change` MessageBus event. The current direct `tu.save!` skips that event, so other open tabs never see the new level.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/topics_controller.rb:105-113",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "GET request changes state, and each visit lowers the level again",
+      "description": "The action is reached by `get` (config/routes.rb `t/:slug/:topic_id/unsubscribe`) and changes `notification_level` every time it runs. It also steps the level down instead of setting it: watching/tracking \u2192 regular \u2192 muted. So:\n- Reloading the page, or opening the email link twice, takes a watching user all the way to muted.\n- Link prefetchers and mail security scanners (Outlook SafeLinks and similar) that follow GET links can change a user's settings without them doing anything.\n- The redirect branch (line 101-103) goes back to the same mutating URL, which is fine. But there is no protection against repeat visits.\n\nAt minimum, make the action idempotent: set one fixed target level, or only lower the level when it is above regular. A better fix is to make the page show a confirmation and do the change through a POST/PUT. The existing `set_notifications` endpoint already exists for this, and the Ember page already includes `topic-notifications-button`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/topics_controller.rb:98-116",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No controller specs for the new `unsubscribe` action",
+      "description": "A search of `spec/controllers/topics_controller_spec.rb` finds no `unsubscribe` tests. These cases are untested: the slug redirect, logged-out access, a missing TopicUser (the crash above), watching \u2192 regular, regular \u2192 muted, and the HTML vs JSON responses. `Topic#unsubscribe_url` and the new `unsubscribe_url` argument in `UserNotifications` also have no tests. The one spec change (spec/components/email/message_builder_spec.rb:172) only passes the new arg so the existing test keeps working. It never checks that the topic unsubscribe URL appears in the body.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "spec/controllers/topics_controller_spec.rb",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`unsubscribe_link` translation now needs `unsubscribe_url` from every caller",
+      "description": "`config/locales/server.en.yml:1855` now interpolates `%{unsubscribe_url}`. `I18n.t('unsubscribe_link', template_args)` is called at lines 67 and 90 whenever `add_unsubscribe_link` is true. If a caller (including a plugin) sets `add_unsubscribe_link: true` without `unsubscribe_url`, `I18n::MissingInterpolationArgument` is raised and email sending fails. Today only `UserNotifications#send_notification_email` sets that flag, and it passes the URL. Still, the builder should either require the option or fall back gracefully, for example by leaving out the topic-specific sentence when `unsubscribe_url` is missing. `List-Unsubscribe` (line 107) still points at the preferences page, which is fine but worth a deliberate decision.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "lib/email/message_builder.rb:67",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Typo in computed property name",
+      "description": "`stopNotificiationsText` should be `stopNotificationsText`. The template (`templates/topic/unsubscribe.hbs:3`) uses the same misspelling, so rename both. The file also has a trailing comma after the last property and is missing the semicolon after `})`. Both are harmless but differ from nearby files.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/controllers/topic-unsubscribe.js.es6:5",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Triple-stash output relies on `fancyTitle` being escaped on the server",
+      "description": "`{{{stopNotificiationsText}}}` renders raw HTML so the `<strong>` from the i18n string displays. This is safe only because `fancy_title` is already HTML-escaped on the server. The same assumption is made elsewhere in the codebase, so this is acceptable. If the title source ever changes, this becomes an XSS risk.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/templates/topic/unsubscribe.hbs:3",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Ember route resolves and does not collide with the topic routes",
+      "description": "I checked whether `/t/:slug/:id/unsubscribe` could match `topic.fromParamsNear` (`/t/:slug/:id/:nearPost`). It doesn't: route-recognizer prefers the route with more static segments, so `topicUnsubscribe` wins. The template is found through the resolver's `decamelized.replace(/\\_/, '/')` rule (ember/resolver.js.es6:158), which maps `topic_unsubscribe` to `topic/unsubscribe`. `PostStream.loadTopicView` (models/post-stream.js.es6:811) reads the `topic_<id>` data that `perform_show_response` preloads. The server saves the new level before it serializes, so the page shows the updated level.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/routes/app-route-map.js.es6:13",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "`perform_show_response` now renders explicitly",
+      "description": "`render :show` is needed now that `perform_show_response` is also called from `unsubscribe`, so the HTML response doesn't look for a missing `unsubscribe` template. Behavior for `show` is unchanged.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/topics_controller.rb:500",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Formatting refactors keep behavior the same",
+      "description": "The style-only changes don't change behavior: hash brace spacing, the one-line `each`, `update_all` without the extra braces, the `const` cleanup in `routes/topic-from-params.js.es6`, the reindented `notification.html.erb`, and the `from_alias` modifier-if in `user_notifications.rb`. In `config/routes.rb`, removing the `post_number` constraints from the summary routes is correct, since those paths have no `post_number` segment. The `dropdown-button` change to skip an empty title fixes a `<h4>undefined</h4>` showing up.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "app/models/topic_user.rb",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`unsubscribe` crashes when the user has no TopicUser row",
+      "location": "app/controllers/topics_controller.rb:105-113",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "GET request changes state, and each visit lowers the level again",
+      "location": "app/controllers/topics_controller.rb:98-116",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No controller specs for the new `unsubscribe` action",
+      "location": "spec/controllers/topics_controller_spec.rb",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`unsubscribe_link` translation now needs `unsubscribe_url` from every caller",
+      "location": "lib/email/message_builder.rb:67",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Typo in computed property name",
+      "location": "app/assets/javascripts/discourse/controllers/topic-unsubscribe.js.es6:5",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Triple-stash output relies on `fancyTitle` being escaped on the server",
+      "location": "app/assets/javascripts/discourse/templates/topic/unsubscribe.hbs:3",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Ember route resolves and does not collide with the topic routes",
+      "location": "app/assets/javascripts/discourse/routes/app-route-map.js.es6:13",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`perform_show_response` now renders explicitly",
+      "location": "app/controllers/topics_controller.rb:500",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Formatting refactors keep behavior the same",
+      "location": "app/models/topic_user.rb",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai2",
+    "diff": "3e7021da28fff5d055e8c0dd66e3867d03e9e7b2...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:21:53.019290",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 13,
+  "injected": [],
+  "files_read": [
+    "app/controllers/topics_controller.rb",
+    "app/models/topic.rb",
+    "spec/components/email/message_builder_spec.rb",
+    "app/assets/javascripts/discourse/components/dropdown-button.js.es6",
+    "app/assets/javascripts/discourse/models/post-stream.js.es6",
+    "app/assets/javascripts/discourse/routes/app-route-map.js.es6"
+  ],
+  "searches": [
+    "grep def (url|relative_url|slugs_do_not_match|perform_show_response)|unsubscribe in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai2",
+    "grep unsubscribe_link:|unsubscribe:|stop_notifications|change_notification_state|unsubscribe_url in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai2/config/locales",
+    "grep add_unsubscribe_link in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai2",
+    "grep loadTopicView|replace\\(/[-\\\\.]|slashed|findUnderscoredTemplate|findSlashed in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai2/app/assets/javascripts/discourse",
+    "list_files spec/controllers/topics_controller_spec.rb in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai2",
+    "grep unsubscribe in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai2/spec/controllers/topics_controller_spec.rb"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 19364,
+  "diff_chars_injected": 19364,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 14,
+  "prompt_tokens": 196923,
+  "cached_tokens": 167792,
+  "cache_write_tokens": 29117,
+  "completion_tokens": 6326,
+  "reasoning_tokens": null,
+  "duration_seconds": 63.33247591601685,
+  "cost_usd": 0.39407430000000004,
+  "cost_basis": "provider"
+}

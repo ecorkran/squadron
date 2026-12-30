@@ -1,0 +1,131 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "The current wire protocol is binary float64, not JSON",
+   "description": "Line 60 says the wire is \"uncompressed JSON over WebSocket\" at 24 bytes per agent, and line 68 plans \"Binary WebSocket replaces JSON.\" `serialize_state_update` (`src/migratory_server/protocol.py:174-187`) already sends binary frames of `9 + N \u00d7 32` bytes, holding float64 positions and velocities.\n\n| Agents | Frame size | Per client at 60 Hz | Document's figure |\n|---|---|---|---|\n| 3,500 | 112 KB | 6.7 MB/s | 84 KB |\n| 10,000 | 320 KB | 19 MB/s | 240 KB |\n| 50,000 | 1.6 MB | 96 MB/s | none |\n\n- \"Binary WebSocket replaces JSON\" is work that already exists.\n- The cheapest win is missing: sending float32 instead of float64 halves the frame.\n- Tier 1 keeps the current protocol (line 66). At 10k that is about 154 Mbit/s per client, while 300-arch has a stretch goal of 10k \u00d7 60 Hz \u00d7 20 clients. The \"10k is still viable\" judgement needs redoing.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:60"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "`tick()` does not return arrays, so the contract starts from a false premise",
+   "description": "Lines 76 and 80 say `tick()` returns positions and velocities and that this interface is preserved at every tier. In fact `tick()` returns `None` and mutates a caller-owned `AgentState` in place (`src/migratory/engine/tick.py:14-35`). The server calls `sim.step()`, not `tick()`, and then reads `em.state` directly.\n\nThe real contract is shared mutable NumPy arrays. The three options (copy out, return fields, return DLPack handles) all answer a different question from the one the code poses.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:76-80"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "The central contract and state ownership are not decided",
+   "description": "The initiative plan says this document defines the tick contract. Line 80 lists three options, says to support all three \"behind an abstraction,\" and defines no types, methods or owner. Option (b) also violates the design goal at line 32, and contradicts line 76's claim that the server sees no difference.\n\nIf state lives on the GPU, these current host-side accesses break or need explicit synchronisation:\n\n- `apply_bounds_policy` writes positions and velocities after each tick (`simulation.py:115-122`). Writes to a host copy are lost at the next GPU tick.\n- `AgentState.add_agent` and `remove_agent` reallocate the arrays (`state.py:92-106`).\n- The snapshot builder, sim logger and broadcast read `em.state` on the event-loop thread (`server.py:537-539`). Lazy `to_numpy()` calls there would drive the GPU runtime from a second thread.\n- 100-arch says the engine is stateless between ticks. GPU-resident fields and the slice 119 neighbor cache both end that.\n\nThe document needs to say:\n\n- which copy is authoritative;\n- when host copies are refreshed;\n- how host writes (bounds, spawn and remove) reach the device;\n- which thread may touch the runtime.\n\nLine 80 also assumes `to_numpy()` may be free on unified memory. In upstream Taichi it synchronises and copies into a new array. DLPack cannot give NumPy zero-copy access to CUDA memory either.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:80"
+  },
+  {
+   "i": 3,
+   "severity": "FAIL",
+   "title": "The GPU substrate cannot sit behind the existing `SpatialQuery` and `BulkForce` interfaces",
+   "description": "Lines 30 and 82 say Quadrants operates behind these interfaces. Both are NumPy contracts:\n\n- `BulkForce` takes a NumPy `AgentState` and `CSRNeighborData` and returns an N\u00d72 ndarray (`forces.py:43-51`).\n- `SpatialQuery` returns ndarray CSR (`interface.py:52-118`).\n- `tick()` also does self-exclusion, capping, offset building, force summation and integration in NumPy, between those calls.\n\nHonouring the interfaces means device-to-host round trips for the query and for every force. That contradicts line 68's claim that everything runs as GPU kernels. A full GPU tick needs a new seam at the level of the whole step (`SimulationManager.step` or a tick backend), with its own force registration.\n\n\"Port all BulkForce implementations\" also needs an inventory. Besides the five forces in slice 118 there are propulsion, flight, pursuit, `WorldBoundsRepulsor` and drag forces.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:30"
+  },
+  {
+   "i": 4,
+   "severity": "FAIL",
+   "title": "Metal has no float64, and \"verifiable against NumPy\" has no definition",
+   "description": "All agent state is float64 (`state.py:52-54`), and Apple GPUs under Metal do not support double precision. Tier 2, the primary development target, must therefore simulate in float32. The document never mentions precision.\n\nLine 26 makes regression against NumPy mandatory without saying what passes. Float32, unordered GPU accumulation and different neighbor tie-breaking will make trajectories diverge. The KD-tree also already differs between `<=` and `<` at radius boundaries.\n\nDecide these:\n\n- simulation precision for each backend;\n- whether verification compares single-tick forces and neighbor sets from identical input, or statistical measures over long runs;\n- the numeric tolerances;\n- whether determinism (a 100-arch goal, needed for replay) still holds on GPU.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:26-28"
+  },
+  {
+   "i": 5,
+   "severity": "FAIL",
+   "title": "Delta compression does not work with the current broadcast and backpressure design, or with culling",
+   "description": "- **Dropped frames:** `_enqueue_for_broadcast` discards the oldest queued frame when a client falls behind (`clients.py:146-152`). With accumulated deltas, one drop corrupts that client's positions permanently. The design has no keyframes, sequence numbers or resync.\n- **Quantisation drift:** rounding error accumulates unless the server encodes against the client's reconstructed state. This is not stated.\n- **Velocity:** the current frame carries it, and line 88 does not say whether it is still sent.\n- **Identity:** agents are identified only by array index. Removal shifts indices, and a culled subset needs IDs plus enter and leave handling.\n- **Shared encoding:** the server builds one message for all clients (`clients.py:194-196`). Culling makes visibility and delta baselines per client, so cost and memory scale with clients \u00d7 N.\n\nFrame decimation, deltas, culling and backpressure need one combined protocol design. \"Layered on top\" (line 76) does not provide it.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:88-90"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The 32\u00d7 compression figure is wrong",
+   "description": "An int16 x,y delta is 4 bytes per agent. That is 2\u00d7 smaller than float32 positions (8 bytes), not 32\u00d7. Against today's 32-byte record it is 8\u00d7, and only if velocity is dropped.\n\nTier 3 and 4 bandwidth and LAN decisions should be recalculated. For example, 50k visible agents \u00d7 4 bytes \u00d7 30 Hz is about 6 MB/s. That does not call for 10G.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:88"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Wire and GPU work duplicates existing plans without referencing them",
+   "description": "`300-slices.worldserver-foundation.md` already has:\n\n- **(319) STATE_UPDATE Delta Encoding**, with keyframes, a dead-band, a new 0x06 message type and compatibility with old clients;\n- **(311) Client Spatial Culling**, with aggregate descriptors for distant groups;\n- a **GPU-Accelerated Spatial Queries** future item using WebGPU or CuPy.\n\nInitiative 620 in the initiative plan also claims GPU force accumulation and multi-resolution simulation.\n\nThe document proposes \"new\" slices with different designs (int16 with large-delta fallback, frustum only). Reference 319 and 311, state which design wins, and mark the older GPU items as superseded.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:100-103"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Numba kernels can block the event loop and add JIT stalls",
+   "description": "The server runs `sim.step` on a worker thread and relies on the GIL being released (300-arch, \"Tick loop and asyncio coexistence\"). `@njit` functions keep the GIL unless declared `nogil=True`. Replacing GIL-releasing NumPy operations with long compiled loops could reintroduce the stalled sends seen in slice 315.\n\nFirst-call compilation can also take far longer than a tick, against the p99 STATE_UPDATE requirement.\n\nRequire:\n\n- `nogil=True`;\n- warm-up before the server starts listening, or `cache=True`;\n- a Numba version pinned to one that supports the project's NumPy, as an optional dependency with a NumPy fallback.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:66"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Quadrants packaging, runtime and failure behavior are unaddressed",
+   "description": "- **Python version:** the project declares `requires-python = \">=3.12\"` with no upper bound, while the document lists Quadrants support for 3.10\u20133.13. It must be an optional extra, or installs on 3.14 may fail.\n- **Missing primitives:** line 84 relies on parallel radix sort and prefix sum. Upstream Taichi's prefix-sum executor did not support Metal, and its built-in sort is not a radix sort. Verify both in Quadrants, or budget for writing them.\n- **API name:** line 44 writes `@ti.kernel`. Check the fork's actual module and decorator names.\n- **Failure handling:** nothing covers backend selection config, failed GPU initialisation, device loss or buffer exhaustion.\n- **Fallback:** the Numba tier only covers 10k (line 82), so it is no fallback for 50k and above.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:82"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The GPU spatial hash is weakest in the scenario being targeted",
+   "description": "Line 84 blames the NumPy hash grid's failure on bookkeeping overhead. Journal Entries 6\u20138 also show that candidate counts balloon when agents cluster, and that the KD-tree won by pruning. A GPU hash grid still scans every candidate in the adjacent cells.\n\nTwo 1M-agent populations colliding is the worst case for this. The design also omits:\n\n- the `max_neighbors` k-nearest cap, which the current performance depends on;\n- per-profile radii;\n- behavior when a cell overflows;\n- how variable-length CSR rows are built without dynamic allocation.\n\nMake a dense-cluster benchmark with the cap an explicit gate in the Quadrants evaluation slice.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:84"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Staggered updates save less than claimed and have undefined cache semantics",
+   "description": "- **Tree build:** it still covers the whole population every tick. Only the query is divided by the refresh period.\n- **Merge cost:** merging fresh and cached CSR rows each tick is new O(edges) work, and could use up much of the saving if done in NumPy.\n- **Invalidation:** `remove_agent` shifts indices (`state.py:102-106`), so cached neighbor lists would silently point at the wrong agents.\n- **Replay:** the cache and stagger phase are hidden state. Resuming from a logged snapshot would diverge.\n- **GPU tiers:** the document does not say whether staggering survives the move to Quadrants.\n\nLine 42 also uses `O(n/k)`, where `k` elsewhere means the neighbor count.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:86"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "The stated optimization order contradicts the slice order",
+   "description": "Line 42 puts staggered updates before Numba. Lines 97\u201398 number Numba 118 and staggering 119, and `100-slices.behavior-engine.md` makes 119 depend on 118. Pick one order and give the profile evidence for it.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:42"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "No tick budget shows the tiers are reachable",
+   "description": "The budget table is for N=2,492, while the headline baseline is 3,500.\n\nFor 10k, linear scaling of the 9.42 ms synthetic total gives about 38 ms. Even with 5\u00d7 faster forces and 3\u00d7 cheaper queries, it is still about 12\u201313 ms of a 16.7 ms budget. That is before cache merging, bounds, serialization and broadcast. Live TPS (~59) is already well below the synthetic ceiling (106).\n\nAt higher tiers, the Python host path is not budgeted at all:\n\n- A SNAPSHOT is `25 + 36N` bytes, so it exceeds the 32 MiB `max_message_bytes` default at about 930k agents. Tiers 4 and 5 cannot accept a client as designed.\n- `broadcast` and per-client culling run on the event loop, against 300-arch's rule that work of 1 ms or more runs off-loop.\n- Sim logging of full state at 1M\u20132M agents is not mentioned.\n\nAdd a per-tier budget covering compute, device-to-host transfer, encoding and send, with a go/no-go number for each.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:64-74"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "Client-side work the tiers depend on has no owner",
+   "description": "The design needs client interpolation, delta reconstruction, a camera uplink and, for Tier 4, possibly H.264 playback. The scope calls viewers downstream consumers, no anticipated slice covers them, and Client Layer initiative 600 is not started.\n\nThe server also has no receive path: `handle_connection` only awaits `wait_closed()`. 300-arch states that nothing flows back from clients in v1.\n\nLine 92 says biome shading should ship by the 50k milestone, yet it is outside scope and unsliced. Name the owning initiative and make each visual milestone depend on it, or drop the shading note.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:92"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "Speculative mechanisms can be cut, and a cheaper option is missed",
+   "description": "Cut or defer:\n\n- **Three-way return-type abstraction:** choose one contract (host NumPy arrays, refreshed at defined points) until profiling shows transfer cost matters.\n- **DLPack path:** nothing consumes it.\n- **Vulkan framebuffer \u2192 H.264 render path:** this is a second product. Move it to future work.\n\nA cheaper lever is also missing. `KDTreeQuery` calls `cKDTree.query` without `workers=` (`kd_tree.py:184`), so it runs single-threaded. Benchmark `workers=-1` before building the neighbor cache. It is a very small change with no behavioral effect.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:72-80"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "Multi-resolution simulation is not addressed",
+   "description": "300-arch calls multi-resolution simulation the key scaling strategy, and 100-arch requires subset-evaluable ticks through `active_indices`. This document never mentions either, including whether GPU kernels and the neighbor cache will honor `active_indices`. It should either adopt them or say that full-resolution GPU simulation replaces them.",
+   "location": "unverified"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "The headline baseline cannot be traced to the journal",
+   "description": "I found no \"57 TPS at 3,500\" measurement in the performance journal. Entry 8 records about 59 TPS at 2,492, about 79 at 2,500 and about 43 at 4,500. Cite the run, its config and formation state, because every tier is measured against it.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:50"
+  }
+ ]
+}

@@ -1,0 +1,205 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Non-immediate email cancellation depends on a cron that only covers reminders due within the next hour",
+      "description": "When `immediateDelete` is falsy, `deleteScheduledEmailReminder` now only sets `cancelled: true` and no longer calls the SendGrid cancel request. The old DELETE call is also gone. The cancellation therefore depends on `scheduleEmailReminders.ts`, which selects `cancelled: true` reminders only where `scheduledDate <= now + 1 hour`. A cancelled reminder scheduled further out is never sent to SendGrid as cancelled, so its email still goes out. The non-immediate callers are `handleCancelBooking.ts`, the rescheduling path in `bookings.tsx`, and the event-type and step-edit paths in `workflows.tsx`. Cancelled bookings can therefore still send reminder emails.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/lib/reminders/emailReminderManager.ts#deleteScheduledEmailReminder",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The `immediateDelete` flag is applied inconsistently across callers",
+      "description": "The same rescheduling flow is handled two ways. `handleNewBooking.ts` calls `deleteScheduledEmailReminder(reminder.id, reminder.referenceId, true)`, but `bookings.tsx` calls it without the flag. `workflows.tsx` also mixes the two: the deleted-workflow and deleted-step paths pass `true`, while the event-type-disabled and step-edit paths omit it. `handleCancelBooking.ts` also omits it. Each caller should follow one rule for when the email send is cancelled at the provider.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/bookings.tsx",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Ownership scoping was removed from reminder deletion",
+      "description": "The event-type-disabled path previously used `ctx.prisma.workflowReminder.deleteMany({ where: { id, booking: { userId: ctx.user.id } } })`. That filter is removed. Reminders are now deleted by `id` alone through `deleteScheduledSMSReminder` and `deleteScheduledEmailReminder`, with no check that the reminder belongs to the calling user. The same pattern appears in the step-edit path around `remindersToUpdate.forEach`, where the `deleteMany` with `where: { id }` was also removed. Any ownership check has to be restored at the call site or inside the helpers.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/workflows.tsx",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Failures in the cron cancellation loop can skip deletes for reminders already cancelled at the provider",
+      "description": "`prisma.workflowReminder.delete(...)` is pushed into the array as a lazy `PrismaPromise`. Those deletes only execute once `Promise.all` is called after the loop. If `client.request` throws for one reminder, the whole `try` is skipped, so reminders that were already cancelled at SendGrid in earlier iterations are never deleted from the database. The next run cancels them again, which is harmless but wasteful, and the outer `catch` only logs the error.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleEmailReminders.ts",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The `try` in `handleNewBooking` does not catch async failures",
+      "description": "The `try` wraps a `forEach` that calls `deleteScheduledEmailReminder` and `deleteScheduledSMSReminder` without awaiting them. Rejections from those promises do not reach the `catch`. The helpers log their own errors, so this is not a live fault, but the `try` gives a false impression of error handling.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/features/bookings/lib/handleNewBooking.ts",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`deleteScheduledSMSReminder` leaves the row in place when the Twilio cancel fails",
+      "description": "`twilio.cancelSMS` and the `workflowReminder.delete` share one `try`. If the Twilio call throws, the row is not deleted and the only trace is a console log. Conversely, if the row was already removed by another path, the delete throws and is logged as a cancellation error. Callers cannot tell these cases apart.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/lib/reminders/smsReminderManager.ts#deleteScheduledSMSReminder",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The `remindersToUpdate` callback is `async` but contains no `await`",
+      "description": "The `await ctx.prisma.workflowReminder.deleteMany(...)` was removed from the `forEach(async (reminder) => ...)` callback. The `async` keyword no longer does anything, and the callback's promises are not awaited by the caller, so any rejection from the helpers is not tracked.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/workflows.tsx",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Non-immediate email cancellation depends on a cron that only covers reminders due within the next hour",
+      "location": "packages/features/ee/workflows/lib/reminders/emailReminderManager.ts#deleteScheduledEmailReminder",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "The `immediateDelete` flag is applied inconsistently across callers",
+      "location": "packages/trpc/server/routers/viewer/bookings.tsx",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Ownership scoping was removed from reminder deletion",
+      "location": "packages/trpc/server/routers/viewer/workflows.tsx",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Failures in the cron cancellation loop can skip deletes for reminders already cancelled at the provider",
+      "location": "packages/features/ee/workflows/api/scheduleEmailReminders.ts",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "The `try` in `handleNewBooking` does not catch async failures",
+      "location": "packages/features/bookings/lib/handleNewBooking.ts",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "`deleteScheduledSMSReminder` leaves the row in place when the Twilio cancel fails",
+      "location": "packages/features/ee/workflows/lib/reminders/smsReminderManager.ts#deleteScheduledSMSReminder",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "The `remindersToUpdate` callback is `async` but contains no `await`",
+      "location": "packages/trpc/server/routers/viewer/workflows.tsx",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca7232",
+    "diff": "d0130224f54c3d53c3255d8006c6141da09e3f62...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:49:39.046502",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 27759,
+  "diff_chars_injected": 27759,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 14278,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 12191,
+  "completion_tokens": 9912,
+  "reasoning_tokens": null,
+  "duration_seconds": 43.30510141700506,
+  "cost_usd": 0.00870565,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

@@ -15,6 +15,9 @@ from squadron.codehost.models import RepositoryLocator
 from squadron.codehost.protocol import CodeHost
 from squadron.review.git_utils import INTEGRATION_BRANCH_KEY
 
+#: Never pushed by ``sq pr create``, whatever the host's default branch is.
+MAIN_BRANCH = "main"
+
 
 class BaseSource(StrEnum):
     """Which rule chose the base branch. Printed with the result, never inferred."""
@@ -99,3 +102,31 @@ def select_base(
 
     default = host.default_branch(locator)
     return BaseSelection(base=default, source=BaseSource.HOST_DEFAULT)
+
+
+def protected_branches(
+    host: CodeHost,
+    locator: RepositoryLocator,
+    selection: BaseSelection,
+    *,
+    cf_client: object | None = None,
+) -> dict[str, str]:
+    """The branches ``sq pr create`` never pushes, each mapped to why.
+
+    ``main``, the host's default branch, the configured integration branch,
+    and the pull request's base. Later entries win when one branch is
+    several of these, so the reason printed is the most specific one.
+    """
+    if selection.source is BaseSource.HOST_DEFAULT:
+        default = selection.base
+    else:
+        default = host.default_branch(locator)
+
+    protected = {
+        MAIN_BRANCH: f"{MAIN_BRANCH!r}",
+        default: f"{default!r}, the host's default branch",
+    }
+    if integration_branch := _read_integration_branch(cf_client):
+        protected[integration_branch] = f"{integration_branch!r}, the integration branch"
+    protected[selection.base] = f"{selection.base!r}, the pull request's base"
+    return protected

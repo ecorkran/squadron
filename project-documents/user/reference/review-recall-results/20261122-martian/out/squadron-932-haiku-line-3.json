@@ -1,0 +1,85 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`get_typed_config` used in `test_keys.py` without an import visible in the diff",
+      "description": "`tests/config/test_keys.py` adds `test_background_idle_timeout_coerces_on_set`, which calls `get_typed_config(...)` directly. The hunk adds no import for it, unlike `tests/config/test_manager.py`, where `TestBoolConfigValues` imports `get_typed_config` locally in each test. If the module-level imports don't already include `get_typed_config`, this test fails with a `NameError` at runtime and pyright strict flags it. I could not open the file to confirm. Check the file's import block and add `from squadron.config.manager import get_typed_config` if it is missing.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "`get_typed_config` used in `test_keys.py` without an import visible in the diff",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/squadron-932",
+    "diff": "262d0ba064dcc6fa09efb5908eecc1447fd0582b...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T08:01:57.282775",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 143088,
+  "diff_chars_injected": 143088,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 1,
+    "in_fences": 0,
+    "in_section": 1,
+    "surviving": 1
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 69316,
+  "cached_tokens": 69314,
+  "cache_write_tokens": 0,
+  "completion_tokens": 5597,
+  "reasoning_tokens": null,
+  "duration_seconds": 24.077285000123084,
+  "cost_usd": 0.00943294,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

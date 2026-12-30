@@ -1,0 +1,117 @@
+{
+ "review": "r04",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Task 7's inline check runs after `progressed = True`, so rejected events reset the pipeline retry budget forever",
+   "description": "Task 7 (line 70) puts the `RateLimitEvent` check \"**before** the existing `ResultMessage.is_error` check\". In `dispatch`, `progressed = True` (line 153) runs before that check (line 156), on every message. So a rejected event sets `progressed = True` and then raises `RateLimitRejected`. The `except` branch then runs `if progressed: retries = 0` (lines 190-191), so `retries` goes back to 0 on every attempt.\n\nUnder sustained throttling, `dispatch` would retry forever at a fixed 2 s delay (`rate_limit_backoff_s(1)`) and never raise. That breaks criterion 5 (the budget and exponential schedule are unchanged) and is the \"hammers the limiter\" failure that `rate_limit.py:23-26` says the backoff exists to prevent.\n\nTask 11's rewritten test rejects only twice and then succeeds, so it stays green with this bug. Agent client mode is not affected, because `_skip_unparseable` raises before the caller sets `progressed`.\n\nFix:\n- Task 7 should put the check before `progressed = True`, at the top of the loop body.\n- Task 11 should add a test where every call yields a rejected event, asserting that `dispatch` raises `ProviderError` after `MAX_RATE_LIMIT_RETRIES` sleeps that grow each time.",
+   "location": "src/squadron/pipeline/sdk_session.py:152-156"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Informational `RateLimitEvent`s leak into review, summary, audit and agent-path dispatch output; Task 8 assumes the other filters don't exist",
+   "description": "Task 6 (line 61) says informational events should \"flow to translation as normal\". Task 4 then turns them into a system `Message` (and `Message.content` is a required `str`, `core/models.py:88`). Every caller of `agent.handle_message` filters by `sdk_type`, and none of them excludes `\"rate_limit_event\"`:\n- `review_client.py:263` excludes only `(SDK_RESULT_TYPE, \"tool_use\", \"tool_result\")`, then appends to the review prose.\n- `summary_oneshot.py:139` does the same.\n- `pipeline/actions/dispatch.py:165` excludes only `SDK_RESULT_TYPE`.\n- `metrology/audit.py:542-559` passes every other type into the text the findings block is parsed from.\n\nSo on an account emitting `allowed_warning` events (the existing test docstring at `tests/providers/sdk/test_agent.py:689` says busy accounts emit them \"constantly\"), the notice text lands in review verdicts, summaries and audit findings blocks. That breaks criterion 4 and the checks in Tasks 14 and 15, and repeats issue #23's defect on the paths the live runs exercise.\n\nTask 8 (line 79) only says to \"verify no other `sdk_type` exclusion list exists elsewhere\". Those lists do exist, and the task gives no instruction for when they are found. Two possible fixes:\n- (a) Make Task 6 follow D4's first instruction: skip informational events in `_skip_unparseable` and do not yield them. Then only `sdk_session.dispatch` translates them, and Task 8 alone covers it.\n- (b) Add `\"rate_limit_event\"` to all four filters, and add a test that feeds an `allowed_warning` event to `review_client`/`audit` and asserts it stays out of the output.",
+   "location": "src/squadron/review/review_client.py:263"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Task 6 contradicts itself on what happens to informational events",
+   "description": "Line 61 says: \"log at DEBUG and continue the loop without yielding it to the caller \u2026 \u2014 let it flow to translation as normal\". In `_skip_unparseable`, not yielding a message means translation never sees it, because translation happens in the caller (lines 155-156 and 203-205). The two halves cannot both be done. The design has the same conflict (D4 says \"skip \u2026 must not reach translation\"; the data flow says \"informational path continues to translation\"), and the task passes it on unresolved.\n\nChoosing \"yield\" also lets an informational event set `progressed = True` in client mode (line 204), and it triggers the leak in the FAIL finding above. State one behavior. I recommend \"skip, do not yield\".",
+   "location": "src/squadron/providers/sdk/agent.py:97-140"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "`_is_throttle` is a private name imported across modules, which strict pyright rejects",
+   "description": "Task 2 defines `_is_throttle` in `rate_limit.py`. Tasks 6 and 7 use it from `agent.py` and `sdk_session.py`. Pyright runs `typeCheckingMode = \"strict\"` over `src`, and strict mode treats `reportPrivateUsage` as an error. `agent.py:21` already needs `# pyright: ignore[reportPrivateUsage]` for a similar import. Task 13's `uv run pyright` would fail, which breaks criterion 11. Name it `is_throttle`, without the underscore, in Tasks 2, 3, 6 and 7.",
+   "location": "pyproject.toml:93-96"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "When query-mode retries run out, the error type still depends on the exception text, and the plan never sets `RateLimitRejected`'s message",
+   "description": "Task 6 replaces \"both\" `RATE_LIMIT_MARKER in str(exc)` gates. `agent.py` actually has three uses of the marker; the third, at line 180, decides `ProviderRateLimitError` versus `ProviderError` when the budget is used up. Neither Task 2 nor Task 6 says what message `RateLimitRejected` carries. If the message does not contain `\"rate_limit\"`, three things break:\n- Exhaustion raises plain `ProviderError`.\n- `audit.py:693` no longer catches it, so criterion 6 (`AuditRunFailure.RATE_LIMITED`) fails.\n- Task 10's rewritten `test_exhausted_rate_limit_raises_a_distinct_error` and `test_a_rejected_rate_limit_event_reaches_the_backoff` fail.\n\nTask 6 should change line 180 to `if _is_throttle(exc):` (or `is_throttle`). Task 2 should give `RateLimitRejected` a message that includes the status.",
+   "location": "src/squadron/providers/sdk/agent.py:180-181"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Criterion 3's `RateLimitStats.throttles` cannot increment on the pipeline path",
+   "description": "Criterion 3 requires that a rejected event on \"any of the three dispatch paths\" increments `RateLimitStats.throttles`. `SDKExecutionSession` has no `RateLimitStats`: `dispatch` only logs and sleeps. No task adds one, and Task 15's forced observation (\"`RateLimitStats.throttles` increments\") can only be met on an agent path. Either add a task that gives `SDKExecutionSession` a `rate_limit_stats` field and records each delay (tested in Task 11), or narrow the criterion for the pipeline path to \"WARNING logged with attempt number\".",
+   "location": "src/squadron/pipeline/sdk_session.py:190-202"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Task 3 adds the test string that Task 10's success grep forbids in the same file",
+   "description": "Task 3 (line 41) adds `_is_throttle(ClaudeSDKError(\"rate_limit_event: slow down\"))` to `tests/providers/sdk/test_agent.py`. Task 10's success check (line 99) is `grep -n '\u2026ClaudeSDKError(\"rate_limit_event' tests/providers/sdk/test_agent.py` returning no matches, so Task 10 can never pass. Have Task 3 use a 429-style string that is not a `rate_limit_event`, such as `ClaudeSDKError(\"429 rate_limit exceeded\")`, which is the case D4 keeps the substring check for. Alternatively, put the helper tests in their own module.",
+   "location": "tests/providers/sdk/test_agent.py"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Commits land with the suite failing, and there are commits after almost every task",
+   "description": "Commit markers appear after 13 of the 16 tasks, and several fall where tests are known to fail:\n- **Task 1:** at 0.2.152, `rate_limit_event` parses natively (probe findings). `test_the_shim_absorbs_informational_events` (expects `SystemMessage`, line 712) and `test_the_shim_lets_a_rejected_event_raise` (expects `MessageParseError`, line 723) fail.\n- **Task 6:** removing the `is_rate_limit_event` special case means the fabricated `MessageParseError` in `test_a_rejected_rate_limit_event_reaches_the_backoff` (line 666) is skipped. `pytest.raises(ProviderRateLimitError)` then fails.\n- **Task 9:** deleting the shim makes the four `test_the_shim_*` tests fail on import.\n\nThese stay red until Task 10. Two options:\n- Move the shim-test deletions and the rewrite of `test_a_rejected\u2026` into the tasks that break them (1 and 6).\n- Drop the commit markers on Tasks 1\u20139 and commit at the points after Tasks 10 and 11 where tests pass.\n\nTask 13's \"format and lint\" commit may also be empty.",
+   "location": "tests/providers/sdk/test_agent.py:648-762"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Tasks 14 and 15 need a terminal outside Claude Code but give no command an agent can run",
+   "description": "Tasks 14 and 15 say to run \"from a straight CLI terminal, not from \u2026 a Claude Code session\". An implementing agent inside Claude Code therefore cannot do these mandatory steps, and they fall to a person by default. None of the allowed reasons for a hand-off applies.\n\nName the command the agent runs instead. Claude Code's nested-launch guard keys off the `CLAUDECODE` environment variable, so this is likely to work, but confirm it:\n\n```\nenv -u CLAUDECODE uv run sq review code --diff HEAD~1 -v\nenv -u CLAUDECODE uv run sq metrology audit run -v\n```\n\nAlso, at Task 14, `HEAD~1` is Task 13's lint commit, which may be empty. `--diff main` or the slice's base commit gives a real diff.",
+   "location": "unverified"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Nothing checks that Task 15's forced-throttle patch was reverted before Task 16 commits",
+   "description": "Task 15 makes an uncommitted edit to the `receive_response` seam and says \"Revert this injection before committing\", but names no command. If the step is interrupted or the revert is forgotten, Task 16's commit can include the injected throttle. Two fixes:\n- Run the observation as a throwaway script outside `src/`, for example one that patches `ClaudeSDKClient.receive_response` and runs one dispatch.\n- Add a check to Task 16 before it commits: `git restore src && git diff --exit-code -- src`.",
+   "location": "unverified"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Task 2 does not mention the `ClaudeSDKError` import",
+   "description": "`rate_limit.py` currently imports nothing from `claude_agent_sdk` at module level; the shim's imports are inside the function. `RateLimitRejected(ClaudeSDKError)` and `_is_throttle` need `ClaudeSDKError` imported, but line 34 lists only `RateLimitEvent`. Pyright or the import itself would catch this immediately.",
+   "location": "src/squadron/providers/sdk/rate_limit.py:10-13"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "`RateLimitEvent` and `RateLimitInfo` export and constructor details are not checked against this repo",
+   "description": "`uv.lock:229` resolves 0.1.38 and no `.venv` exists in the worktree, so I could not check the 0.2.152 types. The probe lists the names imported today but does not confirm that `RateLimitEvent` and `RateLimitInfo` are exported from the top level of `claude_agent_sdk`, or which `RateLimitInfo` fields have defaults. The tests' `RateLimitInfo(status=..., ...)` placeholders assume this. Task 3's first step could check both once Task 1 has installed the new version.",
+   "location": "unverified"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "The literal `\"rate_limit_event\"` is repeated where `RATE_LIMIT_EVENT_TYPE` exists",
+   "description": "Tasks 4 and 8 hard-code `\"rate_limit_event\"` in `translation.py` and `sdk_session.py`. Once the shim and `is_rate_limit_event` are deleted, `RATE_LIMIT_EVENT_TYPE` has no remaining users even though D1 keeps it. Using the constant at both new sites keeps one definition, matching D3's rule against repeated literals.",
+   "location": "src/squadron/providers/sdk/rate_limit.py:46"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Task 10 puts `test_other_unknown_messages_are_still_skipped` in the wrong class",
+   "description": "Line 97 lists it under `TestUnparseableMessages`. It actually sits in `TestRateLimitBackoff`, after the shim tests. This does no harm, but the implementer deleting the neighboring shim tests should leave it in place.",
+   "location": "tests/providers/sdk/test_agent.py:765"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "After the rewrite, the retained substring path is only unit-tested",
+   "description": "Tasks 10 and 11 move every `ClaudeSDKError(\"rate_limit\u2026\")` loop test onto `RateLimitEvent`. That leaves criterion 7 covered only by Task 3's direct `_is_throttle` test. That is enough given the gates call `_is_throttle`, but keeping one query-mode loop test with a plain 429-style `ClaudeSDKError` would show the retry loop itself still handles it.",
+   "location": "tests/providers/sdk/test_agent.py:526"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Smaller issues in individual steps",
+   "description": "- Task 1's version check uses bare `python -c`. Use `uv run python -c` so it reads the project environment.\n- Task 3's `-k \"classif or throttle or RateLimitRejected\"` only selects the new tests if they are named to match.\n- Task 8 edits the same loop as Task 7 and could be one of its steps.\n- Task 12 runs checks only and could fold into Task 13.\n- Task 11's rewritten test still uses the real `asyncio.sleep` (about 6 s), as the current test does.",
+   "location": "unverified"
+  }
+ ]
+}

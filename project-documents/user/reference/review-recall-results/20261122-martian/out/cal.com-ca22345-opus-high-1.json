@@ -1,0 +1,257 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Constructor options type changed from a discriminated union to a loose shape, losing compile-time checks",
+      "description": "The constructor used to take `InsightsBookingServiceOptions`, a discriminated union inferred from the zod schema. A `scope: \"team\"` call without a `teamId` would not compile. The new `InsightsBookingServicePublicOptions` has `scope: \"user\" | \"org\" | \"team\"` with `teamId?: number`, so `{ scope: \"team\", userId, orgId }` now compiles.\n\nAt runtime, `safeParse` at line 62 rejects that input and sets `this.options = null`. `buildAuthorizationConditions` (line 126-128) then quietly returns `1=0`. A caller mistake that the compiler used to catch now shows up as \"no data\" with no error and no log.\n\nIt also adds a second hand-written type that duplicates the zod schema and can drift from it. Either keep `InsightsBookingServiceOptions` as the constructor parameter type, or, if some callers really do pass unvalidated input, at least log or throw when validation fails instead of swallowing it.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:29-34",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Raw SQL for team and org scopes is never run against the database",
+      "description": "With `WhereInput`, Prisma's generated types checked column names and value types at compile time. `Prisma.sql` fragments get no such check. The only real check is running them against Postgres.\n\nOnly the `getBaseConditions` test (line 437-501) does that, and it only covers `scope: \"user\"` plus an `eventTypeId` filter. The team and org tests (and the filter tests) just compare the fragment with `toEqual` against an identical hand-built `Prisma.sql`. That is a tautological check of how the code builds the fragment, not of what it returns. It would still pass if a column name were misspelled, if `= ANY(${array})` were bound with the wrong array type, or if the parentheses around the `OR` were wrong.\n\nAdd at least one test per scope (team and org) that runs `SELECT id FROM \"BookingTimeStatusDenormalized\" WHERE ${conditions}` against seeded team and personal bookings, and checks which rows come back. Include a case that should be excluded, such as a booking from a team outside the org.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:278-346",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unreachable branches in `getBaseConditions`",
+      "description": "`getAuthorizationConditions()` is typed `Promise<Prisma.Sql>` and always returns a `Prisma.Sql` object, which is always truthy. Even the \"deny\" case returns the `1=0` fragment. So `else if (filterConditions)` (line 76) and the final `else return NOTHING_CONDITION` (line 78-79) can never run.\n\nThey also suggest a fallback that doesn't exist: if auth were ever null, this code would return the filters without any authorization check. That fails open, which is the wrong default for an authorization helper. Simplify to: `return filterConditions ? Prisma.sql\\`(${auth}) AND (${filterConditions})\\` : auth;`.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:68-81",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Caching tests removed while caching remains",
+      "description": "The `Caching` describe block was deleted, but `getAuthorizationConditions` and `getFilterConditions` still cache their results in `cachedAuthConditions` and `cachedFilterConditions`. Nothing now checks that a second call skips the membership and team lookups. That is low risk, but a small test that spies on `MembershipRepository.findUniqueByUserIdAndTeamId` would keep the caching behaviour pinned down.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:83-95",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Same three-line `reduce` repeated three times",
+      "description": "The pattern `conditions.reduce((acc, c, i) => i === 0 ? c : Prisma.sql\\`(${acc}) AND|OR (${c})\\`)` appears at lines 119-122, 171-174 and 204-207. Prisma already has `Prisma.join(fragments, \" AND \")` (or `\" OR \"`). Mapping each fragment to `Prisma.sql\\`(${c})\\`` and then joining would replace the hand-rolled fold and nest the parentheses less deeply.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:119-122",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Sibling `InsightsRoutingService` still uses `WhereInput`",
+      "description": "`InsightsRoutingService` has the same shape: `findMany`, cached auth and filter conditions, and the same `NOTHING` pattern. It still builds Prisma `WhereInput` objects, so the two parallel insights services now build conditions in different ways. If the raw-SQL approach is the new direction, say so (for example in the PR description or a follow-up issue) so the two don't keep drifting apart.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsRouting.ts:63-81",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Column names in the fragments are unqualified",
+      "description": "The fragments use bare column names like `\"userId\"`, `\"teamId\"` and `\"eventTypeId\"`. If a caller embeds `getBaseConditions()` in a query that joins another table with any of these columns (for example `Booking`, `EventType` or `Membership`), Postgres will raise an \"ambiguous column\" error. Document that the fragment expects `BookingTimeStatusDenormalized` as the only, unaliased table, or let callers pass a table alias.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:106",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Values are passed as bound parameters",
+      "description": "Every value (`userId`, `teamId`, `eventTypeId`, `memberUserId`, and the ID arrays) is interpolated through `Prisma.sql` tagged templates, so each becomes a bound parameter. No `Prisma.raw` or string concatenation is used. Column names are hardcoded literals.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:135",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Authorization meaning preserved when the team has no members",
+      "description": "The old team condition always included `userId IN []`, which matches nothing. The new code drops that branch when `userIdsFromTeam` is empty, so the result is the same. The org scope keeps its existing guard on `userIdsFromOrg.length > 0` and keeps de-duplicating with `new Set`. The `isOrgOwnerOrAdmin` rewrite (line 217) gives the same result as the old `includes` check.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:196-207",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Constructor options type changed from a discriminated union to a loose shape, losing compile-time checks",
+      "location": "packages/lib/server/service/insightsBooking.ts:29-34",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Raw SQL for team and org scopes is never run against the database",
+      "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:278-346",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unreachable branches in `getBaseConditions`",
+      "location": "packages/lib/server/service/insightsBooking.ts:68-81",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Caching tests removed while caching remains",
+      "location": "packages/lib/server/service/insightsBooking.ts:83-95",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Same three-line `reduce` repeated three times",
+      "location": "packages/lib/server/service/insightsBooking.ts:119-122",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Sibling `InsightsRoutingService` still uses `WhereInput`",
+      "location": "packages/lib/server/service/insightsRouting.ts:63-81",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Column names in the fragments are unqualified",
+      "location": "packages/lib/server/service/insightsBooking.ts:106",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Values are passed as bound parameters",
+      "location": "packages/lib/server/service/insightsBooking.ts:135",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Authorization meaning preserved when the team has no members",
+      "location": "packages/lib/server/service/insightsBooking.ts:196-207",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22345",
+    "diff": "c3cc54b013f7a8fafc9a5a50aea756c29ab3a2bc...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:22:14.144065",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 8,
+  "injected": [],
+  "files_read": [
+    "packages/lib/server/service/insightsBooking.ts",
+    "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts"
+  ],
+  "searches": [
+    "grep InsightsBookingService|insightsBookingServiceOptionsSchema|getBaseConditions|\\.findMany\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22345",
+    "grep InsightsBookingService\\b|insightsBooking\" in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22345",
+    "grep model BookingTimeStatusDenormalized in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22345/packages/prisma/schema.prisma",
+    "grep getBaseConditions|getAuthorizationConditions|Prisma\\.sql`1=0`|NOTHING_CONDITION in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22345/packages/lib/server/service/insightsRouting.ts",
+    "grep BookingTimeStatusDenormalized in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22345/packages/prisma",
+    "grep BookingTimeStatusDenormalized in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22345/packages/prisma/schema.prisma"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 17894,
+  "diff_chars_injected": 17894,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 9,
+  "prompt_tokens": 181638,
+  "cached_tokens": 151310,
+  "cache_write_tokens": 30316,
+  "completion_tokens": 4973,
+  "reasoning_tokens": null,
+  "duration_seconds": 53.30289937497582,
+  "cost_usd": 0.3732212,
+  "cost_basis": "provider"
+}

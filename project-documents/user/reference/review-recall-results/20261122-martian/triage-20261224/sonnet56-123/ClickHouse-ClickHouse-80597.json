@@ -1,0 +1,20 @@
+{
+ "case": "ClickHouse-ClickHouse-80597",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `intDiv(key, const)` reports `is_always_monotonic` without `is_strict` and nothing sets `relaxed`, so with key `(a, b)`, `intDiv(a,10)=0 AND b=5` (or the one-element `IN` form) is now treated as one continuous range. `exact_ranges` then marks the non-matching middle marks as fully matching, so `count()` through the implicit count projection returns wrong results (debug builds hit the `chassert`); the change introduced this by removing the early return for function chains."
+  ],
+  "1": [
+   "SKIP",
+   "This is only a request for more test coverage, with no behaviour effect of its own. The unsafe multi-column case it describes is the F1 defect."
+  ]
+ },
+ "cost_usd": 0.13335780000000003,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `intDiv(key, const)` reports `is_always_monotonic` without `is_strict` and nothing sets `relaxed`, so with key `(a, b)`, `intDiv(a,10)=0 AND b=5` (or the one-element `IN` form) is now treated as one continuous range. `exact_ranges` then marks the non-matching middle marks as fully matching, so `count()` through the implicit count projection returns wrong results (debug builds hit the `chassert`); the change introduced this by removing the early return for function chains.\nF2: SKIP \u2014 This is only a request for more test coverage, with no behaviour effect of its own. The unsafe multi-column case it describes is the F1 defect."
+}

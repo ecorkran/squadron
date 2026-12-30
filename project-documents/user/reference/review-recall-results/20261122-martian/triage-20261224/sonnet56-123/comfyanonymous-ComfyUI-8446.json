@@ -1,0 +1,90 @@
+{
+ "case": "comfyanonymous-ComfyUI-8446",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "True: the batch is chosen and encoded once, before the loop (lines 381-386). With the default `batch_size=1` and several images, every step trains on one random image and the rest are ignored, with no warning."
+  ],
+  "1": [
+   "FIX",
+   "True: any `RuntimeError` from `loss_fn` is swallowed, then `loss.backward()` raises `UnboundLocalError`, which hides the cause. It only happens when training is already failing, and the node is experimental."
+  ],
+  "2": [
+   "BLOCK",
+   "True: resuming from any LoRA whose name lacks `<n>_steps_`, including external files and this node's own saves without `steps` connected, raises `ValueError` at line 403. The dropdown offers all of these, though the node is experimental."
+  ],
+  "3": [
+   "BLOCK",
+   "True: resume never reads `.diff` or `.diff_b` and reads alpha and DoRA scale under the wrong keys. Resuming even the node's own output silently drops the earlier bias and 1-D training while the step count claims it was kept; other key formats are also ignored."
+  ],
+  "4": [
+   "FIX",
+   "True: `LoraDiff` cannot build from a `mid` tensor or from 4-D up/down weights, so resuming an external conv LoRA with matching keys crashes. The node's own files are flattened to 2-D and are unaffected."
+  ],
+  "5": [
+   "BLOCK",
+   "True: `../` in either prefix escapes the target folder, and an absolute `filename_prefix` does so in `LossGraphNode` (not in `SaveLoRA`, whose path starts with `models/loras/`). A submitted workflow or API prompt can therefore write `.safetensors` or `.png` files elsewhere on the server."
+  ],
+  "6": [
+   "FIX",
+   "True: the save path is relative to the working directory and ignores configured model and base directories. In those setups the save fails after training, or the file lands where the LoRA list won't find it."
+  ],
+  "7": [
+   "FIX",
+   "True: `steps=1` or a constant loss raises `ZeroDivisionError` in `LossGraphNode`. The trigger is uncommon on an experimental node."
+  ],
+  "8": [
+   "SKIP",
+   "The checkpoint branch does run during inference, but non-reentrant checkpointing without gradients just runs the block with the same arguments and result, at negligible cost. Double checkpointing in training has no demonstrated harm."
+  ],
+  "9": [
+   "FIX",
+   "True: batch choice, LoRA initialisation and sigma sampling use the unseeded global RNG, so the same `seed` does not reproduce a training run."
+  ],
+  "10": [
+   "BLOCK",
+   "True: the `lora_dtype` default `\"bf32\"` is not an option. A node left at its default is rejected by validation until the user changes the value."
+  ],
+  "11": [
+   "FIX",
+   "True: if `load_models_gpu` fails, for example from lack of memory, the checkpointing wrappers stay on the shared model, and a later patch and unpatch cycle does not fully remove them."
+  ],
+  "12": [
+   "FIX",
+   "True: resuming a LoHa, LoKr, GLoRA, OFT or BOFT file with matching keys raises a bare `NotImplementedError`. This is an unusual input."
+  ],
+  "13": [
+   "FIX",
+   "True: choosing `Pad` with mixed image sizes stretches the images, so training silently uses distorted data."
+  ],
+  "14": [
+   "SKIP",
+   "This is unused code with no effect on behaviour; `LoadImageSetNode` is not registered, so its parameter mismatch cannot be reached."
+  ],
+  "15": [
+   "SKIP",
+   "Missing tests and test-only global state, with no product behaviour effect or demonstrated test failure."
+  ]
+ },
+ "cost_usd": 0.2591582,
+ "raw_output": "F1: BLOCK \u2014 True: the batch is chosen and encoded once, before the loop (lines 381-386). With the default `batch_size=1` and several images, every step trains on one random image and the rest are ignored, with no warning.\nF2: FIX \u2014 True: any `RuntimeError` from `loss_fn` is swallowed, then `loss.backward()` raises `UnboundLocalError`, which hides the cause. It only happens when training is already failing, and the node is experimental.\nF3: BLOCK \u2014 True: resuming from any LoRA whose name lacks `<n>_steps_`, including external files and this node's own saves without `steps` connected, raises `ValueError` at line 403. The dropdown offers all of these, though the node is experimental.\nF4: BLOCK \u2014 True: resume never reads `.diff` or `.diff_b` and reads alpha and DoRA scale under the wrong keys. Resuming even the node's own output silently drops the earlier bias and 1-D training while the step count claims it was kept; other key formats are also ignored.\nF5: FIX \u2014 True: `LoraDiff` cannot build from a `mid` tensor or from 4-D up/down weights, so resuming an external conv LoRA with matching keys crashes. The node's own files are flattened to 2-D and are unaffected.\nF6: BLOCK \u2014 True: `../` in either prefix escapes the target folder, and an absolute `filename_prefix` does so in `LossGraphNode` (not in `SaveLoRA`, whose path starts with `models/loras/`). A submitted workflow or API prompt can therefore write `.safetensors` or `.png` files elsewhere on the server.\nF7: FIX \u2014 True: the save path is relative to the working directory and ignores configured model and base directories. In those setups the save fails after training, or the file lands where the LoRA list won't find it.\nF8: FIX \u2014 True: `steps=1` or a constant loss raises `ZeroDivisionError` in `LossGraphNode`. The trigger is uncommon on an experimental node.\nF9: SKIP \u2014 The checkpoint branch does run during inference, but non-reentrant checkpointing without gradients just runs the block with the same arguments and result, at negligible cost. Double checkpointing in training has no demonstrated harm.\nF10: FIX \u2014 True: batch choice, LoRA initialisation and sigma sampling use the unseeded global RNG, so the same `seed` does not reproduce a training run.\nF11: BLOCK \u2014 True: the `lora_dtype` default `\"bf32\"` is not an option. A node left at its default is rejected by validation until the user changes the value.\nF12: FIX \u2014 True: if `load_models_gpu` fails, for example from lack of memory, the checkpointing wrappers stay on the shared model, and a later patch and unpatch cycle does not fully remove them.\nF13: FIX \u2014 True: resuming a LoHa, LoKr, GLoRA, OFT or BOFT file with matching keys raises a bare `NotImplementedError`. This is an unusual input.\nF14: FIX \u2014 True: choosing `Pad` with mixed image sizes stretches the images, so training silently uses distorted data.\nF15: SKIP \u2014 This is unused code with no effect on behaviour; `LoadImageSetNode` is not registered, so its parameter mismatch cannot be reached.\nF16: SKIP \u2014 Missing tests and test-only global state, with no product behaviour effect or demonstrated test failure."
+}

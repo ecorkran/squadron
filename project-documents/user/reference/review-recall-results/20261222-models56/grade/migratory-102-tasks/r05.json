@@ -1,0 +1,68 @@
+{
+ "review": "r05",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "`build_profiles()` breaks when the two required profile fields are added, and no task updates it",
+   "description": "Task 2.1 adds `leadership_weight` and `momentum_weight` as required fields with no defaults. `build_profiles()` constructs `BehavioralProfile` with exactly the six current fields, so every call with a non-empty profile list will raise `TypeError`.\n\n- **Production impact:** `Server.run()` calls it at `src/migratory_server/server.py:71`, so the server will not start with `config/default.yaml`.\n- **Test impact:** `TestBuildProfiles.test_single_profile` and `test_multiple_profiles` (`tests/test_simulation.py:27-42`) fail, as do server tests that run with configured profiles.\n- **Why the plan misses it:** Task 2.2 is limited to \"call sites in tests\" and tells the implementer to search only `tests/`. Its closing check, \"all existing tests still pass\", is therefore unreachable by following the steps. Task 2.3 would commit a broken state.\n\nAdd a sub-item to 2.1, before the 2.2 test run, that updates `build_profiles()`. The established pattern is to add both fields to `ProfileConfig` with a `0.0` default (`src/migratory_server/config.py:57-60`), parse them in `_validate_profile()`, and pass them through. Passing `0.0` directly in `build_profiles()` is the smaller fix. Also widen the search in 2.2 to `src/`.",
+   "location": "src/migratory_server/simulation.py:18-25"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "`spawn_population()` does not merge the new `leadership` array, corrupting entity state",
+   "description": "`EntityManager.spawn_population()` creates a batch `AgentState` and concatenates `positions`, `velocities`, `accelerations` and `profile_indices` one by one. After Task 1.1, `leadership` is not in that list. The manager's state starts at `n=0`, so `leadership` stays at length 0 while `count` grows to N.\n\n- **Removal fails:** `remove_entity()` calls `AgentState.remove_agent()`, which will run `np.delete` on the short `leadership` array and raise `IndexError`. By then the other arrays have been shortened if `leadership` is deleted last, leaving the ID maps out of step.\n- **Misalignment:** A `spawn_entity()` after a batch spawn appends its leadership at the wrong index.\n- **Force evaluation fails:** `LeadershipForce` indexing `state.leadership[neighbors]` will go out of bounds for server-owned state.\n\nNo existing test exposes this. The removal tests in `tests/test_entities.py:165-225` use only `spawn_entity()`, so Task 1.2's full-suite check would pass over the corruption.\n\nAdd a sub-item to 1.1 that concatenates `leadership` in `spawn_population()`. Add a test to 1.2 in `tests/test_entities.py` that spawns a population, asserts `state.leadership.shape == (count,)`, then removes an entity.",
+   "location": "src/migratory_server/entities.py:135-147"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Convergence and differentiation tests can pass with a broken `LeadershipForce`",
+   "description": "The slice requires that \"the herd's mean heading converges toward the leaders' initial heading\" (slice lines 389-391). The planned assertions do not establish that.\n\n- **Task 5.2** asserts only that the mean heading has a positive x-component. Five of 50 agents start at `[4.0, 0.0]`, which alone adds +0.4 to the population's mean x-velocity. Alignment then spreads that bias without any leadership force. The random velocity range is also unspecified, so the seed's own mean may decide the result.\n- **Task 5.3** accepts either lower heading variance or a larger eastward component. `MomentumForce` amplifies existing velocity, so it can satisfy the second condition by itself.\n\nSpecify the velocity range and strengthen the assertions. For example, 5.2 could measure mean heading over non-leader agents only and require it to be closer to east than at the start. In 5.3, choose one metric and require a stated margin over the flocking control. The slice's own walkthrough expects both lower variance and eastward bias (slice lines 474-476).",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:147-162"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The vectorization requirement is not carried into any task",
+   "description": "The slice requires both forces to be \"vectorized within each agent's neighborhood \u2014 no nested Python loops\" (slice lines 395-396). No task states this. Task 4.1 gives the formula as `sum(velocity[i] * leadership[i]) / sum(leadership)`, which a junior implementer could reasonably write as an inner loop over neighbors.\n\nAdd the constraint to 4.1 with the intended array form, such as `(state.velocities[neighbors] * weights[:, np.newaxis]).sum(axis=0) / weights.sum()`. This matches the style in `src/migratory/engine/flocking.py:114-125`.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:110-122"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The \"80 tests\" baseline is wrong for the suite the plan runs",
+   "description": "Line 7 says \"80 tests passing\" and Task 6.1 expects \"existing 80 + new herding tests\". The `tests/` directory contains 229 `def test_` functions across 14 files. Eighty matches only the engine and spatial files: flocking 23, state 16, forces 11, profile 8, tick 8, spatial 8 and integration 6. The other 149 cover the server package, which is the code the plan overlooks.\n\nAn implementer comparing against 80 cannot use the count to detect missing or failing tests. Correct both lines, or replace the number with \"all existing tests\".",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:173"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Commit steps are checkbox tasks, and Section 6 repeats earlier work",
+   "description": "Commits at 1.3, 2.3, 3.3, 4.3, 5.4 and 6.3 are numbered checkbox tasks instead of plain `**Commit**:` marker lines. Their placement after tested work is sound, but the format adds six tasks with no deliverable.\n\n- **Task 6.2** repeats the protocol checks already made in 3.1, 3.2, 4.1 and 4.2. Cut it.\n- **Task 6.3** commits `docs: complete slice 102`, but no task changes any documentation. After 5.4 there may be nothing to commit. Cut it, or name the document updates it is meant to capture.\n\nConvert the remaining commit tasks to marker lines and reduce Section 6 to the single full-suite run in 6.1.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:169-182"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "`neighbor_lists` indexing under `active_indices` is not mentioned",
+   "description": "`tick()` builds `neighbor_lists` with one entry per active agent, so forces must index it by position in `active_indices`, not by agent index. Task 4.1 does not say this. The planned isolation test would miss the mistake if it activates only agent 0, as the flocking tests do. Point 4.1 at the `enumerate(eval_indices)` pattern, and have the 4.2 isolation test activate a non-zero agent.",
+   "location": "src/migratory/engine/flocking.py:114-115"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "The missing-field test needs to isolate the new fields",
+   "description": "The file already has `test_missing_new_field_raises_type_error`, which omits everything except `max_speed` and `query_radius`. It would pass whether or not the herding fields exist. Task 2.2 should say that the new test supplies all other fields and omits only `leadership_weight` or `momentum_weight`.",
+   "location": "tests/test_profile.py:47-49"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Task 5.1 asks for confirmation without an assertion",
+   "description": "The step \"Set some agents to high leadership with a specific heading to confirm forces interact correctly\" names no observable result. The smoke test needs only to run without error, since 5.2 covers directional behavior. Drop the step or give it a concrete assertion.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:141-145"
+  }
+ ]
+}

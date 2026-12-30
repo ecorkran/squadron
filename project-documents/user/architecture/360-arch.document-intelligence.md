@@ -3,8 +3,8 @@ docType: architecture
 project: squadron
 initiative: 360
 dateCreated: 20260817
-dateUpdated: 20260822
-status: not_started
+dateUpdated: 20261224
+status: in_progress
 archIndex: 360
 component: document-intelligence
 ---

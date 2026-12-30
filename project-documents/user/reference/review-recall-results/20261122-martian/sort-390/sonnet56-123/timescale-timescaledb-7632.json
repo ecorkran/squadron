@@ -1,0 +1,36 @@
+{
+ "case": "timescale-timescaledb-7632",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "With `segmentby` empty and a multi-column `orderby`, inserting a row inside a batch's first-column range but outside a later column's range, then recompressing (manually or by policy), writes an overlapping batch, because `match_tuple_batch` tests each column separately. The unordered flag is cleared and sort pushdown relies on batch min/max, so `ORDER BY` on those columns can return wrong results; the old full recompression avoided this."
+  ],
+  "1": [
+   "SKIP",
+   "The loose match is real, but it only matters if someone hand-creates an index with exactly `2 * num_orderby` keys on an internal compressed chunk, and it is picked ahead of the earlier-created default index. That trigger is far-fetched."
+  ],
+  "2": [
+   "FIX",
+   "Every segmentwise recompression, including chunks with `segmentby`, logs \"using non-segmentby index\", at INFO when `debug_compression_path_info` is on and at DEBUG1 otherwise. The message is misleading; make it conditional on `num_segmentby == 0` or reword it."
+  ],
+  "3": [
+   "SKIP",
+   "This is a test coverage gap with no behavior effect of its own; the concrete defect it might have caught is covered by F1."
+  ],
+  "4": [
+   "SKIP",
+   "The test comments at lines 203-206 and 241 are now stale, but this affects only comments."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.40971690000000005,
+ "raw_output": "F1: BLOCK \u2014 With `segmentby` empty and a multi-column `orderby`, inserting a row inside a batch's first-column range but outside a later column's range, then recompressing (manually or by policy), writes an overlapping batch, because `match_tuple_batch` tests each column separately. The unordered flag is cleared and sort pushdown relies on batch min/max, so `ORDER BY` on those columns can return wrong results; the old full recompression avoided this.\nF2: SKIP \u2014 The loose match is real, but it only matters if someone hand-creates an index with exactly `2 * num_orderby` keys on an internal compressed chunk, and it is picked ahead of the earlier-created default index. That trigger is far-fetched.\nF3: FIX \u2014 Every segmentwise recompression, including chunks with `segmentby`, logs \"using non-segmentby index\", at INFO when `debug_compression_path_info` is on and at DEBUG1 otherwise. The message is misleading; make it conditional on `num_segmentby == 0` or reword it.\nF4: SKIP \u2014 This is a test coverage gap with no behavior effect of its own; the concrete defect it might have caught is covered by F1.\nF5: SKIP \u2014 The test comments at lines 203-206 and 241 are now stale, but this affects only comments."
+}

@@ -1,0 +1,45 @@
+{
+ "case": "cal.com-ca22532",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Prisma does not fill `@updatedAt` for an empty `data` object (from engine behaviour as I know it; no Prisma install here to confirm), so the `updateMany` after each cache refresh in `CalendarService.ts:1024` does not move the timestamp its comment promises. Nothing I found reads that column (the UI uses `CalendarCache.updatedAt`), so either pass an explicit timestamp or remove the call."
+  ],
+  "1": [
+   "FIX",
+   "`EventAdvancedTab.tsx:372` passes no `onChanged`, so after deleting a Google cache from event type settings the old \"Last updated\" value and delete action stay on screen despite the success toast. The delete mutation needs to invalidate `connectedCalendars` itself."
+  ],
+  "2": [
+   "SKIP",
+   "The handler does bypass the `calendar-cache` flag, but with the flag off this only shows and lets users delete cache rows that really exist, left over from when it was on. The rest is code structure."
+  ],
+  "3": [
+   "FIX",
+   "A missing or unowned credential (a stale tab or crafted request) is reported as `INTERNAL_SERVER_ERROR`, which shows up in monitoring as a server fault. Access is still correctly refused."
+  ],
+  "4": [
+   "SKIP",
+   "Missing tests only, with no behaviour effect."
+  ],
+  "5": [
+   "FIX",
+   "Non-US users who have a Google calendar cache see a US month/day date under a translated label and can misread it. Format with the user's locale."
+  ],
+  "6": [
+   "FIX",
+   "Developer-only script: on Linux `sed -i ''` fails when `GOOGLE_WEBHOOK_URL` already exists but success is still printed, and running it from the repo root writes a `.env` outside the repo."
+  ]
+ },
+ "cost_usd": 0.14853100000000002,
+ "raw_output": "F1: FIX \u2014 Prisma does not fill `@updatedAt` for an empty `data` object (from engine behaviour as I know it; no Prisma install here to confirm), so the `updateMany` after each cache refresh in `CalendarService.ts:1024` does not move the timestamp its comment promises. Nothing I found reads that column (the UI uses `CalendarCache.updatedAt`), so either pass an explicit timestamp or remove the call.\nF2: FIX \u2014 `EventAdvancedTab.tsx:372` passes no `onChanged`, so after deleting a Google cache from event type settings the old \"Last updated\" value and delete action stay on screen despite the success toast. The delete mutation needs to invalidate `connectedCalendars` itself.\nF3: SKIP \u2014 The handler does bypass the `calendar-cache` flag, but with the flag off this only shows and lets users delete cache rows that really exist, left over from when it was on. The rest is code structure.\nF4: FIX \u2014 A missing or unowned credential (a stale tab or crafted request) is reported as `INTERNAL_SERVER_ERROR`, which shows up in monitoring as a server fault. Access is still correctly refused.\nF5: SKIP \u2014 Missing tests only, with no behaviour effect.\nF6: FIX \u2014 Non-US users who have a Google calendar cache see a US month/day date under a translated label and can misread it. Format with the user's locale.\nF7: FIX \u2014 Developer-only script: on Linux `sed -i ''` fails when `GOOGLE_WEBHOOK_URL` already exists but success is still printed, and running it from the repo root writes a `.env` outside the repo."
+}

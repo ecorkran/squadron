@@ -1,0 +1,143 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`MetricAlertDetectorHandler` cannot be instantiated",
+      "description": "`MetricAlertDetectorHandler` now subclasses `StatefulDetectorHandler` with only `pass`. It implements none of the four abstract members:\n- `counter_names`\n- `get_dedupe_value`\n- `get_group_key_values`\n- `build_occurrence_and_event_data`\n\n`MetricAlertFire` registers this class as its `detector_handler` (`src/sentry/incidents/grouptype.py:27`). `import_grouptype()` loads that module at startup.\n\nFor any detector of type `metric_alert_fire`, `Detector.detector_handler` reaches `group_type.detector_handler(self)` (`src/sentry/workflow_engine/models/detector.py:86`) and raises `TypeError: Can't instantiate abstract class`. `process_detectors` doesn't catch it (`src/sentry/workflow_engine/processors/detector.py:53`), so one such detector also stops every detector after it in the list. The old stub returned `[]` safely.\n\nI found no production caller of `process_detectors` and no code that creates this detector type, so the crash is latent for now. No test instantiates this handler.\n\nEither keep it as a plain `DetectorHandler` whose `evaluate` returns `{}` until it is implemented, or implement all four members and add a test that constructs it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/incidents/grouptype.py:11-12",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "New tests do not verify what goes into the occurrence",
+      "description": "`IssueOccurrence.__eq__` compares only `id` (`src/sentry/issues/issue_occurrence.py:181-184`), and the mock builder hardcodes that `id`. Every mock occurrence therefore equals every other one, whatever its fingerprint, group key or priority. This affects the result assertions and the Kafka call assertions.\n\n- **Wrong fingerprint passes:** `test_detector.py:536-545` expects an occurrence built for `\"val1\"`, while the group under evaluation is `\"group_key\"`. The test still passes.\n- **Groups are indistinguishable:** in `test_detector.py:206-222`, the two `event_data` dicts are also identical under frozen time. The assertion cannot tell `group_1` from `group_2`.\n- **`value` is never checked:** the mock ignores it, so expectations pass `6` where the real input differs. This happens at `test_detector.py:191` (10), `:490` (100), `:510` (8) and `:537` (10).\n\nPut `value` into `evidence_data` and compare occurrences field by field, for example with `dataclasses.asdict` or an `__eq__` patch like `status_change_comparator`. Then correct the expected values and group keys.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/workflow_engine/processors/test_detector.py:251-266",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Docstring and TODO no longer match the code",
+      "description": "- The `StatefulDetectorHandler.evaluate` docstring still says it returns a list of `DetectorEvaluationResult`. It now returns a dict keyed by group key.\n- The TODO at `src/sentry/incidents/grouptype.py:10` says the handler \"will be a stateful detector when we build that abstraction\". The class now subclasses it.\n- The new abstract hook `build_occurrence_and_event_data` (`processors/detector.py:167`) has no docstring. Implementers need to know that it is called only for non-OK status changes, and what `event_data` must contain.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/workflow_engine/processors/detector.py:230",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`MetricAlertDetectorHandler` cannot be instantiated",
+      "location": "src/sentry/incidents/grouptype.py:11-12",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "New tests do not verify what goes into the occurrence",
+      "location": "tests/sentry/workflow_engine/processors/test_detector.py:251-266",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Docstring and TODO no longer match the code",
+      "location": "src/sentry/workflow_engine/processors/detector.py:230",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168",
+    "diff": "feafc4b297275021a56ba865840b8849899b3f3e...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:12:44.521282",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 14,
+  "injected": [],
+  "files_read": [
+    "src/sentry/workflow_engine/processors/detector.py",
+    "src/sentry/incidents/grouptype.py",
+    "src/sentry/workflow_engine/models/detector.py",
+    "tests/sentry/workflow_engine/processors/test_detector.py",
+    "src/sentry/issues/grouptype.py",
+    "src/sentry/workflow_engine/types.py"
+  ],
+  "searches": [
+    "grep process_detectors|DetectorHandler|detector_handler|\\.evaluate\\(data_packet|MetricAlertDetectorHandler|process_data_packets? in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168",
+    "grep class IssueOccurrence|__eq__|__hash__|@dataclass|def __post_init__ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src/sentry/issues/issue_occurrence.py",
+    "grep MetricAlertFire|metric_alert_fire|incidents\\.grouptype|incidents import grouptype in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168",
+    "grep def evaluate_value in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src/sentry/workflow_engine/models/data_condition.py",
+    "grep import_submodules|autodiscover.*grouptype|\\.grouptype\"|import_module.*grouptype|from \\.grouptype|from \\. import .*grouptype in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src/sentry",
+    "grep def get_group_conditions|def create_detector\\b|def create_detector\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src/sentry/testutils",
+    "grep import_grouptype|\"sentry\\.incidents|'sentry\\.incidents in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src/sentry"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 29492,
+  "diff_chars_injected": 29492,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 3,
+    "in_fences": 0,
+    "in_section": 3,
+    "surviving": 3
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 15,
+  "prompt_tokens": 211988,
+  "cached_tokens": 166959,
+  "cache_write_tokens": 45019,
+  "completion_tokens": 6965,
+  "reasoning_tokens": null,
+  "duration_seconds": 45.24806729191914,
+  "cost_usd": 0.2676644,
+  "cost_basis": "provider"
+}

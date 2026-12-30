@@ -1,0 +1,261 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Substring matching turns on upsampling for negated or unrelated queries",
+      "description": "`_is_error_focused_query` only checks whether `\"event.type:error\"` appears anywhere in the lowercased query. That means `!event.type:error` matches, even though it means \"everything except errors\" and so mostly selects transactions. So does `event.type:error OR event.type:transaction`. Under the discover dataset, `count()` is then replaced with `toInt64(sum(sample_weight))` on rows where `sample_weight` doesn't apply. The result is a wrong count, or possibly a Snuba error if the column can't be read there. The docstring says this check errs \"on the side of caution\", but it doesn't. Parse the query with the existing search grammar (`sentry.api.event_search.parse_search_query`). Then only return True for a positive, non-negated `event.type:error` filter at the top level, AND-ed with the rest. Add a test for `!event.type:error`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/api/helpers/error_upsampling.py:128-140",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The eligibility check looks at the outer `dataset` and `request.GET`, not the dataset and query actually run",
+      "description": "`_get_event_stats` receives `scoped_dataset` and `query` as arguments. However, `is_errors_query_for_error_upsampled_projects` is passed the outer `dataset` from the closure, and it reads `request.GET[\"query\"]`. In the dashboard split path (lines 359-379), `_get_event_stats` is called with `split_dataset = discover` and `split_query = \"({query}) AND !event.type:transaction\"`. The check still sees the original `dataset` (e.g. `metrics_enhanced_performance`) and the raw query string. So the decision can disagree with the query that actually executes. Pass `scoped_dataset` and `query` into the helper instead of `dataset` and `request`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:220-222",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The eligibility cache is never invalidated, and a docstring contradicts it",
+      "description": "- **Never invalidated:** nothing in `src/` calls `invalidate_upsampling_cache` (lines 67-74). It's dead code, and allowlist changes take up to 60s to show up, which the docstring's \"should be called when the allowlist changes\" doesn't reflect. In any case, nobody could call it usefully: it needs the exact project-id set that a past query used.\n- **Contradicting docstring:** `_are_all_projects_error_upsampled` says it \"reads the allowlist configuration fresh each time\u2026 intentional to ensure we always have the latest configuration state\". But its only caller wraps it in that 60s cache.\n- **Weak justification:** the stated reason (\"expensive repeated option lookups\") doesn't hold up. `options.get` already uses an in-process local cache (`src/sentry/options/store.py:152`). Each request now adds a round trip to the shared cache, plus a write on every miss, just to save a cheap in-process list lookup.\n- **Wasted work:** the cache is checked even for spans, logs and metrics datasets, which can never be upsampled.\n\nRecommend dropping the cache and the invalidation helper, and checking the cheap dataset condition first.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/api/helpers/error_upsampling.py:27-40",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The test factory copies production ingestion logic, so the endpoint tests don't exercise the real path",
+      "description": "Production already sets `sample_rate` from `contexts.error_sampling.client_sample_rate` in `_derive_client_error_sampling_rate` (`src/sentry/event_manager.py:774-798`). It does so only for allowlisted projects, only for values in (0, 1], and catches specific exceptions. `_set_sample_rate_from_error_sampling` does this for every `store_event` in the whole test suite, ignores the allowlist and the range check, and wraps everything in `except Exception: pass`. Its `if client_sample_rate:` check also silently skips a value of `0`.\n\nThe new endpoint tests only patch `options` in the helper module, never in `event_manager`. So under real ingestion, those events would never get a `sample_rate`, and the expected `count == 10` comes from this shortcut. Instead, enable the option for real (e.g. `with self.options({\"issues.client_error_sampling.project_allowlist\": [...]})`) and remove the factory hook.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "src/sentry/testutils/factories.py:344-357",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`upsampled_count` is a public function with the wrong result type",
+      "description": "The new `SnQLFunction` isn't marked `private=True`, unlike the nearby internal helpers such as `column_hash` and `examples`. Any user can now request `upsampled_count()` in Discover, including against transaction rows where `sample_weight` doesn't apply. Also, the expression is wrapped in `toInt64` (same as `count()`), but it declares `default_result_type=\"number\"` rather than `\"integer\"`. That changes the `meta` field types returned to clients when the swap happens. Mark it private and use `\"integer\"`.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/sentry/search/events/datasets/discover.py:1041-1052",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The column swap is duplicated, the comments are misleading, and lines have trailing whitespace",
+      "description": "- **Duplicated:** `transform_query_columns_for_error_upsampling` is called in three branches. It could just be computed once: `final_columns = transform(...) if should_upsample else query_columns`.\n- **Redundant variable:** `upsampling_enabled = should_upsample` adds nothing.\n- **Dead branch:** the swap in the RPC branches can never apply, because `_should_apply_sample_weight_transform` returns False for `spans_rpc` and `ourlogs`.\n- **Misleading comments:** \"performance optimization\", \"late transformation ensures we use the most current schema assumptions\" and \"better query optimization and caching\" don't describe what the code does.\n- **Trailing whitespace:** lines 223, 234 and 278 contain only whitespace, as do several docstring lines in `error_upsampling.py` (e.g. lines 22, 28, 34, 51). This will fail `flake8` W293 / `black`.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:218-296",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Missing tests for caching, top-events, negated queries and the split path",
+      "description": "The unit tests cover the private helpers, but not the public `is_errors_query_for_error_upsampled_projects`, which is where the caching happens. The endpoint tests only cover plain timeseries. There's no `topEvents` case, where `selected_columns` and `orderby` still use raw `count()` while the timeseries uses the upsampled count. The negated-query and dashboard-split cases above are also untested.\n\nSmaller issues:\n- `setUp` uses `Organization.objects.create(...)` rather than the project's `self.create_organization` factory.\n- In the endpoint test, `setUp` (lines 3559-3566) logs in as `self.user` and then reassigns `self.user = self.create_user()`, which is confusing to read.\n- The comments `# First bucket has 1 event` next to `== 10` should say that the event is upsampled.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/api/helpers/test_error_upsampling.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unused parameter and possible undercount when `sample_weight` is null",
+      "description": "- **Unused parameter:** `organization` is never used in `_are_all_projects_error_upsampled`.\n- **Possible undercount:** the docstrings say no null handling is needed because \"the schema ensures sample_weight exists\". But `sum()` skips nulls, so any allowlisted-project event without a weight (e.g. ingested before the project joined the allowlist) would count as 0, not 1. I couldn't check the Snuba schema from this repo. If the column can be null, use `sum(ifNull(sample_weight, 1))`.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/api/helpers/error_upsampling.py:43-64",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Error message fix",
+      "description": "Correcting \"If topEvents needs to be at least 1\" to \"topEvents needs to be at least 1\" is a good grammar fix with no effect on behavior.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:124",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Substring matching turns on upsampling for negated or unrelated queries",
+      "location": "src/sentry/api/helpers/error_upsampling.py:128-140",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The eligibility check looks at the outer `dataset` and `request.GET`, not the dataset and query actually run",
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:220-222",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "The eligibility cache is never invalidated, and a docstring contradicts it",
+      "location": "src/sentry/api/helpers/error_upsampling.py:27-40",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "The test factory copies production ingestion logic, so the endpoint tests don't exercise the real path",
+      "location": "src/sentry/testutils/factories.py:344-357",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`upsampled_count` is a public function with the wrong result type",
+      "location": "src/sentry/search/events/datasets/discover.py:1041-1052",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "The column swap is duplicated, the comments are misleading, and lines have trailing whitespace",
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:218-296",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Missing tests for caching, top-events, negated queries and the split path",
+      "location": "tests/sentry/api/helpers/test_error_upsampling.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Unused parameter and possible undercount when `sample_weight` is null",
+      "location": "src/sentry/api/helpers/error_upsampling.py:43-64",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Error message fix",
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:124",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3",
+    "diff": "bbe88c499d80cc3c156deba50a92dfa4d23f4c2e...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:19:51.864112",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 12,
+  "injected": [],
+  "files_read": [
+    "src/sentry/api/endpoints/organization_events_stats.py",
+    "src/sentry/search/events/datasets/discover.py",
+    "src/sentry/event_manager.py",
+    "src/sentry/testutils/factories.py",
+    "tests/snuba/api/endpoints/test_organization_events_stats.py"
+  ],
+  "searches": [
+    "grep invalidate_upsampling_cache|upsampled_count|error_upsampling in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3/src",
+    "grep ALIAS_PATTERN|ALIAS_REGEX|\\\\s\\+as\\\\s|\" as \" in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events",
+    "grep class .*DatasetConfig|function_converter in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events/datasets/discover.py",
+    "grep DiscoverDatasetConfig|ErrorsQueryBuilder|config_class in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events/builder/errors.py",
+    "grep def get_cache|local_cache|cache_ttl in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3/src/sentry/options/store.py",
+    "grep client_error_sampling in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3/src",
+    "list_files src/sentry/utils/cache.py in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 24916,
+  "diff_chars_injected": 24916,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 13,
+  "prompt_tokens": 169676,
+  "cached_tokens": 146589,
+  "cache_write_tokens": 23073,
+  "completion_tokens": 8418,
+  "reasoning_tokens": null,
+  "duration_seconds": 88.18297062499914,
+  "cost_usd": 0.3833904,
+  "cost_basis": "provider"
+}

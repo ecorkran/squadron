@@ -1,0 +1,616 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Arch (pre-slice-plan) gate cannot fire in Phase 2 or Phase 3",
+      "description": "`getNext()` calls `detectFirstRunContext` at :113-121, before the arch branch at :124. When `fileArch` exists and there is no slice plan, that function returns early in exactly the phases where the arch review is owed:\n- Phase 2 returns \"Advance to Phase 3\" (:413-420).\n- Phase 3 returns \"Create the slice plan document\" (:424-441).\n\nThe only other exit is `archFileExists && slicePlan !== null` (:330), which is false here. So with gating on, a Phase 2 or Phase 3 project never reaches a gate for the `arch` boundary.\n\nThe design places the arch gate only \"in the no-active-slice / pre-slice-plan path\" (line 57) and \"at the points in the cascade where they occur\" (line 35). Neither puts it ahead of :113. Success criteria at lines 306 and 308 cannot be met as written.\n\nFix: state that with gating on, the arch gate runs before `detectFirstRunContext` whenever `fileArch` exists and no slice plan exists. Add a Test Cases line: \"Phase 2, arch present, no plan, no arch review \u2192 pending-review (arch), not 'Advance to Phase 3'.\"",
+      "file_ref": null,
+      "category": "boundary-placement",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/WorkflowNavigator.ts:413-420",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Arch gate has no lookup index, no status carrier, and no `enrich` path",
+      "description": "Three things the arch branch needs are undefined:\n- **Index.** The index for `detectDocuments(projectPath, index, 'arch')` (lines 57, 137, 218) is never stated. There is no active slice here. The natural source is `extractSliceIndex(project.fileArch)` (WorkflowNavigator.ts:21-25), and the design should say so.\n- **Status carrier.** `SliceStatus` requires a slice. With no slice set, `deriveSliceStatus` returns `{ name: '', index: null, status: 'no-active-slice' }` (WorkflowNavigator.ts:453-455). Line 222 says every new status flows through `getStatus()`, but nothing says where a project-level `pending-review` for arch lives (a null-index `activeSlice`, or a new `WorkflowStatus` field).\n- **`enrich`.** `enrich()` is declared at WorkflowNavigator.ts:202, after the no-active-slice branch has returned. Line 278 says to reuse it \"exactly as siblings do,\" but the no-active-slice siblings do not use it.\n\nFix: specify the lookup index, the status carrier, and whether `enrich` is hoisted.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:57",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tasks boundary fires through all of implementation; enabling gating mid-slice blocks in-flight work",
+      "description": "The table row at line 25 and the boundary name say \"before implementation.\" The signal at line 138 is \"task file exists, not complete.\" That is exactly the `in-implementation` status, which covers any slice with at least one checked box (WorkflowNavigator.ts:492-496; taskFileParser.ts:52-61). The `tasks` gate therefore fires at every point of implementation.\n\nConsequences in normal use:\n1. A user who turns gating on mid-implementation, with no `tasks` review, sees the active slice flip to `pending-review`. \"Continue implementation\" is replaced by a review request.\n2. A task file that fails to parse is reported as `needs-tasks` (WorkflowNavigator.ts:480-484 treats a null parse as needs-tasks). The `slice` gate then fires even though line 137's signal says \"no task file.\"\n\nFix: define the predicates explicitly. Tasks gate: task file present and zero items checked. Slice gate: `docs.taskFile === null`, not the `needs-tasks` status. Add Test Cases lines for gating on with one box checked and no tasks review, and for an unparseable task file.",
+      "file_ref": null,
+      "category": "boundary-signal",
+      "raw_category": null,
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:138",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Config contract is async, and the design contradicts itself about who reads config",
+      "description": "`ConfigManager.get` is `async get(key): Promise<ConfigResult>` and returns a wrapper whose value sits in `.value` (ConfigManager.ts:7-12, 91). Existing code already reads it that way (workflowTools.ts:262-264).\n\nThe design says different things in different places:\n- Line 109: the navigator calls `this.config?.get(...)` and passes raw values to `reviewGate`.\n- Lines 172 and 178: `reviewGate` holds \"a config-resolution helper over ConfigManager\" and \"one thin config reader.\"\n- Line 191: `resolveGateConfig(config): ResolvedGate | null`, which is synchronous.\n- `ResolvedGate` is never defined.\n\nTD-1 (lines 176-178) calls these functions \"pure, side-effect-free,\" which a ConfigManager reader is not. Slice 242 and the explicit-return-type requirement (line 319) depend on this.\n\nFix: choose one owner. The navigator should read config and pass plain values such as `{enabled, threshold, unknownAs, perGate}`, which keeps `reviewGate` free of I/O and lets 242 import only pure functions. Define the `ResolvedGate` type.",
+      "file_ref": null,
+      "category": "contract",
+      "raw_category": null,
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:109",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A damaged config file breaks the gating-off path and silently misreports the active slice",
+      "description": "`readToml` rethrows any error that is not ENOENT (ConfigManager.ts:21-31). A TOML syntax error in `.context-forge.toml` or the user `config.toml` therefore makes `get` reject.\n\nThe gate must read `review_enabled` before it knows gating is off. Line 149 places that read inside `deriveSliceStatus`, and line 391 says the gate must not look for artifacts when off. `deriveSliceStatus` wraps everything in a try and returns `base` with status `no-active-slice` on any error (WorkflowNavigator.ts:465-498).\n\nWith gating off, a damaged config therefore makes `cf status` and `cf next` report \"no active slice\" for a project that has one. That breaks the \"byte-for-byte identical\" guarantee (lines 32, 305) and the \"structural\" claim (line 391). `workflowTools.ts:260-270` already handles config failure by defaulting to off.\n\nFix: read the gating config outside the try. On a read failure, treat gating as off and add a warning. Add a Test Cases line: \"malformed `.context-forge.toml`, gating off \u2192 output identical to pre-241.\"",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/WorkflowNavigator.ts:497-498",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Walkthrough step 2 does not run as written: `config set --project` writes to a relative directory",
+      "description": "Line 332 runs `cf config set workflow.review_enabled true --project <scratch>`. The `--project` option is documented as \"Project ID or name\" (options.ts:10). `config set` passes the raw value to `new ConfigManager(opts.project)` (config.ts:59). `set` then writes `join(value, '.context-forge.toml')` after a `mkdir -p` of that directory (ConfigManager.ts:33-36, 147-154).\n\nWith a registered project ID, this creates `./<id>/.context-forge.toml` under the current directory. `cf next` and `cf status` read the project's real `projectPath/.context-forge.toml`, so gating stays off. Every later step (lines 336-366) then produces gating-off output with no error.\n\nFix: pass the project's absolute `projectPath` to `--project` in the walkthrough, and state which project each `cf next` or `cf status` selects with `-p`.",
+      "file_ref": null,
+      "category": "operator-walk",
+      "raw_category": null,
+      "location": "packages/cli/src/commands/config.ts:59",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The recommendation strings runners route on are not fixed, and they do not match the walkthrough",
+      "description": "Line 286 calls `review` / `blocked` \"the stable strings runners route on.\" TD-7 (lines 257-265) gives sentences instead, and line 268 says \"Exact strings finalized in implementation.\" `NextAction` has no enum field (types.ts:281-290), so routing is by string.\n\nTD-7 defines only one text each for `pending-review` and `review-failed`. \"Review required before advancing\" (line 258) is wrong for the arch, slice, and tasks boundaries, which are not \"before advancing.\" Walkthrough step 6 (line 360) expects yet another string: \"Review required \u2014 looks for a 'slice' review.\"\n\nFix: fix one recommendation string per boundary now, with a shared prefix such as `Review required:` and `Blocked:` that runners can match. Put the exact strings in the design and in Test Cases, not in implementation.",
+      "file_ref": null,
+      "category": "contract",
+      "raw_category": null,
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:286",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A re-review named earlier than the failing one is ignored, and the rationale does not say which file was read",
+      "description": "`detectDocuments` selects the lexicographically last matching file (documentDetector.ts:91-96). Walkthrough step 5 depends on naming the fix `second` after `first` (line 352). A re-review whose name sorts below the existing FAIL is silently ignored. The gate stays `review-failed`, and the rationale (line 264) names only the verdict and threshold. The user cannot see which file was read.\n\nThis is the normal re-review path. Fix: put the resolved review path in the `pending-review` and `review-failed` rationale. Add a Test Cases line: an earlier-named PASS and a later-named FAIL yield `review-failed` citing the later file.",
+      "file_ref": null,
+      "category": "usability",
+      "raw_category": null,
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:262-266",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The `verdict` grammar and its producer are a hidden dependency",
+      "description": "`normalizeVerdict` is an exact match after uppercasing (line 189). The design never names the producer or the token grammar. Nothing in `packages/*/src` writes `verdict:`. The only mentions are ConfigKeys descriptions. The initiative guide places the frontmatter contract with Squadron slice 300 (`project-documents/user/project-guides/001-initiative-plan.context-forge.md:41`).\n\nIf a producer writes `verdict: PASS \u2014 minor notes` or `**PASS**`, the artifact normalizes to UNKNOWN and blocks under the default `review_unknown_as = fail`.\n\nThe exit path is also undefined. `pending-review` has no `suggestedCommand` (lines 258-261), and `cf build` has no review phase (`build.ts:112` only overrides the development phase). A solo user can clear the gate only by hand-writing a file.\n\nFix: state the accepted grammar (key name, exact tokens, whether trailing text is tolerated) and cite the Squadron contract. Add a Test Cases line for trailing text. Have the `pending-review` rationale name the expected file (`NNN-review.<type>.*.md`) and the frontmatter key.",
+      "file_ref": null,
+      "category": "hidden-dependency",
+      "raw_category": null,
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:189",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`review_type` config descriptions still say the keys work after 241",
+      "description": "After 241 the `review_type` keys are inert (line 228). Their shipped descriptions say \"review type required before advancing past this slice (... gate logic added in slice 241).\" The same pattern appears at ConfigKeys.ts:68-73, 81-86, and 94-99. Line 64 excludes description changes beyond what 240 shipped. As written, `cf config list` will tell users that a key does something it does not.\n\nFix: 241 rewrites those four descriptions to say the key is inert and that review type is derived from lifecycle position. The existing ConfigManager test (ConfigManager.test.ts:347-358) checks only key presence, so it still passes.",
+      "file_ref": null,
+      "category": "config-contract",
+      "raw_category": null,
+      "location": "packages/core/src/config/ConfigKeys.ts:55-60",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Overweight design: restated sections, and one mechanism the plan does not require",
+      "description": "Cuts, in order of size:\n1. The boundary-to-review mapping appears in five places: the Overview table (lines 21-26), the position-derived section (114-128), the boundary table (132-139), the data-flow prose (168), and TD-4/TD-5 (224-235). Keep one.\n2. The code-boundary rationale appears at lines 35, 141, and 233-235. Keep TD-5 only.\n3. \"Deferred to Other Slices\" (294-299) repeats \"Explicitly excluded\" (61-66).\n4. \"Patterns and Conventions\" (274-278) and \"Special Considerations\" (391-395) repeat each other: no magic strings, the case boundary, and the structural default each appear in both.\n5. The per-gate threshold override (lines 56, 154, 191, 229-230, 309, 314) is not required. The plan says it \"may still have value; 241's design decides,\" and it is not in the 241 entry. Drop it: keep `review_threshold` global, leave all per-gate keys inert, and remove line 309. This removes a resolution branch and a test family.\n6. `positionToReviewType` is a one-line lookup over `BOUNDARY_REVIEW_TYPE` (lines 120-126, 188). Export the const and test it once.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`enrich()` does not set `slice`",
+      "description": "Line 268 says `slice` and `warnings` are \"populated via the existing enrich() helper.\" `enrich` copies `warnings` and adds a phase-based `suggestedCommand` only. Sibling branches set `slice: project.fileSlice` themselves (lines 217, 228, 242). Correct the sentence.",
+      "file_ref": null,
+      "category": "wrong-claim",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/WorkflowNavigator.ts:202-210",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "\"Exhaustive switches flag the missing cases\" is wrong; there are none",
+      "description": "Line 382 says the compiler will flag cases once the union widens. The navigator uses `if` chains (lines 213-246), and nothing else switches on `SliceStatus`. A missing `review-gate` branch falls through to \"Review project status\" (lines 297-302) with no compile error. Add a test that each new status yields the gate recommendation rather than the fallback.",
+      "file_ref": null,
+      "category": "wrong-claim",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/WorkflowNavigator.ts:213-246",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "New status literals have no constant, against the no-magic-strings rule",
+      "description": "Lines 276 and 394 forbid bare status literals. `STATUS` covers only the four `NormalizedStatus` values (lines 242-247), so `pending-review` and `review-failed` will be bare literals in the new branch. Either add a `SLICE_STATUS` const or state that these two literals are exempt.",
+      "file_ref": null,
+      "category": "conventions",
+      "raw_category": null,
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:394",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The \"~50\" literal-site count is low",
+      "description": "A search for `'complete'|'in-progress'|'not-started'|'deprecated'` in `packages/core/src` matches 62 lines across 8 files. Three of those lines are the `NormalizedStatus` union that stays. Re-count for the slice 910 sizing rather than carrying \"~50\" forward.",
+      "file_ref": null,
+      "category": "wrong-claim",
+      "raw_category": null,
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:239",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The `visualizer` consumer is not in this repo",
+      "description": "No visualizer source exists under `packages/*/src`. Only docs and tests mention one. Name the consumer and what it reads, or drop the claim.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:285",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "MCP `workflow_status` lists the status set in its description",
+      "description": "The description enumerates \"needs-design, needs-tasks, in-implementation, complete.\" The design does not update it, so an MCP client is told the set is closed. Add the two new values in the same file the design already edits.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "packages/mcp-server/src/tools/workflowTools.ts:127-128",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Hand-edited config values are not validated",
+      "description": "`set` validates enums, but `get` returns raw TOML values unchecked (ConfigManager.ts:101-121). `review_threshold = \"strict\"` has no row in the matrix. Add a Test Cases line with the chosen fallback.",
+      "file_ref": null,
+      "category": "edge-case",
+      "raw_category": null,
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:191",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Matrix test list includes rows the function never receives",
+      "description": "`evaluateVerdict` never receives absence. Line 218 says the navigator supplies `pending`, so `absent-artifact` is not a matrix row and belongs at the navigator level. `absent-verdict` and `unparseable-file` both normalize to UNKNOWN before `evaluateVerdict` runs (line 189), so they are one row.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:314",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "An unreadable reviews directory is reported as pending, not as present-but-failing",
+      "description": "`safeReaddir` returns `[]` on any error, so `detectDocuments` returns `review: null` and the gate reports `pending-review`. Line 392 says a present-but-unreadable artifact must never surface as pending. Either document this case as pending, or have the detector distinguish a missing directory from an unreadable one. The case is rare, hence NOTE.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/parsers/documentDetector.ts:22-28",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "\"Consumes: nothing else\" is wrong",
+      "description": "Line 110 relies on worktree-scoped config from slice 180. The design also reads `ConfigManager`, `parseFrontmatter`, and `extractSliceIndex` from earlier slices. List them.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:292",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Detection and parser contracts match the code",
+      "description": "`detectDocuments(projectPath, sliceIndex, reviewType?)` exists, ignores an empty `reviewType`, and returns the lexicographically last match (lines 90-96). `parseFrontmatter` never throws and returns `found: false` on any read or parse error (frontmatterParser.ts:9-48), so line 79 is accurate. The function is `async`, though; the pseudo-code at line 161 omits `await`.",
+      "file_ref": null,
+      "category": "verified",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/parsers/documentDetector.ts:46-100",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Config keys, defaults, and worktree scope match the design",
+      "description": "`review_enabled` is a boolean defaulting to false. `review_threshold` is an enum (`pass`/`concerns`) defaulting to `concerns`. `review_unknown_as` is an enum defaulting to `fail`. Worktree overlay sets `projectPath` to the worktree path (worktree-overlay.ts:9), so `ConfigManager(project.projectPath)` is worktree-scoped on all four surfaces (line 110).",
+      "file_ref": null,
+      "category": "verified",
+      "raw_category": null,
+      "location": "packages/core/src/config/ConfigKeys.ts:36-54",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Call sites, fixtures, and the 240 baseline match the design",
+      "description": "The navigator is constructed at `next.ts:26`, `status.ts:119`, and `workflowTools.ts:154,200`, as line 49 says. The CLI and MCP test mocks already include `ConfigManager`, so injection will not break them. The 240 review fixtures carry no `verdict` (line 317 is accurate). The reserved branch is at WorkflowNavigator.ts:248-249, and the 240 baseline test is at WorkflowNavigator.test.ts:192. `inferredStatus === 'complete'` means all boxes are checked (taskFileParser.ts:52-61), so TD-5 is accurate.",
+      "file_ref": null,
+      "category": "verified",
+      "raw_category": null,
+      "location": "packages/cli/src/commands/next.ts:26",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "boundary-placement",
+      "raw_category": null,
+      "summary": "Arch (pre-slice-plan) gate cannot fire in Phase 2 or Phase 3",
+      "location": "packages/core/src/introspection/WorkflowNavigator.ts:413-420",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "Arch gate has no lookup index, no status carrier, and no `enrich` path",
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:57",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "boundary-signal",
+      "raw_category": null,
+      "summary": "Tasks boundary fires through all of implementation; enabling gating mid-slice blocks in-flight work",
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:138",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "contract",
+      "raw_category": null,
+      "summary": "Config contract is async, and the design contradicts itself about who reads config",
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:109",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "A damaged config file breaks the gating-off path and silently misreports the active slice",
+      "location": "packages/core/src/introspection/WorkflowNavigator.ts:497-498",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "operator-walk",
+      "raw_category": null,
+      "summary": "Walkthrough step 2 does not run as written: `config set --project` writes to a relative directory",
+      "location": "packages/cli/src/commands/config.ts:59",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "contract",
+      "raw_category": null,
+      "summary": "The recommendation strings runners route on are not fixed, and they do not match the walkthrough",
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:286",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "usability",
+      "raw_category": null,
+      "summary": "A re-review named earlier than the failing one is ignored, and the rationale does not say which file was read",
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:262-266",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "hidden-dependency",
+      "raw_category": null,
+      "summary": "The `verdict` grammar and its producer are a hidden dependency",
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:189",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "config-contract",
+      "raw_category": null,
+      "summary": "`review_type` config descriptions still say the keys work after 241",
+      "location": "packages/core/src/config/ConfigKeys.ts:55-60",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "Overweight design: restated sections, and one mechanism the plan does not require",
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "wrong-claim",
+      "raw_category": null,
+      "summary": "`enrich()` does not set `slice`",
+      "location": "packages/core/src/introspection/WorkflowNavigator.ts:202-210",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "wrong-claim",
+      "raw_category": null,
+      "summary": "\"Exhaustive switches flag the missing cases\" is wrong; there are none",
+      "location": "packages/core/src/introspection/WorkflowNavigator.ts:213-246",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "conventions",
+      "raw_category": null,
+      "summary": "New status literals have no constant, against the no-magic-strings rule",
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:394",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "note",
+      "category": "wrong-claim",
+      "raw_category": null,
+      "summary": "The \"~50\" literal-site count is low",
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:239",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "note",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "The `visualizer` consumer is not in this repo",
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:285",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "note",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "MCP `workflow_status` lists the status set in its description",
+      "location": "packages/mcp-server/src/tools/workflowTools.ts:127-128",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "note",
+      "category": "edge-case",
+      "raw_category": null,
+      "summary": "Hand-edited config values are not validated",
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:191",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F019",
+      "severity": "note",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Matrix test list includes rows the function never receives",
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:314",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F020",
+      "severity": "note",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "An unreadable reviews directory is reported as pending, not as present-but-failing",
+      "location": "packages/core/src/introspection/parsers/documentDetector.ts:22-28",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F021",
+      "severity": "note",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "\"Consumes: nothing else\" is wrong",
+      "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:292",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F022",
+      "severity": "pass",
+      "category": "verified",
+      "raw_category": null,
+      "summary": "Detection and parser contracts match the code",
+      "location": "packages/core/src/introspection/parsers/documentDetector.ts:46-100",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F023",
+      "severity": "pass",
+      "category": "verified",
+      "raw_category": null,
+      "summary": "Config keys, defaults, and worktree scope match the design",
+      "location": "packages/core/src/config/ConfigKeys.ts:36-54",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F024",
+      "severity": "pass",
+      "category": "verified",
+      "raw_category": null,
+      "summary": "Call sites, fixtures, and the 240 baseline match the design",
+      "location": "packages/cli/src/commands/next.ts:26",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "slice",
+  "input_files": {
+    "input": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md",
+    "against": "project-documents/user/architecture/240-slices.review-aware-workflow-gating.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice"
+  },
+  "timestamp": "2026-12-22T23:10:31.332777",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 40,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md",
+      "chars": 28505,
+      "sha256": "4365e0a3e6a8fa9ae399a44ce4bb87c463339b1acad0d54086bdcd2a9177d9b0",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/architecture/240-slices.review-aware-workflow-gating.md",
+      "chars": 5619,
+      "sha256": "e16e5e08edac8c690956689e11f015ea6d42a3e7a35efc4a859cc9e42e22276c",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "packages/core/src/introspection/WorkflowNavigator.ts",
+    "packages/core/src/introspection/types.ts",
+    "packages/core/src/introspection/parsers/documentDetector.ts",
+    "packages/core/src/config/ConfigManager.ts",
+    "packages/core/src/introspection/parsers/frontmatterParser.ts",
+    "packages/cli/src/commands/next.ts",
+    "packages/cli/src/commands/status.ts",
+    "packages/mcp-server/src/tools/workflowTools.ts",
+    "packages/core/src/config/configPaths.ts",
+    "packages/cli/tests/commands/next.test.ts",
+    "packages/cli/tests/commands/status.test.ts",
+    "packages/cli/tests/commands/worktree-overlay.test.ts",
+    "packages/mcp-server/tests/workflowTools.test.ts",
+    "packages/core/tests/fixtures/introspection/project/project-documents/user/reviews/100-review.code.second-pass.md",
+    "packages/core/tests/fixtures/introspection/project/project-documents/user/reviews/100-review.arch.only-pass.md",
+    "packages/cli/src/commands/config.ts"
+  ],
+  "searches": [
+    "list_files **/{WorkflowNavigator,types,documentDetector,frontmatterParser,ConfigKeys,ConfigManager,reviewGate}.ts in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice",
+    "grep new WorkflowNavigator\\( in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice",
+    "grep review in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages",
+    "grep review in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages/core/src/config/ConfigKeys.ts",
+    "grep WorkflowNavigator|needs-design|in-implementation|needs-tasks in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages",
+    "grep verdict|review in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages/core/tests",
+    "grep 'complete'|'in-progress'|'not-started'|'deprecated' in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages/core/src",
+    "grep export function applyWorktreeOverlay|projectPath:|resolvedWorktree in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages/core/src",
+    "grep verdict in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice",
+    "grep \\.option\\(['\"]--project|registerConfigCommand|config.*set in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages/cli/src",
+    "grep activeSlice in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages",
+    "grep projectPath|activeSlice|fileSlice in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages/core/src/utils/worktree-overlay.ts",
+    "grep activeSlice in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages/mcp-server/src/tools/worktreeTools.ts",
+    "grep resolveProject\\b|export async function resolveProject|export function resolveProject in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages/core/src",
+    "grep withProjectOption in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages/cli/src/options.ts",
+    "grep \"name\"\\s*:\\s*\"@context-forge/(core|mcp-server|cli)\" in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages",
+    "grep visuali[sz]er in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice",
+    "grep pre-existing|7 (pre-existing )?fail in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/project-documents/user",
+    "grep SliceStatus\\b|Record<.*status|ConfigManager\\)\\.toHaveBeen|WorkflowNavigator\\)\\.toHaveBeen in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages",
+    "grep inferredStatus|completedTasks|totalTasks in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages/core/src/introspection/parsers/taskFileParser.ts",
+    "grep review in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages/core/src",
+    "grep verdict in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/project-documents/user",
+    "grep review in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages/cli/src/commands/build.ts",
+    "grep \\.option\\(['\"]--phase|phase.*choices|'review' in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-241-slice/packages/cli/src"
+  ],
+  "sections_in_document": 34,
+  "sections_not_covered": [
+    "TD-1: `reviewGate.ts` is a standalone pure module",
+    "TD-2: The decision matrix",
+    "TD-3: Gate evaluation lives in status derivation; `getNext` only routes",
+    "TD-4: reviewType is position-derived \u2014 the 240 per-gate `review_type` keys become inert",
+    "TD-5: `code` boundary trigger = checkbox completion (`STATUS.Complete`)",
+    "TD-6: `STATUS` const introduced here; sweep deferred to 910",
+    "TD-7: Recommendation vocabulary \u2014 additive only"
+  ],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 24,
+    "in_fences": 0,
+    "in_section": 24,
+    "surviving": 24
+  },
+  "effort": "xhigh",
+  "profile": "sdk",
+  "turns": 41,
+  "prompt_tokens": 1140042,
+  "cached_tokens": 1002524,
+  "cache_write_tokens": 137492,
+  "completion_tokens": 118377,
+  "reasoning_tokens": null,
+  "duration_seconds": 482.8523646250833,
+  "cost_usd": 0.33702266,
+  "cost_basis": "provider"
+}

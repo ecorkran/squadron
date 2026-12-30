@@ -18,21 +18,29 @@ from pathlib import Path
 
 import pytest
 
+from squadron.pipeline.control_params import RUN_FIRST_HEAD
+from squadron.pipeline.convergence import ComparedReview, NotConvergingPause
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
+from squadron.pipeline.owned_record import RUNNING_STATUS, RunOwner
+from squadron.pipeline.parent_conflict import ParentConflictPause
+from squadron.pipeline.run_claim import RunLiveError
+from squadron.pipeline.run_log import STRAY_LOG_AGE_S, run_log_path
 from squadron.pipeline.state import (
-    RUNNING_STATUS,
     ActiveItem,
     CheckpointState,
     CompactSummary,
     ExecutionMode,
-    RunOwner,
     RunState,
     SchemaVersionError,
     StateManager,
     StepState,
+    check_run_id,
     first_unfinished_step_of,
+    new_run_id,
 )
+from squadron.review.git_utils import checkout_root
+from tests.conftest import run_test_git
 from tests.pipeline.liveness_support import exited_pid
 
 # ---------------------------------------------------------------------------
@@ -230,6 +238,75 @@ class TestInitRun:
         assert state.pipeline == "test-pipeline"
 
 
+class TestNewRunId:
+    def test_two_ids_differ_and_are_valid(self) -> None:
+        first, second = new_run_id("My Pipeline"), new_run_id("My Pipeline")
+
+        assert first != second
+        assert "-my-pipeline-" in first
+        check_run_id(first)
+
+    def test_a_file_that_cannot_be_parsed_is_a_record(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        (tmp_path / "broken.json").write_text("{")
+
+        assert state_manager.has_record("broken")
+        assert not state_manager.has_record("absent")
+
+
+class TestLogPath:
+    """RunState.log_path names a background run's log (slice 482 D9)."""
+
+    def test_it_is_saved_in_the_first_write(
+        self, state_manager: StateManager, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        saved: list[RunState] = []
+        save = state_manager._save
+
+        def record(state: RunState) -> None:
+            saved.append(state.model_copy())
+            save(state)
+
+        monkeypatch.setattr(state_manager, "_save", record)
+        run_id = state_manager.init_run("pipe", {}, owner=RunOwner.current(30), log_path="/runs/x.log")
+
+        assert saved[0].log_path == "/runs/x.log" and saved[0].owner is not None
+        assert state_manager.load(run_id).log_path == "/runs/x.log"
+
+    def test_a_file_without_it_reads_as_none(self, state_manager: StateManager, tmp_path: Path) -> None:
+        path = tmp_path / f"{state_manager.init_run('pipe', {}, log_path='/runs/x.log')}.json"
+        raw = json.loads(path.read_text())
+        del raw["log_path"]
+        path.write_text(json.dumps(raw))
+
+        assert state_manager.load(path.stem).log_path is None
+
+
+class TestWorkingDirectory:
+    """RunState.working_directory records where a run started (#303)."""
+
+    def test_kept_across_a_resume(self, state_manager: StateManager, tmp_path: Path) -> None:
+        run_id = state_manager.init_run("pipe", {}, working_directory=str(tmp_path))
+        state_manager.finalize(
+            run_id,
+            PipelineResult(pipeline_name="pipe", status=ExecutionStatus.PAUSED, step_results=[]),
+        )
+
+        state_manager.claim(run_id, RunOwner.current(30))
+
+        assert state_manager.load(run_id).working_directory == str(tmp_path)
+
+    def test_a_file_without_it_reads_as_none(self, state_manager: StateManager, tmp_path: Path) -> None:
+        run_id = state_manager.init_run("pipe", {}, working_directory=str(tmp_path))
+        path = tmp_path / f"{run_id}.json"
+        raw = json.loads(path.read_text())
+        del raw["working_directory"]
+        path.write_text(json.dumps(raw))
+
+        assert state_manager.load(run_id).working_directory is None
+
+
 class TestPipelinePath:
     """RunState.pipeline_path records a path run's source file (slice 940 D4)."""
 
@@ -358,6 +435,49 @@ class TestStepCallback:
         assert state.checkpoint is not None
         assert state.checkpoint.step == "implement"
         assert state.checkpoint.reason == "on_concerns"
+
+    @pytest.mark.parametrize(
+        ("check", "saved"), [(lambda _: True, True), (lambda _: False, False), (None, False)]
+    )
+    def test_a_pause_saves_whether_it_is_left_to_a_command(
+        self, state_manager: StateManager, check: Callable[[RunState], bool] | None, saved: bool
+    ) -> None:
+        run_id = state_manager.init_run("pipe", {})
+
+        state_manager.observer(run_id, check).step_completed(
+            _make_step_result(status=ExecutionStatus.PAUSED)
+        )
+
+        checkpoint = state_manager.load(run_id).checkpoint
+        assert checkpoint is not None and checkpoint.has_pause_command is saved
+
+    @pytest.mark.parametrize("status", [ExecutionStatus.COMPLETED, ExecutionStatus.FAILED])
+    def test_a_step_that_does_not_pause_is_not_checked(
+        self, state_manager: StateManager, status: ExecutionStatus
+    ) -> None:
+        def check(_state: RunState) -> bool:
+            raise AssertionError("called for a step that did not pause")
+
+        run_id = state_manager.init_run("pipe", {})
+
+        state_manager.record_step_completed(run_id, _make_step_result(status=status), check)
+
+        assert state_manager.load(run_id).checkpoint is None
+
+    def test_a_pause_saved_without_the_flag_reads_as_not_known(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        run_id = state_manager.init_run("pipe", {})
+        state_manager.record_step_completed(
+            run_id, _make_step_result(status=ExecutionStatus.PAUSED), lambda _: True
+        )
+        path = tmp_path / f"{run_id}.json"
+        raw = json.loads(path.read_text())
+        del raw["checkpoint"]["has_pause_command"]
+        path.write_text(json.dumps(raw))
+
+        checkpoint = state_manager.load(run_id).checkpoint
+        assert checkpoint is not None and checkpoint.has_pause_command is None
 
     def test_action_results_stored_as_dicts(self, state_manager: StateManager) -> None:
         run_id = state_manager.init_run("pipe", {})
@@ -896,6 +1016,13 @@ class TestFindMatchingRun:
         assert match is not None
         assert match.params["slice"] == "191"
 
+    def test_ignores_the_first_head_the_run_recorded(self, state_manager: StateManager) -> None:
+        """The run records RUN_FIRST_HEAD itself (slice 429 D4); the caller never types it."""
+        self._create_paused_run(state_manager, "slice", {"slice": "191", RUN_FIRST_HEAD: "abc123"})
+        match = state_manager.find_matching_run("slice", {"slice": "191"}, status="paused")
+        assert match is not None
+        assert match.params[RUN_FIRST_HEAD] == "abc123"
+
     def test_returns_none_when_params_differ(self, state_manager: StateManager) -> None:
         self._create_paused_run(state_manager, "slice", {"slice": "191"})
         match = state_manager.find_matching_run("slice", {"slice": "192"}, status="paused")
@@ -913,6 +1040,46 @@ class TestFindMatchingRun:
         match = state_manager.find_matching_run("pipe", {"s": "1"}, status="paused")
         assert match is not None
         assert match.run_id == rid2
+
+
+class TestFindMatchingRunOfAProject:
+    """``project_root`` limits the search to one checkout (slice 482 D5)."""
+
+    def _paused(self, mgr: StateManager, **recorded: str) -> str:
+        run_id = mgr.init_run("pipe", {}, **recorded)  # type: ignore[arg-type]
+        mgr.finalize(run_id, PipelineResult("pipe", ExecutionStatus.PAUSED, []))
+        time.sleep(0.01)
+        return run_id
+
+    def test_a_newer_match_of_another_project_is_passed_over(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        mine = self._paused(state_manager, project_root=str(tmp_path / "mine"))
+        self._paused(state_manager, project_root=str(tmp_path / "other"))
+
+        match = state_manager.find_matching_run("pipe", {}, project_root=tmp_path / "mine")
+
+        assert match is not None and match.run_id == mine
+
+    def test_a_separate_worktree_is_another_project(
+        self, state_manager: StateManager, temp_git_repo: Path, tmp_path: Path
+    ) -> None:
+        linked = tmp_path / "linked"
+        run_test_git(temp_git_repo, "worktree", "add", "-q", "-b", "other", str(linked))
+        self._paused(state_manager, working_directory=str(linked))
+        root = checkout_root(temp_git_repo)
+        assert root is not None
+
+        assert state_manager.find_matching_run("pipe", {}, project_root=root) is None
+
+    def test_a_run_that_cannot_be_placed_counts(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        run_id = self._paused(state_manager, working_directory=str(tmp_path / "gone"))
+
+        match = state_manager.find_matching_run("pipe", {}, project_root=tmp_path)
+
+        assert match is not None and match.run_id == run_id
 
 
 # ---------------------------------------------------------------------------
@@ -976,6 +1143,56 @@ class TestPrune:
         # newest 3 should remain
         for rid in run_ids[2:]:
             assert state_manager.load(rid) is not None
+
+    def test_the_oldest_runs_log_goes_with_its_record(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        run_ids: list[str] = []
+        for _ in range(11):
+            run_ids.append(self._create_completed_run(state_manager, "pipe"))
+            run_log_path(tmp_path, run_ids[-1]).write_text("output")
+            time.sleep(0.01)
+
+        state_manager.init_run("pipe", {})
+
+        assert not state_manager.has_record(run_ids[0])
+        assert [run_log_path(tmp_path, r).exists() for r in run_ids] == [False] + [True] * 10
+
+    def test_a_log_path_in_the_record_is_never_deleted(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.write_text("mine")
+        run_id = state_manager.init_run("pipe", {}, log_path=str(elsewhere))
+        state_manager.finalize(run_id, PipelineResult("pipe", ExecutionStatus.COMPLETED, []))
+
+        assert state_manager.prune("pipe", keep=0) == 1
+        assert elsewhere.exists()
+
+    def test_a_log_that_cannot_be_deleted_is_a_warning(
+        self, state_manager: StateManager, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        stuck, free = (self._create_completed_run(state_manager, "pipe") for _ in range(2))
+        run_log_path(tmp_path, stuck).mkdir()  # unlink() of a directory is an OSError
+        run_log_path(tmp_path, free).write_text("output")
+
+        assert state_manager.prune("pipe", keep=0) == 2
+
+        assert not run_log_path(tmp_path, free).exists()
+        [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
+        assert stuck in warning.getMessage()
+
+    def test_a_new_run_removes_an_old_log_without_a_record(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        stray = run_log_path(tmp_path, "run-killed-launcher")
+        stray.write_text("output")
+        old = time.time() - 2 * STRAY_LOG_AGE_S
+        os.utime(stray, (old, old))
+
+        state_manager.init_run("pipe", {})
+
+        assert not stray.exists()
 
     def test_paused_run_never_pruned(self, state_manager: StateManager) -> None:
         paused_id = self._create_paused_run(state_manager, "pipe")
@@ -1197,7 +1414,7 @@ def _make_pool_selection() -> object:
 
     return PoolSelection(
         pool_name="review",
-        selected_alias="minimax",
+        selected_alias="minimax31-flash",
         strategy="round-robin",
         step_name="design-0",
         action_type="dispatch",
@@ -1218,7 +1435,7 @@ class TestPoolSelectionLogging:
         assert len(state.pool_selections) == 1
         entry = state.pool_selections[0]
         assert entry["pool_name"] == "review"
-        assert entry["selected_alias"] == "minimax"
+        assert entry["selected_alias"] == "minimax31-flash"
         assert entry["strategy"] == "round-robin"
         assert entry["step_name"] == "design-0"
         assert entry["action_type"] == "dispatch"
@@ -1392,8 +1609,9 @@ class TestOwnershipWrites:
         mgr = StateManager(runs_dir=tmp_path)
         run_id = mgr.init_run("p", {}, owner=RunOwner.current(30))
 
-        with pytest.raises(RuntimeError, match="already running"):
+        with pytest.raises(RunLiveError, match="still running under pid") as refused:
             mgr.claim(run_id, RunOwner.current(30))
+        assert refused.value.owner == mgr.load(run_id).owner
 
     def test_claim_takes_over_an_orphaned_run(self, tmp_path: Path) -> None:
         mgr = StateManager(runs_dir=tmp_path)
@@ -1534,3 +1752,199 @@ class TestScanRuns:
         assert "JSONDecodeError" in by_id["run-junk"].reason
         assert "SchemaVersionError" in by_id["run-old"].reason
         assert all(u.mtime is not None for u in scan.unreadable)
+
+
+# ---------------------------------------------------------------------------
+# Slice 438: the parent-conflict pause record
+# ---------------------------------------------------------------------------
+
+
+def _conflict_pause(step_name: str = "revise-design") -> StepResult:
+    return StepResult(
+        step_name=step_name,
+        step_type="loop",
+        status=ExecutionStatus.PAUSED,
+        action_results=[],
+        iteration=2,
+        parent_conflict=ParentConflictPause(
+            question="Which wins?", review_file="r.md", resume_round=2, verdict="FAIL"
+        ),
+    )
+
+
+def test_a_state_file_without_the_conflict_keys_loads(tmp_path: Path) -> None:
+    stored = {
+        "schema_version": 5,
+        "run_id": "run-old",
+        "pipeline": "p",
+        "params": {},
+        "started_at": "2026-11-01T00:00:00Z",
+        "updated_at": "2026-11-01T00:00:00Z",
+        "status": "paused",
+        "checkpoint": {
+            "reason": "checkpoint",
+            "step": "design",
+            "verdict": "FAIL",
+            "paused_at": "2026-11-01T00:00:00Z",
+        },
+    }
+    (tmp_path / "run-old.json").write_text(json.dumps(stored))
+
+    checkpoint = StateManager(runs_dir=tmp_path).load("run-old").checkpoint
+
+    assert checkpoint is not None
+    assert (checkpoint.question, checkpoint.review_file, checkpoint.resume_round) == (
+        None,
+        None,
+        None,
+    )
+    assert not checkpoint.parent_conflict
+
+
+def test_a_pause_before_a_round_records_the_paused_reviews_verdict(tmp_path: Path) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p", {})
+
+    mgr.record_step_completed(run_id, _conflict_pause())
+
+    checkpoint = mgr.load(run_id).checkpoint
+    assert checkpoint is not None and checkpoint.parent_conflict
+    assert checkpoint.verdict == "FAIL"
+    assert (checkpoint.question, checkpoint.review_file, checkpoint.resume_round) == (
+        "Which wins?",
+        "r.md",
+        2,
+    )
+
+
+def test_paused_on_parent_conflict_names_only_the_paused_step(tmp_path: Path) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p", {})
+    mgr.record_step_completed(run_id, _conflict_pause())
+
+    state = mgr.load(run_id)
+
+    assert state.paused_on_parent_conflict("revise-design")
+    assert not state.paused_on_parent_conflict("revise-tasks")
+
+
+@pytest.mark.parametrize("status", [ExecutionStatus.COMPLETED, ExecutionStatus.FAILED])
+def test_a_newer_record_ends_the_parent_conflict_pause(tmp_path: Path, status: ExecutionStatus) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p", {})
+    mgr.record_step_completed(run_id, _conflict_pause())
+    mgr.record_step_completed(
+        run_id,
+        StepResult(step_name="revise-design", step_type="loop", status=status, action_results=[]),
+    )
+
+    assert not mgr.load(run_id).paused_on_parent_conflict("revise-design")
+
+
+def test_a_later_pause_of_another_kind_ends_the_parent_conflict_pause(tmp_path: Path) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p", {})
+    mgr.record_step_completed(run_id, _conflict_pause())
+    mgr.record_step_completed(
+        run_id,
+        StepResult(
+            step_name="revise-design",
+            step_type="loop",
+            status=ExecutionStatus.PAUSED,
+            action_results=[],
+        ),
+    )
+
+    state = mgr.load(run_id)
+
+    assert not state.paused_on_parent_conflict("revise-design")
+    assert state.checkpoint is not None and state.checkpoint.question is None
+
+
+# ---------------------------------------------------------------------------
+# Slice 952: the not-converging pause record
+# ---------------------------------------------------------------------------
+
+
+def _not_converging() -> NotConvergingPause:
+    counts = {"fail": 2, "concern": 8, "note": 15, "pass": 2}
+    return NotConvergingPause(
+        review_file="reviews/1-review.md",
+        resume_round=2,
+        verdict="FAIL",
+        compared_reviews=(ComparedReview("FAIL", counts), ComparedReview("FAIL", counts)),
+        document_path="docs/design.md",
+        document_lines=450,
+        max_lines=300,
+    )
+
+
+def _not_converging_step(step_name: str = "revise-design") -> StepResult:
+    return StepResult(
+        step_name=step_name,
+        step_type="loop",
+        status=ExecutionStatus.PAUSED,
+        action_results=[],
+        error="loop revise-design is not converging (paused before round 2)",
+        not_converging=_not_converging(),
+    )
+
+
+def test_a_not_converging_record_round_trips(tmp_path: Path) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p4", {})
+    mgr._append_step(run_id, _not_converging_step())  # pyright: ignore[reportPrivateUsage]
+
+    checkpoint = mgr.load(run_id).checkpoint
+
+    assert checkpoint is not None and checkpoint.not_converging
+    assert not checkpoint.parent_conflict and checkpoint.question is None
+    assert checkpoint.not_converging_pause() == _not_converging()
+
+
+def test_a_state_file_without_the_convergence_keys_loads(tmp_path: Path) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p4", {})
+    mgr._append_step(run_id, _conflict_pause())  # pyright: ignore[reportPrivateUsage]
+    path = tmp_path / f"{run_id}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for key in ("compared_reviews", "document_path", "document_lines", "max_lines"):
+        del data["checkpoint"][key]
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    checkpoint = mgr.load(run_id).checkpoint
+
+    assert checkpoint is not None and not checkpoint.not_converging
+    assert checkpoint.not_converging_pause() is None
+
+
+def test_paused_not_converging_names_only_the_paused_step(tmp_path: Path) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p4", {})
+    mgr._append_step(run_id, _not_converging_step())  # pyright: ignore[reportPrivateUsage]
+
+    state = mgr.load(run_id)
+
+    assert state.paused_not_converging("revise-design")
+    assert not state.paused_not_converging("revise-tasks")
+    assert not state.paused_on_parent_conflict("revise-design")
+
+
+@pytest.mark.parametrize("status", [ExecutionStatus.COMPLETED, ExecutionStatus.FAILED])
+def test_a_newer_record_ends_the_not_converging_pause(tmp_path: Path, status: ExecutionStatus) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p4", {})
+    mgr._append_step(run_id, _not_converging_step())  # pyright: ignore[reportPrivateUsage]
+    newer = StepResult(step_name="revise-design", step_type="loop", status=status, action_results=[])
+    mgr._append_step(run_id, newer)  # pyright: ignore[reportPrivateUsage]
+
+    assert not mgr.load(run_id).paused_not_converging("revise-design")
+
+
+def test_a_later_pause_of_another_kind_ends_the_not_converging_pause(tmp_path: Path) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p4", {})
+    mgr._append_step(run_id, _not_converging_step())  # pyright: ignore[reportPrivateUsage]
+    mgr._append_step(run_id, _conflict_pause())  # pyright: ignore[reportPrivateUsage]
+
+    assert not mgr.load(run_id).paused_not_converging("revise-design")

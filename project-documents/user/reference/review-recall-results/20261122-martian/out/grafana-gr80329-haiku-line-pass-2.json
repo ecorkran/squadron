@@ -1,0 +1,191 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Success-path cleanup logs emitted at ERROR level, including full ID lists",
+      "description": "Six debug-style calls were added at `Error` level: lines 534 and 537 (time-based), 554 and 557 (count-based), and 576 and 579 (orphaned tags). They run on every batch, including the final empty batch that ends each loop. So any enabled retention rule emits at least two ERROR lines per cycle even when nothing is deleted. The first call in each pair also dumps the full `ids` slice, up to `[annotations] cleanupjob_batchsize` entries (default 100). The `\"err\", err` field is always nil at those points because the error has already been returned. With the cleanup ticker now at one minute (see the cleanup.go finding), this will flood the error logs. Remove these lines or demote them to `Debug` without the ID list. The three closures are near-identical fetch, log, delete, log sequences with `x, y` names. One helper such as `deleteBatch(ctx, table, cond)` would remove the duplication and give a single place to set the log level.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"Routine cleanup progress is logged at Error level on every batch\" (pkg/services/annotations/annotationsimpl/xorm_store.go#CleanAnnotations)\n\nThe new `r.log.Error(...)` calls in `CleanAnnotations` and `CleanOrphanedAnnotationTags` log normal progress (\"Annotations to clean by time\", \"cleaned annotations by count\", \"Tags to clean\", and so on). They run on every batch, including the success path, so each cleanup cycle emits Error-level noise. These should be Debug or Info, and the IDs list in the message can produce large log lines.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:534-579",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Placeholder path exceeds driver bind-parameter limits on MySQL and PostgreSQL",
+      "description": "Above SQLite's 999 threshold the code inlines IDs, but on every other dialect it binds one `?` per ID. The batch size has no upper bound (`pkg/setting/setting.go:710`), and MySQL and PostgreSQL reject statements with more than 65,535 bind parameters. With a batch size above that, cleanup now fails. The previous single-statement `DELETE ... LIMIT n` accepted any `n`, so this is a regression. The new test covers only the SQLite path. Either clamp the batch size or split `ids` into chunks of bounded size inside `deleteByIDs`. Chunking gives one code path for all dialects.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:614-618",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The `err` field logged in the \"Annotations to clean by time\" line is always nil",
+      "description": "In the MaxAge closure, `r.log.Error(\"Annotations to clean by time\", \"count\", len(ids), \"ids\", ids, \"cond\", cond, \"err\", err)` runs only after `fetchIDs` returned a nil error, because the function returns early on a non-nil error. The logged `err` is therefore always nil and tells an operator nothing. The same pattern appears in the MaxCount closure and in `CleanOrphanedAnnotationTags`. The line should drop the `err` field, or log the error on the path where it actually occurs.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go#CleanAnnotations",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`fetchIDs` accepts raw SQL conditions and checks for an empty condition after building the query",
+      "description": "`fetchIDs` concatenates a table name and a SQL condition string into the query. Every current caller passes constants (`annotationType` is one of the three constants at `cleanup.go:22-26`) plus integers from `Dialect.Limit`, so nothing injectable reaches it today. The API still invites future callers to pass user-derived strings. The `condition == \"\"` guard also runs after `sql` is already built, so moving it to the top would read more clearly. Document that `condition` must be trusted SQL, or take typed parameters.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:584-595",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Batch termination and fixed-offset count semantics verified",
+      "description": "`untilDoneOrCancelled` stops on zero affected rows, on error, or on context cancellation. The count-based query keeps a fixed `OFFSET N`, and the rows ahead of it are never deleted, so a concurrent insert (which gets a higher ID) cannot cause a row that should be kept to be deleted. The old `executeUntilDoneOrCancelled` has no remaining references in `pkg`. `Find(&ids)` into a primitive slice matches an existing pattern in the repo, and the `migrator.SQLite` untyped constant compares correctly with `core.DbType`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:643-661",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Comment and test name disagree about the SQLite parameter limit",
+      "description": "The comment in `deleteByIDs` says \"SQLite has a parameter limit of 999\", and the inline threshold is `sqliteParameterLimit = 999`. The new test case in `cleanup_test.go` is named for `SQLITE_MAX_VARIABLE_NUMBER` on SQLite >= 3.32.0, where the limit is 32766. The code is correct for either limit, since it only inlines IDs above 999, but the comment and constant name should match the limit being guarded against. The `strings` package used by `strings.Repeat` in `deleteByIDs` is not in the visible import hunk. I could not confirm it is already imported, so it should be checked at build time.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go#deleteByIDs",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Success-path cleanup logs emitted at ERROR level, including full ID lists",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:534-579",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Placeholder path exceeds driver bind-parameter limits on MySQL and PostgreSQL",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:614-618",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "The `err` field logged in the \"Annotations to clean by time\" line is always nil",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go#CleanAnnotations",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "`fetchIDs` accepts raw SQL conditions and checks for an empty condition after building the query",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:584-595",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Batch termination and fixed-offset count semantics verified",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:643-661",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Comment and test name disagree about the SQLite parameter limit",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go#deleteByIDs",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "2eb6310b796e3ca92bf2ad7de13cdecacb7c3469...HEAD"
+  },
+  "timestamp": "2026-12-14T15:16:24.314394",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 17,
+  "injected": [],
+  "files_read": [
+    "pkg/services/annotations/annotationsimpl/xorm_store.go",
+    "pkg/services/annotations/annotationsimpl/cleanup_test.go",
+    "pkg/services/cleanup/cleanup.go",
+    "pkg/services/annotations/annotationsimpl/cleanup.go",
+    "pkg/services/sqlstore/migrator/types.go",
+    "pkg/services/sqlstore/sqlstore.go"
+  ],
+  "searches": [
+    "grep executeUntilDoneOrCancelled|func asAny|func min\\(|fetchIDs|deleteByIDs in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr80329/pkg",
+    "grep alertAnnotationType|dashboardAnnotationType|apiAnnotationType|ProvideCleanupService|func \\(r \\*xormRepositoryImpl\\) Run|func \\(c \\*\\w+\\) Run in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr80329/pkg/services/annotations",
+    "grep GetDBType\\(\\)|type DB interface in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr80329/pkg/infra/db",
+    "grep ^go \\d|^go \\s*1\\.\\d+ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr80329/go.mod",
+    "grep SQLite\\s*=|SQLite\\s+=|DBType\\s*=|type DBType|SQLite DBType|SQLite\\s+\\w*\\s*= in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr80329/pkg/services/sqlstore/migrator",
+    "grep func InitTestDB\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr80329/pkg/infra/db",
+    "grep func InitTestDB\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr80329/pkg",
+    "grep \\.Find\\(&(ids|IDs|userIDs|dashboardIDs|[a-zA-Z]*Ids)\\) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr80329/pkg",
+    "grep AnnotationCleanupJobBatchSize|annotation_cleanup_job_batch_size in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr80329/pkg"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.13",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 20,
+  "prompt_tokens": 514275,
+  "cached_tokens": 437767,
+  "cache_write_tokens": 76486,
+  "completion_tokens": 52967,
+  "reasoning_tokens": null,
+  "duration_seconds": 222.11862087412737,
+  "cost_usd": 0.048502470000000006,
+  "cost_basis": null
+}

@@ -1,0 +1,15 @@
+{
+ "case": "electron-electron-46660",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed at `shell/browser/ui/file_dialog_linux.cc:48-50`: the continuation line and the `if` are misindented, so the repo's clang-format lint on this changed C++ file should flag them (I didn't run it). There is no runtime effect, and running clang-format on the file fixes it."
+  ]
+ },
+ "cost_usd": 0.0194277,
+ "raw_output": "F1: FIX \u2014 Confirmed at `shell/browser/ui/file_dialog_linux.cc:48-50`: the continuation line and the `if` are misindented, so the repo's clang-format lint on this changed C++ file should flag them (I didn't run it). There is no runtime effect, and running clang-format on the file fixes it."
+}

@@ -1,0 +1,245 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Storage-side Create error is recorded as a legacy duration metric",
+      "description": "In the storage-error branch of `Create`, the call is `d.recordLegacyDuration(true, mode3Str, options.Kind, method, startStorage)`. The failing operation is the unified storage write, so this should be `recordStorageDuration`. As written, storage failures are counted as legacy latency and the storage metric is skipped on that path.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go#DualWriterMode3.Create",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Storage-side Update error is recorded as a legacy duration metric",
+      "description": "In the error branch after `d.Storage.Update(...)`, the call is `d.recordLegacyDuration(true, ...)`. It should be `recordStorageDuration`. The same metric mix-up as in `Create` appears here.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go#DualWriterMode3.Update",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Delete records the object name in the kind label",
+      "description": "On the success path, `d.recordStorageDuration(false, mode3Str, name, method, startStorage)` passes `name` where the other calls pass `options.Kind`. This puts the object name into the kind label, which corrupts metric cardinality and labels.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go#DualWriterMode3.Delete",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Delete's context is built from the base logger, discarding the enriched log",
+      "description": "The code sets `log := d.Log.WithValues(\"name\", name, \"kind\", options.Kind, \"method\", method)`, then calls `ctx = klog.NewContext(ctx, d.Log)`. The enriched `log` is never attached to the context, so the `name`, `kind`, and `method` values are dropped from downstream logs. This should be `klog.NewContext(ctx, log)`, matching the other methods.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go#DualWriterMode3.Delete",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "DeleteCollection legacy goroutine records its duration under the storage metric",
+      "description": "Inside the goroutine, `d.recordStorageDuration(err != nil, mode3Str, options.Kind, method, startLegacy)` measures the legacy `DeleteCollection`. It should call `recordLegacyDuration`. Legacy latency is currently being reported as storage latency.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go#DualWriterMode3.DeleteCollection",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Test name says List is unimplemented, but this change implements it",
+      "description": "The first case is named \"error when listing an object in the unified store is not implemented\". The same diff removes the `List not implemented` stub and adds a working `List`. The case name no longer describes what it exercises, and the test gives no signal about the new behavior.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3_test.go#TestMode3_List",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Create error case sets up only the legacy mock, not the storage mock",
+      "description": "The case \"error when creating object in the unified store fails\" configures `setupLegacyFn` and leaves `setupStorageFn` nil. `DualWriterMode3.Create` calls `d.Storage.Create` first, so the storage mock is unconfigured on this path and the test will likely fail or panic instead of exercising the error path. The legacy expectation is also unreachable, since the legacy write never runs after a storage error. Also, the first case is named \"creating an object only in the unified store\" but sets up a legacy `Create` expectation, which contradicts its name.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3_test.go#TestMode3_Create",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test uses `p` without declaring it in most cases",
+      "description": "The diff removes the local `p := prometheus.NewRegistry()` from `TestMode1_Get`, and `TestMode3_Create`, `TestMode3_List`, `TestMode3_Delete`, `TestMode3_DeleteCollection`, and `TestMode3_Update` pass `p` to `NewDualWriter` without declaring it. Only `TestMode3_Get` still declares a local `p`. This compiles only if a package-level `p` exists, which the diff does not show. If it does not, the package will not build. Confirm where `p` is declared.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode1_test.go#TestMode1_Get, pkg/apiserver/rest/dualwriter_mode3_test.go#TestMode3_Create",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Assertion arguments are reversed in several new tests",
+      "description": "Several new assertions use `assert.Equal(t, obj, exampleObj)` and `assert.Equal(t, acc.GetResourceVersion(), \"1\")`, which put the actual value first. The failure messages will show the wrong side as \"expected\". Switching the arguments to `(t, expected, actual)` fixes this.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3_test.go#TestMode3_Get",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Storage-side Create error is recorded as a legacy duration metric",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go#DualWriterMode3.Create",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Storage-side Update error is recorded as a legacy duration metric",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go#DualWriterMode3.Update",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Delete records the object name in the kind label",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go#DualWriterMode3.Delete",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Delete's context is built from the base logger, discarding the enriched log",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go#DualWriterMode3.Delete",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "DeleteCollection legacy goroutine records its duration under the storage metric",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go#DualWriterMode3.DeleteCollection",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "fail",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test name says List is unimplemented, but this change implements it",
+      "location": "pkg/apiserver/rest/dualwriter_mode3_test.go#TestMode3_List",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Create error case sets up only the legacy mock, not the storage mock",
+      "location": "pkg/apiserver/rest/dualwriter_mode3_test.go#TestMode3_Create",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Test uses `p` without declaring it in most cases",
+      "location": "pkg/apiserver/rest/dualwriter_mode1_test.go#TestMode1_Get, pkg/apiserver/rest/dualwriter_mode3_test.go#TestMode3_Create",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Assertion arguments are reversed in several new tests",
+      "location": "pkg/apiserver/rest/dualwriter_mode3_test.go#TestMode3_Get",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90045",
+    "diff": "77572e87ff64663c748ff103d92d3d53650d37dd...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:46:50.134534",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 32103,
+  "diff_chars_injected": 32103,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 20099,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 18012,
+  "completion_tokens": 5635,
+  "reasoning_tokens": null,
+  "duration_seconds": 24.330402583116665,
+  "cost_usd": 0.008311550000000001,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

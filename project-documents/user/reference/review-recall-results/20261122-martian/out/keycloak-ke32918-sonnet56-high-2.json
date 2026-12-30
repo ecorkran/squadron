@@ -1,0 +1,184 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Update invalidation depends on organization state that never invalidates the cache",
+      "description": "`update()` takes `original` from `getById()`, which returns the organization-aware wrapper. Its `isEnabled()` returns false when the linked organization, or the organization provider, is disabled (lines 434-444). The cached ID list is built from a JPA query on the IdP's own `enabled` field, so it can contain an IdP that `original` reports as not qualifying.\n\nThe failing sequence is:\n1. An enabled, public, organization-linked IdP is in the login cache.\n2. The organization is disabled.\n3. The IdP is updated with `enabled=true` and `hideOnLogin=true` (or `linkOnly=true`).\n4. `original` and `updated` both fail the predicate (lines 405-406), so nothing is invalidated.\n5. The organization is re-enabled. This does not invalidate the `.idp.login.*` keys.\n\n`getForLogin` does not re-apply the login predicate to cached IDs, and the bean re-checks only `isEnabled()` (`OrganizationAwareIdentityProviderBean.java:75` and `:80`). The hidden or link-only IdP is therefore still shown.\n\nTo fix this, compare against the stored state by using `idpDelegate.getById(model.getInternalId())` for the login invalidation decision. This also covers a related case: with the organization feature off, `getById()` can return the cached instance itself. A caller that mutates it and passes it back would then compare an object with itself. Add a test for the disabled-organization sequence.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:91-93",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`ORG_ONLY` with a null organization includes realm-level IdPs, and the cache misses changes to them",
+      "description": "The default `getForLogin` (`IdentityProviderStorageProvider.java:173-182`) adds no organization restriction when `organizationId` is null. It filters only on `kc.org.broker.public=true`, so a realm-level IdP with that config entry matches. The new test creates such IdPs before linking them.\n\nThe new predicate (`IdentityProviderStorageProvider.java:254`) treats every realm-level IdP as qualifying, whatever its public flag says. Toggling the flag on a realm-level IdP therefore invalidates nothing (lines 409-411), and the cached `ORG_ONLY` list for the empty search key goes stale.\n\nThe same query behavior means `ALL` with a null organization can return such an IdP twice on the uncached paths (lines 218 and 249). The cached path removes the duplicate through `toSet()`, and the bean does not de-duplicate.\n\nTo fix this, make the organization branch return only IdPs that have a non-null organization ID. That matches the Javadoc (\"IDPs associated with any org\").",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:214-255",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test cleanup removes a literal `\"alias\"`, not the IdPs it created",
+      "description": "`testRealm().identityProviders().get(\"alias\")::remove` targets an IdP that this test never creates. The 20 IdPs from the loop are not cleaned up by these registrations, and neither is `idp-alias-20` (same defect at line 425). Use `get(idpRep.getAlias())`, capturing the alias before registering. Line 303 already has this pattern outside the change, which is probably where it was copied from.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:381",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Several invalidation and filtering paths are untested",
+      "description": "`testCacheIDPForLogin` covers creating and removing only non-qualifying IdPs. `idp-alias-1` is disabled, and the new `idp-alias-20` is hidden. These cases are missing:\n- Creating a qualifying IdP invalidates the cache.\n- Removing a qualifying IdP invalidates the cache.\n- Unlinking an IdP from its organization invalidates the cache.\n- `ORG_ONLY` with a null organization returns the expected IdPs.\n- A disabled organization's IdPs are excluded by the new `isEnabled()` re-check in the bean.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:370",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Caching and invalidation code is duplicated",
+      "description": "`getForLogin` repeats almost all of the query-cache logic in `getByOrganization` (lines 167-211). A shared helper taking the cache key, search key and delegate supplier would keep the two consistent. The loop over `FetchMode.values()` is also repeated at lines 385-387 and 415-417.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:214-255",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Update invalidation depends on organization state that never invalidates the cache",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:91-93",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`ORG_ONLY` with a null organization includes realm-level IdPs, and the cache misses changes to them",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:214-255",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test cleanup removes a literal `\"alias\"`, not the IdPs it created",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:381",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Several invalidation and filtering paths are untested",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:370",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Caching and invalidation code is duplicated",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:214-255",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke32918",
+    "diff": "d7fe6b4e11d37a69fbabd9be670162f59430de44...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:56:28.126252",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 14,
+  "injected": [],
+  "files_read": [
+    "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java",
+    "server-spi/src/main/java/org/keycloak/models/IdentityProviderStorageProvider.java",
+    "services/src/main/java/org/keycloak/organization/forms/login/freemarker/model/OrganizationAwareIdentityProviderBean.java",
+    "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/IdentityProviderListQuery.java",
+    "services/src/main/java/org/keycloak/forms/login/freemarker/model/IdentityProviderBean.java",
+    "server-spi/src/main/java/org/keycloak/models/IdentityProviderModel.java",
+    "model/jpa/src/main/java/org/keycloak/organization/jpa/JpaOrganizationProvider.java",
+    "model/jpa/src/main/java/org/keycloak/organization/jpa/OrganizationAdapter.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/IdentityProviderResource.java"
+  ],
+  "searches": [
+    "grep class IdentityProviderListQuery|getForLogin\\(|getLoginPredicate|cacheKeyForLogin in .",
+    "grep identityProviders\\(\\)\\.update\\(|idpStorage.*\\.update\\(|\\.setOrganizationId\\(|removeIdentityProvider\\(|addIdentityProvider\\( in .",
+    "grep registerInvalidation\\(|getInvalidations\\(|void runInvalidations|addInvalidations|invalidationEvents|public void addRevisioned|addRevisioned\\(Revisioned in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke32918/model/infinispan/src/main/java/org/keycloak/models/cache/infinispan",
+    "grep ORGANIZATION_ID|BROKER_PUBLIC|public Stream<IdentityProviderModel> getAllStream in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke32918/model/jpa/src/main/java/org/keycloak/models/jpa/JpaIdentityProviderStorageProvider.java",
+    "grep get\\(\"alias\"\\)|public void testCacheIDPForLogin|idp-alias-1\"|ORG_ONLY, null in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke32918/testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 23352,
+  "diff_chars_injected": 23352,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 15,
+  "prompt_tokens": 245523,
+  "cached_tokens": 192163,
+  "cache_write_tokens": 53350,
+  "completion_tokens": 12028,
+  "reasoning_tokens": null,
+  "duration_seconds": 78.94746141717769,
+  "cost_usd": 0.353967,
+  "cost_basis": "provider"
+}

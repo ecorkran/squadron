@@ -349,7 +349,7 @@ def test_uninstall_rejects_a_mismatched_commands_dir(home: Path, tmp_path: Path)
     )
 
     assert result.exit_code == 1
-    assert "Nothing was removed" in result.output
+    assert "Nothing was removed" in " ".join(result.output.split())  # wraps by path length
     assert _skills(home / ".agents" / "skills") == ANALYSIS_SKILLS
 
 

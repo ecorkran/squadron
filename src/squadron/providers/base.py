@@ -23,6 +23,11 @@ TURNS_KEY = "turns"
 COST_USD_KEY = "cost_usd"
 ANSWERING_MODELS_KEY = "answering_models"
 
+# Stamped on the final message of a command run only (slice 957 D3): the structured answer
+# its subagent gave (None when it gave none), and the Claude Code version that ran it.
+COMMAND_ANSWER_KEY = "command_answer"
+CLI_VERSION_KEY = "cli_version"
+
 
 class ProviderType(StrEnum):
     """Registered provider type identifiers."""
@@ -75,6 +80,13 @@ class ProviderCapabilities:
 
     runs_squadron_tools: bool = False
     """Agent executes squadron's own tools from ``AgentConfig.allowed_tools`` (slice 945)."""
+
+    honors_empty_tools: bool = False
+    """``AgentConfig.allowed_tools == []`` leaves the agent with no tools at all (#299).
+
+    Only meaningful for a provider that brings tools of its own (``can_read_files``): it
+    says the provider can be told to drop them, and shows it by refusing any tool use.
+    """
 
 
 @runtime_checkable

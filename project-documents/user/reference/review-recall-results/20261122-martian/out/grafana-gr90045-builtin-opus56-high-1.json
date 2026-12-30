@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "In mode 3, legacy writes can be silently dropped even though the API call succeeded. The new goroutine in Create derives its timeout context from the request context, which is cancelled as soon as the handler returns. The goroutines in Delete (line 108), Update (134) and DeleteCollection (161) do the same.",
+   "description": "A client POSTs a playlist. Storage.Create succeeds and the response is sent, so the server cancels the request context. The background Legacy.Create then runs its SQL with a cancelled context and fails with `context canceled`. The object exists in unified storage but never in legacy, so the two stores diverge.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:50"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "After a PATCH or server-side apply, legacy can end up with different content from unified storage. Update now passes the raw `objInfo` to Legacy.Update, which re-applies the patch to legacy's own old copy. The removed code wrapped the object already stored (`updateWrapper{updated: obj}`) so both stores got the same result.",
+   "description": "The legacy copy is stale or lacks fields, labels or managedFields that unified storage has. A PATCH changes only the title. Storage gets the current object plus the new title, while playlist legacyStorage.Update calls objInfo.UpdatedObject(ctx, legacyOld) and saves the stale interval and items with the new title. A JSON patch with a `test` op, or a resourceVersion precondition, can fail outright against the legacy object.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:139"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An object that exists only in legacy storage can no longer be deleted in mode 3. Delete now returns on any Storage error, including NotFound, before reaching Legacy.Delete. The old code tolerated `apierrors.IsNotFound` and still deleted from legacy.",
+   "description": "A playlist was never copied to unified storage, or an earlier legacy delete failed after the storage delete succeeded. DELETE gets NotFound from Storage and returns immediately. The legacy row stays forever, every retry does the same, and the object reappears if the instance goes back to mode 1 or 2.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:101"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Failed legacy writes in mode 3 now leave no trace of what failed or why. The Create goroutine uses the legacy error only as a metric boolean, and Delete (line 112), Update (139) and DeleteCollection (165) do the same. The removed code logged each of these errors.",
+   "description": "Legacy.Create fails on a SQL constraint error, a timeout or a cancelled context. The client gets success and nothing is logged with the object name or the error, so operators cannot find which objects diverged between the two stores.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:55"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Quick successive writes to the same object can reach legacy storage in the wrong order. Create, Update and Delete each start an independent goroutine for the legacy write, with nothing ordering them per object. Previously the legacy write finished before the response was returned.",
+   "description": "A client creates a playlist and deletes it as soon as the create returns. The legacy Delete goroutine runs before the legacy Create goroutine and gets NotFound, then Create inserts the row. The playlist is gone from unified storage but remains in legacy. Two fast updates can likewise leave legacy with the older value.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:134"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A PUT or server-side apply for a name that does not exist now creates the object in unified storage only. The removed `Storage.Get` pre-check returned NotFound in that case. Now Storage.Update creates the object, since the generic strategy's AllowCreateOnUpdate returns true, while playlist legacyStorage.Update returns NotFound.",
+   "description": "A client runs a server-side apply for a new playlist \"foo\". Storage.Update creates it and returns created=true. The background Legacy.Update calls s.Get, gets NotFound and returns without inserting. The object is permanently missing from legacy, and the error is discarded.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:120"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Unified storage failures in mode 3 are reported as legacy storage failures. When Storage.Create fails, the code calls `recordLegacyDuration(true, ...)` with the storage start time. Update has the same mistake at line 129.",
+   "description": "Unified storage starts rejecting creates and updates. `dual_writer_storage_duration_seconds{is_error=\"true\",mode=\"3\"}` stays at zero for those methods, while `dual_writer_legacy_duration_seconds{is_error=\"true\"}` climbs although legacy was never called. Alerts and migration decisions then blame the wrong store.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:45"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Legacy DeleteCollection timings and errors are counted as unified storage metrics. The goroutine calls `recordStorageDuration` with `startLegacy` after running Legacy.DeleteCollection.",
+   "description": "Playlist legacy DeleteCollection always returns \"not implemented\". Each successful mode 3 collection delete therefore records one success and one false error in the storage histogram, and nothing in the legacy histogram.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:166"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Every successful mode 3 delete creates a new Prometheus series named after the deleted object. Delete passes `name` where the `kind` label is expected in `recordStorageDuration`; the error path uses `options.Kind` correctly.",
+   "description": "Deleting thousands of playlists with unique UIDs adds one `kind=\"<uid>\"` histogram series per object. Metric cardinality and memory grow without bound, and successful deletes cannot be aggregated by kind.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:106"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new \"mode 3\" playlist integration tests actually run in mode 1, so they do not cover this change. `SetDualWritingMode` only handles moves between modes 1 and 2, so on a fresh KV store a desired Mode3 returns Mode1. The unified (line 191) and skipped etcd (287) subtests have the same problem.",
+   "description": "The test starts Grafana with DualWriterDesiredModes set to Mode3. The KV store is empty, so currentMode becomes Mode1, no branch matches Mode3, and NewDualWriter builds a DualWriterMode1. The test passes even if DualWriterMode3 is completely broken.",
+   "category": null,
+   "location": "pkg/tests/apis/playlist/playlist_test.go:132"
+  }
+ ],
+ "cost_usd": 0.555394,
+ "duration_seconds": 60.75835084915161
+}

@@ -7,6 +7,7 @@ the fetch.
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 from unittest.mock import patch
@@ -71,6 +72,12 @@ class TestPrTargetShape:
         stem = PrTarget(_record(83), RulesSource.PROJECT, qualify=True).filename_stem("code")
 
         assert stem == "pr-83-review.code.ecorkran-squadron"
+
+    def test_pr_source_is_never_a_local_document(self) -> None:
+        """The source is the PR's URL, so no blob is stamped from the operator's tree (#374)."""
+        target = PrTarget(_record(83), RulesSource.PROJECT, qualify=False)
+
+        assert target.local_document(target.source_document()) is None
 
     def test_stem_never_uses_the_worktree_path_key(self) -> None:
         """``path_key`` stays the scratch worktree's name only (926, D3)."""
@@ -201,3 +208,155 @@ def test_stem_varies_only_by_review_type(review_type: str) -> None:
 
     assert unqualified.filename_stem(review_type) == f"pr-7-review.{review_type}"
     assert qualified.filename_stem(review_type) == f"pr-7-review.{review_type}.ecorkran-squadron"
+
+
+class TestSavedJsonCarriesPrIdentity:
+    """387 D14: a PR review's JSON names the PR, the reviewed sha and each finding's text."""
+
+    def test_json_fields_are_the_pr_and_its_reviewed_sha(self) -> None:
+        fields = PrTarget(_record(), RulesSource.PROJECT, qualify=False).json_fields()
+
+        assert fields == {
+            "pr": {
+                "host": "github.com",
+                "owner": "ecorkran",
+                "repository": "squadron",
+                "number": 42,
+                "url": "https://github.com/ecorkran/squadron/pull/42",
+            },
+            "reviewed_sha": _PR_HEAD_SHA,
+        }
+
+    @pytest.mark.parametrize(
+        ("recipe_complete", "expected"), [(None, True), (True, True), (False, False)]
+    )
+    def test_a_json_review_file_says_whether_the_review_is_complete(
+        self,
+        cli_runner: CliRunner,
+        patched_host: dict[str, object],
+        pr_review_repo: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        recipe_complete: bool | None,
+        expected: bool,
+    ) -> None:
+        """A single-model review has no recipe; a recipe says for itself (389 D5)."""
+        from squadron.review.models import RecipeReviewInfo
+        from tests.cli.pr_post_support import arm, stub_review_result
+
+        recipe = (
+            None
+            if recipe_complete is None
+            else RecipeReviewInfo(name="duo", complete=recipe_complete, stage_section="")
+        )
+        result = stub_review_result(recipe=recipe)
+
+        def _fake(*_args: object, **kwargs: object) -> object:
+            kwargs["persist"].run(result)  # type: ignore[attr-defined]
+            return result
+
+        monkeypatch.setattr("squadron.cli.commands.review_pr._run_review_command", _fake)
+        out = tmp_path / "saved"
+        arm(patched_host)
+        run = cli_runner.invoke(
+            app, ["review", "pr", "83", "--no-tools", "--json", "--reviews-dir", str(out)]
+        )
+
+        assert run.exit_code == 0, run.output
+        (saved,) = out.glob("pr-83-review.code*.json")
+        assert json.loads(saved.read_text())["complete"] is expected
+
+    def test_a_json_review_file_carries_pr_reviewed_sha_and_descriptions(
+        self,
+        cli_runner: CliRunner,
+        patched_host: dict[str, object],
+        pr_review_repo: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """Through the command, so ``_save_pr`` is what passes the fields."""
+        from squadron.review.models import ReviewFinding, Severity, Verdict
+        from tests.cli.pr_post_support import HEAD_SHA, arm, stub_review_result
+
+        finding = ReviewFinding(
+            severity=Severity.CONCERN,
+            title="missing guard",
+            description="The input is never checked.",
+            category="logic",
+            location="src/a.py:1",
+        )
+        result = stub_review_result(verdict=Verdict.CONCERNS, findings=[finding])
+
+        def _fake(*_args: object, **kwargs: object) -> object:
+            persist = kwargs["persist"]
+            persist.run(result)  # type: ignore[attr-defined]
+            return result
+
+        monkeypatch.setattr("squadron.cli.commands.review_pr._run_review_command", _fake)
+        out = tmp_path / "saved"
+        arm(patched_host)
+        run = cli_runner.invoke(
+            app, ["review", "pr", "83", "--no-tools", "--json", "--reviews-dir", str(out)]
+        )
+
+        assert run.exit_code == 0, run.output
+        (saved,) = out.glob("pr-83-review.code*.json")
+        data = json.loads(saved.read_text())
+        assert data["pr"]["number"] == 83
+        assert data["reviewed_sha"] == HEAD_SHA
+        assert [f["description"] for f in data["structured_findings"]] == [
+            "The input is never checked."
+        ]
+
+
+class TestSaveJsonFields:
+    def _result(self) -> object:
+        from tests.cli.pr_post_support import stub_review_result
+
+        return stub_review_result()
+
+    def test_a_slice_target_json_has_no_pr_keys(self, tmp_path: Path) -> None:
+        from squadron.review.persistence import save_review_result
+
+        path = save_review_result(
+            self._result(),  # type: ignore[arg-type]
+            "arch",
+            {"index": 118, "slice_name": "composed-workflows"},  # type: ignore[arg-type]
+            as_json=True,
+            reviews_dir=tmp_path,
+        )
+        data = json.loads(path.read_text())
+
+        for key in ("pr", "reviewed_sha", "targetKind", "slice"):
+            assert key not in data
+
+    def test_a_key_the_review_already_has_is_refused(self, tmp_path: Path) -> None:
+        from squadron.review.persistence import save_review_result
+
+        target = PrTarget(_record(), RulesSource.PROJECT, qualify=False)
+        out = tmp_path / "out"
+        with pytest.raises(ValueError, match="verdict"):
+            save_review_result(
+                self._result(),  # type: ignore[arg-type]
+                "code",
+                as_json=True,
+                reviews_dir=out,
+                target=target,
+                json_fields={"verdict": "PASS"},
+            )
+        assert list(out.iterdir()) == []
+
+    def test_json_fields_do_not_reach_the_markdown(self, tmp_path: Path) -> None:
+        from squadron.review.persistence import save_review_result
+
+        target = PrTarget(_record(), RulesSource.PROJECT, qualify=False)
+        path = save_review_result(
+            self._result(),  # type: ignore[arg-type]
+            "code",
+            as_json=False,
+            reviews_dir=tmp_path,
+            target=target,
+            json_fields={"reviewed_sha_json_only": "x"},
+        )
+
+        assert "reviewed_sha_json_only" not in path.read_text()

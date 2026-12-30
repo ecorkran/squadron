@@ -1,11 +1,10 @@
 """Shared vocabulary of the findings-addressed derivation.
 
-"Were the prior round's findings addressed?" is asked from two places: the
-gate loop (``pipeline/actions/findings_addressed``) and the interactive
-``sq review resolve`` path. What both need — the status vocabulary, how a
-finding is read, how the judge's status lines parse, how a claim is verified
-against a diff, and the transport that consults the judge — lives here, free
-of any pipeline dependency, so neither entry point owns the other's machinery.
+"Were the prior round's findings addressed?" is asked by the gate loop
+(``pipeline/actions/findings_addressed``). The parts with no pipeline
+dependency live here: the status vocabulary, how a finding is read, how the
+judge's status lines parse, how a claim is verified against a diff, and the
+transport that consults the judge.
 
 What stays in the pipeline package is exactly what is loop-specific: screen 0
 (which needs an iteration number) and screen 2 (which needs a fresh review),
@@ -27,7 +26,6 @@ from squadron.review.addressed.models import (
     SettlingScreen,
     concern_plus,
     read_findings,
-    records_from_frontmatter,
 )
 from squadron.review.addressed.parsing import (
     JudgeStatus,
@@ -37,7 +35,6 @@ from squadron.review.addressed.parsing import (
 )
 from squadron.review.addressed.screens import (
     EMPTY_ROUND_NOTE,
-    EMPTY_SINCE_REVIEW_NOTE,
     RoundDiff,
     ScreenResult,
     compute_diff_since,
@@ -52,7 +49,6 @@ from squadron.review.addressed.verification import (
 __all__ = [
     "CONCERN_PLUS_SEVERITIES",
     "EMPTY_ROUND_NOTE",
-    "EMPTY_SINCE_REVIEW_NOTE",
     "JUDGE_TEMPLATE_NAME",
     "FindingOutcome",
     "FindingRecord",
@@ -69,7 +65,6 @@ __all__ = [
     "judge_residue_core",
     "parse_status_lines",
     "read_findings",
-    "records_from_frontmatter",
     "screen_byte_identical",
     "screen_git_failure",
     "statuses_to_outcomes",

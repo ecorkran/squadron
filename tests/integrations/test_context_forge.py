@@ -3,16 +3,22 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+import sys
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from squadron.integrations.context_forge import (
+    ARCHITECTURE_DIR,
     ContextForgeClient,
     ContextForgeError,
     ContextForgeNotAvailable,
+    architecture_doc_path,
 )
+from tests.fixtures.cf_adoption import fixture_text
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -55,6 +61,45 @@ class TestRun:
             with pytest.raises(ContextForgeError, match="bad arg"):
                 ContextForgeClient()._run(["bad", "command"])
 
+    def test_json_error_envelope_is_read_into_message_and_code(self) -> None:
+        """cf's `--json` refusal (0.19.30 review gate, #405) reads as text, with its code kept."""
+        envelope = json.dumps(
+            {
+                "error": True,
+                "code": "REVIEW_GATE_BLOCKED",
+                "message": "Cannot build Phase 5: Task Breakdown: Slice 191 requires a slice "
+                "review before proceeding — no review artifact found.",
+                "suggestion": "Run the slice review first. Only the Project Manager can waive it.",
+            }
+        )
+        exc = subprocess.CalledProcessError(1, "cf", stderr=envelope + "\n")
+        with patch("subprocess.run", side_effect=exc):
+            with pytest.raises(ContextForgeError) as raised:
+                ContextForgeClient()._run(["build", "--json"])
+
+        text = str(raised.value)
+        assert raised.value.code == "REVIEW_GATE_BLOCKED"
+        assert "Slice 191 requires a slice review" in text
+        assert "Only the Project Manager can waive it." in text
+        assert "REVIEW_GATE_BLOCKED" in text
+        assert '"error"' not in text
+
+    def test_envelope_without_a_suggestion(self) -> None:
+        # Verbatim stderr of `cf config get no.such.key --json` (cf 0.19.30).
+        envelope = '{"error":true,"code":"UNKNOWN","message":"Unknown config key: \\"no.such.key\\""}'
+        exc = subprocess.CalledProcessError(1, "cf", stderr=envelope)
+        with patch("subprocess.run", side_effect=exc):
+            with pytest.raises(ContextForgeError, match='Unknown config key: "no.such.key"') as raised:
+                ContextForgeClient()._run(["config", "get", "no.such.key", "--json"])
+        assert raised.value.code == "UNKNOWN"
+
+    def test_plain_stderr_has_no_code(self) -> None:
+        exc = subprocess.CalledProcessError(1, "cf", stderr="bad arg")
+        with patch("subprocess.run", side_effect=exc):
+            with pytest.raises(ContextForgeError, match="bad arg") as raised:
+                ContextForgeClient()._run(["bad"])
+        assert raised.value.code is None
+
     def test_run_returns_stdout(self) -> None:
         with patch("subprocess.run", return_value=_mock_completed("hello")):
             assert ContextForgeClient()._run(["--version"]) == "hello"
@@ -83,11 +128,13 @@ _SLICES_JSON = {
             "name": "Project Setup",
             "designFile": "project-documents/user/slices/100-slice.project-setup.md",
             "status": "complete",
+            "retroactive": False,
         },
         {
             "index": 101,
             "name": "SDK Agent Provider",
             "status": "complete",
+            "retroactive": True,
         },
     ]
 }
@@ -107,6 +154,17 @@ class TestListSlices:
         with patch("subprocess.run", return_value=_mock_completed(json.dumps(_SLICES_JSON))):
             slices = ContextForgeClient().list_slices()
             assert slices[1].design_file is None
+
+    def test_list_slices_reads_retroactive_flag(self) -> None:
+        with patch("subprocess.run", return_value=_mock_completed(json.dumps(_SLICES_JSON))):
+            slices = ContextForgeClient().list_slices()
+        assert [s.retroactive for s in slices] == [False, True]
+
+    def test_list_slices_missing_retroactive_raises(self) -> None:
+        entries = {"entries": [{"index": 102, "name": "Old", "status": "complete"}]}
+        with patch("subprocess.run", return_value=_mock_completed(json.dumps(entries))):
+            with pytest.raises(ContextForgeError, match=r"102.*0\.19\.18"):
+                ContextForgeClient().list_slices()
 
     def test_list_slices_empty(self) -> None:
         with patch(
@@ -228,6 +286,26 @@ class TestGetProject:
         ):
             info = ContextForgeClient().get_project()
             assert info.arch_file == "custom/path/arch.md"
+
+    def test_get_project_bare_md_arch_gains_the_architecture_directory(self) -> None:
+        data = {**_PROJECT_JSON, "fileArch": "100-arch.x.md"}
+        with patch("subprocess.run", return_value=_mock_completed(json.dumps(data))):
+            info = ContextForgeClient().get_project()
+            assert info.arch_file == f"{ARCHITECTURE_DIR}/100-arch.x.md"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("100-slices.x", f"{ARCHITECTURE_DIR}/100-slices.x.md"),
+        ("100-slices.x.md", f"{ARCHITECTURE_DIR}/100-slices.x.md"),
+        ("custom/path/plan.md", "custom/path/plan.md"),
+        ("a/b", "a/b"),
+        ("", ""),
+    ],
+)
+def test_architecture_doc_path(value: str, expected: str) -> None:
+    assert architecture_doc_path(value) == expected
 
 
 #: Real ``cf config get git.integration_branch --json`` output, captured from
@@ -363,3 +441,73 @@ class TestCfVersion:
         with patch("subprocess.run", side_effect=err):
             with pytest.raises(ContextForgeError, match="boom"):
                 ContextForgeClient().cf_version()
+
+
+# ---------------------------------------------------------------------------
+# 440 — cwd, timeout and run_report()
+# ---------------------------------------------------------------------------
+
+
+class TestCwdAndTimeout:
+    def test_default_client_passes_no_cwd_or_timeout(self) -> None:
+        with patch("subprocess.run", return_value=_mock_completed("ok")) as run:
+            ContextForgeClient()._run(["--version"])
+        assert run.call_args.kwargs["cwd"] is None
+        assert run.call_args.kwargs["timeout"] is None
+
+    def test_cwd_and_timeout_are_passed_through(self, tmp_path: Path) -> None:
+        with patch("subprocess.run", return_value=_mock_completed("ok")) as run:
+            ContextForgeClient(cwd=tmp_path, timeout_s=7)._run(["--version"])
+        assert run.call_args.kwargs["cwd"] == tmp_path
+        assert run.call_args.kwargs["timeout"] == 7
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="uses a shell-script fake cf")
+    def test_slow_cf_raises_naming_command_and_timeout(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake_cf = tmp_path / "cf"
+        fake_cf.write_text("#!/bin/sh\nsleep 5\n")
+        fake_cf.chmod(0o755)
+        monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+        with pytest.raises(ContextForgeError, match=r"cf slow command.*1s"):
+            ContextForgeClient(timeout_s=1)._run(["slow", "command"])
+
+
+class TestRunReport:
+    def test_exit_zero_returns_object(self) -> None:
+        stdout = fixture_text("detect-brownfield")
+        with patch("subprocess.run", return_value=_mock_completed(stdout)):
+            report = ContextForgeClient().run_report(["detect", "--json"])
+        assert report["outcome"] == "brownfield"
+
+    def test_exit_one_with_envelope_returns_envelope(self) -> None:
+        completed = _mock_completed(fixture_text("detect-error-path-not-found"))
+        completed.returncode = 1
+        with patch("subprocess.run", return_value=completed) as run:
+            report = ContextForgeClient().run_report(["detect", "--json"])
+        assert run.call_args.kwargs["check"] is False
+        assert report["error"]["code"] == "path-not-found"
+
+    def test_exit_one_with_garbage_raises_with_stderr(self) -> None:
+        completed = _mock_completed("garbage", stderr="boom on stderr")
+        completed.returncode = 1
+        with patch("subprocess.run", return_value=completed):
+            with pytest.raises(ContextForgeError, match="boom on stderr"):
+                ContextForgeClient().run_report(["detect", "--json"])
+
+    def test_other_exit_code_raises_even_with_valid_json(self) -> None:
+        completed = _mock_completed(fixture_text("detect-brownfield"), stderr="crashed")
+        completed.returncode = 2
+        with patch("subprocess.run", return_value=completed):
+            with pytest.raises(ContextForgeError, match="exit 2.*crashed"):
+                ContextForgeClient().run_report(["detect", "--json"])
+
+    def test_json_array_raises(self) -> None:
+        with patch("subprocess.run", return_value=_mock_completed("[]")):
+            with pytest.raises(ContextForgeError, match="not a JSON object"):
+                ContextForgeClient().run_report(["detect", "--json"])
+
+    def test_cf_missing_raises_not_available(self) -> None:
+        with patch("subprocess.run", side_effect=FileNotFoundError):
+            with pytest.raises(ContextForgeNotAvailable):
+                ContextForgeClient().run_report(["detect", "--json"])

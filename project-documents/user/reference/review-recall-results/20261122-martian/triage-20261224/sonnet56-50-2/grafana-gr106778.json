@@ -1,0 +1,40 @@
+{
+ "case": "grafana-gr106778",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: with only `promRule`, Pause (`AlertRuleMenu.tsx:123`) and Delete (`:165`) never render for Grafana rules, and \"Silence notifications\" shows but does nothing because the drawer requires a ruler rule (`RuleActionsButtons.V2.tsx:104`). This hits every user of the grouped and filter views in list view v2 (`alertingListViewV2`, private preview, with an opt-in toggle)."
+  ],
+  "1": [
+   "FIX",
+   "Confirmed: with `skipToken`, `loading` is false, so Duplicate is ORed in from Grafana create permission for Mimir and Loki rules, including in the default rule viewer and v1 list. It only matters for users lacking external write or where the ruler is unavailable; the other abilities stay false, so returning `[false, false]` for Duplicate (and all actions) when there is no rule fixes it."
+  ],
+  "2": [
+   "FIX",
+   "Confirmed: the Grafana branch at `FilterView.tsx:157` has no `key`, so every filtered view with Grafana rules (list view v2) triggers a React key warning. Rows are only appended, so state landing on the wrong rule is unlikely, but the fix is adding `key={key}`."
+  ],
+  "3": [
+   "FIX",
+   "Confirmed: the new hook limits `ModifyExport` and `Pause` to alerting rules, so Grafana recording rules lose Export in list view v2 and would still lack Pause once F1 is fixed. `Restore` and `DeletePermanently` are gated the same way, and Silence should stay alerting-only."
+  ],
+  "4": [
+   "FIX",
+   "Confirmed: the list view v2 rule link no longer passes `returnTo`, so the rule view's back button falls back to plain `/alerting/list` and the user loses their filters."
+  ],
+  "5": [
+   "SKIP",
+   "This asks only for more test coverage and has no behaviour effect of its own; the defects it could catch are covered by F1, F2 and F4."
+  ]
+ },
+ "cost_usd": 0.2809346,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: with only `promRule`, Pause (`AlertRuleMenu.tsx:123`) and Delete (`:165`) never render for Grafana rules, and \"Silence notifications\" shows but does nothing because the drawer requires a ruler rule (`RuleActionsButtons.V2.tsx:104`). This hits every user of the grouped and filter views in list view v2 (`alertingListViewV2`, private preview, with an opt-in toggle).\nF2: FIX \u2014 Confirmed: with `skipToken`, `loading` is false, so Duplicate is ORed in from Grafana create permission for Mimir and Loki rules, including in the default rule viewer and v1 list. It only matters for users lacking external write or where the ruler is unavailable; the other abilities stay false, so returning `[false, false]` for Duplicate (and all actions) when there is no rule fixes it.\nF3: FIX \u2014 Confirmed: the Grafana branch at `FilterView.tsx:157` has no `key`, so every filtered view with Grafana rules (list view v2) triggers a React key warning. Rows are only appended, so state landing on the wrong rule is unlikely, but the fix is adding `key={key}`.\nF4: FIX \u2014 Confirmed: the new hook limits `ModifyExport` and `Pause` to alerting rules, so Grafana recording rules lose Export in list view v2 and would still lack Pause once F1 is fixed. `Restore` and `DeletePermanently` are gated the same way, and Silence should stay alerting-only.\nF5: FIX \u2014 Confirmed: the list view v2 rule link no longer passes `returnTo`, so the rule view's back button falls back to plain `/alerting/list` and the user loses their filters.\nF6: SKIP \u2014 This asks only for more test coverage and has no behaviour effect of its own; the defects it could catch are covered by F1, F2 and F4."
+}

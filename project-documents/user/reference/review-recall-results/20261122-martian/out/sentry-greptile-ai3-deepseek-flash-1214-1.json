@@ -1,0 +1,283 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Upsampling detection misclassifies negated error queries",
+      "description": "`_is_error_focused_query` is a naive substring test:\n\n```python\nquery = request.GET.get(\"query\", \"\").lower()\nif \"event.type:error\" in query:\n    return True\n```\n\n`\"!event.type:error\"` (and `\"!event.type:error foo\"`, `message:\"event.type:error\"`, etc.) contain that substring, so a discover request that explicitly **excludes** errors is treated as error-focused. The endpoint then rewrites `count()` \u2192 `upsampled_count()` (`src/sentry/api/endpoints/organization_events_stats.py`, `_get_event_stats`) and Snuba sums `sample_weight` over transaction/default events \u2014 the wrong aggregate at best, and an unknown-column error against the events/transactions entities at worst (see the schema finding below). This must parse the search query via `sentry.api.event_search.parse_search_query`/`SearchFilter` rather than substring matching. The `event.type:[error,default]` form is likewise missed, producing the opposite error.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/api/helpers/error_upsampling.py#_is_error_focused_query",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Transformation is applied inconsistently across a single request, so the response contradicts itself",
+      "description": "Only `query_columns` (the `yAxis` list) is rewritten. Every other aggregation in the same request keeps raw `count()`:\n\n- `field` / `selected_columns` for the top-events query (`self.get_field_list(...)`): the top-N set is chosen by raw counts while the returned time series is weighted, so the `order` and the membership of the `Other` bucket are computed on a different metric than the values shown.\n- `orderby` from the request (e.g. `orderby=[\"-count()\"]`, common in dashboards \u2014 see `tests/snuba/api/endpoints/test_organization_events_stats.py` `test_top_events_*`).\n- `equations`: `equation|count() / 100` is left untouched while a sibling `yAxis=count()` is upsampled, so the two series in one multi-axis response are on different scales.\n- `epm()` / `eps()` (which expand to `count()` internally, see `src/sentry/search/events/datasets/discover.py` `_resolve_epm`/`DiscoverFunction` `epm`) are not upsampled.\n- Aggregate conditions in the query string (`count():>4`), used via `use_aggregate_conditions=True`.\n\nThe same class of inconsistency exists *between* endpoints: `organization_events_stats` upsampling vs. every other consumer of `sentry.snuba.errors`/`discover` (`organization_events`, trends, alerting) which will still report raw counts for the same projects. Upsampling should live in the dataset/query-builder layer (next to `resolve_function`), not be bolted onto one endpoint's `yAxis` list.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/api/endpoints/organization_events_stats.py#_get_event_stats",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "New aggregate depends on an unverified `sample_weight` column, gated only by a global option",
+      "description": "`upsampled_count` emits `toInt64(sum(Column(\"sample_weight\")))`. A repository-wide search shows `sample_weight` appears **nowhere else in this codebase** (only this file, its docstrings, and the tests) \u2014 the events entity schema support must come from Snuba, and nothing in Sentry creates or migrates such a column; only the ingestion path writes `sample_rate` into event data (`src/sentry/event_manager.py:774` `_derive_client_error_sampling_rate`). If the column does not exist in the events/discover entities, every request that resolves to this aggregate fails with a Snuba error.\n\nRelatedly, the only gate is the global option `issues.client_error_sampling.project_allowlist` (`src/sentry/api/helpers/error_upsampling.py` `_are_all_projects_error_upsampled`). The moment that option is flipped for a project, **all** organizations' `events-stats` charts for that project silently change numbers, with no feature flag, no rollout control, and no way to compare. Every other behavior change in this endpoint is behind `organizations:*` flags (`get_features`); this one should be too.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/sentry/search/events/datasets/discover.py:1041",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Blanket exception swallowing and duplicated, divergent sampling logic in the test factory",
+      "description": "```python\ntry:\n    client_sample_rate = (normalized_data.get(\"contexts\", {}).get(\"error_sampling\", {}).get(\"client_sample_rate\"))\nexcept Exception:\n    pass\nif client_sample_rate:\n    try:\n        normalized_data[\"sample_rate\"] = float(client_sample_rate)\n    except Exception:\n        pass\n```\n\nBoth `except Exception: pass` blocks swallow any failure with no logging. `get_path(...)` / `safe_execute(...)` exist in `sentry.utils.safe` and are the established way to do this traversal in this repo.\n\nMore importantly, this reimplements \u2014 and contradicts \u2014 the production rule in `src/sentry/event_manager.py:774` `_derive_client_error_sampling_rate`, which (a) only sets `sample_rate` when `project_id` is in `issues.client_error_sampling.project_allowlist`, and (b) validates `0 < client_sample_rate <= 1` and logs/metrics on invalid values. The factory does neither. So the new endpoint tests set `sample_rate = 0.1` on projects that are **not** allowlisted, which is a state production ingestion can never produce; the tests therefore do not exercise the real ingestion contract they depend on (and would still pass if the allowlist check in ingestion were broken). Either call the shared helper or move the production derivation into a reusable function used by both.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/sentry/testutils/factories.py:344",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Cached eligibility with no invalidation path and self-contradicting docstrings",
+      "description": "`is_errors_query_for_error_upsampled_projects` caches the allowlist decision for 60 s (`cache.set(cache_key, is_eligible, 60)`), while `_are_all_projects_error_upsampled`'s docstring states it \"reads the allowlist configuration fresh each time, which means it can return different results between calls \u2026 This is intentional to ensure we always have the latest configuration state.\" Both cannot be true. The same module also ships `invalidate_upsampling_cache`, which is called from **nowhere** in the repo (verified: only definition + this module), so the documented \"call this when the allowlist configuration changes\" contract is unfulfilled \u2014 revoking a project from the allowlist leaves upsampled results serving for up to a minute with no way to flush.\n\nAdditionally the cache key is org-scoped (`error_upsampling_eligible:{organization.id}:{hash(...)}`) and `invalidate_upsampling_cache` takes `organization_id`, but the underlying option is global and the org id is irrelevant to the decision \u2014 misleading key shape and an invalidation signature that implies a per-org setting that does not exist. Do not build cache keys from `hash(tuple(...))`; a stable joined/sorted projection (or `md5`) is what this codebase uses elsewhere.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/api/helpers/error_upsampling.py#is_errors_query_for_error_upsampled_projects",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`upsampled_count` exposed as a public search function and typed as `number`",
+      "description": "The new `SnQLFunction(\"upsampled_count\", \u2026)` omits `private=True`, unlike every other internal aggregate in this converter (`random_number`, `modulo`, `histogram`, `column_hash`, `examples` are all private). Since `function_converter` is the user-facing function map, `yAxis=upsampled_count()` / `field=upsampled_count()` becomes an arbitrary user-settable aggregate that reads the raw `sample_weight` column directly, bypassing `builder.column()` entity resolution and field validation \u2014 the column is referenced as a bare `Column(\"sample_weight\")` with no entity, which will not resolve for the `errors` dataset builders that qualify columns with `Entity(dataset.value)` (see `ErrorsQueryBuilderMixin._apply_column_entity` in `src/sentry/search/events/builder/errors.py`).\n\nAlso, `default_result_type=\"number\"` for a count diverges from the sibling `count` (`\"integer\"`) and changes the `meta.fields` type reported to clients.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/sentry/search/events/datasets/discover.py:1041",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`_set_sample_rate_from_error_sampling` mutates shared fixture data after normalization",
+      "description": "`manager.get_data()` returns `self._data` (`src/sentry/event_manager.py:412`), i.e. the live normalized payload, so this helper does take effect \u2014 but it is invoked from `Factories.store_event`, which is used by a very large number of existing tests. Any test that happens to pass a `contexts.error_sampling.client_sample_rate` payload now silently gains a top-level `sample_rate` key in the stored event. That is a global behavior change to the shared fixture with no scoping and no test of its own; at minimum it needs dedicated coverage (`tests/.../test_factories.py`) asserting it mirrors `_derive_client_error_sampling_rate`'s allowlist and range rules.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "src/sentry/testutils/factories.py:344",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Missing tests for the paths this change actually introduces",
+      "description": "Coverage gaps that let the failures above through:\n\n- `is_errors_query_for_error_upsampled_projects` \u2014 the public entry point, including the cache hit/miss/`None` sentinel behaviour \u2014 is never unit tested; only the private `_are_all_projects_error_upsampled` is.\n- `invalidate_upsampling_cache` has no test and no caller.\n- No positive test that `dataset=discover` **with** an error-focused query is upsampled (only the negative transaction case in `tests/snuba/api/endpoints/test_organization_events_stats.py`); no test of the negated-query case, `event.type:[...]`, `epm()`, equations, aggregate conditions, or the `topEvents` path at all.\n- In `OrganizationEventsStatsErrorUpsamplingTest.setUp` (`tests/snuba/api/endpoints/test_organization_events_stats.py:3610`) `self.user = self.create_user()` overwrites the fixture user *after* `self.login_as(user=self.user)`, and `self.authed_user` is unused \u2014 the assertion comments (\"# First bucket has 1 event\") also contradict the asserted value `10`, which makes the tests hard to maintain.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/api/helpers/test_error_upsampling.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Stale/misleading comments and redundant indirection in the endpoint",
+      "description": "```python\nshould_upsample = is_errors_query_for_error_upsampled_projects(...)\n# Store the upsampling decision to apply later during query building\n# This separation allows for better query optimization and caching\nupsampling_enabled = should_upsample\nfinal_columns = query_columns\n```\n\nThe two-step assignment is pure indirection, and the comments claim a design (\"separation allows for better query optimization and caching\", \"late transformation ensures we use the most current schema assumptions\") that the code does not implement \u2014 the transform is a pure string map with no schema dependency. The same `if upsampling_enabled: final_columns = transform_query_columns_for_error_upsampling(query_columns)` block plus its own copy-pasted comment is repeated three times (top-events, RPC, standard). Compute the columns once before the `if top_events > 0:` branch; that also removes the dead initial `final_columns = query_columns` assignment. Trailing whitespace is also present on the added blank lines in both `error_upsampling.py` and `organization_events_stats.py`.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/api/endpoints/organization_events_stats.py#_get_event_stats",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Upsampling detection misclassifies negated error queries",
+      "location": "src/sentry/api/helpers/error_upsampling.py#_is_error_focused_query",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Transformation is applied inconsistently across a single request, so the response contradicts itself",
+      "location": "src/sentry/api/endpoints/organization_events_stats.py#_get_event_stats",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "New aggregate depends on an unverified `sample_weight` column, gated only by a global option",
+      "location": "src/sentry/search/events/datasets/discover.py:1041",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "fail",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Blanket exception swallowing and duplicated, divergent sampling logic in the test factory",
+      "location": "src/sentry/testutils/factories.py:344",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Cached eligibility with no invalidation path and self-contradicting docstrings",
+      "location": "src/sentry/api/helpers/error_upsampling.py#is_errors_query_for_error_upsampled_projects",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`upsampled_count` exposed as a public search function and typed as `number`",
+      "location": "src/sentry/search/events/datasets/discover.py:1041",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "`_set_sample_rate_from_error_sampling` mutates shared fixture data after normalization",
+      "location": "src/sentry/testutils/factories.py:344",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Missing tests for the paths this change actually introduces",
+      "location": "tests/sentry/api/helpers/test_error_upsampling.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Stale/misleading comments and redundant indirection in the endpoint",
+      "location": "src/sentry/api/endpoints/organization_events_stats.py#_get_event_stats",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3",
+    "diff": "6ed572a59d2f51323f982a2cd7330cbaf12f890a...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T13:06:18.633930",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 31,
+  "injected": [],
+  "files_read": [
+    "src/sentry/api/helpers/error_upsampling.py",
+    "src/sentry/api/endpoints/organization_events_stats.py",
+    "src/sentry/search/events/datasets/discover.py",
+    "src/sentry/snuba/errors.py",
+    "src/sentry/testutils/cases.py",
+    "src/sentry/testutils/fix",
+    "tests/snuba/api/endpoints/test_organization_events_stats.py",
+    "src/sentry/testutils/factories.py",
+    "src/sentry/search/events/builder/errors.py",
+    "src/sentry/api/bases/organization_events.py",
+    "src/sentry/event_manager.py",
+    "src/sentry/search/events/fields.py",
+    "src/sentry/search/events/constants.py"
+  ],
+  "searches": [
+    "list_files * in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/api/helpers",
+    "grep sample_weight in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3",
+    "grep client_error_sampling|error_sampling in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3",
+    "grep sample_rate in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/eventstore/models.py",
+    "grep SnQLFunction\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events/datasets/discover.py",
+    "list_files * in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events/datasets",
+    "grep sample_weight|sample_rate in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/snuba",
+    "grep def wait_for_event_count|def wait_for_event in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/testutils",
+    "grep def create_project|def store_event in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/testutils/cases.py",
+    "grep self.user|def user|organization = |create_member in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/testutils/fixtures.py",
+    "grep normalized_data|def store_event|def create_event in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/testutils/factories.py",
+    "grep sample_rate in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events",
+    "grep class ErrorsQueryBuilder|class ErrorsTimeseriesQueryBuilder|dataset_config|DiscoverDatasetConfig in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events/builder",
+    "grep client_error_sampling|project_allowlist in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src",
+    "grep def get_data in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/event_manager.py",
+    "grep \" as \"| as_alias|split_as in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events",
+    "grep def create_project in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/testutils/fixtures.py",
+    "grep as_alias|\"count\\(\\)\"|def parse_function|_parse_function in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events/fields.py",
+    "grep \" as \"| as |alias in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events/utils.py",
+    "grep FUNCTION_PATTERN|ALIAS_PATTERN|function_aliases|alias\" in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events/constants.py"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 63130,
+  "failed_tool_calls": 3,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 24916,
+  "diff_chars_injected": 24916,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "deepseek/deepseek-v4.1-flash-1214",
+  "answering_models": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 20,
+  "prompt_tokens": 1809624,
+  "cached_tokens": 1458944,
+  "cache_write_tokens": null,
+  "completion_tokens": 20926,
+  "reasoning_tokens": 14997,
+  "duration_seconds": 111.06375774997286,
+  "cost_usd": 0.018336464000000004,
+  "cost_basis": "alias_pricing"
+}

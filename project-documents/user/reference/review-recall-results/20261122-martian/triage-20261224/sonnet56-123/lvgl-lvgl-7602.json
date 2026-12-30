@@ -1,0 +1,25 @@
+{
+ "case": "lvgl-lvgl-7602",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: on the last line with no trailing newline, `lv_label_get_letter_on` passes `strlen + 1` to `lv_text_get_width_with_flags` for center or right alignment, and the new guard stops `i` advancing at `'\\0'`, so an ordinary click on such a label hangs (recolor labels can also hang in the loop at `lv_label.c:486`). Restore advancing past the terminator (keep at most a `txt == NULL` guard) and update the empty-string test's expected `ofs`, or else bound every affected loop at the terminator."
+  ],
+  "1": [
+   "SKIP",
+   "The ISO8859-1 decoder's NULL and terminator behavior predates this change. Only the new tests would fail, in an ASCII build, and I found no test configuration in the repo that selects ASCII."
+  ],
+  "2": [
+   "SKIP",
+   "This only asks for more tests, with no behavior effect of its own; the hang it would cover is handled under F1."
+  ]
+ },
+ "cost_usd": 0.11347479999999999,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: on the last line with no trailing newline, `lv_label_get_letter_on` passes `strlen + 1` to `lv_text_get_width_with_flags` for center or right alignment, and the new guard stops `i` advancing at `'\\0'`, so an ordinary click on such a label hangs (recolor labels can also hang in the loop at `lv_label.c:486`). Restore advancing past the terminator (keep at most a `txt == NULL` guard) and update the empty-string test's expected `ofs`, or else bound every affected loop at the terminator.\nF2: SKIP \u2014 The ISO8859-1 decoder's NULL and terminator behavior predates this change. Only the new tests would fail, in an ASCII build, and I found no test configuration in the repo that selects ASCII.\nF3: SKIP \u2014 This only asks for more tests, with no behavior effect of its own; the hang it would cover is handled under F1."
+}

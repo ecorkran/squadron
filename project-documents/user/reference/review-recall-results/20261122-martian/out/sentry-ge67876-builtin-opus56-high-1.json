@@ -1,0 +1,69 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "[important - security] The OAuth `state` is not a secret, so the new login step has no CSRF protection. `OAuthLoginView` sends and checks `pipeline.signature`, an md5 of the view class names that is the same for every user and session (the tests hardcode it as 9cae5e88...).",
+   "description": "An attacker authorizes the app with their own GitHub account and keeps the unused `code`. They get a victim who has an install pipeline open to load /extensions/github/setup/?code=<attacker code>&state=9cae5e88803f35ed7970fc131e6e65d3&installation_id=<attacker installation>. The state check passes, `github_authenticated_user` becomes the attacker, the sender check matches, and the attacker's installation is linked to the victim's Sentry organization.",
+   "category": null,
+   "location": "src/sentry/integrations/github/integration.py:402"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "[important - security] The new installer check is skipped when Sentry has no Integration row for the installation yet. In `GitHubInstallation.dispatch`, `except Integration.DoesNotExist` goes straight to `pipeline.next_step()`, so nobody compares the logged-in GitHub user with the installer.",
+   "description": "A victim installs the GitHub app and the `installation` webhook is delayed, failed, or was never recorded. An attacker logs in with their own GitHub account and passes the victim's numeric `installation_id`. No Integration row exists, so the pipeline finishes and the attacker's Sentry organization is linked to the victim's repositories.",
+   "category": null,
+   "location": "src/sentry/integrations/github/integration.py:482"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Reconnecting an existing GitHub installation can crash with a 500. `integration.metadata[\"sender\"][\"login\"]` assumes `sender` is always present, but only the installation webhook sets it. Finishing the install pipeline calls `ensure_integration`, which overwrites the metadata without `sender`.",
+   "description": "An org installs GitHub: the webhook creates the Integration with a sender, then the pipeline finishes and replaces the metadata without it. The org later removes the integration in Sentry, which deletes the OrganizationIntegration but leaves the Integration active. Adding the same installation again reaches this line and raises KeyError: 'sender'. Integrations created before the webhook stored a sender fail the same way.",
+   "category": null,
+   "location": "src/sentry/integrations/github/integration.py:503"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A GitHub outage or rejected token during login shows a 500 page instead of the integration error dialog. `get_user_info` calls `raise_for_status()` and can raise connection errors, and `OAuthLoginView` does not catch them. The `safe_urlopen` token request at line 423 also sits outside the `try`.",
+   "description": "GitHub's /user endpoint returns 401, 403 or 502, or the token request times out. An HTTPError or ConnectionError escapes the view, the popup shows a server error, and the opener window never gets the failure postMessage.",
+   "category": null,
+   "location": "src/sentry/integrations/github/integration.py:434"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "GitHub installs now fail on deployments that have not set up OAuth for their GitHub app. `OAuthLoginView` always runs first and needs `github-app.client-id`, `github-app.client-secret` and a callback URL that allows /extensions/github/setup/. The install views previously needed only the app name and setup URL.",
+   "description": "A self-hosted instance has `github-app.id`, `name` and `private-key` set but no client id or secret. Clicking Install redirects to github.com/login/oauth/authorize with an empty client_id, GitHub shows an error page, and the integration can no longer be installed.",
+   "category": null,
+   "location": "src/sentry/integrations/github/integration.py:408"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "[important - security] The installer check compares GitHub usernames, which can be renamed and reused by someone else. The stored `sender` also has the permanent numeric `id`, and `get_user_info` returns `id`, but the code binds and compares only `login`.",
+   "description": "The installer renames their GitHub account between installing the app and linking it in Sentry, and is rejected with \"Invalid installation request.\" In reverse, someone who registers the abandoned username passes the check as the original installer.",
+   "category": null,
+   "location": "src/sentry/integrations/github/integration.py:503"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The installation lookup can pick up another provider's integration or crash. `Integration.objects.get(external_id=installation_id)` has no provider filter, although external ids are unique only per provider. This was already true at line 478, and the change adds a second unfiltered lookup here whose result is used for the sender check.",
+   "description": "An Opsgenie integration, whose external_id is a name, or a Discord one, whose external_id is a numeric guild id, has the same external_id as the supplied `installation_id`. If a GitHub row also exists, `.get()` raises MultipleObjectsReturned and returns a 500. If not, the other provider's row is used, giving a false \"installed on another organization\" error or a KeyError on `sender`.",
+   "category": null,
+   "location": "src/sentry/integrations/github/integration.py:494"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "`test_installation_not_found` no longer tests a missing installation. It sends the stale state `ddd023d8...`, which does not match the pipeline signature `9cae5e88...` used elsewhere, so it stops at the state check. The assertion was changed to the generic \"Invalid installation request.\" to match.",
+   "description": "Someone breaks the 404 handling in `build_integration`, so a missing installation returns a 500. This test still passes because it never reaches the mocked 404 from /app/installations/<id>.",
+   "category": null,
+   "location": "tests/sentry/integrations/github/test_integration.py:393"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The short error messages will no longer be picked up for translation. `error()` calls `_(error_short)` on a variable, while the literals passed in (\"GitHub installation pending deletion.\", \"Github installed on another Sentry organization.\", and the default) are not wrapped in `_()`. Message extraction only sees literals.",
+   "description": "The next makemessages run drops these strings from the catalogs, so users with a non-English locale see the errors in English where they were translatable before.",
+   "category": null,
+   "location": "src/sentry/integrations/github/integration.py:142"
+  }
+ ],
+ "cost_usd": 0.4190218,
+ "duration_seconds": 61.92342400550842
+}

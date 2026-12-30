@@ -1,0 +1,20 @@
+{
+ "case": "grafana-gr107534",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The claim holds: ad hoc filters are now applied twice on the split path (`lokiQuerySplitting`, GA and on by default) and three times on the experimental `lokiShardSplitting` path, where before this change they were applied once. With a parser or other label-filter placement, this sends repeated identical filters to Loki; rows should be unchanged, so the harm is a bloated, altered query rather than wrong results. Clearing `filters` on sub-requests after interpolating fixes it."
+  ],
+  "1": [
+   "SKIP",
+   "The observations about test coverage and mock fidelity are accurate, but they concern tests only and have no runtime effect. A regression test for the repeated filters belongs with the F1 fix."
+  ]
+ },
+ "cost_usd": 0.1971495,
+ "raw_output": "F1: FIX \u2014 The claim holds: ad hoc filters are now applied twice on the split path (`lokiQuerySplitting`, GA and on by default) and three times on the experimental `lokiShardSplitting` path, where before this change they were applied once. With a parser or other label-filter placement, this sends repeated identical filters to Loki; rows should be unchanged, so the harm is a bloated, altered query rather than wrong results. Clearing `filters` on sub-requests after interpolating fixes it.\nF2: SKIP \u2014 The observations about test coverage and mock fidelity are accurate, but they concern tests only and have no runtime effect. A regression test for the repeated filters belongs with the F1 fix."
+}

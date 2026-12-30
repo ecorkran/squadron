@@ -73,6 +73,11 @@ def user_reviews_root() -> Path:
     return Path.home() / ".config" / "squadron" / "reviews"
 
 
+def unnamed_reviews_dir() -> Path:
+    """Where a background review goes that has no name to be saved under (484 D5)."""
+    return user_reviews_root() / "unnamed"
+
+
 def resolve_reviews_dir(
     *,
     flag: str | None,

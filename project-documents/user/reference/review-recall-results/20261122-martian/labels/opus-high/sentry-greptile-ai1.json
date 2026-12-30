@@ -1,0 +1,4 @@
+{
+ "reply": "```json\n{\"findings\": {\"1\": {\"effect\": \"crash\", \"trigger\": \"edge\", \"certainty\": \"certain\", \"introduced\": \"yes\"}, \"2\": {\"effect\": \"wrong_result\", \"trigger\": \"rare\", \"certainty\": \"certain\", \"introduced\": \"yes\"}, \"3\": {\"effect\": \"maintainability\", \"trigger\": \"normal\", \"certainty\": \"certain\", \"introduced\": \"yes\"}, \"4\": {\"effect\": \"crash\", \"trigger\": \"rare\", \"certainty\": \"likely\", \"introduced\": \"yes\"}, \"5\": {\"effect\": \"none\", \"trigger\": \"rare\", \"certainty\": \"speculative\", \"introduced\": \"no\"}, \"6\": {\"effect\": \"crash\", \"trigger\": \"normal\", \"certainty\": \"certain\", \"introduced\": \"yes\"}}}\n```",
+ "cost_usd": 0.0714468
+}

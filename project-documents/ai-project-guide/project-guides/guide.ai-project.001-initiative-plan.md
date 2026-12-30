@@ -9,11 +9,11 @@ dependsOn:
   - guide.ai-project.process.md
   - guide.ai-project.000-concept.md
 dateCreated: 20260323
-dateUpdated: 20260323
+dateUpdated: 20261207
 ---
 
 #### Summary
-This guide provides instructions for Phase 1: Initiative Plan. This phase takes the approved concept document and decomposes it into named initiatives — cohesive bodies of work that will each produce an architecture document and slice plan.
+This guide provides instructions for Phase 1: Initiative Plan. This phase takes the concept document and decomposes it into named initiatives — cohesive bodies of work that will each produce an architecture document and slice plan.
 
 The initiative plan is the fan-out point between "one project" and "many architectures." It bridges concept-level thinking (what capability areas exist) with architecture-level work (how each area is designed and sliced).
 
@@ -137,4 +137,3 @@ Phase 1 is complete when:
 - [ ] Each initiative has a base index, scope description, and dependency declaration
 - [ ] Index gap convention is documented
 - [ ] Cross-initiative dependencies are declared
-- [ ] Project Manager approves the initiative plan

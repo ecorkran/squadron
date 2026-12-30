@@ -1,0 +1,65 @@
+{
+ "case": "sentry-greptile-ai3",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "With `transformAliasToInputFormat=1`, `process_results` renames the result key to `upsampled_count() as count`, but the serializer looks up `count()`, so every bucket reads 0. This only hits allowlisted projects (the allowlist is empty by default). In the frontend code I checked, the flag is sent by insights span/metrics charts, not errors/discover queries, so mainly direct API callers are affected."
+  ],
+  "1": [
+   "FIX",
+   "The substring test also matches `!event.type:error` and `event.type:error OR event.type:transaction`. On the `discover` dataset these queries sum `sample_weight` over non-error rows and return wrong counts. It needs an unusual query and a request where every project is allowlisted."
+  ],
+  "2": [
+   "FIX",
+   "The check uses the outer `dataset` and `request.GET`, so split dashboard widgets sent as `metricsEnhanced` never upsample their `discover` error queries and show raw counts. This is limited to legacy unsplit/split discover widgets on allowlisted projects; the fix must also use the executed `query`, so the transactions-only query is not upsampled."
+  ],
+  "3": [
+   "BLOCK",
+   "Any top-events chart on `count()` for allowlisted projects picks and orders its groups by raw count, then plots upsampled values. Dashboards send `count()` in `field`, so `TopEventsQueryBuilder` also selects both `count()` and `upsampled_count() as count` under the same alias `count`, making the query ambiguous or invalid. It is gated by the project allowlist, but this is an ordinary grouped error chart there."
+  ],
+  "4": [
+   "BLOCK",
+   "Ingestion sets `sample_rate` only when the SDK sends a valid `client_sample_rate`, so allowlisted projects routinely hold events without one, including all events from before allowlisting. Nothing in the repo guarantees a non-null `sample_weight`, and `sum` skips NULLs, so those errors would vanish from the default `count()` chart; use `ifNull(sample_weight, 1)`. It is gated by the project allowlist."
+  ],
+  "5": [
+   "SKIP",
+   "Truncation is real, but it loses less than one event per bucket on a figure that is already a statistical estimate."
+  ],
+  "6": [
+   "SKIP",
+   "A user calling `upsampled_count()` directly only gets a sum over data they can already query. The `number` versus `integer` meta type has at most a minor formatting effect."
+  ],
+  "7": [
+   "SKIP",
+   "The 60-second staleness is documented as acceptable, and the extra cache read is cheap. The unused invalidator and contradictory docstring have no behavior effect."
+  ],
+  "8": [
+   "SKIP",
+   "Repeated transform blocks, a redundant variable, misleading comments and trailing whitespace are structure and style only."
+  ],
+  "9": [
+   "SKIP",
+   "This is missing test coverage only; the underlying defects are covered by the other findings."
+  ],
+  "10": [
+   "SKIP",
+   "This is a test-only factory helper with no production effect; the looser validation and blanket catches only affect fixtures."
+  ]
+ },
+ "cost_usd": 0.9104233,
+ "raw_output": "F1: FIX \u2014 With `transformAliasToInputFormat=1`, `process_results` renames the result key to `upsampled_count() as count`, but the serializer looks up `count()`, so every bucket reads 0. This only hits allowlisted projects (the allowlist is empty by default). In the frontend code I checked, the flag is sent by insights span/metrics charts, not errors/discover queries, so mainly direct API callers are affected.\nF2: FIX \u2014 The substring test also matches `!event.type:error` and `event.type:error OR event.type:transaction`. On the `discover` dataset these queries sum `sample_weight` over non-error rows and return wrong counts. It needs an unusual query and a request where every project is allowlisted.\nF3: FIX \u2014 The check uses the outer `dataset` and `request.GET`, so split dashboard widgets sent as `metricsEnhanced` never upsample their `discover` error queries and show raw counts. This is limited to legacy unsplit/split discover widgets on allowlisted projects; the fix must also use the executed `query`, so the transactions-only query is not upsampled.\nF4: BLOCK \u2014 Any top-events chart on `count()` for allowlisted projects picks and orders its groups by raw count, then plots upsampled values. Dashboards send `count()` in `field`, so `TopEventsQueryBuilder` also selects both `count()` and `upsampled_count() as count` under the same alias `count`, making the query ambiguous or invalid. It is gated by the project allowlist, but this is an ordinary grouped error chart there.\nF5: BLOCK \u2014 Ingestion sets `sample_rate` only when the SDK sends a valid `client_sample_rate`, so allowlisted projects routinely hold events without one, including all events from before allowlisting. Nothing in the repo guarantees a non-null `sample_weight`, and `sum` skips NULLs, so those errors would vanish from the default `count()` chart; use `ifNull(sample_weight, 1)`. It is gated by the project allowlist.\nF6: SKIP \u2014 Truncation is real, but it loses less than one event per bucket on a figure that is already a statistical estimate.\nF7: SKIP \u2014 A user calling `upsampled_count()` directly only gets a sum over data they can already query. The `number` versus `integer` meta type has at most a minor formatting effect.\nF8: SKIP \u2014 The 60-second staleness is documented as acceptable, and the extra cache read is cheap. The unused invalidator and contradictory docstring have no behavior effect.\nF9: SKIP \u2014 Repeated transform blocks, a redundant variable, misleading comments and trailing whitespace are structure and style only.\nF10: SKIP \u2014 This is missing test coverage only; the underlying defects are covered by the other findings.\nF11: SKIP \u2014 This is a test-only factory helper with no production effect; the looser validation and blanket catches only affect fixtures."
+}

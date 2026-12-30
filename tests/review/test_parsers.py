@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import logging
 import os
 import re
@@ -10,13 +11,9 @@ from pathlib import Path
 import pytest
 
 from squadron.review import parsers as _parsers_module
+from squadron.review.cited_paths import UNVERIFIED_LOCATION, location_line, location_path, location_span
 from squadron.review.models import Severity, Verdict, VerdictSource
-from squadron.review.parsers import (
-    UNVERIFIED_LOCATION,
-    location_line,
-    location_path,
-    parse_review_output,
-)
+from squadron.review.parsers import parse_review_output
 
 WELL_FORMED_PASS = """\
 ## Summary
@@ -94,7 +91,9 @@ class TestWellFormedOutput:
 
     def test_concerns_verdict_mixed_findings(self) -> None:
         result = parse_review_output(WELL_FORMED_CONCERNS, "code", {"cwd": "."})
-        assert result.verdict == Verdict.CONCERNS
+        # Stated CONCERNS, but one finding is a FAIL: the worst finding wins (#408).
+        assert result.verdict == Verdict.FAIL
+        assert result.stated_verdict == Verdict.CONCERNS
         assert len(result.findings) == 3
         severities = [f.severity for f in result.findings]
         assert Severity.CONCERN in severities
@@ -139,7 +138,7 @@ No tests for edge cases.
 SQL injection possible.
 """
         result = parse_review_output(text, "code", {})
-        assert result.verdict == Verdict.PASS
+        assert result.verdict == Verdict.FAIL  # stated PASS, raised by the FAIL finding (#408)
         assert len(result.findings) == 3
         severities = [f.severity for f in result.findings]
         assert Severity.PASS in severities
@@ -337,7 +336,7 @@ class TestDiagnosticLogging:
         log_file = tmp_path / "review-debug.jsonl"
         monkeypatch.setattr("squadron.review.parsers._debug_log_path", lambda: log_file)
         text = "## Summary\nCONCERNS\n\nSome unstructured content.\n"
-        parse_review_output(text, "slice", {}, model="minimax")
+        parse_review_output(text, "slice", {}, model="minimax31-flash")
         assert log_file.exists()
         import json
 
@@ -345,7 +344,7 @@ class TestDiagnosticLogging:
         assert len(entries) >= 1
         assert entries[0]["verdict"] == "CONCERNS"
         assert entries[0]["template"] == "slice"
-        assert entries[0]["model"] == "minimax"
+        assert entries[0]["model"] == "minimax31-flash"
 
     def test_debug_log_written_on_unknown_verdict(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -359,7 +358,7 @@ class TestDiagnosticLogging:
         monkeypatch.setattr("squadron.review.parsers._debug_log_path", lambda: log_file)
         raw = "The model rambled without a summary section or any findings.\n"
 
-        parse_review_output(raw, "slice", {}, model="minimax")
+        parse_review_output(raw, "slice", {}, model="minimax31-flash")
 
         assert log_file.exists()
         import json
@@ -599,6 +598,10 @@ class TestLocationExtraction:
         assert f.location == "src/handler.py:42"
 
 
+#: The diff-membership check logs from the parser, the cited-path check from its own module.
+_LOCATION_LOGGERS = {"squadron.review.parsers", "squadron.review.cited_paths"}
+
+
 class TestLocationSoftFail:
     """Slice 904: missing/placeholder location: values are normalized to
     "unverified" with a WARNING."""
@@ -705,16 +708,16 @@ class TestLocationDiffMembershipAndPathExistence:
         (tmp_path / "src").mkdir()
         (tmp_path / "src" / "foo.py").write_text("# foo\n" * 50)
         text = "## Summary\nCONCERNS\n\n### [CONCERN] Bug\nlocation: src/foo.py:42\nDetail.\n"
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(text, "code", {}, diff_files={"src/foo.py"}, cwd=tmp_path)
-        assert not [r for r in caplog.records if r.name == "squadron.review.parsers"]
+        assert not [r for r in caplog.records if r.name in _LOCATION_LOGGERS]
 
     def test_nonexistent_path_warns_for_both_checks(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         # Cited path is neither in the diff nor on disk — both checks warn.
         text = "## Summary\nCONCERNS\n\n### [CONCERN] Bug\nlocation: src/nonexistent.py:42\nDetail.\n"
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(
                 text,
                 "code",
@@ -722,7 +725,7 @@ class TestLocationDiffMembershipAndPathExistence:
                 diff_files={"src/squadron/foo.py"},
                 cwd=tmp_path,
             )
-        messages = [r.getMessage() for r in caplog.records if r.name == "squadron.review.parsers"]
+        messages = [r.getMessage() for r in caplog.records if r.name in _LOCATION_LOGGERS]
         # One warning from diff-membership, one from path-existence.
         assert sum("not among the files in the diff" in m for m in messages) == 1
         assert sum("does not exist on disk" in m for m in messages) == 1
@@ -734,7 +737,7 @@ class TestLocationDiffMembershipAndPathExistence:
         (tmp_path / "src" / "squadron").mkdir(parents=True)
         (tmp_path / "src" / "squadron" / "bar.py").write_text("# bar\n")
         text = "## Summary\nCONCERNS\n\n### [CONCERN] Bug\nlocation: src/squadron/bar.py:10\nDetail.\n"
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(
                 text,
                 "code",
@@ -742,7 +745,7 @@ class TestLocationDiffMembershipAndPathExistence:
                 diff_files={"src/squadron/foo.py"},
                 cwd=tmp_path,
             )
-        messages = [r.getMessage() for r in caplog.records if r.name == "squadron.review.parsers"]
+        messages = [r.getMessage() for r in caplog.records if r.name in _LOCATION_LOGGERS]
         assert any("not among the files in the diff" in m for m in messages)
         assert not any("does not exist on disk" in m for m in messages)
 
@@ -761,9 +764,9 @@ class TestLocationDiffMembershipAndPathExistence:
             "location: 913-tasks.least-privilege.md\n"
             "Detail.\n"
         )
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(text, "tasks", {}, cwd=tmp_path)
-        messages = [r.getMessage() for r in caplog.records if r.name == "squadron.review.parsers"]
+        messages = [r.getMessage() for r in caplog.records if r.name in _LOCATION_LOGGERS]
         assert not any("does not exist on disk" in m for m in messages)
 
     def test_bare_filename_that_exists_nowhere_still_warns(
@@ -780,9 +783,9 @@ class TestLocationDiffMembershipAndPathExistence:
             "location: 913-tasks.invented-by-the-model.md\n"
             "Detail.\n"
         )
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(text, "tasks", {}, cwd=tmp_path)
-        messages = [r.getMessage() for r in caplog.records if r.name == "squadron.review.parsers"]
+        messages = [r.getMessage() for r in caplog.records if r.name in _LOCATION_LOGGERS]
         assert any("does not exist on disk" in m for m in messages)
 
     def test_arch_review_nonexistent_doc_warns_path_existence(
@@ -796,9 +799,9 @@ class TestLocationDiffMembershipAndPathExistence:
             "location: project-documents/nonexistent.md\n"
             "Detail.\n"
         )
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(text, "arch", {}, cwd=tmp_path)
-        messages = [r.getMessage() for r in caplog.records if r.name == "squadron.review.parsers"]
+        messages = [r.getMessage() for r in caplog.records if r.name in _LOCATION_LOGGERS]
         assert any("does not exist on disk" in m for m in messages)
 
     def test_arch_review_existing_doc_passes_silently(
@@ -813,9 +816,9 @@ class TestLocationDiffMembershipAndPathExistence:
             "location: docs/arch.md#layers\n"
             "Detail.\n"
         )
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(text, "arch", {}, cwd=tmp_path)
-        assert not [r for r in caplog.records if r.name == "squadron.review.parsers"]
+        assert not [r for r in caplog.records if r.name in _LOCATION_LOGGERS]
 
     def test_trailing_annotation_after_path_is_not_part_of_path(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -832,7 +835,7 @@ class TestLocationDiffMembershipAndPathExistence:
             "location: tests/cli/commands/test_run_pipeline_sdk.py (and related)\n"
             "Detail.\n"
         )
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(
                 text,
                 "code",
@@ -840,7 +843,7 @@ class TestLocationDiffMembershipAndPathExistence:
                 diff_files={"tests/cli/commands/test_run_pipeline_sdk.py"},
                 cwd=tmp_path,
             )
-        assert not [r for r in caplog.records if r.name == "squadron.review.parsers"]
+        assert not [r for r in caplog.records if r.name in _LOCATION_LOGGERS]
 
     def test_unverified_skips_both_checks(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -853,9 +856,9 @@ class TestLocationDiffMembershipAndPathExistence:
             "location: unverified\n"
             "Detail.\n"
         )
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(text, "code", {}, diff_files={"src/foo.py"}, cwd=tmp_path)
-        assert not [r for r in caplog.records if r.name == "squadron.review.parsers"]
+        assert not [r for r in caplog.records if r.name in _LOCATION_LOGGERS]
 
 
 class TestExistingFormatsRegression:
@@ -912,7 +915,7 @@ class TestScoreExtraction:
         assert result.score is None
         assert result.criteria is None
         # Verdict + findings parse exactly as before.
-        assert result.verdict == Verdict.CONCERNS
+        assert result.verdict == Verdict.FAIL
         assert len(result.findings) == 3
 
     def test_score_bearing_fixture_extracts_float(self) -> None:
@@ -979,11 +982,12 @@ class TestVerdictDerivedFromFindings:
         result = parse_review_output(text, "slice", {})
         assert result.verdict == Verdict.PASS
 
-    def test_stated_verdict_is_never_overridden(self) -> None:
-        """Derivation recovers a lost verdict; it never contradicts a stated one."""
-        text = "## Summary\nPASS\n\n### [CONCERN] Something\nDetail.\n"
+    def test_stated_verdict_is_never_lowered(self) -> None:
+        """Findings can raise a stated verdict (#408); they never soften one."""
+        text = "## Summary\nCONCERNS\n\n### [NOTE] Something\nDetail.\n"
         result = parse_review_output(text, "slice", {})
-        assert result.verdict == Verdict.PASS
+        assert result.verdict == Verdict.CONCERNS
+        assert result.verdict_source is VerdictSource.STATED
 
     def test_no_findings_stays_unknown(self) -> None:
         """Nothing to derive from — UNKNOWN is the honest answer."""
@@ -1391,6 +1395,19 @@ class TestLocationLineExtraction:
     def test_line_extraction(self, location: str, expected: int | None) -> None:
         assert location_line(location) == expected
 
+    @pytest.mark.parametrize(
+        ("location", "expected"),
+        [
+            ("src/foo.py:42", (42, 42)),
+            ("src/foo.py:42-50", (42, 50)),
+            ("src/foo.py#symbol", None),
+            ("src/foo.py", None),
+            (UNVERIFIED_LOCATION, None),
+        ],
+    )
+    def test_span_extraction(self, location: str, expected: tuple[int, int] | None) -> None:
+        assert location_span(location) == expected
+
     def test_location_path_is_unchanged_by_line_extraction(self) -> None:
         """location_path keeps its contract — the findings gate depends on it."""
         assert location_path("src/foo.py:42-50") == "src/foo.py"
@@ -1419,7 +1436,12 @@ class TestLineBoundsVerification:
             ("file.py:3-10", True),
             ("file.py:999999", False),
             ("file.py:11", False),
-            ("file.py:3-11", False),
+            # A range one line past the end is "to end of file" counted as newlines + 1:
+            # sloppy, not a phantom (#196). Any further past, or starting past, still is.
+            ("file.py:3-11", True),
+            ("file.py:10-11", True),
+            ("file.py:3-12", False),
+            ("file.py:11-12", False),
             # Whole-file citations name no line to check.
             ("file.py", None),
             ("file.py#symbol", None),
@@ -1463,7 +1485,7 @@ class TestLineBoundsUncheckableCases:
     def test_directory_citation(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
         (tmp_path / "pkg").mkdir()
 
-        with caplog.at_level(logging.WARNING, logger="squadron.review.parsers"):
+        with caplog.at_level(logging.WARNING, logger="squadron.review"):
             result = parse_review_output(_finding_with("pkg:1"), "code", {}, cwd=tmp_path)
 
         assert result.findings[0].location_verified is None
@@ -1473,9 +1495,9 @@ class TestLineBoundsUncheckableCases:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         (tmp_path / "file.py").write_text("line\n" * 10)
-        monkeypatch.setattr("squadron.review.parsers._MAX_LINE_CHECK_BYTES", 10)
+        monkeypatch.setattr("squadron.review.cited_paths._MAX_LINE_CHECK_BYTES", 10)
 
-        with caplog.at_level(logging.WARNING, logger="squadron.review.parsers"):
+        with caplog.at_level(logging.WARNING, logger="squadron.review"):
             result = parse_review_output(_finding_with("file.py:3"), "code", {}, cwd=tmp_path)
 
         assert result.findings[0].location_verified is None
@@ -1488,7 +1510,7 @@ class TestLineBoundsUncheckableCases:
         target.write_text("line\n" * 10)
         target.chmod(0o000)
         try:
-            with caplog.at_level(logging.WARNING, logger="squadron.review.parsers"):
+            with caplog.at_level(logging.WARNING, logger="squadron.review"):
                 result = parse_review_output(_finding_with("file.py:3"), "code", {}, cwd=tmp_path)
         finally:
             target.chmod(0o644)
@@ -1515,7 +1537,7 @@ class TestLineBoundsUncheckableCases:
             raise AssertionError("the parser opened a file outside the review root")
 
         monkeypatch.setattr(Path, "open", _refuse)
-        with caplog.at_level(logging.WARNING, logger="squadron.review.parsers"):
+        with caplog.at_level(logging.WARNING, logger="squadron.review"):
             result = parse_review_output(_finding_with("../outside.py:1"), "code", {}, cwd=root)
 
         assert result.findings[0].location_verified is None
@@ -1559,7 +1581,7 @@ class TestNewlineFreeBaseline:
 
         A literal-minded implementation wiring normalization only into the
         findings path (leaving _extract_verdict fed raw text) would also
-        produce PASS here: _verdict_from_findings' most-severe-wins
+        produce PASS here: verdict_from_findings' most-severe-wins
         derivation over 4 non-FAIL/CONCERN findings yields PASS too, with
         fallback_used=True. That would pass every other Part 1 criterion
         while silently missing D3's fix to _extract_verdict itself.
@@ -1818,6 +1840,41 @@ class TestVerdictSourceResolution:
         assert result.verdict_source is VerdictSource.DERIVED
         assert result.fallback_used is True
 
+    @pytest.mark.parametrize(
+        ("stated", "worst_tag", "recorded"),
+        [
+            ("CONCERNS", "FAIL", Verdict.FAIL),
+            ("PASS", "FAIL", Verdict.FAIL),
+            ("PASS", "CONCERN", Verdict.CONCERNS),
+        ],
+    )
+    def test_stated_verdict_milder_than_worst_finding_is_raised(
+        self, stated: str, worst_tag: str, recorded: Verdict, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """#408: a reviewer tags a finding FAIL, then writes a milder summary line."""
+        text = (
+            f"## Summary\n{stated}\n\n## Findings\n\n"
+            f"### [{worst_tag}] Worst\nBody.\n\n### [NOTE] Other\nBody.\n"
+        )
+
+        with caplog.at_level("WARNING"):
+            result = parse_review_output(text, "slice", {})
+
+        assert result.verdict is recorded
+        assert result.verdict_source is VerdictSource.DERIVED
+        assert result.stated_verdict is Verdict(stated)
+        assert "milder" in caplog.text
+
+    def test_stated_verdict_harsher_than_findings_is_kept(self) -> None:
+        """Only a milder verdict is raised; a reviewer may fail a review on CONCERN findings."""
+        text = "## Summary\nFAIL\n\n## Findings\n\n### [CONCERN] Title\nBody.\n"
+
+        result = parse_review_output(text, "slice", {})
+
+        assert result.verdict is Verdict.FAIL
+        assert result.verdict_source is VerdictSource.STATED
+        assert result.stated_verdict is None
+
     def test_normal_parse_with_summary_found_directly_resolves_to_stated(self) -> None:
         text = "## Summary\nPASS\n\n## Findings\n\n### [PASS] Title\nBody.\n"
 
@@ -1992,3 +2049,123 @@ Fine.
         body = result.findings[0].description
         assert "```\nRun 'sq auth login openai-oauth' or set OPENAI_API_KEY\n```" in body
         assert "  $ Run 'sq auth login openai-oauth' or set OPENAI_API_KEY" in body
+
+
+class TestConflictsWithTag:
+    """The ``conflicts-with:`` finding tag (slice 438 D1)."""
+
+    _ARCH = "project-documents/user/architecture/420-arch.model-benchmark.md"
+    _DESIGN = "project-documents/user/slices/434-slice.recipe-reviews-in-pipelines.md"
+
+    def _response(self, *tag_lines: str) -> str:
+        """A review of one finding in the format the slice template asks for."""
+        return "\n".join(
+            [
+                "## Summary",
+                "FAIL",
+                "",
+                "## Findings",
+                "",
+                "### [FAIL] D9 checks the cost cap between steps",
+                *tag_lines,
+                "",
+                "The parent bounds cost differently.",
+                "",
+            ]
+        )
+
+    def test_tag_under_the_heading_is_parsed_and_stripped(self) -> None:
+        text = self._response(f"location: {self._DESIGN}:212", f"conflicts-with: {self._ARCH}")
+
+        finding = parse_review_output(text, "slice", {}).findings[0]
+
+        assert finding.conflicts_with == self._ARCH
+        assert finding.location == f"{self._DESIGN}:212"
+        assert finding.description == "The parent bounds cost differently."
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            pytest.param(
+                "## SummaryFAIL## Findings### [FAIL] Cost capconflicts-with: docs/arch.md",
+                id="fused-to-title",
+            ),
+            pytest.param(
+                "## SummaryFAIL## Findings### [FAIL] Cost capcategory: scope"
+                "location: a.md#Costs"
+                "The parent bounds cost differently.conflicts-with: docs/arch.md",
+                id="fused-to-prose",
+            ),
+        ],
+    )
+    def test_fused_tag_is_split_and_parsed(self, text: str) -> None:
+        finding = parse_review_output(text, "slice", {}).findings[0]
+
+        assert finding.conflicts_with == "docs/arch.md"
+        assert finding.title == "Cost cap"
+        assert "conflicts-with" not in finding.description
+
+    def test_tag_name_is_case_insensitive(self) -> None:
+        text = self._response(f"CONFLICTS-WITH: {self._ARCH}")
+
+        finding = parse_review_output(text, "slice", {}).findings[0]
+
+        assert finding.conflicts_with == self._ARCH
+        assert "CONFLICTS-WITH" not in finding.description
+
+    @pytest.mark.parametrize("suffix", [":212", "#Some-Heading", ":212#Some-Heading"])
+    def test_line_and_anchor_are_dropped(self, suffix: str) -> None:
+        text = self._response(f"conflicts-with: {self._ARCH}{suffix}")
+
+        finding = parse_review_output(text, "slice", {}).findings[0]
+
+        assert finding.conflicts_with == self._ARCH
+
+    @pytest.mark.parametrize("value", ["", "-", "none", "None"])
+    def test_no_file_value_is_absent_without_a_warning(
+        self, value: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        text = self._response("location: docs/design.md:3", f"conflicts-with: {value}")
+
+        with caplog.at_level(logging.WARNING):
+            finding = parse_review_output(text, "slice", {}).findings[0]
+
+        assert finding.conflicts_with is None
+        assert "conflicts-with" not in finding.description
+        assert "conflicts-with" not in caplog.text
+
+    def test_unreadable_value_is_absent_and_warns_with_the_value(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        text = self._response("conflicts-with: <path>")
+
+        with caplog.at_level(logging.WARNING):
+            finding = parse_review_output(text, "slice", {}).findings[0]
+
+        assert finding.conflicts_with is None
+        assert "'<path>'" in caplog.text
+        assert "D9 checks the cost cap between steps" in caplog.text
+
+    @pytest.mark.parametrize(
+        "order",
+        list(itertools.permutations(["category", "location", "conflicts-with"])),
+    )
+    def test_all_three_tags_parse_in_any_order(self, order: tuple[str, ...]) -> None:
+        values = {
+            "category": "consistency",
+            "location": f"{self._DESIGN}:212",
+            "conflicts-with": self._ARCH,
+        }
+        text = self._response(*(f"{tag}: {values[tag]}" for tag in order))
+
+        finding = parse_review_output(text, "slice", {}).findings[0]
+
+        assert finding.category == "consistency"
+        assert finding.location == values["location"]
+        assert finding.conflicts_with == self._ARCH
+        assert finding.description == "The parent bounds cost differently."
+
+    def test_untagged_finding_has_no_conflict(self) -> None:
+        text = self._response(f"location: {self._DESIGN}:212")
+
+        assert parse_review_output(text, "slice", {}).findings[0].conflicts_with is None

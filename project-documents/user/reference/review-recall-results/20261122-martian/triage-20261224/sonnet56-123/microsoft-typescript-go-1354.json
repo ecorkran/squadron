@@ -1,0 +1,15 @@
+{
+ "case": "microsoft-typescript-go-1354",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed at `internal/execute/watch.go:45` and `:48`: in watch mode, every rebuild now prints a double space, because `Fprintln` adds a space after literals that already end in one. The harm is only cosmetic, but this change introduced it in user-visible output, and removing the two trailing spaces is a safe fix."
+  ]
+ },
+ "cost_usd": 0.0643684,
+ "raw_output": "F1: FIX \u2014 Confirmed at `internal/execute/watch.go:45` and `:48`: in watch mode, every rebuild now prints a double space, because `Fprintln` adds a space after literals that already end in one. The harm is only cosmetic, but this change introduced it in user-visible output, and removing the two trailing spaces is a safe fix."
+}

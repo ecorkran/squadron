@@ -1,0 +1,106 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Five selectors change their light-theme color, not just the dark branch",
+      "description": "Each changed declaration should keep its original `scale-color($primary, \u2026)` value as the first argument. These five do not:\n\n- `desktop/topic-post.scss:291` (`.topic-meta-data h5 a`): the light value went from 30% to 70%, and the dark value is 30%. The values look swapped. At 70% the bold link text is pale gray on the light background, which is a contrast regression in the default theme.\n- `mobile/topic-post.scss:182` (`h3`): the light value went from 20% to 50%, so headings are noticeably lighter.\n- `desktop/user.scss:522` and `mobile/user.scss:497` (`.group-member-info .name`): the light value went from 30% to 50%. The name now matches `.title` (also 50%), so it loses its emphasis.\n- `mobile/modal.scss:102` (`.custom-message-length`): the light value went from 70% to 30%. The desktop rule at `desktop/modal.scss:94` still uses 70%, so mobile and desktop now disagree.\n\nRestore the original light value in each of these and derive the dark value from it using the same complement the rest of the diff uses (for example 30%/70%, or 70%/30%). Light-theme CSS output should then be unchanged for these selectors.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"Mobile custom-message-length light color changed from 70% to 30% lightness\" (app/assets/stylesheets/mobile/modal.scss:102)\n\nThe light-theme argument changed from `scale-color($primary, $lightness: 70%)` to `scale-color($primary, $lightness: 30%)`, and the dark-theme argument is `scale-color($secondary, $lightness: 70%)`. The desktop equivalent in `desktop/modal.scss` keeps 70% for the light branch. The mobile text is now much darker in light mode than the original design and than the desktop rule.\n\nAlso raised by haiku: \"Desktop user card `.name` light color changed from 30% to 50% lightness\" (app/assets/stylesheets/desktop/user.scss:522)\n\nThe light-theme argument changed from `scale-color($primary, $lightness: 30%)` to `scale-color($primary, $lightness: 50%)`, so `.name` now uses the same color as the adjacent `.title` rule on line 527. The name is no longer visually distinguished from the title.\n\nAlso raised by haiku: \"Mobile user card `.name` light color changed from 30% to 50% lightness\" (app/assets/stylesheets/mobile/user.scss:497)\n\nThe light-theme argument changed from `scale-color($primary, $lightness: 30%)` to `scale-color($primary, $lightness: 50%)`, which makes `.name` identical to `.title` in the same block. This is the same slip as in the desktop user card.\n\nAlso raised by haiku: \"Mobile post h3 light color changed from 20% to 50% lightness\" (app/assets/stylesheets/mobile/topic-post.scss:182)\n\nThe light-theme argument changed from `scale-color($primary, $lightness: 20%)` to `scale-color($primary, $lightness: 50%)`, while the dark-theme argument stays at `scale-color($secondary, $lightness: 80%)`. The heading is now much lighter than the other 20%/80% pairs in this file and the desktop file.\n\nAlso raised by haiku: \"Desktop post username link light color changed from 30% to 70% lightness\" (app/assets/stylesheets/desktop/topic-post.scss:291)\n\nThe light-theme argument changed from `scale-color($primary, $lightness: 30%)` to `scale-color($primary, $lightness: 70%)`, while the dark-theme argument is `scale-color($secondary, $lightness: 30%)`. The username link is now a near-background color in light mode, which breaks the 30%/70% pair used by the other username and `.quote .title` rules in the same change.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/desktop/topic-post.scss:291",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Comment describes the old single color",
+      "description": "The comment says \"the default for table cells in topic list is scale-color($primary, $lightness: 50%)\". The rules beneath it now use `dark-light-choose(...)`, so the comment should describe the light/dark pair.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/discourse.scss:73",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Five selectors change their light-theme color, not just the dark branch",
+      "location": "app/assets/stylesheets/desktop/topic-post.scss:291",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Comment describes the old single color",
+      "location": "app/assets/stylesheets/common/base/discourse.scss:73",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "1e6fee6c7bc61eedeba48dccd25886ba7e31cfe3...HEAD"
+  },
+  "timestamp": "2026-12-14T10:19:53.274341",
+  "model": "haiku-line-pass-verified",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 10,
+  "injected": [],
+  "files_read": [
+    "app/assets/stylesheets/mobile/modal.scss",
+    "app/assets/stylesheets/desktop/user.scss",
+    "app/assets/stylesheets/mobile/user.scss",
+    "app/assets/stylesheets/mobile/topic-post.scss",
+    "app/assets/stylesheets/desktop/topic-post.scss",
+    "app/assets/stylesheets/common/base/discourse.scss",
+    "app/assets/stylesheets/desktop/modal.scss"
+  ],
+  "searches": [
+    "grep @function dark-light-choose|@function dark-light-diff in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7",
+    "grep dark-light-choose\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets/stylesheets",
+    "list_files {.stylelintrc*,stylelint.config.*,.prettierrc*} in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.12",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 13,
+  "prompt_tokens": 168173,
+  "cached_tokens": 106616,
+  "cache_write_tokens": 61545,
+  "completion_tokens": 25648,
+  "reasoning_tokens": null,
+  "duration_seconds": 114.37905200000387,
+  "cost_usd": 0.03077636,
+  "cost_basis": null
+}

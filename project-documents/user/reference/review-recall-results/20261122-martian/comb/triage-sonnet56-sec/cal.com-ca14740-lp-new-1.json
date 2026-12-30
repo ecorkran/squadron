@@ -1,0 +1,70 @@
+{
+ "case": "cal.com-ca14740",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A team ADMIN who is neither organizer nor attendee gets FORBIDDEN, because `isTeamAdmin && isTeamOwner` passes only for OWNER. `isTeamAdmin` alone already covers both roles."
+  ],
+  "1": [
+   "FIX",
+   "Submitting `Blocked@Example.com` gets past a lowercased blacklist entry and sends that address an invite. Case variants of an existing attendee are also added again."
+  ],
+  "2": [
+   "FIX",
+   "Entering an existing attendee alongside a new one passes the raw `guests` list to the mailer, so the existing attendee gets a first-time \"scheduled\" email instead of the \"guests added\" one. Pass `uniqueGuests`."
+  ],
+  "3": [
+   "FIX",
+   "A direct API call with a repeated address creates duplicate attendee rows and sends duplicate emails, because only the client checks uniqueness. Dedupe on the server."
+  ],
+  "4": [
+   "FIX",
+   "Event types that disable standard host or attendee emails still send them when guests are added, unlike the neighbouring location-change path, which checks those settings."
+  ],
+  "5": [
+   "FIX",
+   "Any logged-in attendee can submit an unbounded `guests` array and make the platform mail invites to arbitrary addresses under the organizer's name, which is a spam vector. Cap the array; attendee access itself looks intentional."
+  ],
+  "6": [
+   "FIX",
+   "A stale bookings page or a direct call can add guests to a cancelled or rejected booking, which sends them confirmed invitations and updates the calendar. The handler never checks `booking.status`."
+  ],
+  "7": [
+   "MENTION",
+   "Calendar results are discarded and the mutation still reports success, but treating email and calendar updates as best-effort after the database write looks deliberate. The logging gap is the same as F12."
+  ],
+  "8": [
+   "MENTION",
+   "The raw key does reach the HTML `<title>`, but the real subject header is translated. The existing location-change templates pass `subject` the same way."
+  ],
+  "9": [
+   "FIX",
+   "`you_do_not_have_permission` is missing from `en/common.json`, so a refused user (such as a team admin under F1) sees the raw key in the toast."
+  ],
+  "10": [
+   "MENTION",
+   "A non-tRPC failure can show \"undefined: \u2026\" and the fallback is dead code, but this only affects the wording of an error toast on a rare path."
+  ],
+  "11": [
+   "MENTION",
+   "The caught error is dropped from the log, which only affects diagnostics; a fixed failure message is still logged."
+  ]
+ },
+ "cost_usd": 0.1345034,
+ "raw_output": "F1: FIX \u2014 A team ADMIN who is neither organizer nor attendee gets FORBIDDEN, because `isTeamAdmin && isTeamOwner` passes only for OWNER. `isTeamAdmin` alone already covers both roles.\nF2: FIX \u2014 Submitting `Blocked@Example.com` gets past a lowercased blacklist entry and sends that address an invite. Case variants of an existing attendee are also added again.\nF3: FIX \u2014 Entering an existing attendee alongside a new one passes the raw `guests` list to the mailer, so the existing attendee gets a first-time \"scheduled\" email instead of the \"guests added\" one. Pass `uniqueGuests`.\nF4: FIX \u2014 A direct API call with a repeated address creates duplicate attendee rows and sends duplicate emails, because only the client checks uniqueness. Dedupe on the server.\nF5: FIX \u2014 Event types that disable standard host or attendee emails still send them when guests are added, unlike the neighbouring location-change path, which checks those settings.\nF6: FIX \u2014 Any logged-in attendee can submit an unbounded `guests` array and make the platform mail invites to arbitrary addresses under the organizer's name, which is a spam vector. Cap the array; attendee access itself looks intentional.\nF7: FIX \u2014 A stale bookings page or a direct call can add guests to a cancelled or rejected booking, which sends them confirmed invitations and updates the calendar. The handler never checks `booking.status`.\nF8: MENTION \u2014 Calendar results are discarded and the mutation still reports success, but treating email and calendar updates as best-effort after the database write looks deliberate. The logging gap is the same as F12.\nF9: MENTION \u2014 The raw key does reach the HTML `<title>`, but the real subject header is translated. The existing location-change templates pass `subject` the same way.\nF10: FIX \u2014 `you_do_not_have_permission` is missing from `en/common.json`, so a refused user (such as a team admin under F1) sees the raw key in the toast.\nF11: MENTION \u2014 A non-tRPC failure can show \"undefined: \u2026\" and the fallback is dead code, but this only affects the wording of an error toast on a rare path.\nF12: MENTION \u2014 The caught error is dropped from the log, which only affects diagnostics; a fixed failure message is still logged."
+}

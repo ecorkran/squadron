@@ -1,0 +1,195 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`queued` default is evaluated once at import time",
+      "description": "`queued: datetime = timezone.now()` is evaluated when the module is imported, not when each `AssignmentSource` is created. Every instance that doesn't pass `queued` explicitly gets the same process-start timestamp. `from_integration` never passes it. The field is meant to record when the assignment was queued, so it will be stale and misleading for any later use, such as debugging or ordering. It should be `field(default_factory=timezone.now)`. `test_to_dict` only checks that `queued` is not `None`, so it can't catch this.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/integrations/services/assignment_source.py:18",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Cycle-prevention logic has thin test coverage",
+      "description": "Only the `assign` path with a matching source is tested end to end. The following are not covered:\n- `IssueSyncIntegration.should_sync` returning `True` when the source is a different integration. This is the \"other integrations can still propagate\" behaviour the code comment promises.\n- The `deassign` path with `assignment_source`.\n- `sync_group_assignee_inbound` passing an `AssignmentSource` into `assign` and `deassign`.\n- The `sync_assignee_outbound` task's handling of `assignment_source_dict`, including a malformed dict that makes `from_dict` return `None`. In that case the loop guard is silently skipped.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/models/test_groupassignee.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Source dict round-trip depends on the pickle serializer",
+      "description": "`AssignmentSource.to_dict()` uses `asdict`, which leaves `queued` as a `datetime`. That works today because `CELERY_TASK_SERIALIZER = \"pickle\"` in `src/sentry/conf/server.py:739`. It would break under a JSON serializer, and `from_dict` would also fail on an ISO-string `queued`. The `dict[str, Any]` task argument is untyped at this boundary. Serializing `queued` as an ISO string, or dropping it, would make the contract more robust.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/sentry/integrations/utils/sync.py:141",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`from_dict` swallows malformed input silently",
+      "description": "When the dict is invalid, `from_dict` returns `None` with no log. The task then treats the assignment as having no source, and the sync-cycle guard is bypassed without any trace. A debug or warning log would make this diagnosable.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/sentry/integrations/services/assignment_source.py:30-35",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unused `assignment_source` parameter on `sync_status_outbound`",
+      "description": "The abstract signature gains `assignment_source`, but nothing in this change passes it. The `sync_status_outbound` task calls it without a source. `ExampleIntegration.sync_status_outbound` (`src/sentry/integrations/example/integration.py:161`) also has no `**kwargs`, so it would not accept the parameter. The Jira, Jira Server and VSTS implementations do accept `**kwargs`. This is speculative surface area that is inconsistent with the implementations.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/integrations/mixins/issues.py:411-419",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test typo and redundant reformatting",
+      "description": "`test_from_dict_inalid_data` is misspelled (should be \"invalid\"). `test_from_dict_empty_array` actually passes an empty dict. In `test_groupassignee.py`, the `assign(self.group, self.user,)` call was reformatted across lines without any change in behaviour.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "tests/sentry/integrations/services/test_assignment_source.py:12",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`queued` default is evaluated once at import time",
+      "location": "src/sentry/integrations/services/assignment_source.py:18",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Cycle-prevention logic has thin test coverage",
+      "location": "tests/sentry/models/test_groupassignee.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Source dict round-trip depends on the pickle serializer",
+      "location": "src/sentry/integrations/utils/sync.py:141",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "`from_dict` swallows malformed input silently",
+      "location": "src/sentry/integrations/services/assignment_source.py:30-35",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unused `assignment_source` parameter on `sync_status_outbound`",
+      "location": "src/sentry/integrations/mixins/issues.py:411-419",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Test typo and redundant reformatting",
+      "location": "tests/sentry/integrations/services/test_assignment_source.py:12",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge77754",
+    "diff": "9c0f7a3ad204b707657c158f02629c045247f422...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:18:02.620249",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 6,
+  "injected": [],
+  "files_read": [
+    "src/sentry/integrations/services/assignment_source.py",
+    "src/sentry/integrations/utils/sync.py",
+    "src/sentry/integrations/example/integration.py"
+  ],
+  "searches": [
+    "grep def sync_assignee_outbound|def sync_status_outbound|def should_sync in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge77754/src",
+    "grep def sync_assignee_outbound in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge77754/src/sentry/integrations",
+    "grep serializer|CELERY_TASK_SERIALIZER|pickle in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge77754/src/sentry/conf/server.py"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 17215,
+  "diff_chars_injected": 17215,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 7,
+  "prompt_tokens": 52801,
+  "cached_tokens": 38059,
+  "cache_write_tokens": 14736,
+  "completion_tokens": 2763,
+  "reasoning_tokens": null,
+  "duration_seconds": 23.821820666023996,
+  "cost_usd": 0.0912134,
+  "cost_basis": "provider"
+}

@@ -38,7 +38,7 @@ from squadron.metrology.models import (
     AuditFinding,
     AuditSeverity,
 )
-from squadron.review.parsers import UNVERIFIED_LOCATION
+from squadron.review.cited_paths import UNVERIFIED_LOCATION
 
 _logger = logging.getLogger(__name__)
 
@@ -111,7 +111,7 @@ def normalize_effort(raw: str | None) -> AuditEffort | None:
 def normalize_location(raw: str | None) -> str:
     """Return the location, or the ``unverified`` sentinel for a placeholder.
 
-    Reuses ``review.parsers.UNVERIFIED_LOCATION`` rather than defining a
+    Reuses ``review.cited_paths.UNVERIFIED_LOCATION`` rather than defining a
     second sentinel. The path is **not** checked against the filesystem —
     a deliberate divergence from the review parser, since the count and
     class of findings is the measurement and a fabricated location does not

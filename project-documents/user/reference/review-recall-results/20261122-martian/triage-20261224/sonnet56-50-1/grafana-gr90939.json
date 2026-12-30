@@ -1,0 +1,20 @@
+{
+ "case": "grafana-gr90939",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "True that nothing re-checks the cache under the write lock, but the only cost is that requests arriving together on a cold cache each re-parse the local manifest once and store equivalent values. Once the cache is filled they take the read path, and no caller depends on pointer identity, so there is no real cost."
+  ],
+  "1": [
+   "SKIP",
+   "True that no test calls `GetWebAssets`, but a missing test has no effect on behaviour."
+  ]
+ },
+ "cost_usd": 0.029772800000000002,
+ "raw_output": "F1: SKIP \u2014 True that nothing re-checks the cache under the write lock, but the only cost is that requests arriving together on a cold cache each re-parse the local manifest once and store equivalent values. Once the cache is filled they take the read path, and no caller depends on pointer identity, so there is no real cost.\nF2: SKIP \u2014 True that no test calls `GetWebAssets`, but a missing test has no effect on behaviour."
+}

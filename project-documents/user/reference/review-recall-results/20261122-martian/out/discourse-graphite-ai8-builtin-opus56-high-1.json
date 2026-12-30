@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Adding a user who is already in the group fails with a 500, and names after it in the list are never processed. `add_members` calls `group.add(user)` unconditionally, which inserts a second `group_users` row and violates the unique (group_id, user_id) index. The old `usernames=` path only added the difference.",
+   "description": "An admin adds 'alice'. The input is not cleared (see the TODO), so they append 'bob' and click Add again. The request sends 'alice,bob', alice's insert raises ActiveRecord::RecordNotUnique, the server returns 500, bob is never added and the UI shows no error.",
+   "category": null,
+   "location": "app/controllers/admin/groups_controller.rb:73"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A user removed from a group keeps it as their primary group, so their posts still show that group's name and styling. `remove_member` uses `group.users.delete(user_id)`, which bypasses `Group#destroy_deletions`, the code that cleared `primary_group_id` on the old save path.",
+   "description": "User U has primary_group_id = G. An admin clicks the x next to U in group G. The membership row is deleted but users.primary_group_id is still G, so PostSerializer#primary_group_name keeps labelling U's posts with G.",
+   "category": null,
+   "location": "app/controllers/admin/groups_controller.rb:90"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The group's stored member count stays too high after a removal. `group.users.delete` on this has_many :through bulk-deletes the join rows without callbacks, so the `counter_cache: \"user_count\"` on GroupUser is not decremented. The previous code destroyed each GroupUser.",
+   "description": "A custom group has 3 members and user_count = 3. Removing one through the new endpoint leaves 2 rows but user_count = 3. After a reload the admin group list (BasicGroupSerializer) shows 3, and nothing recalculates it for non-automatic groups.",
+   "category": null,
+   "location": "app/controllers/admin/groups_controller.rb:90"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The public group members page now shows only the first 50 members, with no way to see the rest. `findMembers` always sends limit 50, the server now paginates every group, and `group/members.hbs` has no paging controls or infinite scroll. Before, custom groups listed everyone and automatic groups listed 200.",
+   "description": "A custom group has 120 members. Visiting /groups/name/members lists the first 50 alphabetically while the tab says (120). The other 70 cannot be reached.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/routes/group-members.js.es6:11"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Existing API clients that PATCH a group to change membership now silently hide the group instead. `resources :groups` still routes PATCH to `update`, but the `changes` handling is gone, and `group.visible = params[:visible] == \"true\"` turns a missing param into false. PUT clients using the old nested `group: {...}` payload hit the same problem.",
+   "description": "An integration sends PATCH /admin/groups/42 with changes[add]=bob. The response is 200 success, bob is not added, and group 42 is set to visible = false.",
+   "category": null,
+   "location": "app/controllers/admin/groups_controller.rb:38"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Usernames entered for one group carry over to the next group's Add members box, so people can be added to the wrong group. `usernames` is now plain state on the singleton adminGroup controller, and nothing resets it in `setupController` or after `addMembers`. The user-selector prefills itself from that value.",
+   "description": "An admin adds 'alice' to group A, then opens group B. The box is prefilled with 'alice'. Adding 'bob' sends 'alice,bob', so alice also gains group B's category permissions.",
+   "category": null,
+   "location": "app/assets/javascripts/admin/controllers/admin-group.js.es6:4"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Paging, adding or removing members after editing the group name without saving loads the wrong member list or fails. `findMembers` builds its URL from `this.get('name')`, which is bound to the editable name field, and it is now called from next, previous, add and remove.",
+   "description": "An admin changes the name field from 'team' to 'team2' without saving, then removes a member. The delete succeeds, but the refresh requests /groups/team2/members.json. That returns an error and leaves the removed member on screen, or shows another group's members if 'team2' exists.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/models/group.js:25"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The member pager shows an extra, empty last page when the member count is an exact multiple of the page size. `totalPages` uses `Math.floor(user_count / limit) + 1`, so `showingLast` is false on the real last page.",
+   "description": "A group has exactly 50 members with limit 50. The pager reads 1/2 and Next is enabled. Clicking it requests offset 50 and shows an empty list at 2/2.",
+   "category": null,
+   "location": "app/assets/javascripts/admin/controllers/admin-group.js.es6:13"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Removing the only member on the last page leaves the admin on an empty page. `removeMember` reloads with the same offset, which now equals the total, and `findMembers` only clamps the offset to `user_count` rather than to the start of the last page.",
+   "description": "A group has 51 members and the admin is on page 2, which shows one member. Removing that member refetches with offset 50 and total 50, so the list is blank even though 50 members remain on page 1.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/models/group.js:47"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The alias level chosen while creating a group is silently discarded. The form shows the alias selector for new groups and `Group.create` posts `alias_level`, but the `create` action only assigns name and visible. The old action ignored it too.",
+   "description": "An admin creates a group with alias level 'Everyone' and clicks Save. The database stores alias_level 0 (nobody) while the UI still shows 'Everyone' until reload, so the group cannot be mentioned or messaged as configured.",
+   "category": null,
+   "location": "app/controllers/admin/groups_controller.rb:25"
+  }
+ ],
+ "cost_usd": 0.5400984,
+ "duration_seconds": 82.63641786575317
+}

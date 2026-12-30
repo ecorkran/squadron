@@ -1,0 +1,233 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`website_name` is exposed to anonymous viewers for TL0 users",
+      "description": "`website` is listed in `untrusted_attributes` (line 109), so it is hidden when an anonymous visitor views a TL0 user (`Guardian#restrict_user_fields?`, `lib/guardian/user_guardian.rb:58`). The new `website_name` attribute is derived from the same data but bypasses that restriction in two ways:\n\n- **The hook is never called.** The method is named `include_website_name`, without the trailing `?`. The serializer only consults `include_website_name?`, so this method is dead code and the attribute is always serialized.\n- **The condition is incomplete.** Even with the `?` added, `website.present?` does not check `scope.restrict_user_fields?(object)`.\n\nAs a result, the JSON and preloaded data for a restricted profile now contain the website host, and sometimes its path. `user.hbs:66` gates only on `model.website_name`, so the profile page also shows the globe icon and site name. This defeats the anti-spam protection.\n\nTo fix it, remove `include_website_name` and add `:website_name` to `untrusted_attributes`. That applies both the restriction and the presence check.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:153-155",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Valid websites disappear when Ruby's `URI()` cannot parse them",
+      "description": "`URI(website.to_s).host rescue nil` turns any parse error into `nil`, so `website_name` is `nil` and `user.hbs:66` hides the whole website block, including the link. `URI()` raises on non-ASCII characters and unescaped spaces, such as `http://m\u00fcnchen.de` or `http://ja.wikipedia.org/wiki/\u65e5\u672c`.\n\n`UserUpdater#format_url` only prepends `http://` and does no validation, so such values can be stored. The removed client code used `website.split(\"/\")[2]` and displayed them correctly, so this is a regression.\n\nFall back to a simple host extraction, or normalize the URL before parsing. Rescue `URI::InvalidURIError` specifically instead of using a blanket inline `rescue`, which also hides unrelated errors.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:138",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Sibling-domain check treats public suffixes as a shared parent domain",
+      "description": "When both hosts have the same number of labels (more than two), the code drops the first label and compares the rest. For multi-part TLDs this matches unrelated sites. With Discourse at `forum.co.uk` and shown as `www.forum.co.uk` the check is sound, but a three-label host such as `example.co.uk` compared with `other.co.uk` reduces both to `co.uk`. They are then treated as the same organization and the full path is shown. The same happens with shared hosts such as `a.github.io` and `b.github.io`.\n\nThe impact is limited to the display text. A correct comparison needs a public suffix list, or the rule could be restricted to exact and parent-domain matches.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:144-146",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Profile header shows a stale website name after saving preferences",
+      "description": "Previously `websiteName` was computed from `model.website`, so it updated whenever the website was edited. Now `website_name` is a plain server-supplied value, and `User#save` (`app/assets/javascripts/discourse/models/user.js.es6:209-213`) copies only `bio_excerpt` from the PUT response.\n\n`preferences` is nested under the `user` route, so returning to the profile does not re-run `findDetails()`. After a change, the link's `href` points to the new site while its text still names the old one. After clearing the website, the old name remains visible, and a newly added website does not appear until the details are reloaded.\n\nThe PUT response already includes `website_name` through `UserSerializer`, so set it in the `save` handler alongside `bio_excerpt`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/templates/user/user.hbs:66-71",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Specs miss the restricted case and the most complex branch",
+      "description": "The new examples cover a different domain, the same domain, and a parent domain. These cases are missing:\n\n- **TL0 user seen anonymously:** `website_name` was not added to the `untrusted_attributes` list at line 11. That existing spec would have caught the exposure above.\n- **Sibling subdomains:** the `www.example.com` and `forum.example.com` branch (`user_serializer.rb:144-146`) has no test, either matching or non-matching.\n- **Blank or unparseable websites:** the `nil` return path is untested.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "spec/serializers/user_serializer_spec.rb:76-91",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`website_name` is hard to read and repeats its work",
+      "description": "The method parses the URI up to twice, repeats `website_host + URI(website.to_s).path` three times, and splits the hosts repeatedly inside long ternaries. Parse the URI once, move the domain comparison into a small predicate such as `same_site?(website_host, discourse_host)`, and return either host plus path or host alone.\n\nThe expression `\".\" << website_host` also mutates a string literal, where `\".#{website_host}\"` is clearer. Hosts are compared case-sensitively, so `http://Example.com/user` will not match `example.com`; downcase both sides.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:137-151",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Client-side cleanup is complete",
+      "description": "The doc comment now correctly names `profileBackground`. A search of the Ruby, JavaScript and template files found no remaining references to the removed `websiteName` property.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/models/user.js.es6:59",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "`website_name` is exposed to anonymous viewers for TL0 users",
+      "location": "app/serializers/user_serializer.rb:153-155",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Valid websites disappear when Ruby's `URI()` cannot parse them",
+      "location": "app/serializers/user_serializer.rb:138",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Sibling-domain check treats public suffixes as a shared parent domain",
+      "location": "app/serializers/user_serializer.rb:144-146",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Profile header shows a stale website name after saving preferences",
+      "location": "app/assets/javascripts/discourse/templates/user/user.hbs:66-71",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Specs miss the restricted case and the most complex branch",
+      "location": "spec/serializers/user_serializer_spec.rb:76-91",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`website_name` is hard to read and repeats its work",
+      "location": "app/serializers/user_serializer.rb:137-151",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "pass",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Client-side cleanup is complete",
+      "location": "app/assets/javascripts/discourse/models/user.js.es6:59",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6",
+    "diff": "c49ca5ea63ffedcf975193b44ad65232e521badc...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:22:51.494679",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 23,
+  "injected": [],
+  "files_read": [
+    "app/serializers/user_serializer.rb",
+    "app/assets/javascripts/discourse/models/user.js.es6",
+    "spec/serializers/user_serializer_spec.rb",
+    "app/assets/javascripts/discourse/templates/user/user.hbs",
+    "app/models/user_profile.rb",
+    "app/assets/javascripts/discourse/routes/user.js.es6",
+    "app/services/user_updater.rb"
+  ],
+  "searches": [
+    "grep websiteName|website_name in .",
+    "grep def include_\\w+[^?\\w]*$ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app/serializers",
+    "grep website in .",
+    "grep active_model_serializers|^    rails \\(|frozen in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/Gemfile.lock",
+    "grep def self.current_hostname in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/lib",
+    "list_files **/active_model/serializer.rb in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6",
+    "grep restrict_user_fields\\? in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6",
+    "list_files app/assets/javascripts/discourse/routes/user*.es6 in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6",
+    "grep UserSerializer\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app",
+    "list_files /{usr/local,opt/homebrew,Library,Users/manta/.rbenv,Users/manta/.gem}/**/active_model_serializers-0.8*/lib/active_model/serializer.rb in .",
+    "grep \\.save\\(\\)|website|bio_cooked in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app/assets/javascripts/discourse/controllers/preferences.js.es6",
+    "grep public_suffix|addressable|PublicSuffix in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/Gemfile.lock",
+    "grep preferences|resource\\('user' in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app/assets/javascripts/discourse/routes/app-route-map.js.es6",
+    "grep def json_result in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6",
+    "list_files app/assets/javascripts/discourse/routes/preferences*.es6 in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6",
+    "grep renderTemplate|this\\.render|modelFor in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app/assets/javascripts/discourse/routes/preferences.js.es6"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 1,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": "CONCERNS",
+  "diff_chars": 5126,
+  "diff_chars_injected": 5126,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 24,
+  "prompt_tokens": 134627,
+  "cached_tokens": 102498,
+  "cache_write_tokens": 32119,
+  "completion_tokens": 6587,
+  "reasoning_tokens": null,
+  "duration_seconds": 70.96770758391358,
+  "cost_usd": 0.4095884,
+  "cost_basis": "provider"
+}

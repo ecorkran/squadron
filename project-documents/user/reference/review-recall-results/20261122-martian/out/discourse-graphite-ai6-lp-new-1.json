@@ -1,0 +1,192 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`website_name` leaks the website for TL0 users seen anonymously",
+      "description": "`website` is listed in `untrusted_attributes` (app/serializers/user_serializer.rb:105-111). Its generated include hook returns false when `scope.restrict_user_fields?(object)` is true, which is `trust_level == 0 && anonymous?` (lib/guardian/user_guardian.rb:58-60). The new `website_name` attribute (line 43) is not in that list. Its hook `include_website_name` (line 153) only checks `website.present?`.\n\nSo for a TL0 user viewed anonymously, the JSON omits `website` but still includes `website_name`, which is the host plus path (for example `example.com/user`). The template (app/assets/javascripts/discourse/templates/user/user.hbs:66-71) renders that name as link text, and the `href` is empty because `model.website` is absent. Both the HTML preload (app/controllers/users_controller.rb:50-51) and the JSON response (line 54-55) go through this serializer.\n\nThe existing spec does not catch this. The TL0 profile at spec/serializers/user_serializer_spec.rb:7 has no website set, so `website_name` is never produced there.\n\nFix: gate the hook with the same check, and fix its name (see the next finding):\n\n```ruby\ndef include_website_name?\n  website.present? && !scope.restrict_user_fields?(object)\nend\n```\n\nAlso add a TL0-anonymous example with a website set that asserts `website_name` is absent.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:153-155",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`include_website_name` lacks the `?` that every other include hook uses",
+      "description": "Every other include hook in this file is named `include_<attribute>?`, for example `include_email?` (line 117), `include_suspend_reason?` (line 223) and `include_card_image_badge_id?` (line 161). This one has no `?`. With active_model_serializers 0.8.3 (Gemfile.lock:22), the include check looks up `include_<name>?`, so this method is probably never called. That would make the `website.present?` gate dead and serialize `\"website_name\": null` for every user without a website. I could not confirm this against the gem source: a search for it timed out. The finding rests on the file's own naming convention.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:153",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Blanket `rescue nil` swallows every error from the URI parse",
+      "description": "`website_host = URI(website.to_s).host rescue nil` catches every `StandardError`, not only the parse failure it is meant for. Any other bug in that expression would silently become \"no website name.\" Rescue `URI::InvalidURIError` explicitly. When parsing fails, the method returns nil while `website` is still present, so the attribute serializes as null. That may be the intent, but it should be an explicit branch rather than a side effect of the modifier.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:138",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Docstring corrected from `websiteName` to `profileBackground`",
+      "description": "The `profileBackground` doc block was labelled `@property websiteName`, a copy-paste error. The label now matches the property it documents.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/models/user.js.es6:59",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Client-side `websiteName` removed; the template now reads the server value",
+      "description": "The controller property was removed, and no `websiteName` references remain under app/assets/javascripts. There is one visible behavior change. The old `split(\"/\")[2]` kept any port (`example.com:8080`), while `URI#host` drops it. The link still points at the port, and the label no longer shows it. That is probably fine, but it is a change.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/templates/user/user.hbs:66",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`\".\" << website_host` mutates a string literal instead of concatenating",
+      "description": "The `ends_with?` check builds its argument with `\".\" << website_host`. `<<` mutates its receiver, so this works only while the literal is unfrozen. Under `# frozen_string_literal: true` it would raise `FrozenError`. Since the file is not visible in the diff, I can't confirm whether that pragma is present. The equivalent `\".\" + website_host` avoids the issue and has the same result.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:149",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "`website_name` leaks the website for TL0 users seen anonymously",
+      "location": "app/serializers/user_serializer.rb:153-155",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`include_website_name` lacks the `?` that every other include hook uses",
+      "location": "app/serializers/user_serializer.rb:153",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Blanket `rescue nil` swallows every error from the URI parse",
+      "location": "app/serializers/user_serializer.rb:138",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "pass",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Docstring corrected from `websiteName` to `profileBackground`",
+      "location": "app/assets/javascripts/discourse/models/user.js.es6:59",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Client-side `websiteName` removed; the template now reads the server value",
+      "location": "app/assets/javascripts/discourse/templates/user/user.hbs:66",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`\".\" << website_host` mutates a string literal instead of concatenating",
+      "location": "app/serializers/user_serializer.rb:149",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "c49ca5ea63ffedcf975193b44ad65232e521badc...HEAD"
+  },
+  "timestamp": "2026-12-15T09:26:25.028121",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 15,
+  "injected": [],
+  "files_read": [
+    "app/serializers/user_serializer.rb",
+    "spec/serializers/user_serializer_spec.rb",
+    "app/assets/javascripts/discourse/controllers/user.js.es6",
+    "app/assets/javascripts/discourse/templates/user/user.hbs",
+    "app/services/user_updater.rb"
+  ],
+  "searches": [
+    "grep website in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app/assets/javascripts/discourse/controllers/user.js.es6",
+    "grep website in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app/assets/javascripts",
+    "grep websiteName|website_name|website in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6",
+    "grep def restrict_user_fields\\?|def self\\.current_hostname|def current_hostname|def can_see_user_fields|restrict_user_fields in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6",
+    "grep website in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/spec/fabricators",
+    "grep untrusted_attributes|restrict_user_fields|website in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/spec",
+    "grep active_model_serializers|^    active_model_serializers in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/Gemfile.lock",
+    "grep def include\\?\\(name\\)|INCLUDE_METHODS|def define_include_method|def include_# in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6",
+    "list_files **/active_model/serializer.rb in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6",
+    "list_files **/active_model_serializers-0.8*/lib/active_model/serializer.rb in /Users/manta"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 17,
+  "prompt_tokens": 245339,
+  "cached_tokens": 202270,
+  "cache_write_tokens": 43053,
+  "completion_tokens": 29857,
+  "reasoning_tokens": null,
+  "duration_seconds": 151.10242512496188,
+  "cost_usd": 0.026311200000000003,
+  "cost_basis": null
+}

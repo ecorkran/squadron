@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -36,9 +37,14 @@ from squadron.pipeline.classification import (
     StepClass,
     StepClassification,
 )
+from squadron.pipeline.convergence import ComparedReview, NotConvergingPause
+from squadron.pipeline.executor import ExecutionStatus, StepResult
+from squadron.pipeline.loader import project_pipelines_dir
 from squadron.pipeline.models import PipelineDefinition, StepConfig, ValidationError
+from squadron.pipeline.parent_conflict import ParentConflictPause
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError
-from squadron.pipeline.state import CheckpointState, RunState
+from squadron.pipeline.state import CheckpointState, RunState, StateManager
+from tests.pipeline.run_listing_support import write_step_pipeline
 
 runner = CliRunner()
 
@@ -72,6 +78,22 @@ def _make_definition(
 # ---------------------------------------------------------------------------
 # T4: Mutual exclusivity validation
 # ---------------------------------------------------------------------------
+
+
+def _stalled_pause(**changes: Any) -> NotConvergingPause:
+    """A not-converging pause under its limit, with *changes* applied."""
+    earlier = ComparedReview("FAIL", {"fail": 2, "concern": 8, "note": 15, "pass": 2})
+    later = ComparedReview("FAIL", {"fail": 2, "concern": 10, "note": 11, "pass": 1})
+    pause = NotConvergingPause(
+        review_file="reviews/1-review.md",
+        resume_round=2,
+        verdict="FAIL",
+        compared_reviews=(earlier, later),
+        document_path="docs/design.md",
+        document_lines=250,
+        max_lines=300,
+    )
+    return replace(pause, **changes)
 
 
 class TestMutualExclusivity:
@@ -228,6 +250,25 @@ class TestValidate:
             result = runner.invoke(app, ["run", "--validate", "missing"])
         assert result.exit_code == 1
         assert "not found" in result.output
+
+    @staticmethod
+    def _definition_with_unknown_key() -> PipelineDefinition:
+        step = StepConfig(step_type="dispatch", name="ask", config={"prompt": "hi", "colour": "red"})
+        return PipelineDefinition(name="test", description="t", params={}, steps=[step])
+
+    def test_validate_strict_rejects_unknown_step_key(self) -> None:
+        defn = self._definition_with_unknown_key()
+        with patch("squadron.cli.commands.run.load_pipeline", return_value=defn):
+            result = runner.invoke(app, ["run", "--validate", "--strict", "test"])
+        assert result.exit_code == 1
+        assert "steps[ask].colour" in result.output
+
+    def test_validate_without_strict_accepts_unknown_step_key(self) -> None:
+        defn = self._definition_with_unknown_key()
+        with patch("squadron.cli.commands.run.load_pipeline", return_value=defn):
+            result = runner.invoke(app, ["run", "--validate", "test"])
+        assert result.exit_code == 0
+        assert "is valid" in result.output
 
 
 # ---------------------------------------------------------------------------
@@ -518,6 +559,8 @@ class TestRunPipeline:
             ],
         )
 
+    _EMPTY_REASON = "plan 900 has 2 slices: 2 deprecated"
+
     def _dry_run_each(self, source_result: object) -> Any:
         mock = (
             AsyncMock(side_effect=source_result)
@@ -528,6 +571,10 @@ class TestRunPipeline:
             patch("squadron.cli.commands.run.load_pipeline", return_value=self._each_definition()),
             patch("squadron.cli.commands.run.validate_pipeline", return_value=[]),
             patch("squadron.cli.commands.run_dry_run.evaluate_each_source", new=mock),
+            patch(
+                "squadron.cli.commands.run_dry_run.explain_empty_source",
+                new=AsyncMock(return_value=self._EMPTY_REASON),
+            ),
         ):
             result = runner.invoke(app, ["run", "--dry-run", "test", "900"])
         return result, mock
@@ -561,6 +608,7 @@ class TestRunPipeline:
         result, _ = self._dry_run_each((["900"], []))
         assert result.exit_code == 0, result.output
         assert DRY_RUN_NO_ITEMS_DISPLAY in result.output
+        assert self._EMPTY_REASON in result.output
 
     def test_dry_run_each_source_error_exits_1(self) -> None:
         """A source that can't be evaluated fails the preview, as it would fail the run."""
@@ -662,9 +710,119 @@ class TestImplicitResume:
             mock_result.status.value = "completed"
             mock_result.pipeline_name = "test-pipeline"
             mock_result.step_results = []
+            mock_result.run_id = None
             mock_asyncio.run.return_value = mock_result
             runner.invoke(app, ["run", "test-pipeline", "191"])
         mock_typer.confirm.assert_called_once()
+
+    @pytest.mark.parametrize(
+        ("answer", "starts_new_run"), [("\n", False), ("y\n", True)], ids=["default", "yes"]
+    )
+    def test_a_parent_conflict_pause_is_not_resumed_implicitly(
+        self, tmp_path: Path, answer: str, starts_new_run: bool
+    ) -> None:
+        """Slice 438 D5: the question is shown; only a new run can start from here."""
+        runs = StateManager(runs_dir=tmp_path / "runs")
+        write_step_pipeline(project_pipelines_dir(tmp_path), "test-pipeline")
+        params: dict[str, object] = {"slice": "191"}
+        run_id = runs.init_run("test-pipeline", params, working_directory=str(tmp_path))
+        pause = ParentConflictPause(
+            question="Which wins?", review_file="paused.md", resume_round=1, verdict="FAIL"
+        )
+        runs.record_step_completed(
+            run_id,
+            StepResult(
+                step_name="design",
+                step_type="loop",
+                status=ExecutionStatus.PAUSED,
+                action_results=[],
+                parent_conflict=pause,
+            ),
+        )
+        defn = _make_definition(
+            params={"slice": "required"},
+            steps=[StepConfig(step_type="phase", name="design", config={})],
+        )
+        with (
+            patch("squadron.cli.commands.run.load_pipeline", return_value=defn),
+            patch("squadron.cli.commands.run.StateManager") as mock_cls,
+            patch("squadron.cli.commands.run._check_cf"),
+            patch("squadron.cli.commands.run.sys") as mock_sys,
+            patch("squadron.cli.commands.run.asyncio") as mock_asyncio,
+        ):
+            mock_sys.stdin.isatty.return_value = True
+            mock_mgr = MagicMock()
+            mock_mgr.find_matching_run.return_value = runs.load(run_id)
+            mock_mgr.first_unfinished_step.return_value = "design"
+            mock_cls.return_value = mock_mgr
+            mock_result = MagicMock()
+            mock_result.status.value = "completed"
+            mock_result.pipeline_name = "test-pipeline"
+            mock_result.step_results = []
+            mock_result.run_id = None
+            mock_asyncio.run.return_value = mock_result
+            result = runner.invoke(app, ["run", "test-pipeline", "191"], input=answer)
+
+        assert "Which wins?" in result.output
+        assert "Review: paused.md" in result.output
+        assert f"sq run --resume {run_id} --instructions" in result.output
+        assert "Resume?" not in result.output
+        assert mock_asyncio.run.called is starts_new_run
+        # A new run never reuses the paused one.
+        mock_mgr.first_unfinished_step.assert_called_once()
+
+    @pytest.mark.parametrize(
+        ("answer", "starts_new_run"), [("\n", False), ("y\n", True)], ids=["default", "yes"]
+    )
+    def test_a_not_converging_pause_is_not_resumed_implicitly(
+        self, tmp_path: Path, answer: str, starts_new_run: bool
+    ) -> None:
+        """Slice 952 D6: the pause is shown; only a new run can start from here."""
+        runs = StateManager(runs_dir=tmp_path / "runs")
+        write_step_pipeline(project_pipelines_dir(tmp_path), "test-pipeline")
+        params: dict[str, object] = {"slice": "191"}
+        run_id = runs.init_run("test-pipeline", params, working_directory=str(tmp_path))
+        runs.record_step_completed(
+            run_id,
+            StepResult(
+                step_name="design",
+                step_type="loop",
+                status=ExecutionStatus.PAUSED,
+                action_results=[],
+                error="loop design is not converging (paused before round 2)",
+                not_converging=_stalled_pause(),
+            ),
+        )
+        defn = _make_definition(
+            params={"slice": "required"},
+            steps=[StepConfig(step_type="phase", name="design", config={})],
+        )
+        with (
+            patch("squadron.cli.commands.run.load_pipeline", return_value=defn),
+            patch("squadron.cli.commands.run.StateManager") as mock_cls,
+            patch("squadron.cli.commands.run._check_cf"),
+            patch("squadron.cli.commands.run.sys") as mock_sys,
+            patch("squadron.cli.commands.run.asyncio") as mock_asyncio,
+        ):
+            mock_sys.stdin.isatty.return_value = True
+            mock_mgr = MagicMock()
+            mock_mgr.find_matching_run.return_value = runs.load(run_id)
+            mock_mgr.first_unfinished_step.return_value = "design"
+            mock_cls.return_value = mock_mgr
+            mock_result = MagicMock()
+            mock_result.status.value = "completed"
+            mock_result.pipeline_name = "test-pipeline"
+            mock_result.step_results = []
+            mock_result.run_id = None
+            mock_asyncio.run.return_value = mock_result
+            result = runner.invoke(app, ["run", "test-pipeline", "191"], input=answer)
+
+        out = " ".join(result.output.split())
+        assert "Loop design is not converging (paused before round 2)." in out
+        assert f"sq run --resume {run_id} --decision accept" in out
+        assert "Start a new run instead?" in out
+        assert "Resume?" not in out
+        assert mock_asyncio.run.called is starts_new_run
 
     def test_no_matching_run_proceeds_fresh(self) -> None:
         defn = _make_definition(params={"slice": "required"})
@@ -684,6 +842,7 @@ class TestImplicitResume:
             mock_result.status.value = "completed"
             mock_result.pipeline_name = "test-pipeline"
             mock_result.step_results = []
+            mock_result.run_id = None
             mock_asyncio.run.return_value = mock_result
             runner.invoke(app, ["run", "test-pipeline", "191"])
         # find_matching_run was called but returned None — no confirm prompt
@@ -714,6 +873,7 @@ class TestFromStep:
             mock_result.status.value = "completed"
             mock_result.pipeline_name = "test-pipeline"
             mock_result.step_results = []
+            mock_result.run_id = None
             mock_asyncio.run.return_value = mock_result
             runner.invoke(app, ["run", "--from", "implement", "test-pipeline", "191"])
         # Verify _run_pipeline was called with from_step="implement"
@@ -817,6 +977,33 @@ class TestPromptOnly:
         assert parsed["run_id"] == "run-test-123"
         assert parsed["step_name"] == "devlog-0"
         assert [a["action_type"] for a in parsed["actions"]] == ["devlog", "commit"]
+
+    @patch("squadron.cli.commands.run.load_pipeline")
+    @patch("squadron.cli.commands.run.validate_pipeline", return_value=[])
+    @patch("squadron.cli.commands.run.StateManager")
+    def test_prompt_only_refuses_dispatch_file_keys_without_a_traceback(
+        self, mock_cls: MagicMock, mock_validate: MagicMock, mock_load: MagicMock
+    ) -> None:
+        mock_load.return_value = PipelineDefinition(
+            name="answer",
+            description="Test",
+            params={},
+            steps=[
+                StepConfig(
+                    step_type="dispatch",
+                    name="extract",
+                    config={"prompt": "p", "prompt_files": ["question.md"]},
+                ),
+            ],
+        )
+        mock_cls.return_value.init_run.return_value = "run-test-123"
+
+        result = runner.invoke(app, ["run", "answer", "--prompt-only"])
+
+        assert result.exit_code == 1
+        assert "prompt_files" in result.output
+        assert "sq run" in result.output
+        assert "Traceback" not in result.output
 
     @patch("squadron.cli.commands.run.load_pipeline")
     @patch("squadron.cli.commands.run.StateManager")
@@ -964,7 +1151,7 @@ class TestPromptOnly:
         mock_mgr = MagicMock()
         mock_mgr.init_run.return_value = "run-test-123"
         mock_cls.return_value = mock_mgr
-        mock_resolver_cls.return_value.resolve.side_effect = ModelPoolNotImplemented("pool:review")
+        mock_resolver_cls.return_value.resolve_full.side_effect = ModelPoolNotImplemented("pool:review")
 
         result = runner.invoke(app, ["run", "slice", "152", "--prompt-only"])
 
@@ -1004,7 +1191,7 @@ class TestPromptOnly:
             status="running",
         )
         mock_cls.return_value = mock_mgr
-        mock_resolver_cls.return_value.resolve.side_effect = ModelResolutionError("no model")
+        mock_resolver_cls.return_value.resolve_full.side_effect = ModelResolutionError("no model")
 
         result = runner.invoke(app, ["run", "--prompt-only", "--next", "--resume", "run-123"])
 
@@ -1495,7 +1682,7 @@ class TestExplainCommand:
                     classification=StepClass.NON_SDK,
                     resolved_model_id="minimax-01",
                     profile="openrouter",
-                    rationale="alias 'minimax' resolves to profile 'openrouter' (non-SDK)",
+                    rationale="alias 'minimax31-flash' resolves to profile 'openrouter' (non-SDK)",
                 )
             ]
         )
@@ -1535,7 +1722,7 @@ class TestExplainCommand:
         assert result.exit_code == 0
         assert "Claude-required (one-shot only)" in result.output
 
-    # T7d — --param model=minimax → ModelResolver constructed with cli_override="minimax"
+    # T7d — --param model=minimax31-flash → ModelResolver gets cli_override="minimax31-flash"
     def test_model_override_via_param(self) -> None:
         classification = _make_pipeline_classification()
         mock_resolver_cls = MagicMock()
@@ -1546,11 +1733,11 @@ class TestExplainCommand:
             patch("squadron.pipeline.run_session.ModelResolver", mock_resolver_cls),
             patch("squadron.pipeline.run_session.classify_pipeline", return_value=classification),
         ):
-            result = runner.invoke(app, ["run", "p", "--explain", "--param", "model=minimax"])
+            result = runner.invoke(app, ["run", "p", "--explain", "--param", "model=minimax31-flash"])
         assert result.exit_code == 0
         mock_resolver_cls.assert_called_once()
         call_kwargs = mock_resolver_cls.call_args.kwargs
-        assert call_kwargs.get("cli_override") == "minimax"
+        assert call_kwargs.get("cli_override") == "minimax31-flash"
 
     # T7e — --strict → classify_pipeline called with STRICT policy
     def test_strict_flag_passed_to_classify(self) -> None:
@@ -1757,72 +1944,6 @@ def test_failed_run_after_a_merge_says_the_slice_was_merged_and_names_the_failed
     assert "failed: summary-5" in out
 
 
-@pytest.mark.parametrize(
-    ("status", "records", "expected"),
-    [
-        ("paused", [], "Resume with: sq run --resume r1"),
-        ("failed", [], "Resume with: sq run --resume r1"),
-        ("completed", ["flagged"], "Retry flagged items: sq run --resume r1 --flagged"),
-        ("completed", ["not_run"], "Retry flagged items: sq run --resume r1 --flagged"),
-        ("completed", ["passed"], None),
-    ],
-)
-def test_the_run_ends_with_its_recovery_command(
-    status: str, records: list[str], expected: str | None, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Issue 248: the end of a run prints the command that picks it up again."""
-    from squadron.cli.commands.run import _display_result
-    from squadron.pipeline.batch_report import BatchItemRecord, BatchReport, ItemOutcome
-    from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
-
-    report = BatchReport(
-        pipeline="slices-plan",
-        run_id="r1",
-        step_name="slices",
-        plan="900",
-        records=[BatchItemRecord(str(i), f"S{i}", ItemOutcome(o)) for i, o in enumerate(records)],
-    )
-    step = StepResult("slices", "each", ExecutionStatus.COMPLETED, [], batch_report=report)
-    result = PipelineResult("slices-plan", ExecutionStatus(status), [step], run_id="r1")
-
-    _display_result(result)
-
-    out = " ".join(capsys.readouterr().out.split())
-    if expected is None:
-        assert "sq run --resume" not in out
-    else:
-        assert expected in out
-
-
-def test_a_run_paused_on_an_agent_question_prints_it_and_the_answer_command(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Issue 249: the end of the run shows the question and how to answer it."""
-    from squadron.cli.commands.run import _display_result
-    from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
-    from squadron.pipeline.failure_kind import AGENT_QUESTION_KEY, FAILURE_KIND_KEY, FailureKind
-    from squadron.pipeline.models import ActionResult
-
-    asked = ActionResult(
-        success=False,
-        action_type="dispatch",
-        outputs={},
-        error="agent wrote no design artifact",
-        metadata={
-            FAILURE_KIND_KEY: FailureKind.AGENT_QUESTION.value,
-            AGENT_QUESTION_KEY: "Which option do you want?",
-        },
-    )
-    step = StepResult("design-0", "design", ExecutionStatus.PAUSED, [asked])
-    result = PipelineResult("p4", ExecutionStatus.PAUSED, [step], run_id="r1")
-
-    _display_result(result)
-
-    out = " ".join(capsys.readouterr().out.split())
-    assert "Agent is waiting for an answer: Which option do you want?" in out
-    assert 'Answer with: sq run --resume r1 --instructions "<answer>"' in out
-
-
 class TestUnknownAliasRejectedPreRun:
     """#175 / design criterion 11: a mistyped alias fails before any step writes anything."""
 
@@ -1966,5 +2087,5 @@ class TestCliModelScope:
         assert result.exit_code == 0, result.output
         aliases = {(s.action_type, s.resolved_alias) for s in captured[0].steps}
         assert ("dispatch", "haiku") in aliases
-        assert ("review", "deepseek4-flash") in aliases
+        assert ("review", "haiku-xhigh") in aliases
         assert ("review", "haiku") not in aliases

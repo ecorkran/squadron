@@ -1,0 +1,65 @@
+{
+ "case": "sentry-greptile-ai3",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "An `errors` or `discover` error query with `count()`, `transformAliasToInputFormat=1` and all projects allowlisted returns the key `upsampled_count() as count`, while the serializer looks for `count()`, so every bucket reads 0. It is limited to the allowlist, and the frontend callers of this flag that I saw are mainly Insights charts."
+  ],
+  "1": [
+   "FIX",
+   "On `discover` with allowlisted projects, `!event.type:error` or `... OR event.type:transaction` matches the substring check, so non-error rows are summed by `sample_weight` and the counts are wrong."
+  ],
+  "2": [
+   "FIX",
+   "The check uses the outer metrics `dataset`, so dashboard split-widget error queries for allowlisted projects are never upsampled. Passing `scoped_dataset` alone is not enough: the helper must also see the executed `query`, or the transactions-only split query could be upsampled."
+  ],
+  "3": [
+   "FIX",
+   "On top-events `count()` charts for allowlisted projects, groups are selected and ordered by raw count but plotted upsampled, so the wrong top N can appear when sample rates differ between groups. The untransformed `eps`, `epm` and equations are a matter of scope rather than the main defect."
+  ],
+  "4": [
+   "BLOCK",
+   "For allowlisted projects, events without a client sample rate (older data, or SDKs that don't send it) get no `sample_rate` at ingestion, and nothing in this repo shows `sample_weight` defaults to 1. If it is NULL, `sum` drops those events and undercounts or returns NULL, so use `sum(ifNull(sample_weight, 1))`."
+  ],
+  "5": [
+   "SKIP",
+   "Truncation can at most lose one from a statistically estimated count, and only when a fractional float sum lands just below a whole number."
+  ],
+  "6": [
+   "FIX",
+   "When upsampling applies, the `count` meta type changes from `integer` to `number`, which clients reading the meta will see. The function is also callable by users on any `DiscoverDatasetConfig` query, including data that is not allowlisted."
+  ],
+  "7": [
+   "SKIP",
+   "The cache costs little, and its only behavior effect is up to 60 seconds of staleness after an allowlist change. The unused invalidator and contradictory comments are cleanup."
+  ],
+  "8": [
+   "SKIP",
+   "Repeated transform calls, misleading comments and whitespace have no behavior effect."
+  ],
+  "9": [
+   "SKIP",
+   "This reports only missing test coverage."
+  ],
+  "10": [
+   "SKIP",
+   "The helper is test-only and acts only on fixtures carrying `error_sampling` context; its looser validation and blanket catches have no production effect."
+  ]
+ },
+ "cost_usd": 0.2596524,
+ "raw_output": "F1: FIX \u2014 An `errors` or `discover` error query with `count()`, `transformAliasToInputFormat=1` and all projects allowlisted returns the key `upsampled_count() as count`, while the serializer looks for `count()`, so every bucket reads 0. It is limited to the allowlist, and the frontend callers of this flag that I saw are mainly Insights charts.\nF2: FIX \u2014 On `discover` with allowlisted projects, `!event.type:error` or `... OR event.type:transaction` matches the substring check, so non-error rows are summed by `sample_weight` and the counts are wrong.\nF3: FIX \u2014 The check uses the outer metrics `dataset`, so dashboard split-widget error queries for allowlisted projects are never upsampled. Passing `scoped_dataset` alone is not enough: the helper must also see the executed `query`, or the transactions-only split query could be upsampled.\nF4: FIX \u2014 On top-events `count()` charts for allowlisted projects, groups are selected and ordered by raw count but plotted upsampled, so the wrong top N can appear when sample rates differ between groups. The untransformed `eps`, `epm` and equations are a matter of scope rather than the main defect.\nF5: BLOCK \u2014 For allowlisted projects, events without a client sample rate (older data, or SDKs that don't send it) get no `sample_rate` at ingestion, and nothing in this repo shows `sample_weight` defaults to 1. If it is NULL, `sum` drops those events and undercounts or returns NULL, so use `sum(ifNull(sample_weight, 1))`.\nF6: SKIP \u2014 Truncation can at most lose one from a statistically estimated count, and only when a fractional float sum lands just below a whole number.\nF7: FIX \u2014 When upsampling applies, the `count` meta type changes from `integer` to `number`, which clients reading the meta will see. The function is also callable by users on any `DiscoverDatasetConfig` query, including data that is not allowlisted.\nF8: SKIP \u2014 The cache costs little, and its only behavior effect is up to 60 seconds of staleness after an allowlist change. The unused invalidator and contradictory comments are cleanup.\nF9: SKIP \u2014 Repeated transform calls, misleading comments and whitespace have no behavior effect.\nF10: SKIP \u2014 This reports only missing test coverage.\nF11: SKIP \u2014 The helper is test-only and acts only on fixtures carrying `error_sampling` context; its looser validation and blanket catches have no production effect."
+}

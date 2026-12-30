@@ -23,6 +23,9 @@ from squadron.pipeline.state import RunState, StepState
 from squadron.pipeline.steps import StepTypeName
 from squadron.stats.producer_units import (
     PHASE_TYPES,
+    action_metadata,
+    effort_sent_value,
+    first_action,
     loop_rounds,
     phase_accepted,
     unit_usage,
@@ -36,9 +39,15 @@ class FailureClass(StrEnum):
     DISPATCH_ERROR = "dispatch_error"
     STALL = "stall"
     NO_ARTIFACT = "no_artifact"
+    INVALID_ARTIFACT = "invalid_artifact"
     COST_CAP = "cost_cap"
     USAGE_LIMIT = "usage_limit"
     AGENT_QUESTION = "agent_question"
+    TOOL_ISOLATION = "tool_isolation"
+    UNFINISHED_TASKS = "unfinished_tasks"
+    FIX_REPORT = "fix_report"
+    CONTEXT_CEILING = "context_ceiling"
+    GIT_ENVIRONMENT = "git_environment"
     OTHER = "other"
     NO_RUN_STATE = "no_run_state"
 
@@ -47,9 +56,15 @@ _CLASS_OF_KIND: dict[FailureKind, FailureClass] = {
     FailureKind.PROVIDER_ERROR: FailureClass.DISPATCH_ERROR,
     FailureKind.STALL: FailureClass.STALL,
     FailureKind.ARTIFACT_MISSING: FailureClass.NO_ARTIFACT,
+    FailureKind.ARTIFACT_INVALID: FailureClass.INVALID_ARTIFACT,
     FailureKind.COST_CAP: FailureClass.COST_CAP,
     FailureKind.USAGE_LIMIT: FailureClass.USAGE_LIMIT,
     FailureKind.AGENT_QUESTION: FailureClass.AGENT_QUESTION,
+    FailureKind.TOOL_ISOLATION: FailureClass.TOOL_ISOLATION,
+    FailureKind.UNFINISHED_TASKS: FailureClass.UNFINISHED_TASKS,
+    FailureKind.FIX_REPORT: FailureClass.FIX_REPORT,
+    FailureKind.CONTEXT_CEILING: FailureClass.CONTEXT_CEILING,
+    FailureKind.GIT_ENVIRONMENT: FailureClass.GIT_ENVIRONMENT,
 }
 
 
@@ -98,20 +113,23 @@ def read_outcome(state: RunState) -> OutcomeReading:
             state, None, None, ReplayOutcome.FAILED, None, *_failure_of(steps, "no phase step ran")
         )
     loop = _loop_after(steps, phase)
-    outcome, rounds, failure = _decide(phase, loop)
+    stalled = loop is not None and state.paused_not_converging(loop.step_name)
+    outcome, rounds, failure = _decide(phase, loop, stalled)
     return _reading(state, phase, loop, outcome, rounds, *failure)
 
 
 def _decide(
-    phase: StepState, loop: StepState | None
+    phase: StepState, loop: StepState | None, not_converging: bool
 ) -> tuple[ReplayOutcome, int | None, tuple[FailureClass | None, str | None]]:
     none: tuple[FailureClass | None, str | None] = (None, None)
-    if phase.status == ExecutionStatus.FAILED:
-        return ReplayOutcome.FAILED, None, _failure_of([phase], "phase step failed")
+    # A paused phase step carries a stamped kind too (an agent waiting for an answer).
+    if phase.status in (ExecutionStatus.FAILED, ExecutionStatus.PAUSED):
+        return ReplayOutcome.FAILED, None, _failure_of([phase], f"phase step {phase.status}")
     if phase.status != ExecutionStatus.COMPLETED:
         return ReplayOutcome.FAILED, None, (FailureClass.OTHER, f"phase step {phase.status}")
     rounds = 1 + loop_rounds(loop)
-    if loop is not None and loop.exhausted and not loop.accepted:
+    # A not-converging pause ends a replay as running out of rounds does (952 D3).
+    if loop is not None and (not_converging or (loop.exhausted and not loop.accepted)):
         return ReplayOutcome.EXHAUSTED, rounds, none  # whatever on_exhaust did next
     if loop is not None and loop.status == ExecutionStatus.FAILED:
         return ReplayOutcome.FAILED, None, _failure_of([loop], "loop step failed")
@@ -128,14 +146,14 @@ def _failure_of(steps: list[StepState], fallback: str) -> tuple[FailureClass | N
             for action in actions:
                 if action.get("success") is not False:
                     continue
-                kind = _kind(action)
+                kind = action_failure_kind(action)
                 if kind is not None:
                     return _CLASS_OF_KIND[kind], _text(action.get("error"))
                 return FailureClass.OTHER, _text(action.get("error")) or fallback
     return FailureClass.OTHER, fallback
 
 
-def _kind(action: Mapping[str, object]) -> FailureKind | None:
+def action_failure_kind(action: Mapping[str, object]) -> FailureKind | None:
     metadata = action.get("metadata")
     if not isinstance(metadata, Mapping):
         return None
@@ -168,7 +186,7 @@ def _reading(
     failure_class: FailureClass | None,
     failure_detail: str | None,
 ) -> OutcomeReading:
-    dispatch = _first_action(phase, ActionType.DISPATCH)
+    dispatch = first_action(phase, ActionType.DISPATCH)
     usage = (
         None
         if dispatch is None or phase is None
@@ -176,7 +194,7 @@ def _reading(
     )
     spent = None if phase is None else unit_usage(state.run_id, phase, loop)
     totals = None if spent is None else usage_totals(spent.records)
-    metadata = _metadata(dispatch)
+    metadata = action_metadata(dispatch)
     return OutcomeReading(
         outcome=outcome,
         rounds=rounds,
@@ -185,26 +203,15 @@ def _reading(
         first_verdict=None if phase is None else phase.verdict,
         cost_usd=None if totals is None else totals.cost_usd,
         priced=(0, 0) if spent is None or totals is None else (totals.priced, spent.llm_actions),
-        prompt=_prompt_identity(metadata),
+        prompt=prompt_identity(metadata),
         task_prompt=_build_context_text(phase),
-        effort_sent=None if usage is None else usage.effort,
+        effort_sent=effort_sent_value(metadata, usage),
         producer_model=_text(metadata.get("model")) or _text(metadata.get("requested_model")),
         producer_profile=_text(metadata.get("profile")),
     )
 
 
-def _first_action(step: StepState | None, action_type: ActionType) -> Mapping[str, object] | None:
-    if step is None:
-        return None
-    return next((a for a in step.action_results if a.get("action_type") == action_type), None)
-
-
-def _metadata(action: Mapping[str, object] | None) -> Mapping[str, object]:
-    raw = None if action is None else action.get("metadata")
-    return cast("Mapping[str, object]", raw) if isinstance(raw, Mapping) else {}
-
-
-def _prompt_identity(metadata: Mapping[str, object]) -> PromptIdentity | None:
+def prompt_identity(metadata: Mapping[str, object]) -> PromptIdentity | None:
     raw = metadata.get("prompt")
     if not isinstance(raw, Mapping):
         return None

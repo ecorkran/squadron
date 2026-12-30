@@ -1,0 +1,48 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "[important, security] Anonymous visitors can now see a TL0 user's website, which is meant to be hidden from them. `include_website_name` lacks the trailing `?`, so ActiveModel::Serializers never calls it, and `website_name` is also missing from `untrusted_attributes`.",
+   "description": "A new TL0 user (typically a spammer) sets website to http://spam.example. An anonymous request for /users/name.json omits `website` but returns `website_name: \"spam.example\"`, and user.hbs now shows it on the public profile because it tests only `model.website_name`. Users with no website also get a `website_name: null` key.",
+   "category": null,
+   "location": "app/serializers/user_serializer.rb:153"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "After a user edits their website in preferences, the profile shows the old site name over the new link. The removed `websiteName` property recomputed from `model.website`, but `website_name` is a server value and `save` in models/user.js.es6 copies back only `bio_excerpt`.",
+   "description": "A user changes website from http://old.com to http://new.com, saves, and goes back to their profile without a reload. The parent `user` route is still active, so details are not refetched, and the link reads old.com but points to http://new.com. A newly added website does not appear, and a cleared one stays visible.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/templates/user/user.hbs:66"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Websites that Ruby's `URI()` cannot parse vanish from the profile. The `rescue nil` in `website_name` turns the parse error into nil, and the template then hides the whole website block; the old client code just split on `/` and showed the host.",
+   "description": "A user's website is http://m\u00fcnchen.de/ or http://example.com/my page. `URI()` raises InvalidURIError, `website_name` is nil, and the globe icon and link that used to be shown disappear with no error.",
+   "category": null,
+   "location": "app/serializers/user_serializer.rb:138"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Unrelated sites are treated as belonging to the forum's own domain. When both hosts have the same number of labels (three or more), the code only drops the first label and compares the rest, so a public suffix such as `co.uk` or `github.io` counts as a shared parent domain.",
+   "description": "The forum runs at mysite.co.uk and a user's website is http://spam.co.uk/buy-cheap-pills. Both reduce to `co.uk`, so the profile shows `spam.co.uk/buy-cheap-pills` instead of just `spam.co.uk`, letting users put arbitrary path text on their profile.",
+   "category": null,
+   "location": "app/serializers/user_serializer.rb:146"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A website on the forum's own domain loses its path in the display when the host is typed with capitals. Ruby's `URI#host` keeps the original case, and `website_name` compares it case-sensitively here and on lines 146 and 149.",
+   "description": "The forum is at example.com and the user enters http://Example.com/user. `\"Example.com\" == \"example.com\"` is false and the suffix check also fails, so the profile shows `Example.com` rather than `example.com/user`.",
+   "category": null,
+   "location": "app/serializers/user_serializer.rb:141"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The displayed site name no longer includes a non-default port. `URI#host` drops the port, while the removed client code used the whole authority part of the URL.",
+   "description": "A user's website is http://example.com:8080/. The profile used to show `example.com:8080` and now shows `example.com`, which names a different server from the one the link opens.",
+   "category": null,
+   "location": "app/serializers/user_serializer.rb:138"
+  }
+ ],
+ "cost_usd": 0.3131678,
+ "duration_seconds": 41.78579497337341
+}

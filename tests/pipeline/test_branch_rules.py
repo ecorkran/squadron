@@ -12,7 +12,7 @@ def _enter(name: str = "enter") -> StepConfig:
 
 
 def _merge() -> StepConfig:
-    return StepConfig(step_type="branch", name="merge", config={"op": "merge"})
+    return StepConfig(step_type="branch", name="merge", config={"op": "merge", "accept": "review.pass"})
 
 
 def _implement(name: str = "implement-0") -> StepConfig:
@@ -80,6 +80,6 @@ def test_validate_pipeline_reports_the_rule() -> None:
         name="no-enter", description="t", params={}, steps=[_implement("go")]
     )
 
-    messages = [e.message for e in validate_pipeline(definition)]
+    messages = [e.message for e in validate_pipeline(definition, cwd=".")]
 
     assert any("implement step go needs a preceding branch: {op: enter}" in m for m in messages)

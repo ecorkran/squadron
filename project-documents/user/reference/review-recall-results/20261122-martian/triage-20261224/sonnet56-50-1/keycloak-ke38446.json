@@ -1,0 +1,40 @@
+{
+ "case": "keycloak-ke38446",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "True: the user-storage branch never deletes the local credential, and `UserCredentialManager.isValid` falls through to the local `RecoveryAuthnCodesCredentialProvider` when storage rejects a code. A federated user with existing local codes who regenerates into a provider that accepts this type can still sign in with the old, possibly leaked codes (recovery codes are a preview feature)."
+  ],
+  "1": [
+   "FIX",
+   "A custom provider that accepts and validates recovery codes but keeps the default empty `getCredentials` (or returns an exhausted or incompatible model) makes `RecoveryAuthnCodeInputLoginBean` throw, so the login page fails. This needs the preview recovery-codes feature and such a provider."
+  ],
+  "2": [
+   "FIX",
+   "For storage-held codes Keycloak neither consumes a used code nor enforces code order, so a provider that doesn't do it itself (as the test fixture doesn't) allows reuse. An exhausted storage model with no ID would also reach `removeStoredCredentialById(null)`; this affects only preview-feature users with a custom storage provider."
+  ],
+  "3": [
+   "SKIP",
+   "This is mainly missing SPI documentation. The dropped label and creation time on storage-held codes is minor metadata with no effect on authentication."
+  ],
+  "4": [
+   "SKIP",
+   "Missing test coverage only; the behaviour defects it touches are covered by F1\u2013F3."
+  ],
+  "5": [
+   "SKIP",
+   "This concerns the structure and completeness of a test-only fixture, with no production effect and no existing test shown to break."
+  ]
+ },
+ "cost_usd": 0.18757000000000001,
+ "raw_output": "F1: BLOCK \u2014 True: the user-storage branch never deletes the local credential, and `UserCredentialManager.isValid` falls through to the local `RecoveryAuthnCodesCredentialProvider` when storage rejects a code. A federated user with existing local codes who regenerates into a provider that accepts this type can still sign in with the old, possibly leaked codes (recovery codes are a preview feature).\nF2: FIX \u2014 A custom provider that accepts and validates recovery codes but keeps the default empty `getCredentials` (or returns an exhausted or incompatible model) makes `RecoveryAuthnCodeInputLoginBean` throw, so the login page fails. This needs the preview recovery-codes feature and such a provider.\nF3: FIX \u2014 For storage-held codes Keycloak neither consumes a used code nor enforces code order, so a provider that doesn't do it itself (as the test fixture doesn't) allows reuse. An exhausted storage model with no ID would also reach `removeStoredCredentialById(null)`; this affects only preview-feature users with a custom storage provider.\nF4: SKIP \u2014 This is mainly missing SPI documentation. The dropped label and creation time on storage-held codes is minor metadata with no effect on authentication.\nF5: SKIP \u2014 Missing test coverage only; the behaviour defects it touches are covered by F1\u2013F3.\nF6: SKIP \u2014 This concerns the structure and completeness of a test-only fixture, with no production effect and no existing test shown to break."
+}

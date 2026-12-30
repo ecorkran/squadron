@@ -1,0 +1,228 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "The public options type is looser than the schema and hides caller bugs",
+      "description": "`InsightsBookingServicePublicOptions` replaces the discriminated union with a flat type in which `teamId` is optional for every scope (also used at line 58). Before this change, `scope: \"team\"` without `teamId` was a compile error. Now it compiles, and `safeParse` at lines 62-63 silently sets `this.options = null`, so every query returns `1=0` with no log. The result fails closed, so no data is exposed. A caller bug is still invisible at compile time and at runtime. The new type also duplicates the zod schema and can drift from it. The one test that needs an invalid-options case passes `null as any` (test lines 205-207), so it does not need the loosened type. I found no caller that needs it. Keep the discriminated union, or derive the input type from the schema with `z.input`.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"Public options type makes `teamId` optional even though the team scope requires it\" (packages/lib/server/service/insightsBooking.ts#constructor)\n\nThe constructor now accepts `InsightsBookingServicePublicOptions`, where `scope` is the union `\"user\" | \"org\" | \"team\"` and `teamId?: number` is optional. The internal field `this.options` is still typed `InsightsBookingServiceOptions | null`, which is a discriminated union. A plain object with a union `scope` is generally not assignable to that discriminated union, so the assignment `this.options = options` (not shown in the hunk) may not type-check unless it is cast. Also, `buildTeamAuthorizationCondition` passes `options.teamId` to `findByIdAndParentId`, which only works if `teamId` is narrowed to `number`. Because the public type allows `scope: \"team\"` with `teamId` omitted, a caller can construct an invalid team-scoped service that type-checks. The schema-based type would prevent that. I did not verify the assignment line or the callers, so this needs confirmation.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:29-34",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Top-level OR fragments are returned without parentheses",
+      "description": "`getBaseConditions()` returns `authConditions` unchanged when there are no filters. For org and team scope, `buildOrgAuthorizationCondition` (lines 171-174) and `buildTeamAuthorizationCondition` (lines 204-207) return `(A) OR (B)` with no outer parentheses. `getAuthorizationConditions()` and the single-`eventTypeId` case of `buildFilterConditions` (lines 106, 119-122) have the same shape. The old Prisma `where` objects were composed safely by Prisma. Raw fragments are not. A caller that writes `WHERE \"userId\" = ${me} AND ${await service.getBaseConditions()}` gets `(\"userId\" = me AND A) OR B`, which returns rows outside the caller's constraint. No in-repo caller composes the fragment this way yet (the test at lines 481-483 uses it alone), so this is latent. Fix it at the public boundary by wrapping the result, for example `Prisma.sql\\`(${authConditions})\\``. The team and org expectations at test lines 296-298 and 333-342 lock in the unwrapped form and would need updating.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:74-75",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unreachable branches in getBaseConditions",
+      "description": "`buildAuthorizationConditions` has no `null` or `undefined` return path (lines 125-143), so `authConditions` is always a truthy `Prisma.Sql`. The `else if (filterConditions)` and `else` branches (lines 76-79) can never run. The behavior is correct, but the code suggests a filter-only path that does not exist. TypeScript does not flag it.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:76-79",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Tests assert SQL text and row order rather than behavior",
+      "description": "The authorization tests compare the generated SQL template text and parameter order, so reformatting or reordering clauses breaks them without any behavior change. Only one test runs a fragment against the database (lines 480-491). No DB-backed test covers org scope, team scope, the `NOTHING` path, or the filter-only path. The org expectations at lines 332-343 also depend on row order. `TeamRepository.findAllByParentId` (`packages/lib/server/repository/team.ts:185-198`) and `MembershipRepository.findAllByTeamIds` (`packages/lib/server/repository/membership.ts:402-420`) have no `orderBy`, so that order is not guaranteed. The order dependence predates this diff. Prefer running the fragment against the database for org and team cases and comparing ids as sets.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:295-299",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "findMany was removed, which is a breaking API change",
+      "description": "`findMany` was removed. A grep found no in-repo callers, so nothing breaks today. Consumers now have to write raw SQL, and the replacement test uses an unchecked `$queryRaw<{ id: number }[]>` cast (test line 481). The typed Prisma query path is gone. This should be called out in the change description.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:68-81",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The sibling routing service still uses the old design",
+      "description": "`insightsRouting.ts` still returns `Prisma.RoutingFormResponseDenormalizedWhereInput` and uses the same cache and build structure. The two services now represent the same concept in different ways, and their public APIs differ. Either migrate the routing service too or document why it is being left behind.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsRouting.ts:78-97",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "All dynamic values are parameterized",
+      "description": "Every user-supplied value (`eventTypeId`, `memberUserId`, `userId`, `teamId`, and the id arrays) is passed as a `${}` parameter inside `Prisma.sql`. There is no `Prisma.raw` and no string concatenation, and column names are hard-coded literals. The `ANY(array)` form matches existing use in `packages/features/pbac/infrastructure/repositories/PermissionRepository.ts:133`. The empty-array cases are guarded: `userIdsFromOrg` at line 166, `userIdsFromTeam` at line 200, and `teamIds` always contains `orgId`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:105-111",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "The rewrite matches the old Prisma semantics",
+      "description": "Checked by reading the code against the removed `where` objects. The user scope maps to `\"userId\" = ? AND \"teamId\" IS NULL`. The org and team scopes map to the same OR-of-AND clauses. Skipping the membership clause when the id list is empty matches the old `in: []`, which matched nothing. The filter join matches the old `AND` of `OR` and single conditions. The `isOrgOwnerOrAdmin` simplification at line 217 is equivalent to the old `includes` check.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:125-208",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "The public options type is looser than the schema and hides caller bugs",
+      "location": "packages/lib/server/service/insightsBooking.ts:29-34",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Top-level OR fragments are returned without parentheses",
+      "location": "packages/lib/server/service/insightsBooking.ts:74-75",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unreachable branches in getBaseConditions",
+      "location": "packages/lib/server/service/insightsBooking.ts:76-79",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Tests assert SQL text and row order rather than behavior",
+      "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:295-299",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "findMany was removed, which is a breaking API change",
+      "location": "packages/lib/server/service/insightsBooking.ts:68-81",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "The sibling routing service still uses the old design",
+      "location": "packages/lib/server/service/insightsRouting.ts:78-97",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "pass",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "All dynamic values are parameterized",
+      "location": "packages/lib/server/service/insightsBooking.ts:105-111",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The rewrite matches the old Prisma semantics",
+      "location": "packages/lib/server/service/insightsBooking.ts:125-208",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "ef0d5fb0fd4d6be99f3fc203a367d6f9957c1489...HEAD"
+  },
+  "timestamp": "2026-12-15T09:54:58.282978",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 11,
+  "injected": [],
+  "files_read": [
+    "packages/lib/server/service/insightsBooking.ts",
+    "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts",
+    "packages/prisma/schema.prisma",
+    "packages/prisma/migrations/20250505135207_create_booking_time_status_denormalized/migration.sql",
+    "packages/lib/server/repository/membership.ts"
+  ],
+  "searches": [
+    "grep InsightsBookingService|insightsBookingServiceOptionsSchema|getBaseConditions|getAuthorizationConditions|getFilterConditions|buildFilterConditions|buildAuthorizationConditions in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345",
+    "grep model BookingTimeStatusDenormalized|BookingTimeStatusDenormalized in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345/packages/prisma",
+    "grep = ANY\\(\\$\\{|ANY\\(\\$\\{|Prisma\\.sql` in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345/packages",
+    "grep findAllByParentId|findAllByTeamIds|findUniqueByUserIdAndTeamId in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345/packages/lib/server/repository",
+    "grep Prisma\\.join\\(|function (join|and|or)Conditions|joinConditions in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345/packages",
+    "grep service/insightsBooking\"|service/insightsBooking'|from \"\\./insightsBooking\"|insightsBooking\\.findMany in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 14,
+  "prompt_tokens": 300864,
+  "cached_tokens": 255571,
+  "cache_write_tokens": 45275,
+  "completion_tokens": 36696,
+  "reasoning_tokens": null,
+  "duration_seconds": 158.07820358499885,
+  "cost_usd": 0.03180640999999999,
+  "cost_basis": null
+}

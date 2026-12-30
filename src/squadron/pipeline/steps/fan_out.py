@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 from squadron.pipeline.intelligence.fan_in.reducers import get_reducer
 from squadron.pipeline.models import StepConfig, ValidationError
+from squadron.pipeline.resolver import POOL_PREFIX
 from squadron.pipeline.steps import StepTypeName, register_step_type
+from squadron.pipeline.steps.utils import any_step_needs_context_forge, unpack_inner_steps
 
-_POOL_PREFIX = "pool:"
+_KNOWN_KEYS = frozenset({"models", "inner", "n", "fan_in"})
 
 
 class FanOutStepType:
@@ -19,6 +23,10 @@ class FanOutStepType:
     @property
     def step_type(self) -> str:
         return StepTypeName.FAN_OUT
+
+    @property
+    def known_keys(self) -> frozenset[str]:
+        return _KNOWN_KEYS
 
     def validate(self, config: StepConfig) -> list[ValidationError]:
         errors: list[ValidationError] = []
@@ -67,7 +75,7 @@ class FanOutStepType:
 
         # 4. If models is a pool ref, n must be a positive integer
         models_raw = cfg.get("models")
-        if isinstance(models_raw, str) and models_raw.startswith(_POOL_PREFIX):
+        if isinstance(models_raw, str) and models_raw.startswith(POOL_PREFIX):
             n = cfg.get("n")
             if n is None or not isinstance(n, int) or n < 1:
                 errors.append(
@@ -97,6 +105,13 @@ class FanOutStepType:
 
         return errors
 
+    def body_steps(self, config: StepConfig) -> list[StepConfig]:
+        """The step each branch runs: ``inner`` unpacked like a loop or each body."""
+        inner_raw = config.config.get("inner")
+        if not isinstance(inner_raw, dict) or len(cast(dict[object, object], inner_raw)) != 1:
+            return []
+        return unpack_inner_steps([cast(dict[str, object], inner_raw)])
+
     def inner_steps(self, config: StepConfig) -> list[StepConfig]:
         return [
             StepConfig(
@@ -105,6 +120,10 @@ class FanOutStepType:
                 config={"models": config.config.get("models")},
             )
         ]
+
+    def needs_context_forge(self, config: StepConfig) -> bool:
+        """A fan-out needs Context Forge when the step it fans out does."""
+        return any_step_needs_context_forge(self.body_steps(config))
 
     def expand(self, config: StepConfig) -> list[tuple[str, dict[str, object]]]:
         # Fan-out is executed directly by the executor; no actions to expand.

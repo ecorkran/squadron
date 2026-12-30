@@ -1,0 +1,82 @@
+{
+ "review": "r06",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Adapter/review boundary is described two different ways",
+   "description": "The Architectural Principles (68-71) say the adapter's job \"ends when it has produced a local diff range, a head ref present in the local repository, and a metadata record.\" The Envisioned State (124-128) assigns different work. The review path \"fetches the head ref,\" \"materializes it in a scratch worktree,\" and \"computes the base-to-head range.\" Technical Considerations (164) says \"The adapter fetches.\" So the document never settles three things:\n- who runs `git fetch`;\n- who owns worktree creation and cleanup;\n- who computes merge-base.\n\nIf the adapter runs git, it is no longer a pure hosting boundary, and the second host implementation has to duplicate that logic. If the review path runs git, the principle is wrong. The protocol operations on line 52-54 (\"fetch its head\") also assume a host-specific ref scheme such as `refs/pull/N/head`. That ref scheme is a GitHub detail, so it is the kind of leak line 186-188 says the protocol must avoid.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:68-71"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Base freshness and fork/multi-remote handling are under-specified",
+   "description": "The merge-base range (160-163) is only correct if the local base ref is current. Only the head fetch is described (164-166). A stale local `origin/main` gives a merge-base different from what the host displays. The result is a review of the wrong range, which is the failure the Overview (35-36) wants to remove. The base ref needs a fetch or a pin to the base sha.\n\nLine 158 says resolution must fail when \"more than one\" host remote exists. Fork workflows (`origin` plus `upstream`, both GitHub) are the common case for enterprise and OSS PR review, so this refuses a large share of real use. The document does not say how the right remote is chosen, or how a PR from a fork is handled.\n\n\"Base moved since resolution\" is listed as a failure mode (92-93). The base-semantics section (160-163) treats base movement as normal and handled by merge-base. These two statements conflict.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md#technical-considerations"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "PR persistence contract is asserted, not defined",
+   "description": "Persistence is the load-bearing change, and the document leaves most of it open:\n- Line 76-77 claims \"The save path already accepts a generic save target in the CLI.\" In `src/squadron/review/persistence.py`, `SliceInfo` is a `TypedDict` that `save_review` and related functions take (`slice_info: SliceInfo | None`, `slice_info: SliceInfo`). `src/squadron/cli/commands/review.py` references `SliceInfo` ten times. I did not find the generic target the document describes. The Current State (103-105) contradicts the claim by saying \"There is no target type.\"\n- The \"satisfy the same contract\" the two targets share is never specified. Nor are the PR filename, the frontmatter fields, or collision handling across repos (`owner/repo#n`, multiple reviews of one PR at different head shas).\n- Line 135-136 says \"Archiving, digest, and integrity checks \u2026 apply unchanged.\" Those are 917 and 900-band features that probably key on an index. This is an unverified assumption on a slice that is not yet landed.\n- \"A configured squadron-owned location\" (134, 171-173) names no config key or default. Where the artifact goes when no project exists, and how `sq pr create` finds \"the latest saved review\" there, depend on it.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md#persistence-accepts-a-pr-target"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Rules degradation relies on an unverified \"template's rules\"",
+   "description": "\"The review runs with the template's rules and language auto-detection only.\" Nothing establishes that the template carries rules usable without a project rules directory. The Current State (106-108) says outside a project \"the rules and persistence steps have no defined behavior.\" No slice owns defining that behavior until slice 3. Slice 2 (`sq review pr`) is required to \"work in repositories squadron did not plan\" (59-61), and it is sequenced before the slice that adds the degradation path (209-211). The slice ordering therefore does not match the dependencies.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:174-176"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Posting semantics are ambiguous and miss key failure cases",
+   "description": "The \"opt-in flag\" (23, 138) is described as \"a separate, explicit write\" (138) behind \"separate flags or commands\" (80-82). It is unclear whether it is `sq review pr --post`, which runs review and post in one invocation, or a separate step posting a saved review. This changes everything downstream. The open questions are:\n- Does posting happen when the review gate fails? \"Gated exactly as today\" is stated at line 131, but there is no ordering rule.\n- Is a 917 failure artifact or invalid-verdict result ever posted?\n- When is head drift checked (\"must say so,\" 162-163)? Only by re-querying the PR at post time, and the document does not say that happens.\n- \"Updates or supersedes\" (141) versus \"update\" (181-183) are different behaviors.\n- Comment-size limits on the host are not addressed. Findings from a large review can exceed GitHub's comment body limit, so truncation or splitting is needed.\n- The marker-based lookup (181-182) must page through comments and match only the operator's own.\n\nThe enumerated failure list (91-94) omits head moved mid-review, comment too large, a closed/merged/draft PR, worktree creation failure, a fork PR, and `gh` timeouts. The existing `git_utils` bounds every git call with a wall-clock timeout because an unbounded call hangs a review. The same bound is needed for `gh`, and the document is silent on it.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md#posting-is-a-separate-explicit-write"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "\"Unresolved review threads\" is not available through the `gh` surface the design relies on",
+   "description": "Reading unresolved review threads (128-130, 53) is presented as a routine adapter operation. `gh pr view --json` exposes comments and reviews but not thread resolution state. That requires `gh api graphql` with `reviewThreads { isResolved }`, plus pagination. It is a feasibility cliff and a GitHub-shaped query. It strains the \"protocol must not leak gh-specific shapes\" constraint (186-188), and for a metadata nice-to-have it adds a second `gh` call style. Treat it as optional, deferred, or explicitly costed.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:128-130"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Untrusted-input handling stops at delimiting, with tools and posting under the operator's identity",
+   "description": "PR title, body, and threads are injected \"as clearly delimited data, \u2026 never as instructions.\" Delimiting is a weak control. The review runs with file-read tools over a worktree of attacker-influenced content, and its output can be posted under the operator's credentials (180-183). Two risks are not addressed:\n- A PR can steer the verdict or findings through prompt injection in the diff, files, or description.\n- A PR can contain symlinks pointing outside the worktree. The scratch-worktree design relies on 916's tool jail roots (224-225), but whether those roots resolve symlinks is not stated.\n\nThe same untrusted text also feeds the `sq pr create` composition step (189-193).",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:177-179"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "\"Nothing is asserted that no input supports\" cannot be guaranteed by a one-shot model call",
+   "description": "The goal (62-64) and Technical Considerations (189-193) require every statement in the description to be traceable to an input. The mechanism is a free-text model call for the prose sections (\"what changed, why, how it was verified, known gaps\"). Nothing validates the output. The \"how it was verified\" section is especially risky, since a model can claim tests that nobody ran. The document should state the enforcement mechanism. Options are structured output with per-claim input references, restricting prose to summarizing named inputs, or a post-check. It should also say what the \"latest saved review\" is bound to. A review of an older head sha must not be presented as the current branch's review, and the body must state the sha.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:62-64"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Scope bundles three capabilities and speculative machinery; cut or defer",
+   "description": "Line 19 says the three capabilities \"share one new boundary and nothing else.\" They also share persistence, and `sq pr create` consumes saved reviews and its output is parsed by `sq review pr` (147-148). So they are not independent. This looks like three initiatives under one number. Candidates to cut or defer:\n- the model-composed description. A deterministic body (commits, slice link, review provenance) meets the traceability goal without the model call, and the prose can come later;\n- unresolved-thread ingestion, which is the expensive `gh` call noted above;\n- the six-operation host protocol. It is justified by a hypothetical second host, and the `host` field in the typed record is the same speculation. It could be a thin GitHub module with the seam extracted when a second host arrives;\n- the \"later pipeline input\" parity commitment (88-90).\n\nSlice 6 (\"Slash-command and documentation parity,\" 217-218) pairs documentation with a \"live run against a real PR.\" That is a verification gate and should not wait until the last slice.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md#overview"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Parity principle contradicts the deferral of pipeline input",
+   "description": "The Interface-parity principle says the slash command \"and any later pipeline input accept identically.\" The Envisioned State (151-152) defers the pipeline input to \"a later decision, taken only after the CLI has proven the shape.\" The slash command sits in the final slice (217), so the CLI shape is not proven when the slash transport is built. Either parity covers only the CLI and slash command, or the pipeline input is explicitly out of scope.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:88-90"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Dependency on `cf` for slice detection and base resolution in an \"unplanned repository\" goal",
+   "description": "`sq pr create` reads the integration branch through `cf` config. In `src/squadron/review/git_utils.py`, `resolve_diff_base` already degrades to `main` when `cf` is absent, and the document should reuse it. Slice detection from the `{index}-slice.{name}` branch pattern also needs `cf`. For a `cf`-less repository the document says \"commits-only,\" but only for non-matching branch names. The behavior when the name matches but `cf` is missing is unspecified. Separately, pulling findings from a saved review into a PR body publishes them to the host, so the shown preview needs to cover that content.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:194-197"
+  }
+ ]
+}

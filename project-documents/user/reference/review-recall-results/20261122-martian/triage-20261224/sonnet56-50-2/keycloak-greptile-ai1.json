@@ -1,0 +1,25 @@
+{
+ "case": "keycloak-greptile-ai1",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`UsernameForm.java:47` calls `isConditionalPasskeysEnabled()`, but the only declaration takes a `UserModel` (`UsernamePasswordForm.java:160`), so `services` does not compile. This breaks the build whatever the feature flags; fix it together with F2 by making the helper take no arguments."
+  ],
+  "1": [
+   "BLOCK",
+   "With the Passkeys feature and the realm's passkeys setting on, `user != null` at line 161 means `UsernamePasswordForm` and `UsernameForm` no longer set up passkeys on a fresh login or on its error page, so passwordless sign-in through these forms stops working. Drop the user condition from the helper and call it without arguments at lines 115 and 137."
+  ],
+  "2": [
+   "SKIP",
+   "The points are about test coverage and assertion style, with no behaviour effect. The server already rejects another user's passkey during re-authentication (`WebAuthnAuthenticator.java:201-211`)."
+  ]
+ },
+ "cost_usd": 0.13264060000000003,
+ "raw_output": "F1: BLOCK \u2014 `UsernameForm.java:47` calls `isConditionalPasskeysEnabled()`, but the only declaration takes a `UserModel` (`UsernamePasswordForm.java:160`), so `services` does not compile. This breaks the build whatever the feature flags; fix it together with F2 by making the helper take no arguments.\nF2: BLOCK \u2014 With the Passkeys feature and the realm's passkeys setting on, `user != null` at line 161 means `UsernamePasswordForm` and `UsernameForm` no longer set up passkeys on a fresh login or on its error page, so passwordless sign-in through these forms stops working. Drop the user condition from the helper and call it without arguments at lines 115 and 137.\nF3: SKIP \u2014 The points are about test coverage and assertion style, with no behaviour effect. The server already rejects another user's passkey during re-authentication (`WebAuthnAuthenticator.java:201-211`)."
+}

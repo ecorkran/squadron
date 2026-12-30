@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-463-review.code.md",
+  "review_sha256": "4bedbd9a38312ee637a3f924dd13a01396e1703636171747e6bf602a664dcfd1",
+  "reviewed_sha": "4fbc973f29f8a47008e88dfe2d95797f9a8033d7",
+  "judged_at": "2026-12-29T23:22:56Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 5,
+    "prompt_tokens": 86890,
+    "cached_tokens": 57350,
+    "cache_write_tokens": 29534,
+    "completion_tokens": 1268,
+    "reasoning_tokens": null,
+    "duration_seconds": 10.930064957996365,
+    "cost_usd": 0.1377629,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "SKIP",
+      "reason": "The claim is true: with a split review, each dirty part matches its sibling in `is_replaced_part` and is listed twice in `plan.paths`. It has no observable effect, because scoped commits pass the paths only to `git add --` and `git commit --`, which accept repeats; the duplicates reach no output, log or count, and the message and `left_out` are unchanged."
+    }
+  ]
+}

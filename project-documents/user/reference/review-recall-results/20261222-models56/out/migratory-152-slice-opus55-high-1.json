@@ -1,0 +1,525 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "The chosen loop order does not make reads coalesce across a warp, which is the reason the slice exists",
+      "description": "The design says the coherent reads \"coalesce across warp threads\" (line 21). It also says eviction reads coalesce because \"adjacent agents' heaps tend to evict slots from the same nearby cell range\" (line 169). But the outer loop stays `for i in range(n)` over spawn order (lines 123, 322), and `fused_force_integrate_kernel` maps one thread to each original index `i` (`src/migratory/bench/backends/quadrants_fused_kernels.py:355`).\n\nThreads `i` and `i+1` in the same warp are agents that spawned next to each other. Once the flock moves, they sit in unrelated cells, so each thread walks a different `[start, end)` range. On any given iteration the warp reads 32 unrelated `_px_c[kk]` addresses. Each thread gets cache-line reuse across its own iterations, but the warp's loads do not coalesce. The Hoetzlein / FRNN approach the design cites gets coalescing by running threads in cell-sorted order.\n\nThe design rejects exactly that alternative (lines 165) on the grounds that a scattered writeback \"is just as bad as the original gather\". Its own reasoning at line 138 contradicts this: N scattered writes cost far less than the ~1400\u00b7N scattered reads they replace. Line 461 also contradicts line 331 on whether the writebacks are a scatter at all.\n\n**Fix:** make the outer loop walk coherent slots `c`, take `i = _sorted_agent_ids[c]` for the writeback, read self data from `_*_c[c]`, and take the scattered write as the O(N) cost. Alternatively, restate the expected benefit as per-thread cache locality and lower the gate's expectations to match.",
+      "file_ref": null,
+      "category": "architecture",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:161-165",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The new `k_nearest` inner loop drops the uncapped path; the default server profile then reads `_px_c[-1]`",
+      "description": "Today the `k_nearest` branch has an explicit `max_neighbors <= 0` sub-branch (`quadrants_fused_kernels.py:470-486`). It is needed because `None` is encoded as `0` (`src/migratory/gpu/agent_state.py:390`). The design's AFTER code removes that sub-branch; item 8 (line 68) \"promotes\" it to `radius_only`.\n\nWith `max_neighbors == 0`, the check `heap_size < max_neighbors` is false and `dsq < heap_dsq[0]` (1e38) is true. The code then evicts `heap_idx[0] == -1`: it reads `_px_c[-1]`, subtracts garbage, and never increments `k_found`.\n\nThis happens in normal use:\n- `config/default.yaml:191` leaves `max_neighbors` commented out.\n- The production backend is `quadrants`.\n- The design makes `k_nearest` the default.\n- `tests/test_gpu_driver.py:150-161` builds uncapped profiles under the default mode, and its `positions_finite` assertion would be at risk.\n\n**Fix:** keep the uncapped sub-branch in `k_nearest` (accumulate everything when `max_neighbors <= 0`). Add a Test Cases line: \"uncapped profile (`max_neighbors` null) in `k_nearest` \u2192 all in-radius neighbors accumulated, positions finite.\"",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:297-312",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The slice changes the plan's mode contract and exit gate, and defers FRNN",
+      "description": "The plan entry (line 56) sets these exit criteria: \"k-nearest TPS at N=200k within 20% of **k-first** TPS \u2026 **no regression on k-first path**\". It also describes this slice as making k-nearest via FRNN collect-then-sort viable.\n\nThe design differs in three ways:\n- It removes `k_first` entirely (item 7).\n- It adds a new `radius_only` mode.\n- It rebases the gate on `radius_only` (criterion 4) and puts FRNN out of scope (line 75).\n\nThese changes alter the `neighbor_mode` contract that slice 150/146 configs and `ComputeConfig`/`Workload` consumers depend on, and they drop the plan's \"no k-first regression\" criterion. Either the plan entry is updated to match, or the design goes back to the plan's mode set and gate.",
+      "file_ref": null,
+      "category": "scope",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:67-75",
+      "conflicts_with": "project-documents/user/architecture/140-slices.simulation-scaling.md"
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`coherent_to_original` duplicates `sorted_agent_ids`, and `profile_index_c` has no reader",
+      "description": "Line 120 writes `_coherent_to_original[kk] = orig` where `orig = _sorted_agent_ids[kk]`. That is a copy of `sorted_agent_ids` (slot \u2192 original), not an inverse permutation. The existing self-exclusion read `_sorted_agent_ids[kk]` (`quadrants_fused_kernels.py:437`) is already sequential in `kk`, so nothing needs replacing. The scattered part was always `_px[j]`.\n\nSeparately, the inner loop never reads a neighbor's `profile_index` (`quadrants_fused_kernels.py:432-548` reads only px, py, vx, vy and leadership), so `profile_index_c` would never be read.\n\n**Cut:**\n- Remove both fields, their binds, and their reindex writes.\n- Keep `_sorted_agent_ids[kk] != i` for self-exclusion.\n- Drop Risk 2.\n- Point criterion 1 at `sorted_agent_ids`. As written, it checks `px_c` against the field the reindex itself wrote, which tells you nothing.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:159-165",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The mode removal is sequenced inconsistently, and no state is defined if the gate fails",
+      "description": "The documents disagree on when `k_first` goes away:\n- Lines 67 and 199 say `k_first` is removed and rejected.\n- Line 433 says it stays \"still parsed, with a deprecation warning\" until the final commit.\n- The step-2 AFTER kernel (lines 283-313) has no `k_first` branch.\n\nBetween steps 2 and 4, `Workload`/`ComputeConfig` still default to `\"k_first\"`. Both `quadrants_fused_backend.py:93` and `gpu_driver.py:110` do `_NEIGHBOR_MODE_MAP.get(mode, NEIGHBOR_MODE_DEFAULT)`, and `NEIGHBOR_MODE_DEFAULT = NEIGHBOR_MODE_K_FIRST` (`quadrants_fused_kernels.py:68`). The design never says which kernel variant integer 0 becomes, or what the constants for `radius_only` and `k_nearest` are. The existing pruning gate tests `neighbor_mode != 0` (line 420).\n\nIf criterion 4 fails (line 395 sends that to a follow-up slice), the default flip is skipped, but `k_first` has already been removed. The design leaves no valid default.\n\n**Fix:** decide on one sequence: remove `k_first` and flip the default in the same commit, or keep the `k_first` branch until the flip. Define the constant values. State the default to use if the gate fails.",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:433",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "None of the verification commands runs as written",
+      "description": "- `src/migratory/bench/cli.py:17-55` has no `run` or `parity` subcommand and no `--neighbor-mode` or `--ticks` flags. Mode only comes from the workload YAML's `neighbor_mode` key, and tick counts come from `warmup_ticks`/`measure_ticks`. `src/migratory/bench/parity.py` has no CLI.\n- `mid-flock-500k` and `mid-flock-1M` (step 5) do not exist in `bench/workloads/`, and the design only adds `mid-flock-200k`.\n- `config/x-fractal.yaml` (step 6) is not in the repo. `config/` holds only `default`, `test`, `test-soft-bounds`, `no-populations` and `invalid-population`.\n- `tests/migratory_server` does not exist; the tests are flat under `tests/`, for example `tests/test_config.py`.\n- `-k neighbor_mode` matches zero tests in the repo, so pytest collects nothing.\n\n**Fix:** either add the CLI flags to scope (cli.py and runner.py), or write per-mode workload YAMLs (e.g. `mid-flock-200k-knearest.yaml`) and give `python -m migratory.bench --workload <name> --backend quadrants-fused` as the command. Define or cut the 500k/1M workloads. Add x-fractal to `config/` or point at the actual config. Fix the test paths.",
+      "file_ref": null,
+      "category": "operability",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:369-418",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Criterion 2 misdescribes the existing parity test",
+      "description": "The design says `tests/bench/test_quadrants_fused_parity.py` checks \"within 5% \u2026 at N=4500\". In fact the test:\n- loads `mid-flock` (N=3500, `bench/workloads/mid-flock.yaml:6`),\n- asserts 20% tolerance (lines 116-117, 237-238),\n- runs whatever mode the workload defaults to, which is currently `k_first`. It never exercises `k_nearest`.\n\nLine 359 also says x-fractal is N=4500, while lines 27 and 185 say ~10000 / 9998 orbs.\n\n**Fix:** add a `k_nearest` (and `radius_only`) parity case at 5% to the test, or state the real tolerance and N. Reconcile the x-fractal N.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:356",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Criterion 3's sanity check rests on a false premise and could stop the slice wrongly",
+      "description": "The design says `radius_only` should beat `k_first`'s 213.9 TPS because \"coherent reads + no-cap is strictly less work than scattered reads + early exit\". At `mid-flock-10k` density, `k_first` stops after 32 accepted neighbors, while `radius_only` reads and accumulates every in-radius candidate (the design's own figure is ~1400). That is far more work. A miss would then be blamed on reindex cost (\"slice-stop bug\", line 357) when the extra work is the real cause.\n\n**Fix:** measure reindex cost directly, for example `build_spatial_hash` time before and after, or compare against the same mode with and without the reindex.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:387",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The Tier NFR is not restated correctly",
+      "description": "The parent architecture defines Tier 3 as **250k at 60 TPS** on production-class CUDA (`140-arch.simulation-scaling.md:74`; plan line 81). The design calls N=200k \"the architecture's Tier 3 target\" (lines 17 and 44). Its only gate is relative (k_nearest \u2265 0.8 \u00d7 radius_only), with no absolute TPS target for the tick path it changes.\n\n**Fix:** restate the parent targets (60 TPS; Tier 2 50k on the dev box, Tier 3 250k on production hardware). Label 200k as a dev-box checkpoint.",
+      "file_ref": null,
+      "category": "nfr",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:17",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Error type named in the design does not exist",
+      "description": "The design calls for a `ConfigurationError`. No class by that name exists. Server config uses `ConfigError` (`src/migratory_server/config.py:17`), and the `_parse_compute_config` `ValueError` surfaces as `ConfigError` (tests match `pytest.raises(ConfigError, match=\"compute.backend\")`). `Workload.from_dict` raises `ValueError` (`workload.py:172-175`), which the bench CLI catches (`cli.py:93`).\n\n**Fix:** use `ConfigError` (server) and `ValueError` (Workload), extending the existing messages.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:199",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Component Structure leaves out files the design changes",
+      "description": "Line 93 says \"No file outside the GPU compute path is touched\", yet items 7 and 349 edit `src/migratory_server/config.py` and `src/migratory/bench/workload.py`. Other files are also affected and not mentioned:\n- `src/migratory_server/gpu_driver.py:22-28,82,110` imports `NEIGHBOR_MODE_DEFAULT`/`_NEIGHBOR_MODE_MAP` and calls `fused_force_integrate_kernel` directly, bypassing `run_fused_tick`.\n- `src/migratory/bench/backends/quadrants_fused_backend.py:93`.\n- `tests/test_config.py` `TestComputeConfig`.\n- The module-level `_px_c = None \u2026` stand-ins needed alongside `_bind_state_fields` (`quadrants_fused_kernels.py:86-99`).\n\n**Fix:** list each of these with its change.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:93-98",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No Test Cases section, and normal-use cases are missing",
+      "description": "The design has no Test Cases section. These cases occur in normal use and should each be one line:\n- Uncapped profile in `k_nearest` (see the FAIL above).\n- A config with `neighbor_mode: k_first` \u2192 `ConfigError` naming `k_nearest`/`radius_only`. Existing user configs hit this.\n- A Workload YAML with `k_first` \u2192 `ValueError`.\n- `radius_only` with a profile that sets `max_neighbors` \u2192 cap ignored, all in-radius neighbors accumulated.\n\nNo current test covers `neighbor_mode` at all (repo grep finds nothing in `tests/`).",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md#success-criteria",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The live visual check is handed to a person",
+      "description": "Criterion 5 and walkthrough step 6 ask someone to \"Open viewer, observe formation shape\". This needs none of the allowed reasons for a manual step. The agent can check it headlessly instead: run the parity harness on the x-fractal parameters in `k_nearest` against numpy and compare mean NN distance, mean speed, and a formation-shape statistic (e.g. the aspect ratio of the position covariance per cluster) against the CPU reference with a stated tolerance.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:404-410",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The design carries more narrative and probing than the slice needs",
+      "description": "The 16M-reference narrative is repeated in many places: lines 36-44, 181, 189-193, 358, 402 and 458. The 500k/1M headroom probe (step 5) is \"not a hard gate\" and depends on workloads nobody defines.\n\n**Cut:** reduce the Reference points section to a short citation, drop the repetitions, and either remove the 500k/1M probe or move it to the FRNN follow-up slice.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:36-44",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The prerequisite's status is misstated",
+      "description": "The design says \"Slice 150 is shipped on `main` as of 2026-05-05\". But the slice 150 doc frontmatter says `status: in_progress`, and the plan entry is unchecked (`140-slices.simulation-scaling.md:52`).\n\n**Fix:** state the real status and what this slice needs from 150 (heap, pruning) if 150 changes before it closes.",
+      "file_ref": null,
+      "category": "dependencies",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:81",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Heap gating is under-specified for kernel scoping",
+      "description": "Line 317 says the `qd.Vector` heap initializer is \"gated on `neighbor_mode != NEIGHBOR_MODE_RADIUS_ONLY`\". Variables declared inside a runtime `if` are block-scoped in Taichi-style kernels, while the heap is used later in the pruning and eviction code. State that this must be a `qd.static(...)` compile-time branch, or keep the unconditional allocation, which the compiler drops when it is unused.",
+      "file_ref": null,
+      "category": "implementation",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:317-318",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Risk 4 contradicts the allocation code",
+      "description": "Risk 4 says the new fields go \"in the same `qd.root.dense` group as the originals\". The code at lines 216-223 places them in separate roots, which is the risk's own fallback.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:427",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The spawn/despawn path is described wrongly",
+      "description": "Line 451 says spawn/despawn paths \"re-run `setup()` and reallocate\". In fact `GpuSimulationDriver.sync_from_entity_manager` (`gpu_driver.py:180-210`) re-uploads into the existing fields without calling setup. This does not break anything, because the coherent fields are rebuilt every tick, but the sentence should be corrected.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:451",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The memory reason for making `mid-flock-200k` CUDA-only does not hold",
+      "description": "The working set at 200k is a few MB (line 226), so memory budget is not why Metal is excluded. Give the real reason, which is that Metal is best-effort per the plan.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:367",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "No merge or push steps; no new I/O paths",
+      "description": "The steps commit to a slice branch, and nothing merges to `main`. The reindex is GPU-internal and adds no network or file I/O, so no failure-mode table is needed. The memory figure (7 \u00d7 4 B \u00d7 200k = 5.6 MB) is correct.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md#development-approach",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "architecture",
+      "raw_category": null,
+      "summary": "The chosen loop order does not make reads coalesce across a warp, which is the reason the slice exists",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:161-165",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The new `k_nearest` inner loop drops the uncapped path; the default server profile then reads `_px_c[-1]`",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:297-312",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "scope",
+      "raw_category": null,
+      "summary": "The slice changes the plan's mode contract and exit gate, and defers FRNN",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:67-75",
+      "location_verified": true,
+      "conflicts_with": "project-documents/user/architecture/140-slices.simulation-scaling.md"
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "`coherent_to_original` duplicates `sorted_agent_ids`, and `profile_index_c` has no reader",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:159-165",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "The mode removal is sequenced inconsistently, and no state is defined if the gate fails",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:433",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "operability",
+      "raw_category": null,
+      "summary": "None of the verification commands runs as written",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:369-418",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Criterion 2 misdescribes the existing parity test",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:356",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Criterion 3's sanity check rests on a false premise and could stop the slice wrongly",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:387",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "nfr",
+      "raw_category": null,
+      "summary": "The Tier NFR is not restated correctly",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:17",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "Error type named in the design does not exist",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:199",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "Component Structure leaves out files the design changes",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:93-98",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "No Test Cases section, and normal-use cases are missing",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md#success-criteria",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "The live visual check is handed to a person",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:404-410",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "The design carries more narrative and probing than the slice needs",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:36-44",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "concern",
+      "category": "dependencies",
+      "raw_category": null,
+      "summary": "The prerequisite's status is misstated",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:81",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "note",
+      "category": "implementation",
+      "raw_category": null,
+      "summary": "Heap gating is under-specified for kernel scoping",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:317-318",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Risk 4 contradicts the allocation code",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:427",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "The spawn/despawn path is described wrongly",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:451",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F019",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "The memory reason for making `mid-flock-200k` CUDA-only does not hold",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:367",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F020",
+      "severity": "pass",
+      "category": "process",
+      "raw_category": null,
+      "summary": "No merge or push steps; no new I/O paths",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md#development-approach",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "slice",
+  "input_files": {
+    "input": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md",
+    "against": "project-documents/user/architecture/140-slices.simulation-scaling.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice"
+  },
+  "timestamp": "2026-12-22T22:35:59.197683",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 37,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md",
+      "chars": 42752,
+      "sha256": "2be5b77891dcf9f4b214c9d5808ecc39d73152769051049f247c04cb42594187",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/architecture/140-slices.simulation-scaling.md",
+      "chars": 30595,
+      "sha256": "b339a0e8028a9bd1c8a7cebf17e21f2ef364e6f70877d141162df21fe4585144",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/migratory/bench/backends/quadrants_fused_kernels.py",
+    "src/migratory/gpu/agent_state.py",
+    "src/migratory_server/config.py",
+    "src/migratory/bench/workload.py",
+    "src/migratory/bench/cli.py",
+    "bench/workloads/mid-flock.yaml",
+    "bench/workloads/mid-flock-10k.yaml",
+    "src/migratory_server/gpu_driver.py",
+    "tests/bench/test_quadrants_fused.py",
+    "src/migratory_server/__main__.py",
+    "config/default.yaml",
+    "tests/test_gpu_driver.py"
+  ],
+  "searches": [
+    "list_files src/migratory/**/*.py in .",
+    "grep k_first|k_nearest|neighbor_mode|NEIGHBOR_MODE in .",
+    "grep neighbor_mode|k_first|k_nearest|ConfigurationError in src",
+    "list_files tests/bench/*.py in .",
+    "grep class ConfigurationError|ConfigurationError in .",
+    "list_files bench/workloads/*.yaml in .",
+    "list_files config/*.yaml in .",
+    "grep x-fractal in .",
+    "grep 213\\.9|x-fractal|^status:|4500|N=10k|88% in project-documents/user/slices/150-slice.distance-ranked-k-nearest-neighbor-selection-in-fused-kernel.md",
+    "grep neighbor_mode|NEIGHBOR_MODE|k_first|k_nearest|_sorted_agent_ids|def test_ in tests",
+    "grep neighbor_mode|NEIGHBOR_MODE|k_first|k_nearest|sorted_agent_ids in tests",
+    "grep n=|N =|N=|workload|tolerance|0\\.05|0\\.2|def test_ in tests/bench/test_quadrants_fused_parity.py",
+    "grep neighbor|run_fused_tick|fused_force_integrate_kernel in src/migratory/bench/backends/quadrants_fused_backend.py",
+    "grep def |argparse|__main__ in src/migratory/bench/parity.py",
+    "grep migratory-server|\\[project.scripts\\]|pyright|typeCheckingMode in pyproject.toml",
+    "grep add_argument|argv in src/migratory_server/__main__.py",
+    "grep neighbor_mode|k_first in tests",
+    "grep Tier 3|200k|250k|NFR|latency|60 TPS in project-documents/user/architecture/140-arch.simulation-scaling.md",
+    "grep neighbor_mode|compute|max_neighbors in config",
+    "grep max_neighbors in src",
+    "list_files tests/*/ in .",
+    "grep compute|ComputeConfig in tests",
+    "grep ComputeConfig|compute|neighbor in tests/test_config.py",
+    "grep ComputeConfig|NEIGHBOR|fused_force_integrate_kernel|build_spatial_hash in tests/test_gpu_driver.py",
+    "grep class ConfigError|except ValueError|raise ConfigError in src/migratory_server/config.py"
+  ],
+  "sections_in_document": 38,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": "CONCERNS",
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 20,
+    "in_fences": 0,
+    "in_section": 20,
+    "surviving": 20
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 38,
+  "prompt_tokens": 1337346,
+  "cached_tokens": 1246973,
+  "cache_write_tokens": 90339,
+  "completion_tokens": 23868,
+  "reasoning_tokens": null,
+  "duration_seconds": 243.5466137919575,
+  "cost_usd": 1.4527018999999999,
+  "cost_basis": "provider"
+}

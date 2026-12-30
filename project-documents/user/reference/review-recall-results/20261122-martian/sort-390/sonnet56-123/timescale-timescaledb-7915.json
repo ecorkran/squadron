@@ -1,0 +1,31 @@
+{
+ "case": "timescale-timescaledb-7915",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `policy_refresh_cagg_add` reads only args 0\u20139 and `_add_internal` never writes `refresh_newest_first`. Any user calling `add_continuous_aggregate_policy(..., refresh_newest_first => false)` silently gets newest-first, so the new public option does nothing unless the job config is edited with `alter_job`."
+  ],
+  "1": [
+   "BLOCK",
+   "Confirmed at `refresh.c:1222-1237`: with ASC, a NULL `end_offset` opens the oldest batch to +infinity, so it covers the whole window and defeats batching and `max_batches_per_execution`; a NULL `start_offset` wrongly opens the newest batch. It is reachable now through `alter_job` config, and through the ordinary API once F1 is fixed."
+  ],
+  "2": [
+   "FIX",
+   "The expected output (`cagg_refresh_policy_incremental.out:559-570`) records newest-first batches for `refresh_newest_first => false`, so the test accepts the broken behavior. It affects only the test suite, but the baseline must be regenerated to show oldest-first when F1 and F2 are fixed."
+  ],
+  "3": [
+   "SKIP",
+   "The comments at `refresh.c:1069-1081` and `1217-1232` describe only descending order, which is documentation with no behavior effect."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1431729,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `policy_refresh_cagg_add` reads only args 0\u20139 and `_add_internal` never writes `refresh_newest_first`. Any user calling `add_continuous_aggregate_policy(..., refresh_newest_first => false)` silently gets newest-first, so the new public option does nothing unless the job config is edited with `alter_job`.\nF2: BLOCK \u2014 Confirmed at `refresh.c:1222-1237`: with ASC, a NULL `end_offset` opens the oldest batch to +infinity, so it covers the whole window and defeats batching and `max_batches_per_execution`; a NULL `start_offset` wrongly opens the newest batch. It is reachable now through `alter_job` config, and through the ordinary API once F1 is fixed.\nF3: FIX \u2014 The expected output (`cagg_refresh_policy_incremental.out:559-570`) records newest-first batches for `refresh_newest_first => false`, so the test accepts the broken behavior. It affects only the test suite, but the baseline must be regenerated to show oldest-first when F1 and F2 are fixed.\nF4: SKIP \u2014 The comments at `refresh.c:1069-1081` and `1217-1232` describe only descending order, which is documentation with no behavior effect."
+}

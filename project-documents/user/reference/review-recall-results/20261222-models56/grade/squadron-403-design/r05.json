@@ -1,0 +1,194 @@
+{
+ "review": "r05",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "A fast-forward landing's `before` can include other slices' work",
+   "description": "The design takes `before` = the branch's \"Created from\" reflog entry. D3 (line 201) says a fast-forward is only possible if the target hadn't moved past the fork. That is false in these cases:\n\n- **Rebase.** The branch is created at F, the target advances to T, the branch is rebased onto T and fast-forwarded. F is still an ancestor of the tip, so `FORK_NOT_ANCESTOR` does not fire. F..tip includes all of F..T. The rebased-branch fixture on line 347 would not produce the expected reason.\n- **Catch-up merge.** The target is merged into the branch, which is then fast-forwarded. F..tip again includes the target's work.\n- **Empty branch caught up.** `pipeline/branch_ops.py:249-250` runs `merge --ff-only target` on a branch with no work of its own. The fork then differs from the tip and passes every check, so a slice with no commits gets a landing made entirely of other work.\n- **Tracking or recreated branch.** A branch checked out from `origin/` has a \"Created from\" entry partway through the slice, so only part of the range is recorded.\n\nThe store is append-only, so each wrong range is permanent, and 420 reads it too.\n\nFix: take `before` from the target's own reflog `Fast-forward` entry (the value before that entry). If that isn't available, leave the slice unresolved. Add these four sequences to Test Cases.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:118-121"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "A sync merge becomes a landing when the target fast-forwards to the slice branch",
+   "description": "`--first-parent` excludes a sync merge only while the target lands the branch with `--no-ff`. The sequence that breaks it:\n\n1. `branch_ops.py:252` writes `merge: {target} into slice {n}` on the slice branch.\n2. `CLAUDE.md:135` lands the branch with a plain `git merge`, which fast-forwards.\n3. The sync merge S is now on the target's first-parent line and matches the pattern.\n\nIt is recorded as a merge landing with `before = S^1` (the slice's own work) and `after = S`. The diff is then the other work that was synced in, which is the inverse of the slice. This violates criterion 1.\n\nThe same fast-forward also moves the earlier target commits off the first-parent line. Earlier slices' landing merges then stop being found, and `report history` drops their snapshots.\n\nFix: reject candidates that merge the target into the slice (`into slice N`, `into N-slice.*`), and define how the first-parent assumption behaves after such a fast-forward. Add the sequence to Test Cases.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:189-194"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "Applying exclusions to `git archive` changes what the tools see",
+   "description": "In place, exclusions only filter the measured file list (`snapshot/files.py:35-51`). Excluded files stay on disk for the tools to resolve against. Line 133 removes them from the exported tree:\n\n- `**/*.d.ts` is a TypeScript convention exclusion, so type declarations disappear before ESLint runs.\n- `**/*_pb2.py` and `**/dist/**` disappear, so imports of them become pyright errors.\n- Ruff's first-party import detection can change.\n\nExport counts would then differ from in-place counts for the same commit and break criterion 5. The report would show the difference as a slice effect.\n\nFix: archive the whole commit, and apply exclusions only to the file list (for example from `git ls-tree -r <sha>` with the same filtering). Listing from git also removes the `export-ignore` divergence on line 217, which D7 does not flag.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:133-135"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Repeated fast-forwards overlap, and a fast-forward follow-up is never found",
+   "description": "- **Overlap.** Fast-forward a branch, run `slice-ranges`, commit a follow-up on the same branch, fast-forward and resolve again. The stored landings are fork..tip1 and fork..tip2. Both are kept because they are keyed on `after_sha`, so the first change is reported twice. D1 assumes landings are disjoint.\n- **Missed follow-up.** The fast-forward path runs only when no merge landing is found, so a fast-forward follow-up after a `--no-ff` landing is never recorded.\n\nAdd both to Test Cases with the expected ranges.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:113-123"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The grep pattern matches other slices' mentions anywhere in a merge message",
+   "description": "`--grep` searches the body as well as the subject. A merge for slice 402 whose message says \"unblocks slice 403\" becomes a permanent landing of 403. That was tolerable for a newest-match review diff, but this design records every match. Match the subject only, anchored to the merge conventions. Add a Test Cases line for a merge that only mentions another slice.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:112"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "`_search_merge_commit` with `first_parent` cannot produce the landing list",
+   "description": "Lines 89 and 195 say adding a `first_parent` argument to this function is the merge-search change. It runs `log --oneline ... -1` and returns one abbreviated hash, the newest. The data flow needs every match, oldest first, as full SHAs. D1 and criterion 3 cannot be met through this helper. Name a separate list function that shares the pattern, and leave `_search_merge_commit` alone.",
+   "location": "src/squadron/review/git_utils.py:221-242"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The reused branch lookup fails for a branch checked out in another worktree",
+   "description": "`git branch --list` marks such a branch with `+ `, and `lstrip(\"* \")` does not strip it. The returned name is `+ 403-slice.x`, so every later git call fails and the slice looks unresolved. Worktrees are routine in this project. Fix it with `--format=%(refname:short)`. Add a Test Cases line for a slice branch held by a worktree.",
+   "location": "src/squadron/review/git_utils.py:186-189"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "A git failure or missing target ref is reported as \"no landing\"",
+   "description": "- No `RangeUnresolvedReason` means \"git could not answer\". A timeout or a non-zero exit ends as `NO_LANDING` or `LANDED_ELSEWHERE`.\n- The same happens when the target has no local ref, for example an integration branch in a fresh clone.\n- Line 275 says git errors exit 1, but line 164 turns them into an unresolved reason with exit 0.\n\nVerify the target ref first, and raise on `None` or a non-zero exit. Also say what `cat-file -e` returning `None` does (line 165), so it isn't shown as \"commit not found\".",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:164"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "`resolve_diff_base` ignores `--cwd` and has no timeout",
+   "description": "The function accepts `cwd` but never passes it to `ContextForgeClient`. `cf config get` therefore runs in the process's directory (`integrations/context_forge.py:125-131`), with no timeout.\n\n`slice-ranges --cwd other` then searches the current project's integration branch and persists what it finds under the other project. The call can also hang, and the failure table has no row for it. State that the target is read for `repo_root` with a bounded call, and include that change in scope.",
+   "location": "src/squadron/review/git_utils.py:352-366"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "An unreadable `slice_ranges` record would be silently overwritten",
+   "description": "`_iter_records` skips a record that fails to load, with only a warning (`store.py:193-198`). `get_slice_ranges` would return `None`, and the next write would replace the file. Every fast-forward landing whose reflog has expired would be lost for all slices. Read the record by its id and fail if the file exists but can't be loaded. Add that as a Test Cases line.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:122-124"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "A wrong landing can only be removed by deleting the file by hand",
+   "description": "No command ends this state. Deleting the file also destroys other slices' fast-forward landings that can no longer be re-derived. Add a per-slice replace or forget option, such as `slice-ranges --reresolve INDEX`.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:381"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "The export path drops the repository-root check",
+   "description": "Preflight rejects a `--cwd` that isn't the repository root (`preflight.py:134-138`), but `read_snapshot_config` covers only configuration. Run from `src/`, `git archive <sha> -- .` archives that subdirectory only. The partial snapshot is written under the commit's normal record id and replaces a complete one. Keep the root check on the export path, and add a Test Cases line.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:128-133"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "`_measure_all` cannot run on an export as it stands",
+   "description": "`_measure_all` calls `resolve_files`, which runs `git ls-files` in `repo_root`. An export directory isn't a git repository, so it raises `SnapshotIntegrityError`. It also takes a `PreflightResult`, which needs a clean HEAD. State the new signature: the file list, limits, timeout and `environment_root` are passed in.",
+   "location": "src/squadron/metrology/snapshot/take.py:93-106"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "The helper rename breaks tests the design says pass unchanged",
+   "description": "This file imports `_find_slice_branch` and `_resolve_fork_point` and patches the private names by string throughout. `tests/pipeline/test_code_pipelines_branching.py:17` also imports `_find_slice_branch`. Lines 351 and 386 of the design can't hold. Either keep the private names or list these test updates.",
+   "location": "tests/review/test_git_utils.py:25-28"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "The required `environment_root` field breaks existing 400 tests",
+   "description": "`AdapterContext` is built here and at `test_python_length.py:25` without the new field. With no default, both raise `TypeError`, so \"the 400 tests pass unchanged\" (design line 389) is false. List the two call sites as updates.",
+   "location": "tests/metrology/snapshot/builders.py:80"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "The conformance test cannot catch ESLint resolved from the export",
+   "description": "Line 215 assumes the export has no `node_modules`, but lines 136 and 213 symlink the live one into it. An adapter that resolves `eslint` from `repo_root` finds it and passes. Run the conformance test without the symlink, or assert that the resolved tool path is under `environment_root`.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:215"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "Nothing detects pyright reading the live source instead of the export",
+   "description": "- The in-place-equals-export test runs at HEAD, where live and exported sources are identical. It cannot catch this.\n- Walkthrough step 4 has no reference value to check against.\n- \"Type counts become absent\" describes a mechanism that exists nowhere in the design.\n\nAdd a test that exports a commit whose imported module differs from the live one and asserts the exported version was analyzed. Remove the fallback claim or design it.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:380"
+  },
+  {
+   "i": 17,
+   "severity": "CONCERN",
+   "title": "Reviews with no commit are attributed to slices, against 402's contract",
+   "description": "402 (line 279) says records with `commit_sha is None` **or** `slice_index is None` roll up at project level only. This design filters on `slice_index` alone (also lines 243 and 325). Many historical files have no `reviewedSha`, so this happens in normal use. Require both fields for slice attribution.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:150"
+  },
+  {
+   "i": 18,
+   "severity": "CONCERN",
+   "title": "`report history` loses or repeats reviews and audits",
+   "description": "- Rows exist only for snapshotted commits. A slice resolved by `slice-ranges` but never reported has no `after_sha` row. Its reviews are on no row and not in the closing count either.\n- Audit totals on commits without a snapshot have no row.\n- A slice with two landings has two `after_sha` rows, and the design doesn't say which carries its reviews.\n\nWalkthrough steps 1 and 8 hit the first case. Make rows the union of snapshot, audit and landing commits, and put each slice's reviews on one row (the latest landing).",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:298"
+  },
+  {
+   "i": 19,
+   "severity": "CONCERN",
+   "title": "\"Latest snapshot\" will be an old boundary commit",
+   "description": "`list_snapshots` orders by `measured_at` (`store.py:464`). After `report slice 400` takes old snapshots, `report project` would present one of them as the project's current state. Define \"latest\" by position on the target's first-parent line, and add a Test Cases line.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:297"
+  },
+  {
+   "i": 20,
+   "severity": "CONCERN",
+   "title": "The audit comparison ignores the model",
+   "description": "`AuditRun.model` is part of the instrument's identity (`models.py:233-238`). `compute_delta` doesn't check it, and `ProjectBaseline` doesn't carry it. Two runs under one prompt hash but different models would be diffed with no flag. The slice plan requires comparison only on full identity match. Name a model-change break, including the case where the model is `None`.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:236"
+  },
+  {
+   "i": 21,
+   "severity": "CONCERN",
+   "title": "Walkthrough step 3 fails on its own output file",
+   "description": "The shell creates `a.json` before `sq` runs, and `.gitignore` doesn't cover it. Preflight rejects the tree as dirty. Write both files outside the repository, for example under `$(mktemp -d)`.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:365"
+  },
+  {
+   "i": 22,
+   "severity": "CONCERN",
+   "title": "The fresh-clone walkthrough uses a different project identity",
+   "description": "`git clone .` sets `origin` to the local path, and `derive_project_id` normalizes that into a different `ProjectId` (`identity.py:141-145`). The clone never reads step 1's record. It writes a second `sliceranges-*` file, and the shared-record claim on line 176 goes untested. Set the clone's `origin` to the real remote URL first. Also run `slice-ranges` there for a persisted fast-forward slice, since that is what criterion 2 is about.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:364"
+  },
+  {
+   "i": 23,
+   "severity": "NOTE",
+   "title": "Report modules are said to use no git, but history needs it",
+   "description": "First-parent ordering and the `cat-file` check need git. Name the injected function that provides them.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:99-103"
+  },
+  {
+   "i": 24,
+   "severity": "NOTE",
+   "title": "`merge_sha` duplicates `after_sha`",
+   "description": "It equals `after_sha` for a merge and is `None` for a fast-forward, which `method` already says. The field and its validator can be cut.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:310"
+  },
+  {
+   "i": 25,
+   "severity": "NOTE",
+   "title": "401's coverage reader takes its setting from `repo_root`",
+   "description": "401 reads `metrology.coverage_report` with `cwd=repo_root`, which is not the live checkout that D5 names for settings. Its freshness check also runs `git ls-files` there. A committed coverage report would reach that call in a non-git directory. One Test Cases line covers it.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:74"
+  },
+  {
+   "i": 26,
+   "severity": "NOTE",
+   "title": "Missing Test Cases lines",
+   "description": "- A tracked symlink: `ls-files` includes it, while \"regular files\" in the archive does not.\n- A language present at only one boundary: expected `absent_before` or `absent_after`.\n- A review record with `unnormalized_count > 0`: whether the report shows it.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:344-353"
+  }
+ ]
+}

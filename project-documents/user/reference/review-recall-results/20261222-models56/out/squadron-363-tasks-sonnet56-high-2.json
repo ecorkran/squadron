@@ -1,0 +1,438 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "The old \"concept is unrecognized\" text survives, and Task 7.4 forbids removing it",
+      "description": "The comprehension flow says it \"is the default flow and the only one this skill implements\" (line 389). It then says \"Any argument other than the comprehension default is **unrecognized**. Say so and stop\" (lines 392-393). This is where the argument handling lives now.\n\nTask 1.1 (task lines 80-92) says to \"extend\" the handling but never says to replace these sentences. Task 7.4 (lines 291-295) edits only the last sentence, and its success criterion says \"no other comprehension-flow text changed\".\n\nThe finished skill would route `concept` to the new flow while also telling the agent to stop on `concept`. That breaks Success Criterion 1.\n\n**Fix:**\n- Task 1.1 should rewrite or remove lines 389-393 and let the selector own routing.\n- Narrow 7.4's restriction to match.\n- Update the frontmatter `description` (line 3), which names only comprehension analysis.\n- Scope \"This flow does not use `[INFERRED]`\" (line 291) to the comprehension flow, since it sits in a section both flows share.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "commands/analysis/understand.md:389-393",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "\"Nothing else asked\" conflicts with prompts the flow is required to issue",
+      "description": "The preflight asks the PM whether to proceed on any graph drift (`understand.md:180-182`), and Task 1.1 keeps preflight unchanged. The graph is at `1bfbca1`, and slices 361 and 362 and the 363 design came later. So 8.1 and 8.4 should hit that prompt.\n\nTask 6.2 also adds an augment-or-stop prompt. This contradicts:\n- 8.1's \"nothing else asked\"\n- 5.3's \"exactly two questions plus one confirmation\" (line 219), which is checked before 6.2 is written\n- the PM interaction notice (lines 50-53)\n\n**Fix:** state that the count covers the concept flow's content questions. The preflight staleness prompt and the re-run augment-or-stop choice are excluded, and 8.1 should expect the staleness prompt.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:309-310",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No task sets the run order, so a re-run can interview first and then stop",
+      "description": "Tasks 2 to 7 author the flow by topic. Nothing says when the existing-document check or the guide heading check runs. The interview (5.1) and confirmation (5.2) come first in the text, while 6.1 is framed as \"write-time\".\n\nOn a normal re-run, an agent could ask both questions and the confirmation, then find the document and default to stop, discarding the answers. A renamed guide heading would do the same.\n\n**Fix:** add an ordered run sequence to one task: preflight, preconditions, existing-document and guide checks, extraction, interview, draft, confirmation, write.",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:239-247",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Augment leaves the provenance block stale",
+      "description": "Augment appends answers and fills `[GAP: ...]` sections. Neither 6.2 nor 7.3 says to update provenance or `dateUpdated`.\n\nAfter declining once and augmenting later, the body holds answers while provenance still says \"declined\" or \"gap\" and still lists the filled markers. That breaks the requirement that provenance match the body (Success Criteria 5 and 10).\n\n**Fix:** have 6.2 update section sourcing, engagement questions, flagged gaps, inferred claims and `dateUpdated` on augment.",
+      "file_ref": null,
+      "category": "data-integrity",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:242-245",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Decline-path scratch copy would hit the existing-document stop",
+      "description": "8.2 runs after 8.1, so a copy of the tree already contains `000-concept.squadron.md`. The flow then reports it and defaults to stop, so \"Document still written\" cannot pass.\n\nThe task also does not say how precondition 3 resolves a project name from a copied path. I did not verify how `cf` resolves registrations. If it goes by path, the run stops with no fallback.\n\n**Fix:** delete the concept from the scratch copy before running. State how the `cf` name resolves there, and confirm it with `cf get` from the copy.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:320-324",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Byte-identity check with `git diff` passes vacuously",
+      "description": "The concept written in 8.1 stays untracked until the commit at line 351, which comes after 8.6. `git diff` on an untracked file prints nothing, so 8.4 would \"confirm\" byte-identity even if augment rewrote every section.\n\n**Fix:** commit the 8.1 document before 8.4, or `cp` it aside and `diff` against the copy.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:332-336",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Augment test writes test answers into the real concept and never exercises refill",
+      "description": "8.4 augments the real document, which is then committed. The task names no source for the new answers, and the PM is only scheduled for 8.1. Test text would land in the protected User-Provided Concept section as the operator's words.\n\nThe 8.1 document also has both questions answered, so it may have no `[GAP: ...]` sections. The refill half of Success Criterion 8 would then go untested.\n\n**Fix:** run augment on a scratch copy of the decline-path document, which has gaps. Check that gaps are filled and populated sections are unchanged.",
+      "file_ref": null,
+      "category": "data-integrity",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:332-336",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "8.5 writes stray analysis documents, and 8.6 cannot see untracked files",
+      "description": "The no-argument and `comprehension` runs in 8.5 execute the whole comprehension flow. Each writes a new `9nn-analysis.codebase-comprehension.md` (`943` and `944` already exist), and nothing removes them.\n\n`git diff --name-only main` in 8.6 omits untracked files. It would miss these strays and also the generated concept it expects to list. 9.3's \"commit remaining changes\" would then sweep the strays in.\n\n**Fix:** run 8.5 in a scratch copy, or stop once routing is observed and delete any output. In 8.6, use `git status --porcelain` together with the diff.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:338-352",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The walkthrough depends on the PM being live",
+      "description": "8.1 and the notice at lines 48-53 hand the answers and correction to the PM. This needs no spending, credentials, deploy, irreversible action or scope change.\n\n**Fix:**\n- The agent runs the answered-and-corrected path itself in a scratch copy (`cp -R . <scratch>`), with scripted test answers.\n- For the committed document, the agent takes the designed \"declined\" and \"extracted-unconfirmed\" outcomes, so no operator words are invented.\n- Drop the PM interaction notice.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:304-306",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Success Criteria 4 and 10, and one walkthrough line, are never checked on output",
+      "description": "- **SC4:** no task checks that why-now, audience evolution and methodology preference are absent. This is a live risk, because the concept guide the flow reads prompts for all three (\"Why now?\", \"Will the audience evolve?\", \"Methodology preferences\").\n- **SC10:** 8.1 checks only that the engagement-questions and inferred-claims lines exist. It does not check per-section sourcing, or that each `[INFERRED]` sentence meets the rule.\n- **Design step 3 (design line 404):** \"no interview content beyond Q1's half\" is missing from 8.1's list.\n\n**Fix:** add these three checks to 8.1.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:308-318",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Success Criterion 12 has no task",
+      "description": "\"A concept a PM would edit rather than discard\" appears in no task. 8.1 ends at \"every listed check passes\", and those checks are structural.\n\n**Fix:** have the agent check each factual claim in the generated document against the repo and fix the skill text for any that are wrong. Record the result in the 9.2 DEVLOG entry.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:308-318",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Provenance task omits the \"Generated on\" line",
+      "description": "7.3 asks for 361's shape but its list leaves out \"Generated on\" (`understand.md:323`). Naming it avoids it being dropped.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:281-289",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Small verification tasks could be merged",
+      "description": "1.2, 4.2 and 6.3 largely repeat the success criteria of 1.1 and 4.1, or the greps in 0.2 and 2.2. Folding them into their implementation tasks would shorten the file.",
+      "file_ref": null,
+      "category": "granularity",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:94-99",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Guide submodule may be empty in a fresh worktree",
+      "description": "`project-documents/ai-project-guide` is a submodule, and it is not populated in the worktree I reviewed. There, 0.2's grep fails and triggers the STOP. Adding `git submodule update --init` to 0.1 avoids that.",
+      "file_ref": null,
+      "category": "environment",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:65-75",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Minor gaps in citation and failure-path coverage",
+      "description": "- 7.1 cites design lines 278\u2013280 for the `[INFERRED]` rule, which is at lines 277\u2013279.\n- 8.3 exercises only the renamed-heading failure of Success Criterion 7, not the absent or unreadable guide. This matches the design's walkthrough.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:259",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Core content tasks trace to the design and most anchors hold",
+      "description": "- The selector, preconditions, three sources, mapping table, questions, confirmation, guide contract, re-run rules and output conventions each have a task.\n- I found no scope-creep tasks.\n- These anchors check out: the 669-line skill file, the graph name and commit hash, `analyzedFiles` 238, the CI workflow, the tool tables, the single guide heading (read from the main checkout) and the existing 362 sentence.\n- No NFR is restated, so no load test is needed.\n- The `tests/skills/` tests do not depend on `understand.md` content.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:127-295",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The old \"concept is unrecognized\" text survives, and Task 7.4 forbids removing it",
+      "location": "commands/analysis/understand.md:389-393",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "\"Nothing else asked\" conflicts with prompts the flow is required to issue",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:309-310",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "No task sets the run order, so a re-run can interview first and then stop",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:239-247",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "data-integrity",
+      "raw_category": null,
+      "summary": "Augment leaves the provenance block stale",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:242-245",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Decline-path scratch copy would hit the existing-document stop",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:320-324",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Byte-identity check with `git diff` passes vacuously",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:332-336",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "data-integrity",
+      "raw_category": null,
+      "summary": "Augment test writes test answers into the real concept and never exercises refill",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:332-336",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "8.5 writes stray analysis documents, and 8.6 cannot see untracked files",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:338-352",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "The walkthrough depends on the PM being live",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:304-306",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Success Criteria 4 and 10, and one walkthrough line, are never checked on output",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:308-318",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Success Criterion 12 has no task",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:308-318",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Provenance task omits the \"Generated on\" line",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:281-289",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "granularity",
+      "raw_category": null,
+      "summary": "Small verification tasks could be merged",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:94-99",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "environment",
+      "raw_category": null,
+      "summary": "Guide submodule may be empty in a fresh worktree",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:65-75",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "Minor gaps in citation and failure-path coverage",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:259",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "pass",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Core content tasks trace to the design and most anchors hold",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:127-295",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/363-tasks.concept-generation.md",
+    "against": "project-documents/user/slices/363-slice.concept-generation.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks"
+  },
+  "timestamp": "2026-12-22T23:59:13.892439",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 30,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/363-tasks.concept-generation.md",
+      "chars": 24055,
+      "sha256": "52ed0497db7a8fdb24105a831a84217e994c4e808f1190a93d699586bc6a8bfb",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/363-slice.concept-generation.md",
+      "chars": 25321,
+      "sha256": "8af83c5db83c5657c355ac5beaa315a18e95f09d0374cb889b9df9cc646df0a6",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "commands/analysis/understand.md",
+    "tests/skills/test_installer.py",
+    "project-documents/user/architecture/360-slices.document-intelligence.md",
+    ".gitignore",
+    "tests/metrology/test_audit_skill_sync.py",
+    ".understand-anything/.understandignore",
+    "/Users/manta/source/repos/manta/squadron/project-documents/ai-project-guide/project-guides/guide.ai-project.000-concept.md",
+    ".gitmodules"
+  ],
+  "searches": [
+    "list_files tests/skills/**/* in .",
+    "list_files .understand-anything/* in .",
+    "list_files project-documents/user/**/*36* in .",
+    "list_files project-documents/user/project-guides/* in .",
+    "grep understand\\.md|commands/analysis in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks",
+    "grep User-Provided Concept|^## |^### |^```|status|docType|Refined Concept|docType: concept in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/project-documents/ai-project-guide/project-guides/guide.ai-project.000-concept.md",
+    "list_files {DEVLOG.md,.gitignore,README.md,pyproject.toml,.github/workflows/*,.cf*,*.yaml,*.yml,.pre-commit-config.yaml} in .",
+    "grep \"gitCommitHash\"|\"analyzedFiles\"|\"lastAnalyzedAt\"|\"autoUpdate\" in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/.understand-anything",
+    "grep understand|analysis in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/tests",
+    "list_files **/guide.ai-project.000-concept.md in .",
+    "grep ai-project-guide in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/.gitignore",
+    "list_files /Users/manta/source/repos/manta/squadron/project-documents/ai-project-guide/project-guides/guide.ai-project.000-concept.md in .",
+    "grep \"name\"|\"description\" in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/.understand-anything/knowledge-graph.json",
+    "list_files {.gitmodules,project-documents/*} in .",
+    "grep Session State Summary in /Users/manta/source/repos/manta/squadron/project-documents/ai-project-guide",
+    "grep ruff|pytest|^\\[project\\]|^name in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/pyproject.toml",
+    "grep ruff|pytest|pyright in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/.github/workflows/ci.yml",
+    "grep concept in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/commands/analysis",
+    "grep cf get\\b|projectPath|cf project (set|select|init)|registered project|cf init in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks",
+    "grep ^## 2026 in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks",
+    "grep \"autoUpdate\"|outputLanguage in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/.understand-anything/config.json",
+    "list_files project-documents/user/analysis/94* in ."
+  ],
+  "sections_in_document": 13,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 1,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 16,
+    "in_fences": 0,
+    "in_section": 16,
+    "surviving": 16
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 31,
+  "prompt_tokens": 422670,
+  "cached_tokens": 347305,
+  "cache_write_tokens": 75351,
+  "completion_tokens": 22570,
+  "reasoning_tokens": null,
+  "duration_seconds": 138.62565591698512,
+  "cost_usd": 0.5639259999999999,
+  "cost_basis": "provider"
+}

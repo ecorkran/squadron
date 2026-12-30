@@ -1,0 +1,25 @@
+{
+ "case": "grafana-gr94942",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "It's true that `enableSqlExpressions` always returns false, but disabling SQL expressions is evidently the intent: the DuckDB engine is removed and stubbed, so honoring the experimental `sqlExpressions` flag would still only produce an error. The double negation and redundant branches are cleanup with no behavior effect."
+  ],
+  "1": [
+   "SKIP",
+   "The stubs do make every SQL expression fail, including the legacy `nodes.go` path, but this is the evident intent: `go-duck` is dropped from the module files and the parser and command tests are skipped. SQL expressions are an experimental feature, and restoring an engine would undo the change."
+  ],
+  "2": [
+   "DROP",
+   "`pkg/expr/sql_command.go:13` already imports `github.com/grafana/grafana/pkg/expr/sql`, and that file imports no `database/sql` that could clash with it."
+  ]
+ },
+ "cost_usd": 0.130768,
+ "raw_output": "F1: SKIP \u2014 It's true that `enableSqlExpressions` always returns false, but disabling SQL expressions is evidently the intent: the DuckDB engine is removed and stubbed, so honoring the experimental `sqlExpressions` flag would still only produce an error. The double negation and redundant branches are cleanup with no behavior effect.\nF2: SKIP \u2014 The stubs do make every SQL expression fail, including the legacy `nodes.go` path, but this is the evident intent: `go-duck` is dropped from the module files and the parser and command tests are skipped. SQL expressions are an experimental feature, and restoring an engine would undo the change.\nF3: DROP \u2014 `pkg/expr/sql_command.go:13` already imports `github.com/grafana/grafana/pkg/expr/sql`, and that file imports no `database/sql` that could clash with it."
+}

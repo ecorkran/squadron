@@ -1,0 +1,45 @@
+{
+ "case": "cal.com-ca22532",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`fetchAvailabilityAndSetCache` calls `updateManyByCredentialId(id, {})`. Prisma only fills `@updatedAt` when the write has other data, so `SelectedCalendar.updatedAt` never moves on a cache refresh, contrary to the comment. I found no reader of that column that breaks, and the path only runs for Google calendars on webhook or unwatch refreshes, so the harm is modest."
+  ],
+  "1": [
+   "FIX",
+   "Deleting the cache from the event type Advanced tab, which passes no `onChanged`, shows a success toast but leaves the old \"Last updated\" value and delete action on screen. `deleteCacheMutation` never invalidates `connectedCalendars`, unlike `disconnectMutation`; this only affects Google credentials that have a cache."
+  ],
+  "2": [
+   "SKIP",
+   "True that the handler and the delete bypass `CalendarCache.init()`, but the effect is one small grouped query and possibly showing status for rows that really exist. The rest is a structural preference."
+  ],
+  "3": [
+   "FIX",
+   "A stale tab or direct call with a missing or unowned credential throws a plain `Error`, which becomes a 500 and is sent to Sentry by `onErrorHandler` as a server fault. Access is still correctly denied, so only the status code and monitoring are wrong."
+  ],
+  "4": [
+   "SKIP",
+   "Missing tests have no behavior effect in themselves, and the ownership check in `deleteCache.handler.ts` is correct as written."
+  ],
+  "5": [
+   "FIX",
+   "Non-US users with a cached Google calendar see \"Last updated\" in a hardcoded `en-US` short format, so day and month can be misread (e.g. 7/8/25). `useLocale()` already exposes `i18n.language`; the impact is display only."
+  ],
+  "6": [
+   "FIX",
+   "Running this script from the repo root edits or creates `../.env` outside the repo. On Linux, `sed -i ''` fails to update an existing `GOOGLE_WEBHOOK_URL` line yet the script still prints success, and its failure paths exit 0. It is a manually run local dev helper only."
+  ]
+ },
+ "cost_usd": 0.3720269,
+ "raw_output": "F1: FIX \u2014 `fetchAvailabilityAndSetCache` calls `updateManyByCredentialId(id, {})`. Prisma only fills `@updatedAt` when the write has other data, so `SelectedCalendar.updatedAt` never moves on a cache refresh, contrary to the comment. I found no reader of that column that breaks, and the path only runs for Google calendars on webhook or unwatch refreshes, so the harm is modest.\nF2: FIX \u2014 Deleting the cache from the event type Advanced tab, which passes no `onChanged`, shows a success toast but leaves the old \"Last updated\" value and delete action on screen. `deleteCacheMutation` never invalidates `connectedCalendars`, unlike `disconnectMutation`; this only affects Google credentials that have a cache.\nF3: SKIP \u2014 True that the handler and the delete bypass `CalendarCache.init()`, but the effect is one small grouped query and possibly showing status for rows that really exist. The rest is a structural preference.\nF4: FIX \u2014 A stale tab or direct call with a missing or unowned credential throws a plain `Error`, which becomes a 500 and is sent to Sentry by `onErrorHandler` as a server fault. Access is still correctly denied, so only the status code and monitoring are wrong.\nF5: SKIP \u2014 Missing tests have no behavior effect in themselves, and the ownership check in `deleteCache.handler.ts` is correct as written.\nF6: FIX \u2014 Non-US users with a cached Google calendar see \"Last updated\" in a hardcoded `en-US` short format, so day and month can be misread (e.g. 7/8/25). `useLocale()` already exposes `i18n.language`; the impact is display only.\nF7: FIX \u2014 Running this script from the repo root edits or creates `../.env` outside the repo. On Linux, `sed -i ''` fails to update an existing `GOOGLE_WEBHOOK_URL` line yet the script still prints success, and its failure paths exit 0. It is a manually run local dev helper only."
+}

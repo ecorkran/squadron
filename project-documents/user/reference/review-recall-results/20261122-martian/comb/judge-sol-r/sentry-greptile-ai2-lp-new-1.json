@@ -1,0 +1,65 @@
+{
+ "case": "sentry-greptile-ai2",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The optimized branch passes a negative slice bound to Django, which raises an exception that becomes a 500."
+  ],
+  "F2": [
+   "KEEP",
+   "Reusing Redis keys for sorted sets makes new writers and flushers fail with `WRONGTYPE` on legacy sets, and old writers fail on new keys."
+  ],
+  "F3": [
+   "KEEP",
+   "The slice uses the clamped offset for both bounds, but cursor generation can still use the original negative offset and repeat rows."
+  ],
+  "F4": [
+   "KEEP",
+   "An organization API key with `org:write` can pass permission checks without a member, so the dereference raises even on the default path."
+  ],
+  "F5": [
+   "KEEP",
+   "The Lua cap silently evicts spans, potentially including the root, and ignores the configured `max_segment_spans` limit."
+  ],
+  "F6": [
+   "KEEP",
+   "Both unions sum duplicate payload scores, distorting the timestamp order used for eviction."
+  ],
+  "F7": [
+   "DROP",
+   "The comment contradicts the clamp, but the finding identifies no behavioral defect beyond the cursor inconsistency reported in F3."
+  ],
+  "F8": [
+   "DROP",
+   "The endpoint receives `organization_context` as an argument, and `paginate` forwards the feature keyword to the paginator constructor."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  8,
+  9,
+  10,
+  11,
+  12
+ ],
+ "cost_usd": 0.17286070000000003
+}

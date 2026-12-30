@@ -1,0 +1,70 @@
+{
+ "case": "lvgl-lvgl-8689",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "True at both sites: N tracks need N+1 ints, but only `spaces + 1` are allocated. Every `style_grid_*_dsc_array` attribute on an XML object writes past the heap buffer; the copy in `<styles>` has the same flaw but is currently unreachable (see F4)."
+  ],
+  "1": [
+   "BLOCK",
+   "`lv_xml_split_str` writes NULs into `value`, which can be the stored constant or parameter-default pointer, so every later use of a shared grid template sees only its first track. A direct `lv_xml_create` call with string-literal attributes can also crash."
+  ],
+  "2": [
+   "BLOCK",
+   "The free condition is inverted in both formatted setters, so each call leaks the previous text, including on every notification of a bound span. The skipped `va_end` on allocation failure is minor and can be fixed at the same time."
+  ],
+  "3": [
+   "BLOCK",
+   "`<styles>` attribute names carry no `style_` prefix, so the new grid branch never matches `grid_column_dsc_array` or `grid_row_dsc_array` and the feature only logs \"not supported\". Fixing the names makes the F1 and F2 code reachable there and needs an owner for the allocated array."
+  ],
+  "4": [
+   "FIX",
+   "Deleting a bound span leaves its observer in place, so the next subject change uses freed memory. A caller can avoid this with `lv_observer_remove` or `lv_obj_remove_from_subject`, but nothing does it automatically or documents it; the unchecked NULL observer (allocation failure or uninitialized subject) also crashes."
+  ],
+  "5": [
+   "FIX",
+   "The declaration is guarded by `LV_USE_LABEL` while the definition is guarded by `LV_USE_SPAN`. With span on and label off the declaration is missing; with span off it declares a function that does not exist. Only non-default configurations are affected."
+  ],
+  "6": [
+   "FIX",
+   "With a row descriptor but no column descriptor on the container or its parent, the new early return skips `calc_free` and leaks the row arrays on every layout pass. This needs a misconfigured grid."
+  ],
+  "7": [
+   "FIX",
+   "An XML `lv_tabview-tab_button` without `index` passes NULL to `lv_xml_atoi` and crashes, and `-btn_cnt` is wrongly replaced by the first tab with an \"out of range\" warning (the same button, but a spurious warning). Only users of the new XML element reach this."
+  ],
+  "8": [
+   "FIX",
+   "Both new `lv_malloc` results are written without a NULL check or `LV_ASSERT_MALLOC`, so running out of memory while parsing a grid template writes through NULL. It is cheap to fix along with F1."
+  ],
+  "9": [
+   "SKIP",
+   "Duplicated parser and free callback are structural only; the behavioral defects in them are covered by F1, F2 and F4."
+  ],
+  "10": [
+   "SKIP",
+   "The note is indeed wrong, since `lv_text_set_text_vfmt` does run Arabic/Persian processing, but it is documentation only with no behavior effect."
+  ],
+  "11": [
+   "SKIP",
+   "Missing tests have no behavior effect, and the defects they would have caught are reported separately."
+  ]
+ },
+ "cost_usd": 0.31062609999999996,
+ "raw_output": "F1: BLOCK \u2014 True at both sites: N tracks need N+1 ints, but only `spaces + 1` are allocated. Every `style_grid_*_dsc_array` attribute on an XML object writes past the heap buffer; the copy in `<styles>` has the same flaw but is currently unreachable (see F4).\nF2: BLOCK \u2014 `lv_xml_split_str` writes NULs into `value`, which can be the stored constant or parameter-default pointer, so every later use of a shared grid template sees only its first track. A direct `lv_xml_create` call with string-literal attributes can also crash.\nF3: BLOCK \u2014 The free condition is inverted in both formatted setters, so each call leaks the previous text, including on every notification of a bound span. The skipped `va_end` on allocation failure is minor and can be fixed at the same time.\nF4: BLOCK \u2014 `<styles>` attribute names carry no `style_` prefix, so the new grid branch never matches `grid_column_dsc_array` or `grid_row_dsc_array` and the feature only logs \"not supported\". Fixing the names makes the F1 and F2 code reachable there and needs an owner for the allocated array.\nF5: FIX \u2014 Deleting a bound span leaves its observer in place, so the next subject change uses freed memory. A caller can avoid this with `lv_observer_remove` or `lv_obj_remove_from_subject`, but nothing does it automatically or documents it; the unchecked NULL observer (allocation failure or uninitialized subject) also crashes.\nF6: FIX \u2014 The declaration is guarded by `LV_USE_LABEL` while the definition is guarded by `LV_USE_SPAN`. With span on and label off the declaration is missing; with span off it declares a function that does not exist. Only non-default configurations are affected.\nF7: FIX \u2014 With a row descriptor but no column descriptor on the container or its parent, the new early return skips `calc_free` and leaks the row arrays on every layout pass. This needs a misconfigured grid.\nF8: FIX \u2014 An XML `lv_tabview-tab_button` without `index` passes NULL to `lv_xml_atoi` and crashes, and `-btn_cnt` is wrongly replaced by the first tab with an \"out of range\" warning (the same button, but a spurious warning). Only users of the new XML element reach this.\nF9: FIX \u2014 Both new `lv_malloc` results are written without a NULL check or `LV_ASSERT_MALLOC`, so running out of memory while parsing a grid template writes through NULL. It is cheap to fix along with F1.\nF10: SKIP \u2014 Duplicated parser and free callback are structural only; the behavioral defects in them are covered by F1, F2 and F4.\nF11: SKIP \u2014 The note is indeed wrong, since `lv_text_set_text_vfmt` does run Arabic/Persian processing, but it is documentation only with no behavior effect.\nF12: SKIP \u2014 Missing tests have no behavior effect, and the defects they would have caught are reported separately."
+}

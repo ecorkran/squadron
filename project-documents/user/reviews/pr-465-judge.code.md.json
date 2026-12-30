@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-465-review.code.md",
+  "review_sha256": "0149f1c10c46eec60337f3ff638c044b48d1432f26f524d9d312b37debfb24a3",
+  "reviewed_sha": "f124d2266f21ea1cb8f8f9bfa6d21565136a4523",
+  "judged_at": "2026-12-30T13:42:47Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 3,
+    "prompt_tokens": 26022,
+    "cached_tokens": 16811,
+    "cache_write_tokens": 9207,
+    "completion_tokens": 699,
+    "reasoning_tokens": null,
+    "duration_seconds": 6.807161542004906,
+    "cost_usd": 0.0459077,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "The claim holds: a dangling `*.yaml` symlink or a directory with that name fails to load in the scan (`loader.py:311`, `OSError`) and hides the same-named built-in or user pipeline, although `_find_by_identity` skips non-files and `sq run` still works. The change introduced this, but the trigger is uncommon and only listings are affected (with a warning naming the path); skipping non-files fixes it, while the case-only duplicate variant is far-fetched."
+    }
+  ]
+}

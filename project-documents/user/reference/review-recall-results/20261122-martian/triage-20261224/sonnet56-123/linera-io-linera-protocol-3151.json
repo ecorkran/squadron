@@ -1,0 +1,15 @@
+{
+ "case": "linera-io-linera-protocol-3151",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`linera-core/src/chain_worker/state/mod.rs:31` imports `CloneableView`, but `linera_views` only defines `ClonableView`, and no alias for the new spelling turned up in the search. Every build of `linera-core` and its dependents would fail with an unresolved import; restore `ClonableView`, which `clone_unchecked()` at line 115 also needs in scope."
+  ]
+ },
+ "cost_usd": 0.0283061,
+ "raw_output": "F1: BLOCK \u2014 `linera-core/src/chain_worker/state/mod.rs:31` imports `CloneableView`, but `linera_views` only defines `ClonableView`, and no alias for the new spelling turned up in the search. Every build of `linera-core` and its dependents would fail with an unresolved import; restore `ClonableView`, which `clone_unchecked()` at line 115 also needs in scope."
+}

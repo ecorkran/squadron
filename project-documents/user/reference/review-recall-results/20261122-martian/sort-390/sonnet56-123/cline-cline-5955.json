@@ -1,0 +1,46 @@
+{
+ "case": "cline-cline-5955",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "The new calls at `TerminalProcess.ts:198` and `:229` are unguarded, and `run()` is called without `.catch`. If a clipboard read, command or restore rejects on the no-shell-integration or empty-output path, `completed` and `continue` never fire, so the command tool hangs and the terminal stays busy; the calls also touch the user's clipboard a second time just for logging."
+  ],
+  "1": [
+   "FIX",
+   "A command that finishes while the `command_output` ask is still unanswered has that ask superseded by the next message. The `catch` then records `STREAM_TIMEOUT`, so ordinary runs (and aborts) inflate hang telemetry, with no effect on execution."
+  ],
+  "2": [
+   "FIX",
+   "Any command left running over 60s records `WAITING_FOR_COMPLETION`, and any ask left unanswered over 30s records `BUFFER_STUCK`. Normal builds, installs and user waiting are counted as hangs, which affects telemetry only."
+  ],
+  "3": [
+   "FIX",
+   "Silent commands such as `mkdir` are logged as `TIMEOUT` failures on the shell-integration path. Any non-empty terminal snapshot, even just the prompt or command text, is counted as successful capture, so the new metrics are misleading."
+  ],
+  "4": [
+   "FIX",
+   "When the clipboard fallback fails, the `catch` in `returnCurrentTerminalContents` only calls `console.error`, so `CLIPBOARD_FAILED` is never recorded and would read as zero. The other unused enum values have no effect."
+  ],
+  "5": [
+   "SKIP",
+   "This is a typing preference; all current call sites pass one of the three documented strings."
+  ],
+  "6": [
+   "SKIP",
+   "Missing tests have no behavior effect of their own; the concrete defects they would cover are listed in the findings above."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.13438060000000002,
+ "raw_output": "F1: BLOCK \u2014 The new calls at `TerminalProcess.ts:198` and `:229` are unguarded, and `run()` is called without `.catch`. If a clipboard read, command or restore rejects on the no-shell-integration or empty-output path, `completed` and `continue` never fire, so the command tool hangs and the terminal stays busy; the calls also touch the user's clipboard a second time just for logging.\nF2: FIX \u2014 A command that finishes while the `command_output` ask is still unanswered has that ask superseded by the next message. The `catch` then records `STREAM_TIMEOUT`, so ordinary runs (and aborts) inflate hang telemetry, with no effect on execution.\nF3: FIX \u2014 Any command left running over 60s records `WAITING_FOR_COMPLETION`, and any ask left unanswered over 30s records `BUFFER_STUCK`. Normal builds, installs and user waiting are counted as hangs, which affects telemetry only.\nF4: FIX \u2014 Silent commands such as `mkdir` are logged as `TIMEOUT` failures on the shell-integration path. Any non-empty terminal snapshot, even just the prompt or command text, is counted as successful capture, so the new metrics are misleading.\nF5: FIX \u2014 When the clipboard fallback fails, the `catch` in `returnCurrentTerminalContents` only calls `console.error`, so `CLIPBOARD_FAILED` is never recorded and would read as zero. The other unused enum values have no effect.\nF6: SKIP \u2014 This is a typing preference; all current call sites pass one of the three documented strings.\nF7: SKIP \u2014 Missing tests have no behavior effect of their own; the concrete defects they would cover are listed in the findings above."
+}

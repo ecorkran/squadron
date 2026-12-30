@@ -144,6 +144,7 @@ async def test_a_failed_restore_halts(project: Project, caplog: pytest.LogCaptur
     body = _passing_body()
     with (
         patch("squadron.pipeline.branch_ops.run_git", side_effect=fake),
+        patch("squadron.pipeline.branch_ops.run_git_write", side_effect=fake),
         caplog.at_level("ERROR"),
     ):
         outcome = await _resume(project, body)

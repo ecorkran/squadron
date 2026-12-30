@@ -31,10 +31,13 @@ from claude_agent_sdk._errors import (  # pyright: ignore[reportPrivateUsage]
 
 from squadron.core.models import AgentState, Message
 from squadron.core.teardown import close_best_effort
+from squadron.core.tool_calls import TOOL_CALLS_KEY, ToolCallRecord, compact_arguments
 from squadron.core.usage import RunTelemetry
 from squadron.logging import get_logger
 from squadron.providers.base import (
     ANSWERING_MODELS_KEY,
+    CLI_VERSION_KEY,
+    COMMAND_ANSWER_KEY,
     COST_USD_KEY,
     FAILED_TOOL_CALLS_KEY,
     TOOL_CALLS_MADE_KEY,
@@ -48,6 +51,8 @@ from squadron.providers.errors import (
     ProviderError,
     ProviderRateLimitError,
 )
+from squadron.providers.sdk.api_error import api_error_from_reply
+from squadron.providers.sdk.command_answer import SYNTHETIC_MODEL, CommandAnswerReader
 from squadron.providers.sdk.rate_limit import (
     MAX_RATE_LIMIT_RETRIES,
     RATE_LIMIT_MAX_BACKOFF_S,
@@ -57,13 +62,14 @@ from squadron.providers.sdk.rate_limit import (
     is_throttle,
     rate_limit_backoff_s,
 )
+from squadron.providers.sdk.tool_names import canonical_tool_name
 from squadron.providers.sdk.translation import translate_sdk_message
-from squadron.providers.sdk.usage import SessionCostMeter, read_result_usage
-
-# The Claude Code CLI's placeholder assistant messages carry this model id
-# (slice 927 D8) — not a real answering model, so it is excluded from
-# answering_models wherever it appears.
-_SYNTHETIC_MODEL = "<synthetic>"
+from squadron.providers.sdk.usage import (
+    SessionCostMeter,
+    SessionTokenMeter,
+    read_command_usage,
+    read_result_usage,
+)
 
 
 class ClaudeSDKAgent:
@@ -91,11 +97,13 @@ class ClaudeSDKAgent:
         self._rate_limit_stats = RateLimitStats()
         # Canonical squadron tool names (design D5 parity with the OpenAI agent's
         # ``_tools_given``): what the run was offered, independent of whether it was used.
-        # Empty when no tools were configured, so a caller can tell "offered but unused"
-        # apart from "never offered" (issue #110).
-        self._tools_given: list[str] = list(tools_given) if tools_given else []
+        # None when no tool list was configured, so a caller can tell "offered but unused"
+        # apart from "never offered" (issue #110); [] is a declared tool-less run (#299).
+        self._tools_given: list[str] | None = None if tools_given is None else list(tools_given)
         self._tool_calls_made = 0
         self._failed_tool_calls = 0
+        # Each call by its SDK id, in call order, so a later result can mark it failed (#382).
+        self._tool_calls: dict[str, ToolCallRecord] = {}
         self._reasoning_chars = 0
         # Distinct top-level answering model ids, in first-seen order (slice 927 D8,
         # D12). Reset per handle_message call, like the counters above.
@@ -104,8 +112,12 @@ class ClaudeSDKAgent:
         # call (slice 175 D2); never per-message usage.
         self._telemetry = RunTelemetry()
         self._usage_warned = False
-        # Results report the CLI session's running cost total; one meter per connection.
+        # Results report the CLI session's running totals; one meter per connection.
         self._cost_meter = SessionCostMeter()
+        self._token_meter = SessionTokenMeter()
+        # Set in a command run, whose answer comes from a subagent (slice 957 D3). Only an
+        # ``AgentConfig.command_output_schema`` sets the output format.
+        self._command = CommandAnswerReader() if options.output_format is not None else None
 
     # -- Protocol properties ------------------------------------------------
 
@@ -134,9 +146,12 @@ class ClaudeSDKAgent:
         # message on the same agent (the #92 review recovery turn) sums the two counts.
         self._tool_calls_made = 0
         self._failed_tool_calls = 0
+        self._tool_calls = {}
         self._answering_models = []
         self._telemetry = RunTelemetry()
         self._usage_warned = False
+        if self._command is not None:
+            self._command.reset()
         stream = (
             self._handle_client_mode(message)
             if self._mode == "client"
@@ -194,6 +209,13 @@ class ClaudeSDKAgent:
                     "Informational rate-limit event (%s); passing through.",
                     sdk_msg.rate_limit_info.status,
                 )
+            if isinstance(sdk_msg, AssistantMessage):
+                api_error = api_error_from_reply(sdk_msg, subagent_answers=self._command is not None)
+                if api_error is not None:
+                    # Raised before translation so the CLI's notice never reaches the
+                    # caller as the model's reply, and no retry or recovery turn follows.
+                    self._state = AgentState.failed
+                    raise api_error
             yield sdk_msg
 
     def _translate_and_track(self, sdk_msg: Any) -> list[Message]:
@@ -206,10 +228,18 @@ class ClaudeSDKAgent:
         last yielded ``Message`` — buffering to find "the last message" would require
         holding the whole stream in memory first.
         """
+        command = self._command
+        if command is not None:
+            command.read(sdk_msg)
         if isinstance(sdk_msg, AssistantMessage):
             for block in sdk_msg.content:
                 if isinstance(block, ToolUseBlock):
+                    if command is not None and command.is_answer(block):
+                        continue
                     self._tool_calls_made += 1
+                    self._tool_calls[block.id] = ToolCallRecord(
+                        canonical_tool_name(block.name), compact_arguments(block.input)
+                    )
                 elif isinstance(block, ThinkingBlock):
                     self._reasoning_chars += len(block.thinking)
             # Top-level only (slice 927 D8): a subagent spawned through the Task tool
@@ -218,16 +248,24 @@ class ClaudeSDKAgent:
             # real answer.
             if (
                 sdk_msg.parent_tool_use_id is None
-                and sdk_msg.model != _SYNTHETIC_MODEL
+                and sdk_msg.model != SYNTHETIC_MODEL
                 and sdk_msg.model not in self._answering_models
             ):
                 self._answering_models.append(sdk_msg.model)
         elif isinstance(sdk_msg, UserMessage) and isinstance(sdk_msg.content, list):
             # The SDK delivers tool results inside a UserMessage's content, never as a
             # top-level message (D4). String content carries no blocks.
-            self._failed_tool_calls += sum(
-                1 for block in sdk_msg.content if isinstance(block, ToolResultBlock) and block.is_error
-            )
+            failed = [
+                block
+                for block in sdk_msg.content
+                if isinstance(block, ToolResultBlock)
+                and block.is_error
+                and not (command is not None and command.is_answer(block))
+            ]
+            self._failed_tool_calls += len(failed)
+            for block in failed:
+                if (record := self._tool_calls.get(block.tool_use_id)) is not None:
+                    record.failed = True
 
         if isinstance(sdk_msg, ResultMessage):
             self._fold_result(sdk_msg)
@@ -237,20 +275,32 @@ class ClaudeSDKAgent:
             final.metadata["stop_reason"] = sdk_msg.stop_reason
             final.metadata["reasoning_chars"] = self._reasoning_chars
             final.metadata[FAILED_TOOL_CALLS_KEY] = self._failed_tool_calls
-            final.metadata[ANSWERING_MODELS_KEY] = list(self._answering_models)
+            final.metadata[ANSWERING_MODELS_KEY] = list(
+                self._answering_models if command is None else command.models
+            )
+            if command is not None:
+                final.metadata[COMMAND_ANSWER_KEY] = command.answer
+                final.metadata[CLI_VERSION_KEY] = command.cli_version
             final.metadata[TURNS_KEY] = self._telemetry.turns
             final.metadata[USAGE_KEY] = (
                 self._telemetry.usage if self._telemetry.usage.reported else None
             )
             final.metadata[COST_USD_KEY] = self._telemetry.cost_usd
-            if self._tools_given:
+            # `is not None`, not truthiness: a tool-less step (#299) reports 0 calls made,
+            # which is how the dispatch notices a model that used a tool anyway.
+            if self._tools_given is not None:
                 final.metadata[TOOLS_GIVEN_KEY] = list(self._tools_given)
                 final.metadata[TOOL_CALLS_MADE_KEY] = self._tool_calls_made
+                final.metadata[TOOL_CALLS_KEY] = list(self._tool_calls.values())
         return translated
 
     def _fold_result(self, sdk_msg: ResultMessage) -> None:
         """Add one result's turns, tokens, and cost to this call's telemetry."""
         usage, turns, cost = read_result_usage(sdk_msg)
+        if self._command is not None:
+            # A command run reports no turns and all-zero usage of its own.
+            turns = self._command.turns
+            usage = self._token_meter.charge(read_command_usage(sdk_msg))
         if usage is None and not self._usage_warned:
             self._usage_warned = True
             self._log.warning("SDK result reported no token usage; usage will not be recorded")
@@ -268,7 +318,9 @@ class ClaudeSDKAgent:
         retries = 0
         while True:
             try:
-                self._cost_meter = SessionCostMeter()  # each query is a new CLI process
+                # Each query is a new CLI process.
+                self._cost_meter = SessionCostMeter()
+                self._token_meter = SessionTokenMeter()
                 stream = sdk_query(prompt=message.content, options=self._options)
                 async for sdk_msg in self._skip_unparseable(stream):
                     for translated in self._translate_and_track(sdk_msg):
@@ -313,6 +365,7 @@ class ClaudeSDKAgent:
             if self._client is None:
                 self._client = ClaudeSDKClient(options=self._options)
                 self._cost_meter = SessionCostMeter()
+                self._token_meter = SessionTokenMeter()
                 await self._client.connect()
             await self._client.query(prompt=message.content)
             retries = 0

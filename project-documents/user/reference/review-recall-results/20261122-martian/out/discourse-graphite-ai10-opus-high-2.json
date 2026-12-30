@@ -1,0 +1,357 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Migration crashes when `embed_category` was never set",
+      "description": "`execute(\"SELECT c.id FROM categories ... WHERE s.name = 'embed_category'\")[0]['id']` assumes there is always a row. The `site_settings` table only stores values that differ from the default. On any install where `embed_category` was never changed (most installs, and every fresh DB), the result is empty and `PG::Result#[0]` raises `IndexError`, so the migration aborts. It also fails if the stored category name no longer matches any category. Check `ntuples > 0` before indexing and fall back to `uncategorized_category_id`. The same unchecked `[0]['value']` appears on line 15.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:9-11",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Store deletes and replaces any `*_ids` key, even when nothing can be looked up",
+      "description": "The regex now matches any key ending in `_ids`. For those keys the code always runs `delete obj[k]` and sets `obj[pluralize(subType)]` to an array of lookup results. If the response has no matching sideloaded collection, the array holds `undefined` values and the original ids are gone. This is unlike the single-id branch, which only deletes the key when lookup succeeds. Any existing REST-serialized payload with a field like `group_ids` or `user_ids` is affected (`queued_posts_controller.rb:15`, `similar_topics_controller.rb:29`). It can also overwrite a real property with the plural name. A `null` `*_ids` value throws on `.map`. Also, `hydrated || []` never does anything because `map` always returns an array. Only replace the key when the collection exists, and filter out failed lookups.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/models/store.js.es6:192-201",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Host lookup is case-sensitive on the input side",
+      "description": "`where(\"lower(host) = ?\", host)` lowercases the stored column but not the input. `URI(\"http://EvilTrout.com\").host` returns `\"EvilTrout.com\"`, so a referer with uppercase letters is rejected. Use `host.downcase`. Separately, the format check allows a `:port`, but `before_validation` keeps it and `uri.host` drops it. A host saved as `example.com:8080` can therefore never match.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/models/embeddable_host.rb:17",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Nil or missing input causes 500 errors instead of validation or 404 responses",
+      "description": "- `update` and `destroy` use `where(id:).first` and then call methods on the result. An unknown id raises `NoMethodError` on nil instead of returning a 404. Use `find`.\n- `save_host` indexes `params[:embeddable_host][:host]` directly, which raises if the key is missing.\n- The model's `before_validation` (`app/models/embeddable_host.rb:5-7`) calls `self.host.sub!` with no nil check. A missing host crashes instead of failing validation.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "app/controllers/admin/embeddable_hosts_controller.rb:9-31",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Migration builds SQL by string interpolation",
+      "description": "`VALUES ('#{h}', ...)` puts the raw setting value into the SQL. The value is admin-controlled, but a quote breaks the migration, and it's still string-built SQL. Values from the old multi-line setting may also carry `\\r`, spaces or `http://`, none of which are stripped. The new model would strip the scheme, but the migration skips it. Use `ActiveRecord::Base.connection.quote` and `strip` each entry, and skip blank ones.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:25",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Fabricator file contents are swapped",
+      "description": "`category_fabricator.rb` now defines only `:embeddable_host`, and the new `embeddable_host_fabricator.rb` holds all the category fabricators. Fabrication loads every file, so it runs, but the file names no longer match their contents.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "spec/fabricators/category_fabricator.rb",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "New admin endpoints have no behavioral tests",
+      "description": "Both new controller specs only check the class hierarchy. Nothing tests create/update/destroy, defaulting to the uncategorized category, validation errors, missing records, or what the embedding `show` returns. The model spec also has no test for case-insensitive matching or nil host.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "spec/controllers/admin/embeddable_hosts_controller_spec.rb",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Misleading and outdated test cases",
+      "description": "- `find embedded` requests fruit `2`, but the `/fruits/:id` stub always returns `fruits[0]` (`create-pretender.js.es6:227`). The color assertions `[1, 2]` only pass because they describe apple, not banana.\n- In `spec/models/topic_spec.rb`, \"is false if embeddable_host is blank\" no longer checks anything about hosts. It passes only because a built topic has no topic embed.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "test/javascripts/models/store-test.js.es6:111",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`Admin::EmbeddingController#update` does nothing",
+      "description": "`update` just re-renders the current state. Its PUT route and the `saveChanges` action in `admin-embedding.js.es6:5-7` are dead code, since the template never triggers `saveChanges`. Either implement it or remove the route, action and controller method.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "app/controllers/admin/embedding_controller.rb:9-11",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Redundant before_filters",
+      "description": "`Admin::AdminController` already declares `ensure_logged_in` and `ensure_staff`. Repeating them in both new controllers adds nothing.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/controllers/admin/embeddable_hosts_controller.rb:3",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`type.replace('_', '-')` only replaces the first underscore",
+      "description": "This works for `embeddable_host`, but a model name with two underscores would not match `ADMIN_MODELS`. Use `/_/g`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/adapters/rest.js.es6:22",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Host delete has no error handling",
+      "description": "`destroyRecord()` has no `.catch(popupAjaxError)`, unlike `save`, so a failed delete fails silently.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "app/assets/javascripts/admin/components/embeddable-host.js.es6:46-50",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Serializer methods repeat the default attribute behavior",
+      "description": "`id`, `host` and `category_id` just return `object.<attr>`, which `attributes` already does.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "app/serializers/embeddable_host_serializer.rb:4-15",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Removal of the old settings is complete in code",
+      "description": "`allows_embeddable_host?`, `SiteSetting.embeddable_hosts` and `SiteSetting.embed_category` are no longer used anywhere in Ruby or JS. Both settings are gone from `config/site_settings.yml`, and the client locale keys under `admin.embedding` exist.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "app/models/site_setting.rb",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Migration crashes when `embed_category` was never set",
+      "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:9-11",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Store deletes and replaces any `*_ids` key, even when nothing can be looked up",
+      "location": "app/assets/javascripts/discourse/models/store.js.es6:192-201",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Host lookup is case-sensitive on the input side",
+      "location": "app/models/embeddable_host.rb:17",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Nil or missing input causes 500 errors instead of validation or 404 responses",
+      "location": "app/controllers/admin/embeddable_hosts_controller.rb:9-31",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Migration builds SQL by string interpolation",
+      "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:25",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Fabricator file contents are swapped",
+      "location": "spec/fabricators/category_fabricator.rb",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "New admin endpoints have no behavioral tests",
+      "location": "spec/controllers/admin/embeddable_hosts_controller_spec.rb",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Misleading and outdated test cases",
+      "location": "test/javascripts/models/store-test.js.es6:111",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`Admin::EmbeddingController#update` does nothing",
+      "location": "app/controllers/admin/embedding_controller.rb:9-11",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Redundant before_filters",
+      "location": "app/controllers/admin/embeddable_hosts_controller.rb:3",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`type.replace('_', '-')` only replaces the first underscore",
+      "location": "app/assets/javascripts/discourse/adapters/rest.js.es6:22",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Host delete has no error handling",
+      "location": "app/assets/javascripts/admin/components/embeddable-host.js.es6:46-50",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Serializer methods repeat the default attribute behavior",
+      "location": "app/serializers/embeddable_host_serializer.rb:4-15",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Removal of the old settings is complete in code",
+      "location": "app/models/site_setting.rb",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai10",
+    "diff": "8c335067dc7685d91f2a4fa1cfae3895c2ce2371...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:28:08.141593",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 8,
+  "injected": [],
+  "files_read": [
+    "app/controllers/admin/admin_controller.rb",
+    "app/assets/javascripts/discourse/models/store.js.es6",
+    "test/javascripts/helpers/create-pretender.js.es6"
+  ],
+  "searches": [
+    "grep embeddable_hosts|embed_category|allows_embeddable_host in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai10",
+    "grep embedding:|confirm_delete|add_host in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai10/config/locales/client.en.yml",
+    "list_files app/assets/javascripts/admin/templates/{permalinks,embedding,emojis}*.hbs in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai10",
+    "grep embed|uncategorized_category_id in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai10/config/site_settings.yml",
+    "grep rest_serializer in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai10/app"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 32611,
+  "diff_chars_injected": 32611,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 14,
+    "in_fences": 0,
+    "in_section": 14,
+    "surviving": 14
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 9,
+  "prompt_tokens": 109866,
+  "cached_tokens": 101409,
+  "cache_write_tokens": 8449,
+  "completion_tokens": 6818,
+  "reasoning_tokens": null,
+  "duration_seconds": 64.43243512505433,
+  "cost_usd": 0.22593030000000003,
+  "cost_basis": "provider"
+}

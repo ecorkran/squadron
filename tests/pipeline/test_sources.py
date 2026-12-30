@@ -32,6 +32,7 @@ _SLICES_900 = {
             "index": 901,
             "name": "Pipeline Code-Review Diff Injection and UNKNOWN-Fails-Closed",
             "isChecked": True,
+            "retroactive": False,
             "designFile": f"{_SLICES_DIR}901-slice.pipeline-code-review-diff-injection.md",
             "status": "complete",
             "isActive": False,
@@ -41,6 +42,7 @@ _SLICES_900 = {
             "index": 907,
             "name": "Optional Dependency Split — `serve` and `codex` Extras",
             "isChecked": False,
+            "retroactive": False,
             "designFile": f"{_SLICES_DIR}907-slice.optional-dependency-split-serve-and-codex-extras.md",
             "status": "deferred",
             "isActive": False,
@@ -50,6 +52,7 @@ _SLICES_900 = {
             "index": 914,
             "name": "Strict Type Checking Over the Test Suite",
             "isChecked": False,
+            "retroactive": False,
             "designFile": f"{_SLICES_DIR}914-slice.strict-type-checking-over-the-test-suite.md",
             "status": "not_started",
             "isActive": False,
@@ -60,6 +63,7 @@ _SLICES_900 = {
                 "index": index,
                 "name": name,
                 "isChecked": False,
+                "retroactive": False,
                 "designFile": None,
                 "status": "not_started",
                 "isActive": False,
@@ -155,7 +159,13 @@ class TestDeprecatedSlices:
     _SLICES = {
         "entries": [
             *_SLICES_900["entries"],  # type: ignore[misc]
-            {"index": 930, "name": "Cancelled", "designFile": None, "status": "deprecated"},
+            {
+                "index": 930,
+                "name": "Cancelled",
+                "retroactive": False,
+                "designFile": None,
+                "status": "deprecated",
+            },
         ]
     }
 
@@ -390,6 +400,7 @@ class TestSlicesNeedingTasks:
             name="Strict Type Checking Over The Test Suite",
             design_file=f"{_SLICES_DIR}914-slice.strict-type-checking-over-the-test-suite.md",
             status="not_started",
+            retroactive=False,
         )
         self._write_tasks_review(_REVIEW_TEMPLATE.format(verdict="CONCERNS"))
 
@@ -474,7 +485,9 @@ class TestSliceDependencies:
     """Slice 196 D9: dependencies come from the design's frontmatter, leniently parsed."""
 
     def _entry(self, design_file: str | None, index: int = 196) -> SliceEntry:
-        return SliceEntry(index=index, name="Slice", design_file=design_file, status="not_started")
+        return SliceEntry(
+            index=index, name="Slice", design_file=design_file, status="not_started", retroactive=False
+        )
 
     def _design(self, tmp_path: Path, frontmatter_line: str | None) -> str:
         lines = ["---", "docType: slice-design"]
@@ -640,7 +653,13 @@ class TestSlicesReadyToImplement:
         if design is not None:
             Path(design).write_text(f"---\ndependencies: {list(dependencies)}\n---\n")
         self.slices.append(
-            {"index": index, "name": f"S{index}", "designFile": design, "status": status}
+            {
+                "index": index,
+                "name": f"S{index}",
+                "retroactive": False,
+                "designFile": design,
+                "status": status,
+            }
         )
         if tasks is not None:
             self.tasks.append(
@@ -846,3 +865,48 @@ class TestSlicesReadyToImplement:
                 ["300", "review.concerns_or_better"], client, {}, cwd=str(not_a_repo)
             )
         assert any(r.levelno == logging.ERROR for r in caplog.records)
+
+
+def _plan_of(*statuses: str) -> dict[str, object]:
+    """A ``cf list slices`` answer with one slice per status."""
+    entries = [
+        {"index": 180 + n, "name": f"slice {n}", "retroactive": False, "status": status}
+        for n, status in enumerate(statuses)
+    ]
+    return {"entries": entries}
+
+
+class TestExplainNoItems:
+    """A source that selected nothing says which plan it read and what is in it."""
+
+    def test_names_the_plan_and_counts_its_slices_by_status(self) -> None:
+        from squadron.pipeline.sources import explain_no_items
+
+        client = StubCfClient(slices=_plan_of("deprecated", "deprecated", "complete"))
+
+        assert explain_no_items("cf", ["180"], client) == (
+            "plan 180 has 3 slices: 1 complete, 2 deprecated"
+        )
+        assert client.calls == [["list", "slices", "180", "--json"]]
+
+    def test_a_plan_with_no_slices(self) -> None:
+        from squadron.pipeline.sources import explain_no_items
+
+        assert explain_no_items("cf", ["180"], StubCfClient(slices=_plan_of())) == (
+            "plan 180 has no slices"
+        )
+
+    def test_no_plan_argument_is_the_current_plan(self) -> None:
+        from squadron.pipeline.sources import explain_no_items
+
+        text = explain_no_items("cf", [], StubCfClient(slices=_plan_of("complete")))
+
+        assert text == "the current plan has 1 slice: 1 complete"
+
+    def test_a_source_that_reads_no_plan_has_nothing_to_explain(self) -> None:
+        from squadron.pipeline.sources import explain_no_items
+
+        client = StubCfClient()
+
+        assert explain_no_items("test", [], client) is None
+        assert client.calls == []

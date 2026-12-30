@@ -1,0 +1,25 @@
+{
+ "case": "ollama-ollama-12185",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "True: fit mode (run on every load) leaves `Ints()` returning a slice over the `no_alloc` placeholder address, which `llama4` (temperature tuning on by default) and `mllama` (multimodal reservation via `EncoderCache`) read in `reserveWorstCaseGraph`. The fault panics, most likely recovered into a non-`ErrNoMem` load error, so these models fail to load; `Causal` only takes the length when reserving."
+  ],
+  "1": [
+   "SKIP",
+   "The `Ints()`/`Floats()` fallbacks do return views, but current callers read them only while the context is alive or get synced copies, and the unsynced reads are of host input tensors. This is a latent hazard with no present effect; the invalid fit-mode pointer is covered by F1."
+  ],
+  "2": [
+   "SKIP",
+   "True that the new ggml read paths lack tests, but missing coverage has no behavior effect by itself. The concrete defect it would have caught is F1."
+  ]
+ },
+ "cost_usd": 0.2544453,
+ "raw_output": "Checking the three findings against the code; verification is done, so here are the verdicts.\n\nF1: BLOCK \u2014 True: fit mode (run on every load) leaves `Ints()` returning a slice over the `no_alloc` placeholder address, which `llama4` (temperature tuning on by default) and `mllama` (multimodal reservation via `EncoderCache`) read in `reserveWorstCaseGraph`. The fault panics, most likely recovered into a non-`ErrNoMem` load error, so these models fail to load; `Causal` only takes the length when reserving.\nF2: SKIP \u2014 The `Ints()`/`Floats()` fallbacks do return views, but current callers read them only while the context is alive or get synced copies, and the unsynced reads are of host input tensors. This is a latent hazard with no present effect; the invalid fit-mode pointer is covered by F1.\nF3: SKIP \u2014 True that the new ggml read paths lack tests, but missing coverage has no behavior effect by itself. The concrete defect it would have caught is F1."
+}

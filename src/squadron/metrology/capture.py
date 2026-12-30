@@ -119,7 +119,8 @@ def resolve_target(
         if len(typed) > 1:
             raise MetrologyTargetError(
                 f"Multiple review files match index {index} type {review_type!r}: "
-                f"{', '.join(c.name for c in typed)}."
+                f"{', '.join(c.name for c in typed)}. "
+                f"A sample covers one file: pass its path, e.g. {typed[0]}"
             )
         return typed[0]
 

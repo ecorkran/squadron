@@ -1,0 +1,55 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Grafana can fail to boot on its second start when unified storage search is enabled. `NewResourceServer` now runs `s.Init` and returns its error, and `bleveBackend.BuildIndex` calls `bleve.New(dir)`, which errors if the index directory from the previous run exists.",
+   "description": "FlagUnifiedStorageSearch is on and a namespace has more than index_file_threshold (default 10) dashboards. The first boot creates <index_path>/<ns>/dashboards.<group>. After a restart, init calls bleve.New on the same path and gets 'cannot create new index, path already exists'. search.init fails, NewResourceServer returns the error, and ProvideUnifiedStorageClient or the storage-server start fails. Before this change only unified-storage requests failed.",
+   "category": null,
+   "location": "pkg/storage/unified/resource/server.go:258"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The process can crash with 'concurrent map iteration and map write' while search initializes. The new log line calls `TotalDocs()`, which ranges over `b.cache` in bleve.go without taking `cacheMu`, after the event goroutine that can write to that map has started. The Prometheus `Collect` path calls the same unlocked method, now while up to 10 workers insert indexes at startup.",
+   "description": "A write event arrives for a resource with no index yet, so handleEvent -> getOrCreateIndex -> BuildIndex runs `b.cache[key] = idx`. At the same time init evaluates TotalDocs() for the log line, or /metrics is scraped during startup indexing. The Go runtime aborts with an unrecoverable fatal error.",
+   "category": null,
+   "location": "pkg/storage/unified/resource/search.go:216"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Search results can miss recent writes, because two builds of the same index can now run at once and the last to finish wins. `BuildIndex` used to hold `cacheMu` for the whole build, which also made `GetIndex` wait. Now only the final map insert is locked, so `getOrCreateIndex` callers that miss the cache each build their own copy.",
+   "description": "A search and a watch event both hit an unindexed namespace/resource and both start building. Build A finishes and is cached, and the event document is written to A. Build B, which listed the data before that write, finishes later and overwrites the cache entry. The document stays missing from search until it is modified again. The IndexedKinds and IndexTenants metrics are also counted twice, and a file-backed duplicate build fails because the path exists.",
+   "category": null,
+   "location": "pkg/storage/unified/search/bleve.go:137"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Startup now blocks on full storage initialization, and it cannot be cancelled. `NewResourceServer` synchronously runs the DB migrations, a list of all resources and every index build, using a context derived from `context.Background()`. The `ctx` passed to `sql.NewResourceServer` is ignored, and the default branch of `ProvideUnifiedStorageClient` hits this during dependency wiring.",
+   "description": "On an instance with many namespaces or large dashboards, or with a slow or unreachable resource DB, Grafana does not open its HTTP port until indexing or the DB call finishes. A shutdown signal or a cancelled dskit service context during `service.start` does not interrupt it, so the process hangs until it is killed. A resource DB error now aborts startup even for installs that never send a unified-storage request.",
+   "category": null,
+   "location": "pkg/storage/unified/resource/server.go:258"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Replicas that start at the same time can fail to boot because of the resource-store migration lock. The eager `s.Init` runs `MigrateResourceStore`, which calls `mg.Start(true, 0)`: it tries the database lock once with no wait and returns an error if another replica holds it. That error now fails `NewResourceServer` during startup.",
+   "description": "Two Grafana replicas on MySQL or Postgres roll out together. Replica A holds the advisory lock while it runs migrations. Replica B reaches MigrateResourceStore and gets false from GET_LOCK(key, 0) or pg_try_advisory_lock, so it gets ErrLockDB. ProvideUnifiedStorageClient returns the error and replica B exits. The operator's `locking_attempt_timeout_sec` setting does not help, because the timeout is hardcoded to 0. Before this change the migration ran on the first storage request, not in the startup path.",
+   "category": null,
+   "location": "pkg/storage/unified/resource/server.go:258"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "One resource that cannot be indexed now stops the whole server from starting. In `build`, any `BuildDocument` error aborts the index for that namespace. `searchSupport.init` returns that error, and `NewResourceServer` now passes it up as a construction failure.",
+   "description": "Search is enabled and a single stored dashboard points to a blob that was deleted, or the blob bucket is briefly unavailable. DashboardDocumentBuilder.BuildDocument returns 'error reading blob', so init fails and Grafana or the storage-server exits on every start until that row is repaired. Before this change the process still started and only unified-storage requests failed.",
+   "category": null,
+   "location": "pkg/storage/unified/resource/search.go:343"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A failed construction leaks background work. When `s.Init` errors, `NewResourceServer` returns nil without calling `s.cancel()` or `lifecycle.Stop`. The caller has no server handle to clean up with.",
+   "description": "search.init succeeds and starts its WatchWriteEvents poller on context.Background(), then initWatcher fails on a transient DB error in listLatestRVs. NewResourceServer returns an error, but the SQL poller keeps querying the database every 100ms and the event goroutine keeps updating an orphaned index. Each retry by the caller adds another set.",
+   "category": null,
+   "location": "pkg/storage/unified/resource/server.go:261"
+  }
+ ],
+ "cost_usd": 1.3448546,
+ "duration_seconds": 158.313
+}

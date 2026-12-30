@@ -1,0 +1,30 @@
+{
+ "case": "grafana-gr103633",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The denial key omits identity type, so a cached denial for `anonymous:0` can override the renderer\u2019s dashboard read permission."
+  ],
+  "F2": [
+   "KEEP",
+   "Unescaped underscores let distinct dashboard and folder pairs share a cache key, so a denial for one can incorrectly deny the other."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "cost_usd": 0.0638717
+}

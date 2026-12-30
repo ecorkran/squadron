@@ -1,0 +1,25 @@
+{
+ "case": "grafana-gr107534",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "On the default-on `lokiQuerySplitting` path, any ad hoc filter on a query with a parser is appended at `querySplitting.ts:299` and again in `DataSourceWithBackend.query`, because `request.filters` is never cleared (three times when sharded). Results normally still match, but the sent query carries duplicate filters, and a filter value containing `$name` that matches a variable is now re-interpolated by the later pass, giving a wrong filter."
+  ],
+  "1": [
+   "FIX",
+   "With a sharded request that mixes a query like `$var` resolving to `''` with a valid one, the empty query now forms its own group, `runSplitQuery` ends up with `requests = []`, and `.partition` of undefined throws inside an uncaught `.then`, so the panel never completes. The old interpolate-then-filter order prevented this; only users of the experimental, off-by-default `lokiShardSplitting` flag can reach it."
+  ],
+  "2": [
+   "SKIP",
+   "It is true that no test sets `request.filters` or covers an expression that resolves to empty, but this is only missing test coverage with no behavior effect; the underlying defects are covered by F1 and F2."
+  ]
+ },
+ "cost_usd": 0.41515979999999997,
+ "raw_output": "F1: FIX \u2014 On the default-on `lokiQuerySplitting` path, any ad hoc filter on a query with a parser is appended at `querySplitting.ts:299` and again in `DataSourceWithBackend.query`, because `request.filters` is never cleared (three times when sharded). Results normally still match, but the sent query carries duplicate filters, and a filter value containing `$name` that matches a variable is now re-interpolated by the later pass, giving a wrong filter.\nF2: FIX \u2014 With a sharded request that mixes a query like `$var` resolving to `''` with a valid one, the empty query now forms its own group, `runSplitQuery` ends up with `requests = []`, and `.partition` of undefined throws inside an uncaught `.then`, so the panel never completes. The old interpolate-then-filter order prevented this; only users of the experimental, off-by-default `lokiShardSplitting` flag can reach it.\nF3: SKIP \u2014 It is true that no test sets `request.filters` or covers an expression that resolves to empty, but this is only missing test coverage with no behavior effect; the underlying defects are covered by F1 and F2."
+}

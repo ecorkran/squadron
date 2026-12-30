@@ -1,0 +1,213 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`forEach(async ...)` discards calendar and video deletions, and their errors",
+      "description": "`Array.prototype.forEach` ignores the promises its callback returns, so nothing waits for these deletions or observes their failures. The same defect occurs at:\n\n- `packages/trpc/server/routers/viewer/bookings.tsx:553`\n- `packages/app-store/vital/lib/reschedule.ts:125`\n- `packages/app-store/wipemycalother/lib/reschedule.ts:125`\n- `packages/features/bookings/lib/handleCancelBooking.ts:460`\n\nThe deletions were already un-awaited before this change, but the change makes it worse:\n\n- **Dead error handling:** `getCalendar()` can throw while constructing a service, for example on a bad or undecryptable credential key. That throw used to be synchronous. The `try/catch` in both `reschedule.ts` files caught it, and in `bookings.tsx` it failed the mutation. It is now an unhandled rejection, and the `catch` blocks at `reschedule.ts:135` can no longer catch any deletion error.\n- **Later start:** the calendar `deleteEvent` call used to be issued synchronously inside the loop. It now starts only after an await, so a serverless function that returns early is more likely to drop it.\n- **Recurring cancellation:** in `handleCancelBooking.ts:460-470`, `apiDeletes.push(deletedEvent)` runs only after awaits. `Promise.all(prismaPromises.concat(apiDeletes))` at line 652 copies the array without waiting for those entries. The handler can report success while calendar events remain.\n\nUse `await Promise.all(refs.map(async ...))`, or `Promise.allSettled` with logging where one failure should not block the rest. In the recurring branch, use `for...of` and push the un-awaited `deleteEvent` promises into `apiDeletes`, as the legacy-credential branch at lines 480-483 now does.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/bookings.tsx:553-567",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`getCalendarCredentials` creates promises that are dropped for non-calendar variants",
+      "description": "`getCalendar(credential)` is called for every app whose type ends in `_calendar`, but its result is kept only when `app.variant === \"calendar\"`. Close.com, HubSpot, Salesforce, SendGrid and Zoho CRM have types ending in `_other_calendar` with a different variant, so their promises are discarded.\n\nThe Close.com and SendGrid constructors throw when the stored key is invalid or cannot be decrypted (`closecom/lib/CalendarService.ts:63-74`, `sendgrid/lib/CalendarService.ts:38-49`). Previously that was a synchronous error inside the request. Now one bad credential produces an unhandled rejection when a user loads their connected calendars.\n\nCheck the variant before calling `getCalendar`, which also avoids building unused services. Alternatively, defer the call to `getConnectedCalendars`, whose `try/catch` already covers `await item.calendar`.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/core/CalendarManager.ts:28-29",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "App store imports are still eager, and one failing app can affect the whole process",
+      "description": "Each `import(\"./...\")` is evaluated when the object literal is created. Loading `@calcom/app-store` therefore still starts loading all 28 apps, even if the caller needs one. Callers take on the async contract without getting on-demand loading.\n\nThere is also a failure risk. If any app module throws during evaluation, its promise rejects with no handler attached unless that app happens to be awaited in time. A broken app that nobody requested can then cause a process-level unhandled rejection.\n\nStore loader functions instead, such as `applecalendar: () => import(\"./applecalendar\")`, and call them at the lookup sites with a guard for unknown keys. The module system caches repeat imports. A shared `getApp(name)` helper would also replace the lookup repeated in `getCalendar.ts:15`, `videoClient.ts:26`, `handleCancelBooking.ts:589`, `deletePayment.ts:16`, `handlePayment.ts:26` and `bookings.tsx:967`.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "packages/app-store/index.ts:1-31",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests cover the new async behavior",
+      "description": "The change alters the contract of `getCalendar`, `getVideoAdapters` and the app store map across booking, cancellation, rescheduling and payment, but adds no tests. A search of the `*.test` and `*.spec` files found no coverage of `getCalendar`, `videoClient` or `handleCancelBooking`. The only related match is a mocked `CalendarManager` in `getSchedule.test.ts`.\n\nUseful cases would be:\n\n- `getCalendar` resolves a known app and returns `null` for an unknown one.\n- Cancelling a recurring booking waits for every `deleteEvent` call.\n- A rejected deletion during reschedule is handled.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/app-store/_utils/getCalendar.ts:9-23",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Paid cancellations await an array instead of its promises",
+      "description": "`await apiDeletes` awaits a plain array, so it resolves immediately and the paid-booking path returns before its deletions finish. This line predates the change, but it is the same kind of defect in a function being converted here. `await Promise.all(apiDeletes)` fixes it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/bookings/lib/handleCancelBooking.ts:617",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Direct lookups and callers were migrated consistently",
+      "description": "All `getVideoAdapters` calls in `videoClient.ts` are awaited, and all six `appStore[...]` lookups await the module before the `\"lib\" in app` check. `getCachedResults` resolves calendars with `Promise.all`, which preserves the index matching with `calendarCredentials`. The calls in `createEvent`, `updateEvent`, `deleteEvent`, `EventManager.ts:488` and `handleNewBooking.ts:888` are also awaited correctly.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/core/videoClient.ts:21-36",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`forEach(async ...)` discards calendar and video deletions, and their errors",
+      "location": "packages/trpc/server/routers/viewer/bookings.tsx:553-567",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "`getCalendarCredentials` creates promises that are dropped for non-calendar variants",
+      "location": "packages/core/CalendarManager.ts:28-29",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "App store imports are still eager, and one failing app can affect the whole process",
+      "location": "packages/app-store/index.ts:1-31",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests cover the new async behavior",
+      "location": "packages/app-store/_utils/getCalendar.ts:9-23",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Paid cancellations await an array instead of its promises",
+      "location": "packages/features/bookings/lib/handleCancelBooking.ts:617",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Direct lookups and callers were migrated consistently",
+      "location": "packages/core/videoClient.ts:21-36",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8087",
+    "diff": "9246bad445bbd2085138c9b707f0c54eededc4d9...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T22:04:19.927720",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 24,
+  "injected": [],
+  "files_read": [
+    "packages/core/CalendarManager.ts",
+    "packages/features/bookings/lib/handleCancelBooking.ts",
+    "packages/app-store/vital/lib/reschedule.ts",
+    "packages/trpc/server/routers/viewer/bookings.tsx",
+    "packages/core/videoClient.ts",
+    "packages/app-store/wipemycalother/lib/reschedule.ts",
+    "packages/features/bookings/lib/handleNewBooking.ts",
+    "packages/core/EventManager.ts",
+    "packages/app-store/closecom/lib/CalendarService.ts",
+    "packages/app-store/_utils/getCalendar.ts",
+    "packages/app-store/index.ts"
+  ],
+  "searches": [
+    "grep getCalendar\\(|appStore\\[|getCalendarCredentials\\(|from \"@calcom/app-store\"|from \"@calcom/app-store/index\"|\\bdeleteMeeting\\(|getBusyVideoTimes\\( in .",
+    "grep app-store\"|app-store/index|from \"\\.\\./?\"|from \"\\.\\./\\.\\./?\"|from \"\\.\\./\\.\\./\\.\\./?\"|appStore\\b in .",
+    "grep getCalendarCredentials|getConnectedCalendars|calendarCredentials in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8087/apps/web/pages/api",
+    "grep getCalendarCredentials|getConnectedCalendars|calendarCredentials in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8087/packages/trpc",
+    "grep \"(type|variant)\": \".*(_calendar|other|calendar)\"|(type|variant): \".*(_calendar|calendar|other)\" in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8087/packages/app-store",
+    "list_files packages/app-store/*/index.ts in .",
+    "grep app-store|getCalendar|CalendarManager|videoClient|handleCancelBooking|[rR]eschedule\" in .",
+    "grep throw |process\\.env|getAppKeys|constructor\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8087/packages/app-store",
+    "grep ^(const|let|export const) .*(process\\.env|\\.parse\\()|^throw|^\\s*throw new Error\\(.*(env|ENV|missing|Missing) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8087/packages/app-store",
+    "grep constructor\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8087/packages/app-store/sendgrid/lib/CalendarService.ts",
+    "grep unhandledRejection|\"node\": \"|NODE_VERSION|FROM node in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8087",
+    "grep credentials in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8087/packages/app-store/utils.ts"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": "CONCERNS",
+  "diff_chars": 20721,
+  "diff_chars_injected": 20721,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 25,
+  "prompt_tokens": 193855,
+  "cached_tokens": 141526,
+  "cache_write_tokens": 52321,
+  "completion_tokens": 8121,
+  "reasoning_tokens": null,
+  "duration_seconds": 62.557934916811064,
+  "cost_usd": 0.6103065000000001,
+  "cost_basis": "provider"
+}

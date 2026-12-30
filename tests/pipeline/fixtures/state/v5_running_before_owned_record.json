@@ -1,0 +1,57 @@
+{
+  "schema_version": 5,
+  "run_id": "run-20261224-slice-0a1b2c3d",
+  "pipeline": "slice",
+  "params": {
+    "slice": "484",
+    "model": "opus"
+  },
+  "execution_mode": "sdk",
+  "started_at": "2026-12-24T10:00:05.123456Z",
+  "updated_at": "2026-12-24T10:07:05.123456Z",
+  "status": "running",
+  "current_step": "design",
+  "completed_steps": [
+    {
+      "step_name": "design",
+      "step_type": "dispatch",
+      "status": "completed",
+      "verdict": null,
+      "score": null,
+      "outputs": {},
+      "action_results": [],
+      "prior_round_results": [],
+      "loop_commits": null,
+      "accepted": false,
+      "exhausted": false,
+      "iteration": 0,
+      "completed_at": "2026-12-24T10:06:05.123456Z"
+    }
+  ],
+  "checkpoint": null,
+  "compact_summaries": {},
+  "pool_selections": [],
+  "owner": {
+    "pid": 4242,
+    "hostname": "workhost",
+    "claimed_at": "2026-12-24T10:01:05.123456Z",
+    "heartbeat_interval_s": 30
+  },
+  "heartbeat_at": "2026-12-24T10:09:05.123456Z",
+  "active_step": "tasks",
+  "progress_at": "2026-12-24T10:08:05.123456Z",
+  "active_item": {
+    "position": 1,
+    "total": 3,
+    "index": "484"
+  },
+  "pipeline_path": "/work/app/slice.yaml",
+  "replay": false,
+  "producer_only": null,
+  "working_directory": "/work/app",
+  "project_root": "/work/app",
+  "log_path": "/home/x/run.log",
+  "resume_model": "sonnet",
+  "halt_step": null,
+  "halt_message": null
+}

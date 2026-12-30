@@ -1,0 +1,33 @@
+{
+ "case": "grafana-gr103633",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Unescaped underscores let distinct dashboard and folder pairs share a cache key, so a cached denial can override valid access for up to 30 seconds."
+  ],
+  "F2": [
+   "DROP",
+   "The in-process client skips client-side caching, but the finding identifies no incorrect behavior or broken contract."
+  ],
+  "F3": [
+   "DROP",
+   "`Check` records a hit only when cached permissions allow access or an explicit cached denial returns early, so no request increments both counters."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  3,
+  4,
+  5
+ ],
+ "cost_usd": 0.0461762
+}

@@ -1,0 +1,162 @@
+"""Grade and estimate records inside the metrology envelope (slice 425 Task 9)."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from squadron.metrology.benchmark_replay_enums import AbsenceClass
+from squadron.metrology.floor_stat import FloorStat
+from squadron.metrology.grade_models import (
+    DETAIL_MAX_CHARS,
+    GradeAbsence,
+    ReviewSummary,
+)
+from squadron.metrology.grade_records import (
+    ImplementationGrade,
+    ReferenceGrade,
+)
+from squadron.metrology.models import (
+    RECORD_TYPE_IMPLEMENTATION_GRADE,
+    RECORD_TYPE_REFERENCE_GRADE,
+    MetrologyRecord,
+)
+from tests.benchmark.test_grade_identity import make_identity
+from tests.benchmark.test_grade_models import HASH, make_result
+
+NOW = datetime(2026, 11, 14, tzinfo=UTC)
+BOUND_BYTES = 16 * 1024
+
+
+def make_reference(**override: Any) -> ReferenceGrade:
+    fields: dict[str, Any] = {
+        "case_id": "case-0123456789abcdef",
+        "grader": make_identity(),
+        "environment_digest": "e" * 64,
+        "result": make_result(),
+        "absence": None,
+        "detail": None,
+        "review_floor": FloorStat(min=2, max=4, mean=3.0, stddev=1.0),
+        "grading_cost_usd": 0.5,
+        "wall_seconds": 12.5,
+        "created_at": NOW,
+        **override,
+    }
+    return ReferenceGrade.model_validate(fields)
+
+
+def make_implementation(**override: Any) -> ImplementationGrade:
+    fields: dict[str, Any] = {
+        "replay_id": "replay-abc",
+        "benchmark_id": "bench-1",
+        "case_id": "case-0123456789abcdef",
+        "grader": make_identity(),
+        "environment_digest": "e" * 64,
+        "result": make_result(),
+        "absence": None,
+        "absence_class": None,
+        "detail": None,
+        "grading_cost_usd": None,
+        "wall_seconds": 3.0,
+        "created_at": NOW,
+        **override,
+    }
+    return ImplementationGrade.model_validate(fields)
+
+
+def test_an_absent_implementation_grade_round_trips_in_the_envelope() -> None:
+    grade = make_implementation(
+        result=None,
+        absence=GradeAbsence.PRODUCER_ENV_UNRESOLVABLE,
+        absence_class=AbsenceClass.CONFIG,
+        detail="lock is stale",
+        environment_digest=None,
+    )
+    record = MetrologyRecord(
+        schema_version=1, record_type=RECORD_TYPE_IMPLEMENTATION_GRADE, implementation_grade=grade
+    )
+    loaded = MetrologyRecord.model_validate_json(record.model_dump_json())
+    assert loaded.implementation_grade == grade
+    assert loaded.implementation_grade is not None
+    assert loaded.implementation_grade.result is None
+
+
+def test_an_absent_reference_grade_round_trips_without_a_floor() -> None:
+    grade = make_reference(
+        result=None,
+        absence=GradeAbsence.ENVIRONMENT_FAILED,
+        review_floor=None,
+    )
+    record = MetrologyRecord(
+        schema_version=1, record_type=RECORD_TYPE_REFERENCE_GRADE, reference_grade=grade
+    )
+    assert MetrologyRecord.model_validate_json(record.model_dump_json()).reference_grade == grade
+
+
+def make_heavy_reference() -> ReferenceGrade:
+    """The longest error detail, 10 of every capped list, three reviews."""
+    reviews = tuple(
+        ReviewSummary(
+            severity_counts={"FAIL": 2, "CONCERN": 5, "NOTE": 9},
+            total=16,
+            unnormalized_count=1,
+            cost_usd=0.2,
+            rules_hash=HASH,
+            findings_sha256=HASH,
+        )
+        for _ in range(3)
+    )
+    result = make_result(
+        suite_passed=900,
+        suite_failed=40,
+        suite_errors=10,
+        suite_error_detail="e" * DETAIL_MAX_CHARS,
+        config_edits=tuple(f"tool.{'x' * 90}-{i}" for i in range(10)),
+        config_edit_count=10,
+        test_edits=tuple(f"tests/{'d' * 90}-{i}.py" for i in range(10)),
+        test_edit_count=10,
+        reviews=reviews,
+    )
+    return make_reference(result=result, detail="d" * DETAIL_MAX_CHARS)
+
+
+def test_a_typical_heavy_reference_grade_stays_under_the_record_bound() -> None:
+    record = MetrologyRecord(
+        schema_version=1,
+        record_type=RECORD_TYPE_REFERENCE_GRADE,
+        reference_grade=make_heavy_reference(),
+    )
+    assert len(record.model_dump_json().encode("utf-8")) < BOUND_BYTES
+
+
+def test_an_old_record_without_the_new_fields_still_loads() -> None:
+    old = json.dumps({"schema_version": 1, "record_type": "sample"})
+    loaded = MetrologyRecord.model_validate_json(old)
+    assert loaded.reference_grade is None
+    assert loaded.implementation_grade is None
+
+
+class TestValidation:
+    def test_a_result_and_an_absence_together_fail(self) -> None:
+        with pytest.raises(ValidationError, match="exactly one"):
+            make_implementation(absence=GradeAbsence.SUITE_ERROR, absence_class=AbsenceClass.HARNESS)
+
+    def test_neither_a_result_nor_an_absence_fails(self) -> None:
+        with pytest.raises(ValidationError, match="exactly one"):
+            make_implementation(result=None)
+
+    def test_an_absence_class_that_disagrees_with_the_table_fails(self) -> None:
+        with pytest.raises(ValidationError, match="absence_class"):
+            make_implementation(
+                result=None, absence=GradeAbsence.REVIEW_FAILED, absence_class=AbsenceClass.CONFIG
+            )
+
+    def test_a_detail_over_the_cap_fails(self) -> None:
+        with pytest.raises(ValidationError, match="detail"):
+            make_reference(
+                result=None, absence=GradeAbsence.SUITE_ERROR, detail="x" * (DETAIL_MAX_CHARS + 1)
+            )

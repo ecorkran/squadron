@@ -1,0 +1,105 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Module docstring says escalation writes are not yet in faults.py, but this diff adds them",
+      "description": "The module docstring still reads \"Escalation writes join this module in a later task.\" This same diff adds `raise_expected_faults`, `escalate`, `Fault`, `TickFaults` and `NodeContext` to this file, so the docstring now contradicts the code it describes. The added module-level note about expected faults is also in this docstring, so the stale sentence sits beside the new text. Update the docstring to describe the escalation functions that now live here.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/amoeba/runner/faults.py:1-5",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "PATH separator hardcoded to \":\" in test fixtures, unlike sibling tests that use os.pathsep",
+      "description": "The `healthy_sq` fixture builds `PATH` as `f\"{bin_dir}:{os.environ['PATH']}\"`. The same pattern appears in `tests/runner/test_launch.py#test_launching_the_stub_sq_for_real` and `tests/runner/test_probes.py#stub_path`. The new `cli_harness.py`, `crash_harness.py` and `test_end_to_end.py` all use `os.pathsep`, so these three sites are inconsistent with the rest of the diff and break on Windows. Replace the literal `:` with `os.pathsep` at each site.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "tests/runner/test_factory.py#healthy_sq",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Module docstring says escalation writes are not yet in faults.py, but this diff adds them",
+      "location": "src/amoeba/runner/faults.py:1-5",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "PATH separator hardcoded to \":\" in test fixtures, unlike sibling tests that use os.pathsep",
+      "location": "tests/runner/test_factory.py#healthy_sq",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/amoeba-122",
+    "diff": "f8097604697cfefb5fb7313d29648a1c6c22b221...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T08:02:45.864745",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 173979,
+  "diff_chars_injected": 173979,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 2,
+    "in_fences": 0,
+    "in_section": 2,
+    "surviving": 2
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 88248,
+  "cached_tokens": 88246,
+  "cache_write_tokens": 0,
+  "completion_tokens": 36481,
+  "reasoning_tokens": null,
+  "duration_seconds": 146.325234540971,
+  "cost_usd": 0.02704686,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

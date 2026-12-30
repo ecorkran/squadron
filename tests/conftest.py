@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 import logging
 import os
@@ -14,8 +15,29 @@ from unittest.mock import patch
 import pytest
 
 from squadron.config import Settings
+from squadron.config.keys import CONFIG_KEYS
+from squadron.review.default_reviewer import CODE_REVIEW_MODEL
 from tests import _hermetic
+from tests._sharding import parse_shard
 from tests.stats.repo_support import StatsRepo
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--shard", metavar="INDEX/COUNT", help="run one share of the suite, such as 1/2")
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Keep only the tests of this machine's ``--shard``."""
+    text = config.getoption("--shard")
+    if text is None:
+        return
+    try:
+        shard = parse_shard(text)
+    except ValueError as exc:
+        raise pytest.UsageError(str(exc)) from exc
+    kept = [item for item in items if shard.takes(item.nodeid)]
+    config.hook.pytest_deselected(items=[item for item in items if not shard.takes(item.nodeid)])
+    items[:] = kept
 
 
 @pytest.fixture(scope="session")
@@ -43,6 +65,8 @@ def hermetic_environment(
         # A fresh directory beside tmp_path, not inside it: tests that list
         # tmp_path must not find a home directory there.
         home = tmp_path_factory.mktemp("home")
+        for var in _hermetic.HOME_BYPASS_ENV_VARS:
+            monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("HOME", str(home))
 
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(hermetic_git_config))
@@ -58,8 +82,6 @@ def hermetic_environment(
 
     # CliRunner runs the root callback with cwd at the repo root; the checkout's
     # .env must not reach tests. The real loader is covered by its own test.
-    # import_module, not a dotted string: ``squadron.cli.app`` as an attribute
-    # is the Typer object the package re-exports, not the module.
     cli_app_module = importlib.import_module("squadron.cli.app")
     monkeypatch.setattr(cli_app_module, "_load_env_file", lambda: None)
 
@@ -195,6 +217,39 @@ def temp_git_repo(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
+def changed_repo(temp_git_repo: Path, patch_config_paths: dict[str, Path]) -> Path:
+    """A repository whose last commit adds the file the recorded ``/code-review`` run cites."""
+    (temp_git_repo / "totals.py").write_text("".join(f"line_{n} = {n}\n" for n in range(1, 21)))
+    run_test_git(temp_git_repo, "add", "-A")
+    run_test_git(temp_git_repo, "commit", "-q", "-m", "change")
+    return temp_git_repo
+
+
+@pytest.fixture
 def stats_repo(tmp_path: Path) -> StatsRepo:
     """An empty repo on ``main`` for the effort-report tests; they add commits with chosen dates."""
     return StatsRepo(tmp_path / "repo")
+
+
+@pytest.fixture
+def conventions_injected(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Turn ``review.inject_conventions`` on, for tests of the conventions-file injection."""
+    key = "review.inject_conventions"
+    monkeypatch.setitem(CONFIG_KEYS, key, dataclasses.replace(CONFIG_KEYS[key], default=True))
+
+
+@pytest.fixture(autouse=True)
+def no_installed_guide_rules(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep this checkout's own installed guide rules out of reviews run by tests."""
+    monkeypatch.setattr("squadron.review.rules.GUIDE_RULES_DIR", "no-guide-rules-in-tests")
+
+
+@pytest.fixture
+def single_reviewer_code_default() -> Iterator[None]:
+    """Keep a code review that names no model on a single reviewer.
+
+    For tests that mock the single-model review call, which the default recipe does not reach.
+    The default itself is covered in ``tests/review/test_default_reviewer.py``.
+    """
+    with patch("squadron.review.default_reviewer.CODE_REVIEW_RECIPE", CODE_REVIEW_MODEL):
+        yield

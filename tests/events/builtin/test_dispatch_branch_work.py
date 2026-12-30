@@ -9,8 +9,7 @@ import pytest
 from squadron.events import EventType
 from squadron.events.builtin.dispatch_branch_work import DispatchBranchWorkAction
 from squadron.events.contexts import PostActionContext
-from squadron.pipeline.actions.dispatch import SKIPPED_KEY
-from squadron.pipeline.models import ActionResult
+from squadron.pipeline.models import SKIPPED_KEY, ActionResult
 
 _MODULE = "squadron.events.builtin.dispatch_branch_work"
 

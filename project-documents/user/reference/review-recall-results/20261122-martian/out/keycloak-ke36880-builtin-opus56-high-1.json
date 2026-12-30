@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "An admin granted a scope on one single client is treated as having it on all clients. `hasPermission(String)` evaluates the typed \"Clients\" resource, and `DefaultPolicyEvaluator` then also pulls in every permission whose `defaultResourceType` is \"Clients\", including per-client ones. `DecisionPermissionCollector` adds those scopes without checking that the policy targets that resource.",
+   "description": "myadmin gets a MANAGE permission on `myclient` only. `canManage()` evaluates the \"Clients\" resource, `findByResourceType(\"Clients\")` returns the `myclient` permission, and `manage` is granted. myadmin can now POST /clients to create any client and POST /client-scopes. Likewise, VIEW on one client makes `canView()` true, so GET /clients returns every client in full. `testManageOnlyOneClient` misses this because it never tries to create a client.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:249"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A permission on client X can grant the same access to unrelated client Y. When Y has no resource of its own, `hasPermission(ClientModel, String)` falls back to the \"Clients\" resource. The only guard is that some all-clients permission exists, for any scope and any admin, and the evaluation then includes all per-client permissions of that type.",
+   "description": "The realm has an all-clients VIEW permission for a helpdesk user, and a MANAGE permission on client X for myadmin. myadmin calls PUT or DELETE on client Y, which has no resource. The fallback guard passes because of the VIEW permission. Evaluating \"Clients\" by type includes the client X permission and grants `manage`, so myadmin can modify or delete Y.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:224"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An admin with MAP_ROLES on all clients can assign themselves `realm-admin`. The new all-clients permission also covers `realm-management`, and `RolePermissions.canMapRole` returns true as soon as `canMapRoles(client)` is true, skipping `checkAdminRoles(role)`. `canMapCompositeRoles` has the same path through `canMapComposite`.",
+   "description": "A delegated admin has MAP_ROLES on users (including themselves) and MAP_ROLES on all clients. They POST the `realm-management` role `realm-admin` to /users/{self}/role-mappings/clients/{realm-management-id}. `requireMapRole` passes via `canMapRoles(realm-management)` with no admin-role check, giving them full control of the realm.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:92"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Token exchange to another client's audience now fails with a server error when FGAP v2 is enabled. `canExchangeTo` throws `UnsupportedOperationException`, but `AbstractTokenExchangeProvider` (line 276) still calls `AdminPermissions.management(session, realm).clients().canExchangeTo(...)`. The v1 implementation used until now returned false.",
+   "description": "The server runs with `token-exchange` and `admin-fine-grained-authz:v2`. Client A requests an exchange with `audience=clientB`. Before this change it got a 403 `access_denied` and an error event; now the uncaught `UnsupportedOperationException` produces a 500.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:149"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Turning admin permissions off for a realm breaks client endpoints and does not actually revoke client grants. The permissions client stays on the realm, so `realmResourceServer()` is still non-null, but `getResourceTypeResource` returns null when disabled and that null goes into `findByResource`, which dereferences it. Clients that already have a resource, and `hasPermission(String)`, never check the switch.",
+   "description": "A realm enables admin permissions, then sets `adminPermissionsEnabled=false`. A `query-clients` or `query-users` admin calls GET /clients: for a client with no resource, `findByResource(server, null)` throws a NullPointerException and returns 500 (v1 code returned an empty list). An admin who had all-clients MANAGE can still create and delete clients.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:219"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Realms that already had admin permissions v2 enabled before this change never get the \"Clients\" resource or its new scopes. `init()` returns early when the admin permissions client exists, so adding the type to the schema only affects newly enabled realms.",
+   "description": "On an upgraded realm with FGAP v2 already on, `getResourceTypeResource(..., \"Clients\")` returns null. Any admin without view-clients or manage-clients who hits GET /clients or GET /clients/{id} gets a 500 from `findByResource(server, null)`. Creating a client permission with `configure` fails with \"Scope [configure] does not exist\".",
+   "category": null,
+   "location": "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:73"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "`getClientsWithPermission` never returns the clients that have their own permission. It looks up resources by type \"Clients\", but `AdminPermissionsSchema.getOrCreateResource` creates per-client resources without calling `setType`, so only the all-clients resource matches and its name \"Clients\" is returned as if it were a client id. The one current caller is gated on FGAP v1, so nothing reaches this yet.",
+   "description": "An admin has MAP_ROLES on client X. `getClientsWithPermission(\"map-roles\")` returns {\"Clients\"} or an empty set, never X's id. A caller such as `AvailableRoleMappingResource.getRoleIdsWithPermissions` would then call `realm.getClientById(\"Clients\").getRolesStream()` and throw a NullPointerException.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:138"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A client-specific permission that denies VIEW is ignored for anyone with all-clients VIEW. `canView(ClientModel)` returns true on `canView()`, which includes the all-clients permission, before looking at the client's own resource. Users, and `canManage`/`canConfigure` on clients, let the specific permission override the general one.",
+   "description": "myadmin has all-clients VIEW, and a negative VIEW permission is created on client `secret-app` for myadmin. GET /clients/{secret-app} still returns the full representation, and the list still includes it. The equivalent setup for users (`testViewUserPermission`) hides the user.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:78"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An admin with MANAGE on all clients can create client scopes but cannot list, read, update or delete them. `canView()` checks only the VIEW scope, and `canListClientScopes()` and `canViewClientScopes()` depend on it, while `canManageClientScopes()` and `canView(ClientScopeModel)` accept MANAGE.",
+   "description": "myadmin (only the `query-users` role) gets all-clients MANAGE. POST /client-scopes succeeds with 201, but GET /client-scopes and any GET, PUT or DELETE on /client-scopes/{id} return 403, because `requireListClientScopes()` needs VIEW or `query-clients`.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:87"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Client permissions show blank resource names in the admin console. `getResourceName` only handles the Users type, so for the new Clients type it falls through to `resource.getDisplayName()`, which is never set on these resources.",
+   "description": "An admin creates a permission on client `myclient` and expands it in the permissions list. GET .../policy/{id}/resources returns a null `displayName`, so `PermissionsConfigurationTab.tsx` renders an empty label instead of `myclient` or \"All clients\".",
+   "category": null,
+   "location": "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:310"
+  }
+ ],
+ "cost_usd": 1.2360327999999998,
+ "duration_seconds": 123.31847476959229
+}

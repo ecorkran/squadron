@@ -1,0 +1,65 @@
+{
+ "case": "cal.com-ca22532",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "On every `fetchAvailabilityAndSetCache` run (webhook or unwatch), `updateMany` with `{}` writes nothing, because Prisma adds `@updatedAt` only to non-empty writes (from engine knowledge, not run here). The intended timestamp bump silently never happens, though I found no current reader of it; pass `{ updatedAt: new Date() }`."
+  ],
+  "1": [
+   "SKIP",
+   "Missing tests only, with no behaviour effect of their own."
+  ],
+  "2": [
+   "SKIP",
+   "The row is read server-side for the ownership check and never returned or logged, so adding `select` changes no behaviour."
+  ],
+  "3": [
+   "FIX",
+   "A stale or unauthorised `deleteCache` request (e.g. the credential was removed in another tab) surfaces as an internal server error, which misleads logs and monitoring. The UI shows the same generic error toast either way."
+  ],
+  "4": [
+   "SKIP",
+   "The read is a small lookup by `credentialId` that returns only timestamps. Running it with the flag off or bypassing the mock does no real harm, and a failure of this query alone is far-fetched."
+  ],
+  "5": [
+   "FIX",
+   "In the event type's advanced tab, `EventAdvancedTab.tsx:372` passes no `onChanged`, so after a successful cache delete the old timestamp and delete option stay visible until something else refetches. Invalidate `connectedCalendars` in the mutation."
+  ],
+  "6": [
+   "FIX",
+   "Any non-US-locale user who opens the dropdown on a cached Google calendar sees a US-formatted date and time beside a translated label."
+  ],
+  "7": [
+   "SKIP",
+   "Code duplication is a structural concern with no current behaviour defect."
+  ],
+  "8": [
+   "SKIP",
+   "Two extra scalar columns on rows already being loaded have no behaviour effect and negligible cost."
+  ],
+  "9": [
+   "FIX",
+   "On Linux, GNU sed misreads `-i ''`, so an existing `GOOGLE_WEBHOOK_URL` is left stale while the script still reports success. This affects only developers running this local webhook script."
+  ],
+  "10": [
+   "FIX",
+   "Running the script from the repo root writes to `../.env` outside the repo, and rate-limit or missing-URL failures exit 0. This affects only developers running this local script."
+  ]
+ },
+ "cost_usd": 0.13973560000000002,
+ "raw_output": "F1: FIX \u2014 On every `fetchAvailabilityAndSetCache` run (webhook or unwatch), `updateMany` with `{}` writes nothing, because Prisma adds `@updatedAt` only to non-empty writes (from engine knowledge, not run here). The intended timestamp bump silently never happens, though I found no current reader of it; pass `{ updatedAt: new Date() }`.\nF2: SKIP \u2014 Missing tests only, with no behaviour effect of their own.\nF3: SKIP \u2014 The row is read server-side for the ownership check and never returned or logged, so adding `select` changes no behaviour.\nF4: FIX \u2014 A stale or unauthorised `deleteCache` request (e.g. the credential was removed in another tab) surfaces as an internal server error, which misleads logs and monitoring. The UI shows the same generic error toast either way.\nF5: SKIP \u2014 The read is a small lookup by `credentialId` that returns only timestamps. Running it with the flag off or bypassing the mock does no real harm, and a failure of this query alone is far-fetched.\nF6: FIX \u2014 In the event type's advanced tab, `EventAdvancedTab.tsx:372` passes no `onChanged`, so after a successful cache delete the old timestamp and delete option stay visible until something else refetches. Invalidate `connectedCalendars` in the mutation.\nF7: FIX \u2014 Any non-US-locale user who opens the dropdown on a cached Google calendar sees a US-formatted date and time beside a translated label.\nF8: SKIP \u2014 Code duplication is a structural concern with no current behaviour defect.\nF9: SKIP \u2014 Two extra scalar columns on rows already being loaded have no behaviour effect and negligible cost.\nF10: FIX \u2014 On Linux, GNU sed misreads `-i ''`, so an existing `GOOGLE_WEBHOOK_URL` is left stale while the script still reports success. This affects only developers running this local webhook script.\nF11: FIX \u2014 Running the script from the repo root writes to `../.env` outside the repo, and rate-limit or missing-URL failures exit 0. This affects only developers running this local script."
+}

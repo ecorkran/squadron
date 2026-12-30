@@ -1,0 +1,89 @@
+{
+ "review": "r07",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Masked reduction does not give zero force for agents with no neighbors",
+   "description": "Line 172 says the masked reduction \"produces zero force\" when `counts[i] == 0`. The pattern at lines 113-118 does not do this.\n- **Cohesion:** the masked sum is 0 and the divisor is `max(0, 1)`, so `center_of_mass = [0, 0]`. The force is then `(0 - self_pos) * weight`, a pull toward the world origin.\n- **Alignment:** described at line 246 as structurally identical, it gives `-velocity * weight`, a spurious brake.\n- **Leadership:** it has the same problem. It also has a second guard that the design never mentions: `leadership_sum < 1e-10` returns zero force (`src/migratory/engine/herding.py:80`). That case applies even when neighbors exist.\n\nThis happens in normal use. The default config has 100 agents in 1000\u00d71000 with radius 50, which averages under one neighbor per agent at spawn. A large share of agents would drift toward (0, 0). The template also fails the existing `test_zero_force_no_neighbors` tests for cohesion (`tests/test_flocking.py:88`) and alignment (`tests/test_flocking.py:268`), and the two leadership zero-force tests (`tests/test_herding.py:192`, `:202`).\n\nFix: zero the final force where `counts == 0`, for example `force[counts == 0] = 0.0`. For leadership, zero it where the masked leadership sum is below `1e-10`. Correct line 172 and add the zero-leadership case to the edge cases at line 259.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:172"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Prescribed weight lookup is a per-agent Python loop and fails the design's own check",
+   "description": "The code at line 133 is `[profiles[pi].cohesion_weight for pi in state.profile_indices[eval_indices]]`. This iterates in Python over every active agent, once per force. It conflicts with several statements:\n- Line 198, \"No Python-level per-agent loops in any `BulkForce.__call__`\", which the design calls \"the defining constraint\".\n- Line 19, \"constant Python overhead, regardless of agent count\".\n- The slice plan entry (`100-slices.behavior-engine.md:37`), \"O(1) Python overhead regardless of agent count\".\n- The grep at line 223. Its pattern `for.*eval_indices` matches this line, so the \"should return no matches\" step fails.\n\nFix: build the table per profile and index it: `np.array([p.cohesion_weight for p in profiles])[state.profile_indices[eval_indices]]`. This loops over profiles, not agents, and removes the \"precompute per tick if needed\" deferral at line 136.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:131-136"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "`-1` padding is dereferenced, and the separation rewrite has no stated safe division",
+   "description": "Line 80 says padded entries are \"never dereferenced thanks to `mask`\". Line 111 does `state.positions[neighbor_data.indices]` before applying any mask. NumPy reads `-1` as the last agent, so every padded slot loads that agent's data.\n\nCohesion overwrites those slots afterwards. `SeparationForce` must compute `diff / dist\u00b2`, and the design only says to add a distance mask (line 123).\n- For the last agent, every padded slot refers to itself, so `dist = 0` and the result is `0/0 = NaN`.\n- If the mask is applied by multiplication, `NaN * 0` stays NaN and spreads through the sum into velocity and position.\n- Any row for the last agent that has padding triggers this, so it occurs in ordinary ticks.\n\nFix: correct line 80, and state the separation order explicitly. Combine the neighbor and distance masks, replace excluded `dist_sq` values with 1 before dividing, then zero the excluded contributions. Add an edge-case line: \"last agent with fewer than `max_neighbors` neighbors gives a finite force equal to the reference\".",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:80"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Memory analysis is wrong at the scale the engine targets",
+   "description": "The design says memory matters at \"100K+\" and that CSR gives \"no benefit at n <= 10K\". Its own premise is that neighbor counts approach n when agents flock (line 17).\n- At n = 10,000 with one dense cluster, `indices` alone is 10\u2074 \u00d7 10\u2074 \u00d7 8 bytes = 800 MB. The mask adds 100 MB.\n- Each `(n, max_neighbors, 2)` float64 gather adds 1.6 GB, once or more per force per tick.\n- 10,000 is the default `entity_capacity` (`config/default.yaml:13`). The architecture goal is \"tens of thousands of agents\" on one CPU process (`100-arch.behavior-engine.md:36`).\n- Because the width is the maximum count, one dense cluster sets the row size for every agent.\n\nTwo supporting claims are also wrong:\n- CSR does not need scipy. A flat index array with `np.bincount(..., weights=...)` or `np.add.reduceat` does the reduction in plain NumPy.\n- A CSR form could not \"sit behind the same `NeighborData` interface\", because that interface exposes the 2D `indices` and `mask` directly to every force.\n\nThe slice plan allows \"padded 2D array or equivalent\", so either form is in scope. Fix: state the real memory cost at 10K clustered, then either choose the flat form or keep padding with an explicit supported density limit.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:144-148"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The performance goal has no success criterion and no repeatable check",
+   "description": "Fixing tick overruns is the slice's main value (line 23), but neither requirements list (lines 188-201) contains a timing target. The only check is to run the live server for \"5+ minutes\" and watch it. That check has several gaps:\n- The server runs until it receives a signal, and the step names no stop command and no metric to read.\n- `--config default` resolves to `~/.config/migratory/default.yaml` or `~/.migratory/default.yaml` before the repo file (`src/migratory_server/config.py:637-641`), so it may run a different configuration.\n- Clustering from random spawn is not guaranteed within the window.\n- The baseline is inconsistent. Line 23 says overruns of \"~10-15ms\" on a 50 ms budget, while line 215 says ticks of \"~58-60ms\", which is 8-10 ms over.\n- No profile is cited showing that the force loops, rather than another part of the tick, account for the time.\n\nFix: add a technical requirement with the 50 ms budget. Verify it with a headless script or test the agent runs, which builds a clustered 100-agent state, times `tick()` before and after, and reports force time separately. If the live run stays, use `--config config/default.yaml` with a bounded duration and check for \"overran budget\" warnings.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:211-215"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Slice 103 is written against the interface this slice removes",
+   "description": "Line 178 says predator-prey forces will \"consume this instead of raw lists\", and the frontmatter lists 103 as an interface. The 103 design specifies the opposite:\n- Its forces take `neighbor_lists` and index it per agent (`103-slice.predator-prey-dynamics.md:444-453` and `:507-516`).\n- It states that forces receive `(state, neighbor_lists, profiles, active_indices)` (`:398-400`).\n- It requires \"one Python loop over active agents\" (`:644`) and does its own self-exclusion.\n- Its task file repeats the old signature.\n\nBoth slices are `not_started`, and nothing states an order. If 109 lands first, 103's code fails as written because `NeighborData` is not subscriptable. If 103 lands first, `FlightForce` and `PursuitForce` are two more implementations that 109 does not list.\n\nFix: under Integration Points, state the expected order. Name the 103 design and task sections that need the new signature, and say what 109 must convert if 103 lands first.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:178"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "Equivalence assertion is much looser than the stated criterion",
+   "description": "Line 190 requires identical output \"within float64 tolerance\". `np.allclose(old, new, atol=1e-12)` keeps the default `rtol=1e-5`, so relative errors up to about 1e-5 pass. Set `rtol` explicitly, for example `rtol=1e-10`. The N-tick comparison at line 260 also gives no value for N and no tolerance. Rounding differences grow over many ticks, so state both.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:258"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "Empty active set and coincident agents are missing from the edge cases",
+   "description": "- **Empty `active_indices`:** the current loops accept it and return zeros. A builder that calls `counts.max()` raises `ValueError` on a zero-length array. No server caller passes a subset today, but the architecture's subset-evaluable tick allows it. Expected result: shape `(0, 0)` data and all-zero forces.\n- **Two agents at the same position:** the current `SeparationForce` divides by zero and returns NaN (`src/migratory/engine/flocking.py:88-89`). State whether the rewrite preserves this or returns zero, since `np.allclose` treats NaN as unequal by default.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:259"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Existing loop-count tests still permit the loop this slice removes",
+   "description": "`tests/test_herding.py:119-126` and `:253-260` assert `source.count(\"for \") <= 1`, with messages allowing one loop \"over active agents\". They would pass if the per-agent loop remained. They also count the text \"for \" in comments and docstrings. Name these tests in the update list and replace them with a check of the new constraint covering all five forces.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:199"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "The suggested order leaves the suite broken between steps",
+   "description": "In the listed order, forces converted in steps 2-6 receive raw lists from `tick()` until step 7, so the `tick()` integration tests fail. In the alternative order at line 254, unconverted forces index `neighbor_lists[list_idx]` on a `NeighborData` object and raise `TypeError`. Either change the signature, `tick.py`, all forces and tests together, or have unconverted loops read `neighbors.indices[i, :neighbors.counts[i]]` during the transition.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:240-254"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "`MomentumForce` is labelled neighbor-dependent",
+   "description": "Lines 35, 105 and 190 count `MomentumForce` among five \"neighbor-dependent\" forces that follow the gather-mask-reduce pattern. Line 125 correctly says it uses no neighbors, and the code agrees (`src/migratory/engine/herding.py:34-42`). There are four neighbor-dependent forces plus `MomentumForce`. The rewrite should also keep the `speed < 1e-10` zero-force guard, which line 125 omits.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:35"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Builder cost and stale protocol documentation are not mentioned",
+   "description": "Step 3 is called \"a single pass\", but padding and self-exclusion over a list of arrays is itself a per-agent Python loop unless it is built from a concatenated array. Say which is intended, so the \"constant Python overhead\" claim at line 19 is scoped to `BulkForce.__call__`. Separately, the extension example in `src/migratory/engine/repulsor.py:20` shows the old `neighbor_lists` signature and should be updated with the protocol.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:101"
+  }
+ ]
+}

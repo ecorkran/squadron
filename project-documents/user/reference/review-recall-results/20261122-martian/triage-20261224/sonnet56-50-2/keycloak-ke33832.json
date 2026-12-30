@@ -1,0 +1,30 @@
+{
+ "case": "keycloak-ke33832",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The claim is true: default, FIPS and Elytron all return 200, so a classpath with two of them now picks one by `ServiceLoader` order and logs it only at debug (`CryptoIntegration.java:56-71`), where it used to fail fast. A FIPS install with a stray default jar could silently run non-FIPS crypto, but only on custom classpaths that reach auto-detection."
+  ],
+  "1": [
+   "SKIP",
+   "True that the generator is never initialized, so the three cases don't use their matching curves and nothing calls `Signature.verify`. This is a test coverage gap with no behavior effect, and reading the encoder and decoder, including long-form lengths, showed no defect it would be hiding."
+  ],
+  "2": [
+   "SKIP",
+   "This only asks for missing tests and has no behavior effect; the selection problem itself is covered by F1."
+  ],
+  "3": [
+   "SKIP",
+   "The two discarded `ASN1Encoder.create().write(...)` calls are dead code, but the returned DER is unaffected and the cost is negligible."
+  ]
+ },
+ "cost_usd": 0.10405310000000001,
+ "raw_output": "F1: FIX \u2014 The claim is true: default, FIPS and Elytron all return 200, so a classpath with two of them now picks one by `ServiceLoader` order and logs it only at debug (`CryptoIntegration.java:56-71`), where it used to fail fast. A FIPS install with a stray default jar could silently run non-FIPS crypto, but only on custom classpaths that reach auto-detection.\nF2: SKIP \u2014 True that the generator is never initialized, so the three cases don't use their matching curves and nothing calls `Signature.verify`. This is a test coverage gap with no behavior effect, and reading the encoder and decoder, including long-form lengths, showed no defect it would be hiding.\nF3: SKIP \u2014 This only asks for missing tests and has no behavior effect; the selection problem itself is covered by F1.\nF4: SKIP \u2014 The two discarded `ASN1Encoder.create().write(...)` calls are dead code, but the returned DER is unaffected and the cost is negligible."
+}

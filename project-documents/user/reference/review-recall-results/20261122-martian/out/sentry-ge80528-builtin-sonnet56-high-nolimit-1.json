@@ -1,0 +1,27 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "A monitor can open an incident before it reaches failure_issue_threshold. try_incident_threshold only checks that the fetched rows contain no OK check-in, not that there are enough of them.",
+   "description": "A new monitor with failure_issue_threshold=3 sends one ERROR check-in. The query returns one row and any(OK) is False, so the environment moves to ERROR, an incident is created and an occurrence is produced after a single failure.",
+   "category": null,
+   "location": "src/sentry/monitors/logic/incidents.py:52"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Check-ins that have not failed, such as IN_PROGRESS or UNKNOWN, count toward the failure threshold and get their own issue occurrences. The threshold query takes the latest rows of any status and only rejects OK.",
+   "description": "With threshold=3, the history is IN_PROGRESS, IN_PROGRESS, ERROR, using overlapping jobs. An incident opens after one real failure and three occurrences are produced, two of them for running check-ins, with the reason 'An error check-in was detected'.",
+   "category": null,
+   "location": "src/sentry/monitors/logic/incidents.py:40"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The monitor context on incident issues shows schedule_type as the raw stored value instead of its display name. get_monitor_environment_context builds a converted copy, `config`, but returns monitor_environment.monitor.config.",
+   "description": "A crontab monitor with stored schedule_type=1 produces an occurrence whose contexts.monitor.config.schedule_type is 1 rather than the get_schedule_type_display() value. The converted copy is discarded.",
+   "category": null,
+   "location": "src/sentry/monitors/logic/incident_occurrence.py:168"
+  }
+ ],
+ "cost_usd": 0.1547486,
+ "duration_seconds": 40.48134088516235
+}

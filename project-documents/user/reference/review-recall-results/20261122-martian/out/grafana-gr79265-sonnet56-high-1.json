@@ -1,0 +1,309 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "A rejected device gets in when it retries",
+      "description": "`tagDeviceUI` caches the device key at `impl.go:87`, before it calls `CreateOrUpdateDevice` at `impl.go:93`. This change now returns that call's error and rejects authentication on it (`client.go:44-47`).\n\n- The first request from a device over the limit returns `ErrDeviceLimitReached`.\n- The next request with the same device ID hits the cache at `impl.go:83`, returns `nil` and is authenticated.\n- It stays authenticated for the cache lifetime (29 minutes, per instance).\n\nThe frontend sends many requests per page, so the limit has little effect in practice. Set the cache entry only after a successful write, or cache the rejection and return it. Add a test that calls `TagDevice` twice for a rejected device.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/impl.go:147",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The limit depends on a header the client controls",
+      "description": "- **No header, no limit.** `TagDevice` returns `nil` when `X-Grafana-Device-Id` is missing (`impl.go:120-122`), so any client that omits it gets anonymous access. The frontend also omits it until FingerprintJS has loaded, or if loading fails (`public/app/core/services/backend_srv.ts:95-103,159`).\n- **Slots can be used up.** A client can send made-up IDs to fill every slot. New real devices are then rejected for up to 30 days.\n- **Other errors let the request through.** An unparseable IP (`impl.go:126-129`) or a database error (`client.go:49`) still authenticates.\n\nIf the setting is meant to control access, decide how requests without an ID should be handled. If it is only a soft cap for well-behaved browsers, document that.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/client.go:44",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Concurrent requests can exceed the limit",
+      "description": "`CountDevices` and the later insert are separate operations with no transaction or lock. Several new devices arriving together can all see `count < deviceLimit` and all be inserted. This applies within one instance and across instances. Make the check and the insert atomic, or document the limit as approximate.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:109-117",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A SQLite lock retry corrupts the query arguments",
+      "description": "The callback reassigns the outer `args` with `append([]interface{}{query}, args...)`. `WithDbSession` reruns the callback on `SQLITE_BUSY` or `SQLITE_LOCKED` (`pkg/services/sqlstore/session.go:86-103`). Each retry then adds the query string again as a parameter, so the retry fails.\n\nThe same pattern is in the unchanged upsert at `database.go:150`. Build a local slice inside each callback. The failure matters more now that this write runs during authentication.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:84",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Device tagging now blocks every anonymous authentication",
+      "description": "Tagging used to run in a goroutine with a 2-minute timeout and panic recovery. It now runs on the request path, even when `device_limit` is 0 (the default).\n\n- Each uncached device waits on a database write, including any SQLite lock retries.\n- With a limit set, it also waits on a `COUNT(*)` over the 30-day window.\n\nConsider keeping tagging asynchronous when no limit is set, and using a short timeout when one is.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/client.go:44",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Hitting the limit returns an unexplained 401",
+      "description": "`ErrDeviceLimitReached` is a plain `fmt.Errorf` value, not an `errutil` error. `notAuthorized` (`pkg/middleware/auth.go:37-50`) therefore gives API calls a generic \"Unauthorized\" and redirects page requests to `/login`. Users and operators get no clear sign that the limit caused it.\n\nDefine it with `errutil`, with a public message and a suitable status. The comment on `updateDevice` (`database.go:72`) also mentions \"given times\" that are not parameters, and doesn't say it returns this error.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:18",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Important limit paths are untested",
+      "description": "The new test only checks that the store rejects a new device at the limit. Nothing covers:\n\n- A known device being updated successfully at the limit.\n- A device older than 30 days at the limit.\n- `Anonymous.Authenticate` rejecting on the limit error but continuing on other errors.\n- A repeated `TagDevice` call after rejection, which would have caught the cache bypass.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database_test.go:51-70",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`device_limit` is not documented",
+      "description": "The new `[auth.anonymous] device_limit` key is missing from `conf/defaults.ini`, `conf/sample.ini` and the configuration docs. Add it, and say that 0 means unlimited and that the window is 30 days.",
+      "file_ref": null,
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "location": "pkg/setting/setting.go:1654",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The old store wiring is left behind",
+      "description": "`ProvideAnonymousDeviceService` now builds the concrete store itself. `pkg/server/wire.go:374-375` still registers `ProvideAnonDBStore` and its `AnonStore` binding, which I found no remaining consumer for.\n\nThe provider now needs an `int64` that I don't expect Wire can supply. Any future dependency on `AnonStore` would then fail generation. Either remove those two lines, or have the provider take `*setting.Cfg` and keep injecting `AnonStore`.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/impl.go:43",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The 30-day window is defined in several places",
+      "description": "The same duration appears here, at `anonimpl/api/api.go:18`, at `anonimpl/impl.go:25` and at `pkg/api/admin.go:67`. Enforcement and the reported device counts need to agree, so export one constant and use it everywhere.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:16",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The frontend type for the limit is wrong",
+      "description": "`anonymousDeviceLimit = undefined;` has no type annotation, so under strict null checks the class property is typed as just `undefined`. Code using `GrafanaBootConfig` can't treat it as a number. Declare it as `anonymousDeviceLimit: number | undefined = undefined;`.\n\nThe backend always sends a number, with 0 meaning unlimited (`pkg/api/dtos/frontend_settings.go:195`), so consumers must not read 0 as \"no devices allowed\".",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/grafana-runtime/src/config.ts:97",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "A rejected device gets in when it retries",
+      "location": "pkg/services/anonymous/anonimpl/impl.go:147",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "The limit depends on a header the client controls",
+      "location": "pkg/services/anonymous/anonimpl/client.go:44",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Concurrent requests can exceed the limit",
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:109-117",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "A SQLite lock retry corrupts the query arguments",
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:84",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Device tagging now blocks every anonymous authentication",
+      "location": "pkg/services/anonymous/anonimpl/client.go:44",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Hitting the limit returns an unexplained 401",
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:18",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Important limit paths are untested",
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database_test.go:51-70",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "summary": "`device_limit` is not documented",
+      "location": "pkg/setting/setting.go:1654",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "The old store wiring is left behind",
+      "location": "pkg/services/anonymous/anonimpl/impl.go:43",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "The 30-day window is defined in several places",
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:16",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "The frontend type for the limit is wrong",
+      "location": "packages/grafana-runtime/src/config.ts:97",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265",
+    "diff": "6eaae19a37e6ac5d60f9e1a278019416fd5c60b1...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:18:57.027619",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 19,
+  "injected": [],
+  "files_read": [
+    "pkg/services/anonymous/anonimpl/anonstore/database.go",
+    "pkg/services/anonymous/anonimpl/impl.go",
+    "pkg/services/anonymous/anonimpl/client.go",
+    "public/app/core/services/backend_srv.ts",
+    "pkg/services/anonymous/anonimpl/impl_test.go"
+  ],
+  "searches": [
+    "grep ProvideAnonDBStore|ProvideAnonymousDeviceService|anonstore\\.AnonStore|ErrDeviceLimitReached|TagDevice\\(|anonymousDeviceLimit|AnonymousDeviceLimit|device_limit|thirtyDays|CreateOrUpdateDevice in .",
+    "grep anon(store|impl)\\.|AnonStore\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/pkg/server",
+    "grep func \\(s \\*Service\\) (Authenticate|authenticate|RegisterClient)\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/pkg/services/authn/authnimpl/service.go",
+    "grep anon_device|addAnonDevice|anonservice\\.AddMigration|anonservice in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/pkg/services/sqlstore/migrations",
+    "grep deviceID|Device-Id|device-id|DeviceId|fingerprint in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/public/app",
+    "grep \\[auth\\.anonymous\\] in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265",
+    "grep LookupTokenErr|func writeErr|func \\(ctx \\*ReqContext\\) WriteErr\\w*|func notAuthorized|func tokenNeedsRotation in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/pkg",
+    "grep func (RemoteAddr)\\b|func GetIPFromAddress in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/pkg",
+    "grep wire_gen in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/.gitignore",
+    "grep clientFoundRows in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/pkg",
+    "grep errutil\\.|func \\(ctx \\*ReqContext\\) writeErrOrFallback in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/pkg/services/contexthandler/model/model.go",
+    "grep ProvideAnonDBStore|anonymous in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/pkg/api/admin.go",
+    "grep func \\(ss \\*SQLStore\\) (WithDbSession|withDbSession|retryOnLocks)\\b|retryer\\.Retry|func \\(ss \\*SQLStore\\) retryOnLocks in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/pkg/services/sqlstore/session.go",
+    "grep args = append\\(\\[\\](any|interface\\{\\})\\{(query|sql)\\} in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/pkg/services/anonymous"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 14673,
+  "diff_chars_injected": 14673,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 11,
+    "in_fences": 0,
+    "in_section": 11,
+    "surviving": 11
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 20,
+  "prompt_tokens": 284600,
+  "cached_tokens": 237648,
+  "cache_write_tokens": 46938,
+  "completion_tokens": 11325,
+  "reasoning_tokens": null,
+  "duration_seconds": 73.69619591580704,
+  "cost_usd": 0.32565069999999996,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,20 @@
+{
+ "case": "juspay-hyperswitch-8063",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Both renamed fields serialize under their Rust names with no alias. A Click to Pay client sending the previously documented `encypted_payload` has it silently dropped, and the outbound Unified Authentication Service key also changes with nothing showing the service accepts it; add `serde(alias = \"encypted_payload\")` on the API field and `serde(rename = \"encypted_payload\")` on the domain field unless the service is confirmed to take the new key."
+  ],
+  "1": [
+   "SKIP",
+   "A missing test has no behavior effect, and the corrected spelling is evidently intended. The casing concern is unverified, and any casing mismatch would predate this change."
+  ]
+ },
+ "cost_usd": 0.1315839,
+ "raw_output": "F1: BLOCK \u2014 Both renamed fields serialize under their Rust names with no alias. A Click to Pay client sending the previously documented `encypted_payload` has it silently dropped, and the outbound Unified Authentication Service key also changes with nothing showing the service accepts it; add `serde(alias = \"encypted_payload\")` on the API field and `serde(rename = \"encypted_payload\")` on the domain field unless the service is confirmed to take the new key.\nF2: SKIP \u2014 A missing test has no behavior effect, and the corrected spelling is evidently intended. The casing concern is unverified, and any casing mismatch would predate this change."
+}

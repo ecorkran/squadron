@@ -1,0 +1,65 @@
+{
+ "case": "discourse-graphite-ai4",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "decisions": {
+  "0": [
+   "MENTION",
+   "`<%- end if %>` is a typo, but not a syntax error. With Erubis trim mode the newline is kept, so the `if` modifier takes the following buffer append as its condition. That is always truthy, so both header states still render."
+  ],
+  "1": [
+   "FIX",
+   "A feed item or fetched page containing script, event handlers or `javascript:` links is stored as `raw_html` and rendered unescaped on the forum (`CGI.unescapeHTML` also turns escaped code samples into live tags). The effect is stored XSS on the forum origin."
+  ],
+  "2": [
+   "FIX",
+   "An `embed_url` on the embeddable host with a quote in its path or query (e.g. `?'onmouseover='alert(1)`) passes the host check and the `^` regex, then is interpolated unescaped into the footer link. Anyone who can reach the embed endpoint with a spoofed referer could store XSS this way if the page returns 200."
+  ],
+  "3": [
+   "FIX",
+   "Imported articles with protocol-relative image or link URLs (`//cdn\u2026`), common on blogs, are rewritten to `http://host/cdn\u2026`, so they break. Path-relative URLs are also left unresolved and point at the forum."
+  ],
+  "4": [
+   "FIX",
+   "RSS items often carry only `description`, so `i.content` is nil and `.scrub` raises. That aborts the whole poll, and every hourly run fails the same way without importing the remaining items."
+  ],
+  "5": [
+   "MENTION",
+   "The non-atomic `setnx`/`expire` is real, but it needs a process death between two adjacent calls, and the harm is one URL staying throttled for non-staff."
+  ],
+  "6": [
+   "MENTION",
+   "The missing timeout and handle close have little real cost (open-uri has a default read timeout). Abusing a redirect needs an open redirect on the admin's own embeddable host, and the pipe-command case is blocked by the URL checks."
+  ],
+  "7": [
+   "MENTION",
+   "As the finding itself says, the current HTML escaping allows no breakout, and the referer host is already restricted. This is hardening only."
+  ],
+  "8": [
+   "MENTION",
+   "The substring origin check and unguarded lookup are real, but the worst effect is wrong iframe sizing, or a script error on a misconfigured embedding page."
+  ],
+  "9": [
+   "MENTION",
+   "`force: true` only drops a table if the migration runs while that table already exists. The `create_topic_embeds` table is new and already-applied migrations don't rerun, so data loss is far-fetched."
+  ],
+  "10": [
+   "FIX",
+   "A Disqus thread with a dead or missing link now raises and aborts the whole import partway. Imported topics also get the import time instead of their original `created_at` (older than their replies), and the `-c` category option is gone."
+  ]
+ },
+ "cost_usd": 0.13735209999999998,
+ "raw_output": "F1: MENTION \u2014 `<%- end if %>` is a typo, but not a syntax error. With Erubis trim mode the newline is kept, so the `if` modifier takes the following buffer append as its condition. That is always truthy, so both header states still render.\nF2: FIX \u2014 A feed item or fetched page containing script, event handlers or `javascript:` links is stored as `raw_html` and rendered unescaped on the forum (`CGI.unescapeHTML` also turns escaped code samples into live tags). The effect is stored XSS on the forum origin.\nF3: FIX \u2014 An `embed_url` on the embeddable host with a quote in its path or query (e.g. `?'onmouseover='alert(1)`) passes the host check and the `^` regex, then is interpolated unescaped into the footer link. Anyone who can reach the embed endpoint with a spoofed referer could store XSS this way if the page returns 200.\nF4: FIX \u2014 Imported articles with protocol-relative image or link URLs (`//cdn\u2026`), common on blogs, are rewritten to `http://host/cdn\u2026`, so they break. Path-relative URLs are also left unresolved and point at the forum.\nF5: FIX \u2014 RSS items often carry only `description`, so `i.content` is nil and `.scrub` raises. That aborts the whole poll, and every hourly run fails the same way without importing the remaining items.\nF6: MENTION \u2014 The non-atomic `setnx`/`expire` is real, but it needs a process death between two adjacent calls, and the harm is one URL staying throttled for non-staff.\nF7: MENTION \u2014 The missing timeout and handle close have little real cost (open-uri has a default read timeout). Abusing a redirect needs an open redirect on the admin's own embeddable host, and the pipe-command case is blocked by the URL checks.\nF8: MENTION \u2014 As the finding itself says, the current HTML escaping allows no breakout, and the referer host is already restricted. This is hardening only.\nF9: MENTION \u2014 The substring origin check and unguarded lookup are real, but the worst effect is wrong iframe sizing, or a script error on a misconfigured embedding page.\nF10: MENTION \u2014 `force: true` only drops a table if the migration runs while that table already exists. The `create_topic_embeds` table is new and already-applied migrations don't rerun, so data loss is far-fetched.\nF11: FIX \u2014 A Disqus thread with a dead or missing link now raises and aborts the whole import partway. Imported topics also get the import time instead of their original `created_at` (older than their replies), and the `-c` category option is gone."
+}

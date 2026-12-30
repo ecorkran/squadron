@@ -1,0 +1,32 @@
+{
+ "case": "grafana-gr80329",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Successful cleanup batches, including empty ones, emit misleading error-level logs."
+  ],
+  "F2": [
+   "KEEP",
+   "Cleanup binds one parameter per ID, so a MySQL or PostgreSQL batch with more than 65,535 IDs fails and skips the remaining annotation cleanup stages."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "cost_usd": 0.0782373
+}

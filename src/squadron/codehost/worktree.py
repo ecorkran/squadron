@@ -6,14 +6,17 @@ the operator's uncommitted work. This module owns that worktree's full lifecycle
 lock (so a concurrent orphan sweep does not remove a worktree still in use), sweep orphans
 left behind by a crashed or killed prior run, and remove unconditionally on every exit path.
 
+A pull request from a fork gets no submodules: they are fetched with the operator's
+git credentials, and a private repository in the worktree could end up quoted in a comment.
+
 A malformed lock is treated as an orphan, never as an exception — a parse error here must
 not fail every subsequent ``sq review pr`` (see ``sweep_orphans``).
 
 The four git calls that write the checkout's shared worktree metadata (``worktree add``,
 both ``worktree remove`` call sites, ``worktree prune``) each run under an exclusive
 cross-process lock, since git does not serialize them itself (slice 929, issue #133).
-The lock lives in ``metadata_lock.py`` and is POSIX-only: on a platform without
-``fcntl`` it raises ``MetadataLockError``, which ``__enter__`` reports as a
+The lock lives in ``metadata_lock.py``: on a platform without a file-lock module it
+raises ``MetadataLockError``, which ``__enter__`` reports as a
 ``WorktreeCreationError`` and the never-raise cleanup paths log as a WARNING.
 """
 
@@ -41,6 +44,7 @@ _logger = logging.getLogger(__name__)
 
 _LOCK_FILENAME = "lock.json"
 _CLAIM_SUFFIX = ".claim"
+_GITMODULES_FILENAME = ".gitmodules"
 
 
 class WorktreeError(CodeHostError):
@@ -218,7 +222,7 @@ def _metadata_lock_fix_hint(exc: MetadataLockError) -> str:
         )
     return (
         f"The worktree metadata lock ({exc.lock_path}) could not be used; waiting will not "
-        f"help. PR reviews with tools need a POSIX system (fcntl) and a writable "
+        f"help. PR reviews with tools need file locking and a writable "
         f"{exc.lock_path.parent}. Use --no-tools to review without a worktree."
     )
 
@@ -235,7 +239,8 @@ class ScratchWorktree:
     """A scratch git worktree checked out from a pull request's fetched head, for one run.
 
     Use as a context manager. ``__enter__`` sweeps orphans, creates the worktree, writes
-    the lock, and initializes submodules; ``__exit__`` removes the worktree unconditionally
+    the lock, and initializes submodules when ``fetch_submodules`` is true; ``__exit__``
+    removes the worktree unconditionally
     — success, exception, or (via the caller's own timeout handling) a review that ran past
     a bound.
 
@@ -243,6 +248,9 @@ class ScratchWorktree:
     (``FetchedRange.head_ref``, e.g. ``refs/squadron/pr/<remote>/<number>/head``) — not
     ``PullRequestRecord.head_ref``, which names the PR's ref on its remote and was never
     fetched into this checkout.
+
+    ``fetch_submodules`` is false for a pull request from a fork, whose submodule directories
+    then stay empty.
     """
 
     def __init__(
@@ -253,7 +261,10 @@ class ScratchWorktree:
         run_id: str,
         checkout_cwd: str,
         root: Path | None = None,
+        *,
+        fetch_submodules: bool,
     ) -> None:
+        self._fetch_submodules = fetch_submodules
         self._runner = runner
         self._record = record
         self._head_ref = head_ref
@@ -272,17 +283,25 @@ class ScratchWorktree:
     def __enter__(self) -> ScratchWorktree:
         sweep_orphans(self._runner, self._checkout_cwd, self._root)
 
-        self._root.mkdir(parents=True, exist_ok=True)
         path = self._root / f"{self._record.path_key}-{self._run_id}"
-        self._path = path
+        claim_path = _claim_path(path)
 
         # Claim the path *before* it exists on disk. Between `git worktree add` and the
         # lock write, the directory is real but unlocked, and a concurrent run's sweep
         # would read it as an unclaimed orphan and remove it mid-setup. The claim closes
         # that window from the outside, since `add` will not accept an existing directory.
-        lock = _current_process_lock(self._runner)
-        claim_path = _claim_path(path)
-        _write_claim(claim_path, lock)
+        # An unwritable root or claim path is a failed creation too: route the raw OSError
+        # to WorktreeCreationError so callers' `except WorktreeError` handles it (#363).
+        try:
+            self._root.mkdir(parents=True, exist_ok=True)
+            lock = _current_process_lock(self._runner)
+            _write_claim(claim_path, lock)
+        except OSError as exc:
+            _logger.error("Could not prepare worktree root %s for %s: %s", self._root, path, exc)
+            _unlink_claim(claim_path)
+            raise WorktreeCreationError(path, str(exc)) from exc
+
+        self._path = path
 
         try:
             with git_metadata_lock(self._root):
@@ -316,6 +335,15 @@ class ScratchWorktree:
 
         # Handed off: the real lock now speaks for this worktree.
         _unlink_claim(claim_path)
+
+        if not self._fetch_submodules:
+            if (path / _GITMODULES_FILENAME).exists():
+                _logger.warning(
+                    "Submodules are not fetched for %s: it comes from a fork, and they would be "
+                    "fetched with your git credentials. Their directories are empty for the reviewer.",
+                    self._record.key,
+                )
+            return self
 
         try:
             self._init_submodules(path)

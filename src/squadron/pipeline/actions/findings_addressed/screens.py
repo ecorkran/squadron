@@ -27,11 +27,11 @@ from squadron.review.addressed.screens import (
     RoundDiff,
     ScreenResult,
     compute_diff_since,
+    match_key,
     screen_byte_identical,
     screen_git_failure,
 )
 from squadron.review.models import Verdict
-from squadron.review.parsers import UNVERIFIED_LOCATION
 
 _logger = logging.getLogger(__name__)
 
@@ -113,23 +113,6 @@ def run_deterministic_screens(
     return screen_exact_match(prior_findings, fresh_findings)
 
 
-def _match_key(record: FindingRecord) -> tuple[str, str] | None:
-    """The (location, category) key a finding matches on, or None if unmatchable.
-
-    A finding located ``unverified`` has no key. 904 normalizes every unknown
-    location to that one token, so two unrelated findings sharing a category
-    would exact-match on it — a false ``unaddressed`` that traps the loop until
-    exhaustion. Those findings route to the judge instead.
-    """
-    if record.malformed:
-        return None
-    if not record.location or record.location == UNVERIFIED_LOCATION:
-        return None
-    if not record.category:
-        return None
-    return (record.location, record.category)
-
-
 def screen_exact_match(
     prior_findings: list[FindingRecord],
     fresh_findings: list[FindingRecord],
@@ -141,12 +124,12 @@ def screen_exact_match(
     manufacture false resolutions — and a false ``addressed`` fails open.
     Anything unmatched is residue, never ``addressed``.
     """
-    fresh_keys = {key for record in fresh_findings if (key := _match_key(record)) is not None}
+    fresh_keys = {key for record in fresh_findings if (key := match_key(record)) is not None}
 
     outcomes: list[FindingOutcome] = []
     residue: list[FindingRecord] = []
     for record in prior_findings:
-        key = _match_key(record)
+        key = match_key(record)
         if key is not None and key in fresh_keys:
             outcomes.append(
                 FindingOutcome(

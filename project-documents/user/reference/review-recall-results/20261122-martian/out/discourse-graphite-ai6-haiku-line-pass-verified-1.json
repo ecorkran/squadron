@@ -1,0 +1,191 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`website_name` bypasses the TL0-anonymous gate that hides `website`",
+      "description": "`website` is listed in `untrusted_attributes` (lines 105-111), so `include_website?` returns false when `scope.restrict_user_fields?(object)` is true. That check is true for a TL0 user viewed by an anonymous guardian (`lib/guardian/user_guardian.rb:58-60`). The new `website_name` is not in that list, and `include_website_name` (line 153-155) checks only `website.present?`. So an anonymous viewer of a TL0 user with a website set receives the host and path, which is the data the gate hides. The template then renders `model.website_name` while `model.website` is absent, so the link on `user.hbs:69` has no target and the span on line 71 has an empty title.\n\nThe existing spec does not catch this. The TL0 context (`spec/serializers/user_serializer_spec.rb:6-16`) lists its untrusted attributes without `website_name`, and no fabricator sets a website, so that test would still pass with the leak.\n\nFix: put the restriction inside `include_website_name` itself (`return false if scope.restrict_user_fields?(object)`). Adding `:website_name` to `untrusted_attributes` alone will not work, because the explicit `def include_website_name` at line 153 is defined after the generated method and overrides it. Add a spec with a TL0 user, a website set, and an anonymous `Guardian`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:153-155",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Same-organization check misclassifies hosts under public suffixes",
+      "description": "When the instance and website hosts have the same label count (more than 2), the code treats them as the same organization if everything after the first label matches. That comparison only works when the shared suffix is a registrable domain. Two examples:\n- A forum at `forum.co.uk` and a site at `example.co.uk` both have three labels and share `co.uk`, so the output is `example.co.uk/user` even though the sites are unrelated.\n- A forum at `myforum.github.io` and a site at `someone.github.io` share `github.io`, so the unrelated site gets a full path.\n\nThe effect is cosmetic, but the output contradicts the comment's stated rule. Use a public-suffix-aware comparison, or limit the rule to exact-match and subdomain relationships. The spec does not cover this branch (see the next finding).\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:144-146",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "`ends_with?` is not a Ruby String method, so the fallback branch of `website_name` raises NoMethodError",
+      "description": "The `else` branch of `website_name` calls `discourse_host.ends_with?(\".\" << website_host)`. Ruby's String method is `end_with?`. `ends_with?` does not exist in core Ruby or ActiveSupport, so this call raises NoMethodError.\n\nThis branch runs for the common case where the website's host differs from the forum's host and the host lengths don't match the same-length branch. For example, a forum on `discourse.org` with a profile website on `example.com` reaches it. Because `website_name` is serialized into every user payload that has a website, the error would break the user serializer for those profiles.\n\nThe spec's second case (\"returns website host name when instance domain is not same as website domain\") takes this branch and would fail with the same error. The spec's third case (\"website domain is parent of instance domain\") also reaches this line, so it would fail too.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:149",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Bare rescue modifier swallows every `StandardError`",
+      "description": "`URI(website.to_s).host rescue nil` rescues all `StandardError`s, not just `URI::InvalidURIError`. A real bug in this expression would silently produce a missing name instead of an error. Rescue `URI::InvalidURIError` specifically.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:138",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Template still binds the raw website to `href`",
+      "description": "`href={{model.website}}` is unchanged, but its gate moved from a JS `split(\"/\")` to a server-side `URI` host check. The href is raw profile data. `UserUpdater#format_url` (`app/services/user_updater.rb:105-107`) prepends `http://` only when `/^http/` does not match, and that regex matches any value starting with \"http\". I did not find a path through this diff to a `javascript:` URL, because `URI()` rejects the whitespace and control characters that such a path would need. The href is still only as safe as that indirect check, so an explicit http/https check would be more robust. This predates the diff.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/templates/user/user.hbs:69",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Client-side `websiteName` removal is complete",
+      "description": "A search of the repo finds no remaining `websiteName` references; only `website_name` appears, in the serializer, spec, and template. `linkWebsite` and `removeNoFollow` remain defined in `controllers/user.js.es6` and are still used by the template. The `profileBackground` doc comment in `models/user.js.es6:59` now names the correct property, which fixes a copy-paste error from the earlier version.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/templates/user/user.hbs:66-73",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "`website_name` bypasses the TL0-anonymous gate that hides `website`",
+      "location": "app/serializers/user_serializer.rb:153-155",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Same-organization check misclassifies hosts under public suffixes",
+      "location": "app/serializers/user_serializer.rb:144-146",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`ends_with?` is not a Ruby String method, so the fallback branch of `website_name` raises NoMethodError",
+      "location": "app/serializers/user_serializer.rb:149",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Bare rescue modifier swallows every `StandardError`",
+      "location": "app/serializers/user_serializer.rb:138",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Template still binds the raw website to `href`",
+      "location": "app/assets/javascripts/discourse/templates/user/user.hbs:69",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Client-side `websiteName` removal is complete",
+      "location": "app/assets/javascripts/discourse/templates/user/user.hbs:66-73",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "c49ca5ea63ffedcf975193b44ad65232e521badc...HEAD"
+  },
+  "timestamp": "2026-12-14T10:20:37.038072",
+  "model": "haiku-line-pass-verified",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 15,
+  "injected": [],
+  "files_read": [
+    "app/serializers/user_serializer.rb",
+    "spec/serializers/user_serializer_spec.rb",
+    "app/assets/javascripts/discourse/controllers/user.js.es6",
+    "app/assets/javascripts/discourse/templates/user/user.hbs",
+    "app/assets/javascripts/discourse/models/user.js.es6",
+    "lib/discourse.rb",
+    "app/serializers/user_serializer.rb",
+    "spec/serializers/user_serializer_spec.rb",
+    "app/assets/javascripts/discourse/templates/user/user.hbs"
+  ],
+  "searches": [
+    "grep websiteName|website_name in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6",
+    "grep def self\\.current_hostname|def current_hostname in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/lib",
+    "grep def restrict_user_fields\\? in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/lib",
+    "grep website in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app/models/user_profile.rb",
+    "grep website in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app",
+    "grep website in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/spec/fabricators"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.12",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 19,
+  "prompt_tokens": 146742,
+  "cached_tokens": 99965,
+  "cache_write_tokens": 41347,
+  "completion_tokens": 32710,
+  "reasoning_tokens": 24,
+  "duration_seconds": 159.2462324569933,
+  "cost_usd": 0.038950219999999994,
+  "cost_basis": null
+}

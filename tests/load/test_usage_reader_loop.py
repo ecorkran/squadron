@@ -16,10 +16,13 @@ from collections.abc import AsyncIterator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
 from openai.types.chat import ChatCompletionChunk
 
 from squadron.providers.openai.agent import OpenAICompatibleAgent
 from squadron.providers.openai.usage import read_chunk_usage
+
+pytestmark = pytest.mark.timing
 
 CHUNK_COUNT = 5_000
 MALFORMED_EVERY = 1_000

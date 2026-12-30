@@ -1,0 +1,41 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "The services module does not compile. `UsernameForm.authenticate` calls `isConditionalPasskeysEnabled()` with no arguments, but the only definition, in `UsernamePasswordForm`, is `isConditionalPasskeysEnabled(UserModel user)`.",
+   "description": "Building `services` fails with \"method isConditionalPasskeysEnabled in class UsernamePasswordForm cannot be applied to given types\". No superclass or other class declares a no-argument overload, so the server cannot be built.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernameForm.java:47"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Passkeys are no longer offered on the normal first login page. `isConditionalPasskeysEnabled` requires `user != null`, but on a fresh login `context.getUser()` is null, so both `authenticate()` (line 115) and the error `challenge()` (line 137) skip `fillContextForm`. The old code did the opposite and set up passkeys only when the user was null.",
+   "description": "The realm has passkeys enabled and a logged-out user opens the login page (username/password form or username form). `enableWebAuthnConditionalUI` is never set, so the page has no `webauth` form, no passkey button and no `username webauthn` autocomplete, and the user cannot log in with a passkey. Existing tests such as `webauthnLoginWithDiscoverableKey` and `passwordLoginWithNonDiscoverableKey` would fail.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java:161"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Users who have no passkey are still offered passkey login when they re-authenticate. `isConditionalPasskeysEnabled(user)` checks only that a user is set, never whether that user has a passwordless credential. It also controls the skip in `UsernameForm.authenticate` (line 47), so these users would no longer skip that step.",
+   "description": "The realm has passkeys enabled and a password-only user re-authenticates with `prompt=login`. The username/password form shows a passkey button that cannot work for them, and picking another account's passkey gives a different-user error. In a username form then password form flow, once the compile error is fixed, they get a page with a hidden username field and only a submit button, where the step used to be skipped.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java:161"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "When re-authentication fails because the account is locked or disabled, the page changes to the full login form with username field and registration link. `isDisabledByBruteForce` (line 242) and the disabled-user branch of `enabledUser` (line 119) build the error page without calling the new `setupReauthenticationInUsernamePasswordFormError`; only the bad-password and passkey-error paths call it.",
+   "description": "Brute force protection is on and a user re-authenticating with `prompt=login` enters wrong passwords until the account is temporarily locked. The next attempt shows an editable username field and the registration link. A different username typed there is ignored, because `getUser` still takes the user from the authentication context.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/AbstractUsernameFormAuthenticator.java:242"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "`shouldShowWebAuthnAuthenticators` overrides the new hook in `WebAuthnAuthenticator` but has no `@Override`, unlike the other overrides in this class. If the parent method is later renamed or its signature changes, the compiler will not report that this override stopped applying.",
+   "description": "The hook in `WebAuthnAuthenticator` is renamed later and this copy is missed. The code still compiles, but the default `context.getUser() != null` applies again, so re-authentication pages set `isUserIdentified=true`. The conditional UI is then turned off and the script looks for an `authn_select` form that the login page does not have.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnConditionalUIAuthenticator.java:65"
+  }
+ ],
+ "cost_usd": 0.6041282,
+ "duration_seconds": 61.870736837387085
+}

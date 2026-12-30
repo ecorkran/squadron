@@ -1,0 +1,26 @@
+{
+ "case": "elastic-elasticsearch-133365",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed: `offset > 0` happens when `ValuesFromSingleReader` splits a jumbo page, and on a sparse TSDB/logsdb double field with `nullsFiltered`, gaps that happen to equal `offset` return too many positions, so `sanityCheckBlock` fails the query. It needs that coincidence; contiguous docs only lose the optimization, so compare against and pass `docs.count() - offset`."
+  ],
+  "1": [
+   "FIX",
+   "Confirmed: a successful bulk read leaves `docID()` at `firstDoc`, so `canReuse` can accept a later overlapping page and move `jumpDISI` or the value block backwards, risking a query error, assertion or wrong values. It needs reordered, overlapping pages after a bulk-eligible read on a sparse `nullsFiltered` field; advance `disi` to `lastDoc` on success only."
+  ],
+  "2": [
+   "SKIP",
+   "Missing test coverage has no behavior effect by itself; the concrete defects it would exercise are covered by F1 and F2."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1667764,
+ "raw_output": "F1: FIX \u2014 Confirmed: `offset > 0` happens when `ValuesFromSingleReader` splits a jumbo page, and on a sparse TSDB/logsdb double field with `nullsFiltered`, gaps that happen to equal `offset` return too many positions, so `sanityCheckBlock` fails the query. It needs that coincidence; contiguous docs only lose the optimization, so compare against and pass `docs.count() - offset`.\nF2: FIX \u2014 Confirmed: a successful bulk read leaves `docID()` at `firstDoc`, so `canReuse` can accept a later overlapping page and move `jumpDISI` or the value block backwards, risking a query error, assertion or wrong values. It needs reordered, overlapping pages after a bulk-eligible read on a sparse `nullsFiltered` field; advance `disi` to `lastDoc` on success only.\nF3: SKIP \u2014 Missing test coverage has no behavior effect by itself; the concrete defects it would exercise are covered by F1 and F2."
+}

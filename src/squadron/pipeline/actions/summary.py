@@ -4,16 +4,38 @@ from __future__ import annotations
 
 import logging
 import time
+from typing import cast
 
 from squadron.core.models import Effort
 from squadron.pipeline.actions import ActionType, register_action
-from squadron.pipeline.actions.tool_support import resolve_allowed_tools
-from squadron.pipeline.emit import EmitDestination, EmitKind, get_emit, parse_emit_list
-from squadron.pipeline.failure_kind import usage_limit_stamp
+from squadron.pipeline.actions.tool_support import (
+    DispatchRoute,
+    resolve_allowed_tools,
+    tool_isolation_failure,
+)
+from squadron.pipeline.emit import (
+    EmitDestination,
+    EmitKind,
+    clipboard_enabled,
+    get_emit,
+    parse_emit_list,
+    resolve_optional_clipboard,
+)
+from squadron.pipeline.failure_kind import cost_cap_stamp, usage_limit_stamp
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
 from squadron.pipeline.resolver import ResolvedModel
+from squadron.pipeline.summary_artifacts import (
+    SummarySources,
+    summary_sources,
+    with_artifact_section,
+)
 from squadron.pipeline.summary_oneshot import capture_summary_via_profile_with_telemetry
-from squadron.pipeline.usage_capture import read_effort_sent, require_capture, stamp
+from squadron.pipeline.usage_capture import (
+    read_effort_sent,
+    require_capture,
+    stamp,
+    stamp_effort_sent,
+)
 from squadron.providers.errors import ProviderError
 from squadron.providers.profiles import is_sdk_profile
 
@@ -105,8 +127,12 @@ class SummaryAction:
         )
 
         emit_raw = context.params.get("emit")
+        if isinstance(emit_raw, list):
+            entries = cast(list[object], emit_raw)
+            emit_raw = resolve_optional_clipboard(entries, clipboard_enabled(context.cwd))
         try:
-            emit_destinations = parse_emit_list(emit_raw)
+            # Only `clipboard-optional` with the key off leaves nothing: emit nowhere.
+            emit_destinations = parse_emit_list(emit_raw) if emit_raw != [] else []
         except ValueError as exc:
             return ActionResult(
                 success=False,
@@ -183,6 +209,29 @@ class SummaryAction:
             action_type=self.action_type,
             outputs={"summary": summary, "restored": True},
         )
+
+
+def _effort_sent(
+    profile: str | None, session_effort: Effort | None, usage_metadata: dict[str, object]
+) -> Effort | None:
+    """The effort the capture call sent: the session's on the SDK path, else the one-shot's."""
+    return session_effort if is_sdk_profile(profile) else read_effort_sent(usage_metadata)
+
+
+def _log_sources(
+    context: ActionContext, *, is_sdk: bool, declared: list[str] | None, allows_tools: bool
+) -> SummarySources:
+    """Resolve the files this summary reads and log them, so the inputs are visible (#282)."""
+    sources = summary_sources(
+        context, is_sdk=is_sdk, declared_tools=declared, model_allows_tools=allows_tools
+    )
+    _logger.info(
+        "summary step '%s' is pointed at %d file(s): %s",
+        context.step_name,
+        len(sources.paths),
+        ", ".join(sources.paths) or "none",
+    )
+    return sources
 
 
 async def _execute_summary(
@@ -262,19 +311,40 @@ async def _execute_summary(
             error="rotate emit requires an SDK session",
         )
 
+    # `allowed_tools: []` asks for a tool-less summary. An SDK summary runs in the shared
+    # session, whose tools are fixed; a provider that brings its own tools cannot drop
+    # them. Refuse both before any model call (#306).
+    if (
+        resolve_allowed_tools(context, action_type) == []
+        and profile is not None
+        and model_id is not None
+        and (
+            refusal := tool_isolation_failure(
+                action_type=action_type,
+                step_name=context.step_name,
+                model=model_id,
+                profile_name=profile,
+                route=DispatchRoute.SESSION if is_sdk_profile(profile) else DispatchRoute.AGENT,
+            )
+        )
+    ):
+        return refusal
+
     # Empty unless a non-SDK run was given tools; splatted into metadata below.
     tool_telemetry: dict[str, object] = {}
     # Slice 175: what the capture call spent, stamped on every result below.
     usage_metadata: dict[str, object] = {}
     usage_metadata_out: dict[str, object] = {}
     started = time.monotonic()
+    session_effort: Effort | None = None  # set on the SDK path, before the call can fail
     try:
         if is_sdk_profile(profile):
             assert context.sdk_session is not None  # narrowed above
             restore_model = context.sdk_session.current_model
-            session_effort = capture.effort_for_session(resolved)
+            session_effort = capture.effort_for_session(resolved, context.sdk_session.effort)
+            sources = _log_sources(context, is_sdk=True, declared=None, allows_tools=True)
             reply = await context.sdk_session.capture_summary(
-                instructions=instructions,
+                instructions=with_artifact_section(instructions, sources.paths),
                 summary_model=model_id,
                 restore_model=restore_model,
             )
@@ -293,15 +363,22 @@ async def _execute_summary(
             assert profile is not None  # narrowed by is_sdk_profile False
             from squadron.pipeline.summary_context import assemble_dispatch_context
 
+            sources = _log_sources(
+                context,
+                is_sdk=False,
+                declared=resolve_allowed_tools(context, action_type),
+                allows_tools=model_allows_tools,
+            )
+            read_instructions = with_artifact_section(instructions, sources.paths)
             context_block = assemble_dispatch_context(context.prior_outputs)
             augmented_instructions = (
-                f"{context_block}\n\n{instructions}" if context_block else instructions
+                f"{context_block}\n\n{read_instructions}" if context_block else read_instructions
             )
             summary, tool_telemetry = await capture_summary_via_profile_with_telemetry(
                 instructions=augmented_instructions,
                 model_id=model_id,
                 profile=profile,
-                allowed_tools=resolve_allowed_tools(context, action_type),
+                allowed_tools=sources.tools,
                 model_allows_tools=model_allows_tools,
                 cwd=context.cwd,
                 effort=effort,
@@ -322,6 +399,9 @@ async def _execute_summary(
         # A named provider failure (issue 200): one ERROR line, no traceback.
         _logger.error("summary action: failed to capture summary: %s", exc)
         usage_metadata_out.update(usage_limit_stamp(exc))
+        usage_metadata_out.update(cost_cap_stamp(exc))
+        effort_sent = _effort_sent(profile, session_effort, usage_metadata)
+        stamp_effort_sent(usage_metadata_out, effort_sent)
         if exc.telemetry is not None:
             stamp(
                 usage_metadata_out,
@@ -330,7 +410,7 @@ async def _execute_summary(
                     exc.telemetry,
                     started=started,
                     model=model_id,
-                    effort_sent=read_effort_sent(usage_metadata),
+                    effort_sent=effort_sent,
                 ),
             )
         return ActionResult(
@@ -353,6 +433,8 @@ async def _execute_summary(
             outputs={},
             error=str(exc),
         )
+
+    stamp_effort_sent(usage_metadata_out, _effort_sent(profile, session_effort, usage_metadata))
 
     from squadron.pipeline.emit import EmitResult
 

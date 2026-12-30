@@ -1,0 +1,498 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Classifier locks in a false greenfield, and the amendment removes the only way out",
+      "description": "Line 133 says \"a false greenfield wastes a conversation, while a false brownfield writes wrong artifacts\" and that \"the override is the safety valve.\" Both halves are wrong for this design. Once the greenfield conversation writes any slice plan or architecture doc, which is its job, the repo is \"already planned\" (line 76) and adoption never runs again. The only stored value is the opt-out (line 78), and opt-out means greenfield, not brownfield. The current code has a forced-brownfield path: `adoption.state: in_progress`, \"or by hand to force it\" (`packages/core/src/config/ConfigKeys.ts:112-120`). The amended stored set has no such value, so the override disappears without a replacement. The cost is not \"one wasted conversation.\" A ten-year-old 1,500-line library is greenfield under the 2,000-line rule (`packages/core/src/adoption/adoptionOutcome.ts:10`). It gets a conversation that never reads the code, then a slice plan that \"pretends nothing has been built,\" which is the failure the Overview describes. The design needs an opt-in override, or a rule that lets an already-planned repo with no retroactive entries re-enter adoption, plus a cost analysis that counts both error directions.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:75-79",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The retroactive marker is a live review-gate bypass, and the \"cannot bypass\" claim depends on process",
+      "description": "Line 100 says the marker is \"set only by the adoption flow\" and \"can't be used to bypass the gate,\" because \"real new work always produces those files.\" Nothing enforces either. The marker is a backticked `retroactive` token that the parser reads from any plan line (`packages/core/src/introspection/parsers/slicePlanParser.ts:18-23`). The checker's rules only test that a retroactive entry has no design or task file, is checked, and precedes new work (`packages/core/src/introspection/retroactiveRules.ts:77-120`). A new, unreviewed slice that carries the marker, is checked, and has no design file passes all three. The gate then skips it (`packages/core/src/introspection/reviewGate.ts:376-378`), and it counts as complete for every \"done\" check. The code comment (\"this closes the gate loophole: new work always produces them\") states the assumption and does not enforce it. Line 60 confirms that the missing-artifact rule tolerates entries with no design. This matters only when `workflow.review_enabled` is on, but this is shipped code, not future work. The marker needs a binding to adoption output, such as a baseline record the checker verifies, or the document should state that the review gate does not rely on the marker.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:100",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Interim behavior for brownfield repos is unspecified, and the likely default repeats the failure the initiative exists to fix",
+      "description": "`sq onboard` is not built, and the doc gives no date for it (line 25). Line 69 says `/cf:onboard`, its Codex variant and `agent_onboard` have \"no brownfield path,\" yet they keep \"the concept conversation for greenfield.\" Line 81 says `cf init` prints one line. Line 104 gives `cf next` one line. Nothing says what the entry points do when detection returns brownfield. The most likely reading is that they run the greenfield conversation, which \"never look[s] at the code\" (line 18). No slice in 268\u2013272 owns that behavior. The value of the initiative therefore depends on an unscheduled squadron feature, and the interim is unstated. Each entry point needs a stated brownfield behavior, either refuse with the one line or run setup and skip the concept step, and a named slice that implements it.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:67-69",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A partial or failed adoption latches, and the design has no re-run semantics",
+      "description": "Line 76 says \"an adopted project lands here, so no completion state is needed.\" But step 5 writes the architecture doc before the slice plan (line 91). A crash, a PM rejection or a failed write after the architecture doc leaves a repo that detection calls \"already planned.\" It is never adopted again, and `cf next` sees no retroactive entries. The current code avoids this. A plan counts as existing-state only if it has a retroactive entry (`packages/core/src/adoption/adoptionCompletion.ts:13-17`). The amendment drops that safeguard and does not mention it. The document also never says what happens when the graph build fails (step 3), when the PM rejects the concept (step 5), when the agent aborts, or when `sq onboard` is re-run after a partial run. If squadron's comprehension doc lands in `project-documents/user/architecture/`, which the already-planned check scans (`packages/core/src/detection/planningArtifacts.ts:10`), step 3 alone flips a re-run to \"already planned.\" The design needs a completion definition the classifier checks, plus a failure table.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:76",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Opt-out has no defined storage, precedence over planned projects or reversal",
+      "description": "Three gaps. (1) Storage: line 78 says \"the only stored value is the opt-out,\" but the document never says where it lives, who writes it or which command sets it. The code stores it as `adoption.state: declined` in project config (`ConfigKeys.ts:112-120`), and the document does not say whether that key survives. (2) Precedence: opt-out is checked first and \"is greenfield\" (line 75). A project with a full CF plan that opts out therefore goes to the greenfield conversation on re-run. Opt-out should not override \"already planned.\" (3) Reversal: \"Additive and reversible\" (line 52) names no undo. Once adoption has written the architecture, the derived slice plan and managed blocks, the document gives no way back, and opt-out does not undo them. The \"only stored value\" claim also conflicts with the reconciliation resolution store (line 108) and the retroactive marker (line 100).",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:75-78",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Detection's decision inputs are unspecified, and the one implemented signal cannot meet the document's own requirement",
+      "description": "Line 73 lists six fact families. Line 77 says brownfield or greenfield is \"decided from the code signals\" but never names them. Line 133 defers \"signals and thresholds\" to slice design, which leaves the most load-bearing decision in the initiative open. The rule the code implements is a single test: at least 2,000 non-blank source lines (`adoptionOutcome.ts:10`). History, docs, ADRs and CI are reported, not decided on. That rule cannot meet line 133's requirement not to misfire on \"a framework starter, a README and a license,\" since a generated or vendored starter can exceed 2,000 lines. Also unspecified: how history is scoped for a monorepo subfolder, which line 79 requires. Git history is repo-wide, and `git log` needs a path filter. And how a shallow clone is handled: the code reports `history.shallow` (`packages/core/src/adoption/adoptionFacts.ts:148`) but nothing decides on it. The document should state the decision rule, what counts as source (lockfiles, vendored and generated code), and which signals decide.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:73-77",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Registration writes before detection, and the already-planned set is undefined",
+      "description": "Step 1 registers the project with `cf init`, and step 2 runs detection. `cf init` writes `.gitignore` and config (`packages/cli/src/commands/init.ts:66-81`). Line 58 says it appends guide rules and managed blocks to CLAUDE.md and AGENTS.md. Rule-file presence is one of the detection facts (line 73), so detection after init reads init's own output. If init creates any planning file (the document does not say), every repo is \"already planned\" at step 2. The document also does not define the artifact set. Line 76 names \"an initiative plan, an architecture doc or a slice plan,\" but not which files, which directories or which index patterns. The order (detect before any write) and the artifact list both need to be fixed.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:87-88",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Concept and baseline have more than one writer, and \"onboard\" both opens and does not open the conversation",
+      "description": "Line 125 says the concept is written by \"squadron 363, or the guide's adoption prompt,\" with \"exactly one writer per run,\" but no rule picks between them. Step 5 (line 91) has the agent draft the concept, which conflicts with a squadron-written concept on the squadron path. Line 69 says onboarding keeps \"the concept conversation for greenfield,\" while line 137 says the concept-prompt opener must open the conversation \"since onboard no longer does.\" Both cannot be true. The baseline has the same problem. Row (c) gives architecture to CF as \"one writer\" (line 120), but row 400 gives squadron an \"Adoption baseline\" that \"CF doesn't consume\" (line 127). That is a second baseline artifact with no defined purpose. The document needs one rule that selects the concept writer, one owner for opening the conversation, and either a defined output for squadron 400 or its removal.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:125",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The document says cf \"never parses squadron output,\" then reads squadron's provenance block and finds its file by pattern",
+      "description": "Line 50 says cf \"never ... parses squadron output.\" Its only contact is the comprehension doc, \"found by filename and docType.\" Line 119 then has cf read \"squadron 361's provenance block\" during the handoff. Reading a squadron-authored provenance block is parsing squadron output. Locating the file by `{n}-analysis.codebase-comprehension.md` (line 136) hard-codes a squadron naming convention, which is also a contract. The document says nothing about several matches (re-runs, different `n`), or about stale comprehension docs. `sq onboard` refreshes the graph in step 3, so staleness is mostly a re-run risk, but the rule should say which matching file wins. The fix is to name the contract (docType value and provenance fields, versioned) and either drop \"never parses\" or qualify it.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:50",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Status and slice numbering disagree across the document",
+      "description": "Line 143 says \"The list below is the original plan, all shipped (260\u2013267).\" That list includes \"Conventions reconciliation (later)\" and \"Docs and ADR mapping (later)\" (lines 152\u2013153). The Overview (line 20) and Envisioned State (lines 106\u2013110) describe both as future. The document does not say whether slices 266\u2013267 shipped. \"Current State\" describes pre-initiative behavior as current. Line 61 says CI keys on `.github/workflows/ci.yml`, but `recognizeCi` already exists (`packages/core/src/detection/ciDetection.ts:73`). The arch index (260) and slice 260 (line 69, \"onboarding consolidation\") share a number, and the frontmatter lists no related slices (`relatedSlices: []`, line 10). Each slice needs a status (shipped, rework, parked), and Current State should be dated to a commit.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:143",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Superseded contracts stay in the body, so the document specifies two versions of each",
+      "description": "Lines 135\u2013137 each give a superseded contract and then the original text \"for history.\" Line 135 still specifies the `probe_version` 1 shape and its exit-code semantics, for a probe that the same paragraph says cf no longer reads. Line 136 still specifies the \"Adoption Facts\" section and profile selection. Line 137 still says `cf build` \"fails\" when it selects the profile, which the amendment removes. An implementer cannot tell which contract is live. Move the history to a changelog or ADR and keep one contract per interface.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:135-137",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The derived architecture passes through the preSlicePlan review gate, and the document does not say how it passes",
+      "description": "Line 98 calls the derived architecture \"an ordinary architecture document,\" and \"downstream phases consume it like any other.\" The architecture gate runs at `preSlicePlan` on the architecture index. The retroactive skip does not apply there (`packages/core/src/introspection/reviewGate.ts:310-312`, `:376`). With gating on, a derived architecture has no review artifact and resolves to `pending-review` (`reviewGate.ts:292`). Lines 51 and 100 rule out the exemption route. The document does not say whether a derived architecture is grandfathered. With `workflow.review_enabled` on (default off, `ConfigKeys.ts:84-87`), the baseline blocks at its own gate, and `cf next` points at an architecture review rather than the first new slice. The document must either route the derived architecture through an arch review and show that in the flow, or specify its gate behavior.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:98",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Numbering is deferred, but the first new-work index depends on it and on a frozen dependency",
+      "description": "Line 99 fixes only the relative order of retroactive entries, and line 134 defers the absolute scheme to slice design. The checker already enforces the relative rule as an error (`packages/core/src/introspection/retroactiveRules.ts:113-119`). The document does not say whether index gaps are allowed. If they are not, the first new slice's index is unknown until the retroactive count is known. That count depends on granularity (line 134), which depends on squadron 364's `layers[]` (line 121), which is frozen until the handoff contract settles (line 126). Squadron's candidates are also \"indexed after retroactive entries\" (line 126), so the squadron side waits on the same count. The document should say whether gaps or reserved ranges are allowed, and whether granularity can be set without `layers[]`.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:134",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The cross-repo dependencies form a wait chain with no written sequence",
+      "description": "Cf's retroactive granularity (row d) needs squadron 364's `layers[]` (line 121). Squadron 364 is \"frozen until the handoff contract settles\" (line 126). The handoff contract is the report and prompt delivery of slice 271 (line 135), which the rework schedules after 268\u2013270 and which `sq onboard` must consume. Squadron 364 in turn relies on cf's retroactive order (line 99). Cf and squadron each wait on the other. Line 121 also says squadron's pipeline gates read slice status and treat retroactive entries as complete. That is a second cross-repo contract, and it is not in Dependencies (lines 155\u2013160). The document needs a sequencing note that says which artifact is produced first, the 271 contract or the 364 `layers[]` format, and it should add the gate contract to Dependencies.",
+      "file_ref": null,
+      "category": "dependencies",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:121-126",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The guide prompt still branches on the probe, and no guide change for that is tracked",
+      "description": "Line 136 says the prompt's \"raw-probe branching goes away.\" Line 159 says v0.22.1 added the concept step from the probe's `surfaces.<s>.concept` and v0.22.2 fixed the squadron-path gate. So the shipped prompt reads probe data that cf will no longer pass. The pending list in line 159 names only the retroactive-marker rule and the docs-map naming entry. Removing the probe branch is a guide change that slice 271 depends on, and it is not tracked. The v0.22.2 minimum (line 159) is also not enforced by any mechanism. Line 137 says cf fails if the profile is missing, but cf no longer selects the profile. Add the probe-branch removal to the pending guide work, and state how cf checks the guide version.",
+      "file_ref": null,
+      "category": "dependencies",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:159",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Scope is larger than the stated goal, and the document does not name what to cut",
+      "description": "The stated goal (line 40) is that after adoption, `cf next` points at the first new slice. Line 145 says the last two slices \"aren't needed for the core goal.\" The document still carries 15 slices, a reconciliation resolution store, a docs-mapping pass, a detection report exposed as both CLI and MCP (line 81), a `cf init` one-liner, a `cf next` one-liner, and a marker with three checker rules plus a gate amendment. Cut or defer:\n- Conventions reconciliation and docs/ADR mapping. These need their own architecture. Reconciliation is tied to open issue #123 (line 152) and split across core and CLI (line 138).\n- Either the CLI command or the MCP tool, whichever squadron calls (line 81). Each surface needs its own contract tests.\n- The `cf init` one-liner (line 81) until adoption exists.\n\nThe squadron-only gate (line 129) also makes the heaviest path mandatory: an approved plugin, a paid graph build with a PM ask on every brownfield repo (line 89), and the comprehension doc. The prompt already works \"from the repo alone\" when the comprehension doc is absent (line 136). The PM made the squadron-only decision, so the document should record its cost, not reopen it.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:141-153",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Reconciliation and docs mapping are underspecified where they are hardest",
+      "description": "\"Rule file identity\" (line 108) is undefined. A path breaks on rename. A content hash re-raises every conflict on each edit. Line 138 also says #123, which changes the composite rule files, is to be coexisted with. Line 138 splits the work between core, which enumerates rule sources and applies resolutions, and the CLI, which passes manifest paths and checks guide-rule delivery. So `setup-ide` behavior depends on two layers agreeing. Docs mapping (line 109) has no mechanism beyond \"links existing material in place,\" no rule for classifying an ADR and no link validation. Line 139 says \"Introspection has to tolerate that\" without naming the component that does it. These are the hard parts, and each gets one sentence.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:108-109",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Migration: state written by the 261\u2013264 build is orphaned by the enum collapse",
+      "description": "Line 24 says the first build \"wrote adoption state as a side effect\" and later recorded completion. The code persists `adoption.state` into project config with values `in_progress`, `complete` and `declined` (`ConfigKeys.ts:112-120`; `packages/core/src/adoption/adoptionCompletion.ts:23-25`). Slice 269 collapses that state (line 143), and line 28 says only an opt-out is stored. Any project where the 261\u2013264 build ran has `in_progress` or `complete` in its config, which may be committed. The document does not say what those values become: rejected on load, silently mapped, or left alone. It also does not say whether the 261\u2013264 retroactive plans survive. Under the amended design, line 76 would classify them as \"already planned.\" Each stored value needs a migration rule, and the existing retroactive plans need a stated fate.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:24-28",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Detection runs on every call, and its cost is not measured",
+      "description": "The outcome is \"derived from the files every time\" (line 78), so `cf init`, `cf next` and the MCP report all re-run it. Source counting stops at the threshold, but the history count has no bound, and `git log` on a large repo or a monorepo subfolder can be slow. Existing code calls git synchronously (`packages/cli/src/commands/init.ts:44`, `execFileSync`). If the MCP tool follows that pattern, it blocks the server while it counts. Measure on a large repo, and make the history count asynchronous and capped.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:78-81",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Cross-repo status is dated 20261025 and cannot be checked from this repo",
+      "description": "Squadron's status (362 and 363 complete, 364 partly built, 366 not built, probe not built, 400 and 440 in progress) and the guide versions (v0.22.0\u2013v0.22.2) are dated 20261025 and cannot be verified here. The document is almost two months old as of 2026-12-23 and is still `status: in_progress`. Re-verify these before slice design relies on them.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Classifier locks in a false greenfield, and the amendment removes the only way out",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:75-79",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The retroactive marker is a live review-gate bypass, and the \"cannot bypass\" claim depends on process",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:100",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Interim behavior for brownfield repos is unspecified, and the likely default repeats the failure the initiative exists to fix",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:67-69",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "A partial or failed adoption latches, and the design has no re-run semantics",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:76",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Opt-out has no defined storage, precedence over planned projects or reversal",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:75-78",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Detection's decision inputs are unspecified, and the one implemented signal cannot meet the document's own requirement",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:73-77",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Registration writes before detection, and the already-planned set is undefined",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:87-88",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Concept and baseline have more than one writer, and \"onboard\" both opens and does not open the conversation",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:125",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The document says cf \"never parses squadron output,\" then reads squadron's provenance block and finds its file by pattern",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:50",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Status and slice numbering disagree across the document",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:143",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Superseded contracts stay in the body, so the document specifies two versions of each",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:135-137",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The derived architecture passes through the preSlicePlan review gate, and the document does not say how it passes",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:98",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Numbering is deferred, but the first new-work index depends on it and on a frozen dependency",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:134",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "concern",
+      "category": "dependencies",
+      "raw_category": null,
+      "summary": "The cross-repo dependencies form a wait chain with no written sequence",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:121-126",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "concern",
+      "category": "dependencies",
+      "raw_category": null,
+      "summary": "The guide prompt still branches on the probe, and no guide change for that is tracked",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:159",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "concern",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "Scope is larger than the stated goal, and the document does not name what to cut",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:141-153",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "concern",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "Reconciliation and docs mapping are underspecified where they are hardest",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:108-109",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Migration: state written by the 261\u2013264 build is orphaned by the enum collapse",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:24-28",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F019",
+      "severity": "note",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Detection runs on every call, and its cost is not measured",
+      "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:78-81",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F020",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Cross-repo status is dated 20261025 and cannot be checked from this repo",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "arch",
+  "input_files": {
+    "input": "project-documents/user/architecture/260-arch.brownfield-adoption.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/context-forge-260-arch"
+  },
+  "timestamp": "2026-12-23T00:33:46.535574",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 18,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/architecture/260-arch.brownfield-adoption.md",
+      "chars": 25593,
+      "sha256": "bf853913212f41db7b03d0137a11acd8453ab176a997fc673ce701e21f9c10b3",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "packages/core/src/introspection/retroactiveRules.ts",
+    "packages/core/src/adoption/adoptionCompletion.ts",
+    "packages/core/src/adoption/adoptionOutcome.ts",
+    "packages/cli/src/commands/init.ts",
+    "packages/core/src/introspection/reviewGate.ts",
+    "packages/core/src/config/ConfigKeys.ts"
+  ],
+  "searches": [
+    "grep detectFirstRunContext|recognizeCi|review_enabled|agentOnboardTool|retroactive in .",
+    "list_files packages/cli/commands/cf/onboard.md in .",
+    "grep recognizeCi|export function|retroactive|adoption in packages/core/src/detection/ciDetection.ts",
+    "grep retroactive in packages/core/src/introspection/reviewGate.ts",
+    "grep opt.?out|optOut|adoption in packages/core/src/config/ConfigKeys.ts",
+    "grep retroactive|indexSource in packages/core/src/introspection/parsers/slicePlanParser.ts",
+    "grep export (async )?function|export const|statesFrom|state in packages/core/src/detection/index.ts",
+    "list_files packages/core/src/detection/*.ts in .",
+    "grep shallow|squash|threshold|MAX_|source.?volume in packages/core/src",
+    "grep planningArtifacts|architecture|initiative|slice in packages/core/src/detection/planningArtifacts.ts",
+    "grep mkdir|writeFile|slices\\.|initiative|architecture|CLAUDE\\.md|managed in packages/cli/src/commands/init.ts",
+    "grep preSlicePlan|review_enabled in packages/core/src"
+  ],
+  "sections_in_document": 16,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 20,
+    "in_fences": 0,
+    "in_section": 20,
+    "surviving": 20
+  },
+  "effort": "xhigh",
+  "profile": "sdk",
+  "turns": 19,
+  "prompt_tokens": 560591,
+  "cached_tokens": 493406,
+  "cache_write_tokens": 67165,
+  "completion_tokens": 77593,
+  "reasoning_tokens": null,
+  "duration_seconds": 322.60911662504077,
+  "cost_usd": 0.05825626,
+  "cost_basis": "provider"
+}

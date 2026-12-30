@@ -3,8 +3,8 @@ description: Design and review every undesigned slice in a plan; flag failures, 
 
 params:
   plan: required
-  model: opus
-  review-model: glm-flash
+  model: opus-high
+  review-model: haiku-xhigh
   max-revisions: "2"
   pass-threshold: review.pass
   accept-threshold: review.concerns_or_better
@@ -33,6 +33,7 @@ steps:
             accept_if: "{accept-threshold}"
             skip_if_met: true
             commit_each_iteration: true
+            resolve: { model: "{model}" }
             steps:
               - dispatch: { name: revise, model: "{model}", feedback: review }
               - review: { template: slice, model: "{review-model}", slice: "{slice.index}" }

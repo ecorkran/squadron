@@ -1,0 +1,50 @@
+{
+ "case": "cal.com-ca7232",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "One SendGrid error or network failure in the cron's single `try` skips every later cancellation and the deletes for rows already cancelled. A row that keeps failing blocks the others, so emails for cancelled bookings get sent; give each row its own `try`/`catch` and await its delete (deferring the cancel to the cron looks intentional)."
+  ],
+  "1": [
+   "FIX",
+   "Cancel, reschedule and workflow edits now return without awaiting the helpers that are the only record of the cancellation (`cancelled: true`, or the provider cancel). If a serverless function is frozen after the response, the write is lost and reminders for cancelled bookings still send."
+  ],
+  "2": [
+   "MENTION",
+   "The `catch` is effectively unreachable because the helpers are async and swallow their own errors. It changes no behavior beyond what F2 covers."
+  ],
+  "3": [
+   "MENTION",
+   "The inconsistent meaning of \"delete\" and the undocumented `immediateDelete` flag are true but are naming and design points; the concrete leftover-row effect is covered by F6."
+  ],
+  "4": [
+   "MENTION",
+   "The type-only identifiers were moved into value imports against the lint rule, which is lint and style only with no runtime effect."
+  ],
+  "5": [
+   "FIX",
+   "On a public-flow reschedule, the old booking's email row survives with `scheduled: true` (workflow and step deletes cascade it away). Editing that workflow step before the send date marks it `cancelled`, so the cron re-cancels an already-cancelled batch, and a SendGrid rejection there aborts the current cancel loop; delete the row after the immediate cancel."
+  ],
+  "6": [
+   "DROP",
+   "The sender ID UI still renders in its own block, gated on `isSenderIdNeeded`, at `WorkflowStepContainer.tsx:463-464`."
+  ],
+  "7": [
+   "DROP",
+   "The disabled-event-types query already filters `booking.userId: ctx.user.id` (`workflows.tsx:353-356`), and the other paths are reached only after a workflow ownership check."
+  ]
+ },
+ "cost_usd": 0.1788935,
+ "raw_output": "F1: FIX \u2014 One SendGrid error or network failure in the cron's single `try` skips every later cancellation and the deletes for rows already cancelled. A row that keeps failing blocks the others, so emails for cancelled bookings get sent; give each row its own `try`/`catch` and await its delete (deferring the cancel to the cron looks intentional).\nF2: FIX \u2014 Cancel, reschedule and workflow edits now return without awaiting the helpers that are the only record of the cancellation (`cancelled: true`, or the provider cancel). If a serverless function is frozen after the response, the write is lost and reminders for cancelled bookings still send.\nF3: MENTION \u2014 The `catch` is effectively unreachable because the helpers are async and swallow their own errors. It changes no behavior beyond what F2 covers.\nF4: MENTION \u2014 The inconsistent meaning of \"delete\" and the undocumented `immediateDelete` flag are true but are naming and design points; the concrete leftover-row effect is covered by F6.\nF5: MENTION \u2014 The type-only identifiers were moved into value imports against the lint rule, which is lint and style only with no runtime effect.\nF6: FIX \u2014 On a public-flow reschedule, the old booking's email row survives with `scheduled: true` (workflow and step deletes cascade it away). Editing that workflow step before the send date marks it `cancelled`, so the cron re-cancels an already-cancelled batch, and a SendGrid rejection there aborts the current cancel loop; delete the row after the immediate cancel.\nF7: DROP \u2014 The sender ID UI still renders in its own block, gated on `isSenderIdNeeded`, at `WorkflowStepContainer.tsx:463-464`.\nF8: DROP \u2014 The disabled-event-types query already filters `booking.userId: ctx.user.id` (`workflows.tsx:353-356`), and the other paths are reached only after a workflow ownership check."
+}

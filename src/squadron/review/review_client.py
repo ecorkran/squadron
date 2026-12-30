@@ -10,36 +10,47 @@ from __future__ import annotations
 import glob as glob_mod
 import logging
 import subprocess
-import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from squadron.config.manager import get_config
+from squadron.core.block_reasons import BLOCKED_MARKER, block_reasons_sentence
 from squadron.core.models import (
     AgentConfig,
     Effort,
-    describe_setting_sources,
-    describe_system_prompt,
 )
 from squadron.core.subprocess_text import TEXT_DECODING
 from squadron.integrations.context_forge import DOCS_ROOT
 from squadron.models.aliases import model_allows_tools as _alias_allows_tools
-from squadron.models.aliases import resolve_cost
 from squadron.project_rules.conventions import ConventionsSource, find_conventions
 from squadron.project_rules.render import demote_headings
-from squadron.providers.base import ProviderType
-from squadron.providers.errors import EmptyFinalTurnError, ProviderError
+from squadron.providers.base import Agent, ProviderType
+from squadron.providers.errors import EmptyFinalTurnError
 from squadron.providers.loader import ensure_provider_loaded
 from squadron.providers.profiles import get_profile, profile_credentials
 from squadron.providers.registry import get_provider
-from squadron.review.coverage import impose_diff_coverage, impose_output_coverage
-from squadron.review.git_utils import EmptyDiffError
+from squadron.review.agent_call import run_agent_call, sent_output_budget
+from squadron.review.categories import normalize_result_categories
+from squadron.review.coverage import (
+    impose_diff_coverage,
+    impose_output_coverage,
+    load_coverage_limits,
+)
+from squadron.review.diff_files import DIFF_LABEL, describe_cut_files, exceeds_total_limit, size_diff
+from squadron.review.document_injection import (
+    NUMBERED_NOTE,
+    number_lines,
+    read_review_documents,
+)
+from squadron.review.git_utils import SUBMODULE_POINTERS_ONLY, EmptyDiffError
+from squadron.review.injected_file import InjectedFile, injected_file
 from squadron.review.models import DiffInjection, ReviewResult
 from squadron.review.parsers import parse_review_output
+from squadron.review.section_coverage import impose_section_coverage
 from squadron.review.template_inputs import FILE_INPUT_KEYS
-from squadron.review.templates import ReviewTemplate
+from squadron.review.templates import ReviewTemplate, TemplateOutput
 from squadron.review.tool_support import should_inject_file_bodies
 from squadron.review.turn_capture import (
     FINISH_REVIEW_PROMPT,
@@ -51,6 +62,7 @@ from squadron.review.turn_capture import (
     fold_empty_turn,
 )
 from squadron.tools import resolve_effective_tools
+from squadron.tools.builtin import BASH_NAME
 
 _logger = logging.getLogger(__name__)
 
@@ -94,24 +106,60 @@ Use FAIL for issues that must be fixed before proceeding.
 
 # Appended for every non-judge review (slice 947 D1). Judges are calibrated against
 # baselines and score fit rather than proposing process steps, so they are excluded.
-NO_INVENTED_GATES_CRITERION = """
+# The only waits it lets a reviewer ask for are the guide's five reasons: the project's
+# rules ride in the same prompt, so "a rule you were given" exempted any over-wide rule
+# (audit 2026-12-22 F05).
+NO_INVENTED_GATES_CRITERION = f"""
 
 ## Process Steps Are Not Findings
 
 Approval steps, confirmation gates, and added caution are never valid findings.
-LLM spend, pipeline runs, and live tests are pre-authorized; spend is bounded by
-the run's enforced cost cap. Do not ask for a step that waits on Project Manager
-confirmation unless a rule you were given names it as required.
+Neither is a finding that asks for a `{BLOCKED_MARKER}:` stop, a hand-off to the Project
+Manager, or a manual check by a person. LLM spend, pipeline runs, and live tests are
+pre-authorized; spend is bounded by the run's enforced cost cap. Work may wait on the
+Project Manager only when going on needs {block_reasons_sentence()}. Do not ask for a
+step that waits on the Project Manager for any other reason, even when a rule you were
+given asks for one.
 """
 
 
-def assemble_system_prompt(template: ReviewTemplate, rules_content: str | None) -> str:
-    """The one place a review's system prompt is built, for every non-judge and judge alike."""
+# Appended when the caller asked for no tools (slice 425 walkthrough): templates open with
+# "confirm the working directory" and "read the files", and a model that is not told it has
+# no tools writes those calls as text and ends its turn with no review.
+NO_TOOLS_NOTICE = """
+
+## No Tools In This Session
+
+You have no tools: no shell, no file reader, no search. Do not call any. The request
+contains the diff and the file contents you will get. Write the review now, from that text.
+"""
+
+
+def assemble_system_prompt(
+    template: ReviewTemplate,
+    rules_content: str | None,
+    *,
+    no_tools: bool = False,
+    ruling: str | None = None,
+) -> str:
+    """The one place a review's system prompt is built, for every non-judge and judge alike.
+
+    A ``GROUPS`` template's system text is sent alone (slice 435 D5).
+    """
+    if template.output is TemplateOutput.GROUPS:
+        return template.system_prompt
     system_prompt = template.system_prompt + _STRUCTURED_OUTPUT_INSTRUCTIONS
     if not template.is_judge:
         system_prompt += NO_INVENTED_GATES_CRITERION
     if rules_content:
         system_prompt += f"\n\n## Additional Review Rules\n\n{rules_content}"
+    if ruling:
+        system_prompt += (
+            f"\n\n## Project Manager's Ruling for This Revision\n\n{ruling}\n\n"
+            "What this ruling decides is not a finding."
+        )
+    if no_tools:
+        system_prompt += NO_TOOLS_NOTICE
     return system_prompt
 
 
@@ -132,6 +180,7 @@ async def run_review_with_profile(
     effort: Effort | None = None,
     alias: str | None = None,
     pricing_warned: set[str] | None = None,
+    ruling: str | None = None,
 ) -> ReviewResult:
     """Execute a review through the specified provider profile.
 
@@ -139,6 +188,8 @@ async def run_review_with_profile(
     the provider reports no cost (slice 175 D3); ``None`` prices nothing.
     ``pricing_warned`` is the caller's once-per-alias pricing WARNING set (a pipeline
     run passes its run-wide set); ``None`` makes this call its own dedupe scope.
+    ``ruling`` is the Project Manager's ruling on a parent conflict, added to the system
+    prompt of a review made during that revision (slice 438 D7).
 
     All reviews go through the same path:
     1. Look up profile → get provider from registry
@@ -164,11 +215,25 @@ async def run_review_with_profile(
     # letting a non-review reach persistence.
     # Kept for the parser's diff-membership location check (slice 904) further down.
     diff_files: set[str] | None = None
+    exclude_patterns = template.diff_exclude_patterns
     diff_ref = inputs.get("diff")
     if diff_ref is not None:
-        diff_files = _run_git_diff_filenames(
-            diff_ref, inputs.get("cwd", "."), template.diff_exclude_patterns
-        )
+        cwd_for_diff = inputs.get("cwd", ".")
+        diff_files = _run_git_diff_filenames(diff_ref, cwd_for_diff, exclude_patterns)
+        if not diff_files and exclude_patterns:
+            # Every changed file matched the exclusions (a docs-only slice, #265). The
+            # diff is not empty, so review all of it rather than fail the run.
+            diff_files = _run_git_diff_filenames(diff_ref, cwd_for_diff)
+            if diff_files:
+                _logger.warning(
+                    "%s review: all %d changed file(s) in %s match the exclusion patterns "
+                    "%s; reviewing the unfiltered diff",
+                    template.name,
+                    len(diff_files),
+                    diff_ref,
+                    exclude_patterns,
+                )
+                exclude_patterns = None
         if not diff_files:
             raise EmptyDiffError(
                 f"{template.name} review resolved diff '{diff_ref}' to no changed files; "
@@ -177,7 +242,7 @@ async def run_review_with_profile(
 
     # Build prompts
     prompt = template.build_prompt(inputs)
-    system_prompt = assemble_system_prompt(template, rules_content)
+    system_prompt = assemble_system_prompt(template, rules_content, no_tools=no_tools, ruling=ruling)
 
     resolved_model = model if model is not None else template.model
 
@@ -202,6 +267,13 @@ async def run_review_with_profile(
             tools_suppressed_reason,
         )
 
+    if BASH_NAME in (resolved_allowed_tools or ()):
+        _logger.warning(
+            "%s review is given `bash`, which can read any file on this machine: do not use it "
+            "on code from people you do not trust",
+            template.name,
+        )
+
     # Inject file contents only when nothing in this run can fetch them: neither the provider
     # natively nor a read_file tool the run was actually given (slice 265, design D1).
     # Always called: the diff must reach the model even on the tools path, because no
@@ -212,16 +284,26 @@ async def run_review_with_profile(
         allowed_tools=resolved_allowed_tools,
         provider=provider_profile.provider,
     )
-    prompt, diff_injection, conventions_source = _inject_file_contents(
-        prompt,
-        inputs,
-        template.diff_exclude_patterns,
-        include_bodies=include_bodies,
-        convention_root=convention_root,
-    )
+    reads_files = not include_bodies
+    adds_context = template.output is not TemplateOutput.GROUPS
+    diff_injection: DiffInjection | None = None
+    conventions_source: ConventionsSource | None = None
+    injected_files: tuple[InjectedFile, ...] = ()
+    # A groups template gets its built prompt unchanged (slice 435 D5): no file contents,
+    # no conventions file, no docs-root note.
+    if adds_context:
+        prompt, diff_injection, conventions_source, injected_files = _inject_file_contents(
+            prompt,
+            inputs,
+            exclude_patterns,
+            include_bodies=include_bodies,
+            convention_root=convention_root,
+            # The documents under review are in the prompt whole for every run (#382).
+            whole_documents=template.inject_documents,
+        )
     # A model that reads files follows document references literally; cf writes them
     # relative to its docs root, so without this a `user/slices/...` lookup misses.
-    if not include_bodies:
+    if reads_files and adds_context:
         system_prompt += _docs_root_note(inputs.get("cwd", "."))
 
     # Debug output at -vvv (verbosity >= 3)
@@ -244,7 +326,10 @@ async def run_review_with_profile(
     # replacing the CLI's own and with it the tool-use discipline a review depends on.
     # The flag makes the provider send the preset with the template appended. Non-SDK
     # providers never read it; setting it False there keeps the intent explicit.
-    uses_preset = provider_profile.provider == ProviderType.SDK
+    # A caller that asked for no tools gets no preset, as a declared no-tools dispatch does
+    # (#299): the preset's tool-use text makes a model write tool calls it cannot make and end
+    # its turn with no review (slice 425 walkthrough, haiku and sonnet).
+    uses_preset = provider_profile.provider == ProviderType.SDK and not no_tools
 
     # Build agent config from profile and template settings
     config = AgentConfig(
@@ -258,6 +343,7 @@ async def run_review_with_profile(
         base_url=provider_profile.base_url,
         cwd=inputs.get("cwd"),
         convention_root=convention_root,
+        reads_only_cwd=True,
         allowed_tools=resolved_allowed_tools,
         tools_suppressed_reason=tools_suppressed_reason,
         max_output_tokens=max_output_tokens,
@@ -294,7 +380,7 @@ async def run_review_with_profile(
     cwd_for_checks = Path(inputs.get("cwd", "."))
 
     def parse(raw_output: str) -> ReviewResult:
-        return parse_review_output(
+        result = parse_review_output(
             raw_output=raw_output,
             template_name=template.name,
             input_files=inputs,
@@ -303,106 +389,68 @@ async def run_review_with_profile(
             cwd=cwd_for_checks,
             score_decides_verdict=template.is_judge,
         )
+        # A reviewer's text never marks a finding carried; only a later round's pipeline
+        # code does (954 D7), so a ``carried-from:`` line in the reply is dropped.
+        for finding in result.findings:
+            finding.carried_from = None
+        if template.normalize_categories:
+            normalize_result_categories(result)
+        return result
 
     # Create agent, send prompt, collect response, shut down
-    # The budget the request actually carries. SDK and Codex agents cannot send one (they
-    # log a WARNING and the backend default applies), so the artifact must not claim it.
-    sent_budget = max_output_tokens if provider.capabilities.applies_output_budget else None
-    # Slice 931 D4: likewise, the artifact never claims an effort that was not sent.
-    sent_effort = effort if provider.capabilities.applies_effort else None
+    async def turns(agent: Agent, capture: TurnCapture, deadline_s: float) -> ReviewResult:
+        result, recovered = await _collect_review(
+            agent,
+            prompt=prompt,
+            recipient=config.name,
+            capture=capture,
+            parse=parse,
+            recover=template.output is TemplateOutput.REVIEW,
+            template_name=template.name,
+            model=resolved_model,
+            max_output_tokens=sent_output_budget(provider, config),
+            deadline_s=deadline_s,
+        )
+        result.recovery_turn_used = recovered
+        return result
 
-    # Slice 931 D9: wall-clock from agent creation through the recovery turn, for every
-    # provider. A failure carries it on the error to its artifact.
-    started = time.monotonic()
-    capture = TurnCapture()
-    warned = pricing_warned if pricing_warned is not None else set[str]()
-    try:
-        agent = await provider.create_agent(config)
-        try:
-            result, recovery_turn_used = await _collect_review(
-                agent,
-                prompt=prompt,
-                recipient=config.name,
-                capture=capture,
-                parse=parse,
-                template_name=template.name,
-                model=resolved_model,
-                max_output_tokens=sent_budget,
-            )
-        finally:
-            await agent.shutdown()
-    except ProviderError as exc:
-        exc.duration_seconds = time.monotonic() - started
-        failed = exc.telemetry
-        if failed is not None:
-            exc.cost_usd, exc.cost_basis = resolve_cost(alias, failed.usage, failed.cost_usd, warned)
-        raise
-    # Read after shutdown, as the failure path's is, so the two artifacts measure one span.
-    result.duration_seconds = time.monotonic() - started
-    result.turns = capture.turns
-    result.usage = capture.usage
-    result.cost_usd, result.cost_basis = resolve_cost(alias, capture.usage, capture.cost_usd, warned)
-
-    result.recovery_turn_used = recovery_turn_used
-    result.output_budget_exhausted = budget_exhausted(capture.stop_reason)
-    result.max_output_tokens = sent_budget
-    result.effort = sent_effort
+    result = await run_agent_call(
+        provider,
+        config,
+        turns,
+        review_name=template.name,
+        alias=alias,
+        pricing_warned=pricing_warned,
+    )
     result.profile = profile
-    result.tools_given = capture.tools_given
-    result.tool_calls_made = capture.tool_calls_made
-    # Slice 266: the gate's own result is authoritative — SDK providers do not stamp it.
-    result.tools_suppressed_reason = tools_suppressed_reason or capture.suppressed_reason
-    result.stop_reason = capture.stop_reason
-    result.reasoning_chars = capture.reasoning_chars
-    result.failed_tool_calls = capture.failed_tool_calls
     result.diff_injection = diff_injection
     result.conventions_source = conventions_source
+    result.injected_files = injected_files
 
     # Part B (slice 927 D4): a truncated diff with no successful tool call turns a
     # stated PASS into CONCERNS. Must run after tool_calls_made/failed_tool_calls above.
-    impose_diff_coverage(result)
+    impose_diff_coverage(result, load_coverage_limits(inputs.get("cwd", ".")))
     # Slice 196 D12 (#152): a PASS cut off at the output budget lost findings after the cutoff.
     impose_output_coverage(result)
-
-    # Part C (slice 927 D8, D10-D12): the model that actually answered, not the one
-    # squadron asked for. result.model keeps the parser's requested id (D11) when no
-    # provider stamped anything (Codex never does).
-    result.requested_model = resolved_model
-    result.answering_models = list(capture.answering_models)
-    if result.answering_models:
-        result.model = result.answering_models[-1]
-    if result.model_substituted:
-        _logger.warning(
-            "%s review requested model %s but %s answered",
-            template.name,
-            result.requested_model,
-            result.model,
+    # #382: a document review accounts for every section of the document it reviewed.
+    if template.require_coverage:
+        document = next(
+            (text for key, _, text in read_review_documents(inputs) if key == "input"), None
         )
-    if len(result.answering_models) > 1:
+        if document is not None:
+            impose_section_coverage(result, document)
+
+    # A review that was handed tools and read nothing with them (no call, or every call
+    # failed) produces a verdict from a model that saw only the prompt — indistinguishable
+    # from a healthy review in every other signal, so it gets its own observable one.
+    if result.tools_given and result.successful_tool_calls <= 0:
         _logger.warning(
-            "%s review (model=%s) received answers from more than one model: %s",
+            "%s review (model=%s) was given tools %s but made no successful tool calls; "
+            "its verdict rests on the prompt alone.",
             template.name,
             resolved_model or "(default)",
-            ", ".join(result.answering_models),
+            ", ".join(result.tools_given),
         )
-
-    # A review that was handed tools and called none produces a verdict from a model
-    # that read nothing beyond the prompt — indistinguishable from a healthy review in
-    # every other signal, so it gets its own observable one.
-    if capture.tools_given and not capture.tool_calls_made:
-        _logger.warning(
-            "%s review (model=%s) was given tools %s but made no tool calls; its verdict "
-            "rests on the prompt alone.",
-            template.name,
-            resolved_model or "(default)",
-            ", ".join(capture.tools_given),
-        )
-
-    # Recorded from the config actually sent, so the record and the prompt share one rule.
-    result.system_prompt_mode = describe_system_prompt(config)
-    result.setting_sources = describe_setting_sources(
-        config.setting_sources, is_sdk=provider_profile.provider == ProviderType.SDK
-    )
 
     # Populate prompt capture fields at verbosity >= 2
     if verbosity >= 2:
@@ -420,14 +468,18 @@ async def _collect_review(
     recipient: str,
     capture: TurnCapture,
     parse: Callable[[str], ReviewResult],
+    recover: bool,
     template_name: str,
     model: str | None,
     max_output_tokens: int | None,
+    deadline_s: float,
 ) -> tuple[ReviewResult, bool]:
     """The first turn, then at most one recovery turn. Returns the result and whether
     the recovery turn ran (#92; slice 924 D2, D7)."""
     try:
-        await collect_turn(agent, content=prompt, recipient=recipient, capture=capture)
+        await collect_turn(
+            agent, content=prompt, recipient=recipient, capture=capture, deadline_s=deadline_s
+        )
     except EmptyFinalTurnError as error:
         # D7: reasoning with no reply is the same stop as a mid-task ending. Only the
         # first turn is caught; an empty recovery turn propagates.
@@ -445,7 +497,8 @@ async def _collect_review(
         )
     else:
         result = parse(capture.raw_output)
-        if not ended_mid_task(result):
+        # Decisions output is not a review, so a missing verdict is not a stop mid-task.
+        if not recover or not ended_mid_task(result):
             return result, False
         # D2: a turn that ran out of output budget would run out again when asked for
         # the whole review a second time.
@@ -462,7 +515,13 @@ async def _collect_review(
             model or "(default)",
             capture.stop_reason or "not reported",
         )
-    await collect_turn(agent, content=FINISH_REVIEW_PROMPT, recipient=recipient, capture=capture)
+    await collect_turn(
+        agent,
+        content=FINISH_REVIEW_PROMPT,
+        recipient=recipient,
+        capture=capture,
+        deadline_s=deadline_s,
+    )
     return parse(capture.raw_output), True
 
 
@@ -486,6 +545,9 @@ def _log_budget_skip(
 # file path; without this, the "is this a real path" check below could read a real file
 # named inside a PR body off disk and inject it (Scope corrections table, design row 3).
 _SKIP_KEYS = {"cwd", "diff", "files", "pr"}
+#: The ``key`` an injected conventions file is recorded under in the read record.
+CONVENTIONS_KEY = "conventions"
+INJECT_CONVENTIONS_KEY = "review.inject_conventions"
 
 
 def _truncate(content: str, label: str, max_file_size: int) -> str:
@@ -506,6 +568,8 @@ class InjectedPrompt(NamedTuple):
     prompt: str
     diff: DiffInjection | None
     conventions: ConventionsSource
+    #: Every input file whose text went into the prompt (#382): proof of what was given.
+    files: tuple[InjectedFile, ...] = ()
 
 
 def _inject_file_contents(
@@ -515,6 +579,7 @@ def _inject_file_contents(
     *,
     include_bodies: bool = True,
     convention_root: str | None = None,
+    whole_documents: bool = False,
 ) -> InjectedPrompt:
     """Inject file contents into the prompt for providers that can't read files.
 
@@ -532,6 +597,10 @@ def _inject_file_contents(
     PR review's scratch worktree holds the code under review, but conventions
     must still come from the trusted checkout. None (the default) reads from
     inputs["cwd"]. A conventions file that exists but can't be read raises.
+
+    ``whole_documents`` (#382) is for document reviews: the ``input`` and ``against``
+    files are injected in full regardless of ``include_bodies``, with no size limit of any
+    kind. A document that is missing or unreadable raises ``ReviewDocumentError``.
     """
     cwd_for_config = inputs.get("cwd", ".")
     max_file_size = get_config("review.max_file_size_bytes", cwd=cwd_for_config)
@@ -544,29 +613,41 @@ def _inject_file_contents(
         )
 
     injections: list[str] = []
+    injected_files: list[InjectedFile] = []
     total_size = 0
+
+    def _append(label: str, content: str) -> None:
+        nonlocal total_size
+        total_size += len(content)
+        injections.append(f"### {label}\n\n```\n{content}\n```")
 
     def _add_injection(label: str, content: str) -> bool:
         """Add content to injections, respecting total limit. Returns False if full."""
-        nonlocal total_size
         content = _truncate(content, label, max_file_size)
-        file_size = len(content)
-        if total_size + file_size > max_total_injection:
-            _logger.warning(
-                "Total injection limit reached (%dKB), skipping %s",
-                max_total_injection // 1000,
-                label,
-            )
+        if exceeds_total_limit(
+            label, len(content), used_chars=total_size, max_total_chars=max_total_injection
+        ):
             return False
-        total_size += file_size
-        injections.append(f"### {label}\n\n```\n{content}\n```")
+        _append(label, content)
         return True
 
     # Inject file contents for regular input keys. Skipped when the run has a reader
     # tool: the model fetches bodies on demand. The diff below is injected either way —
     # it is not a file body, and no read-only tool can reconstruct it (issue #81).
+    if whole_documents:
+        # No size limit and no charge against the total: a document under review is never
+        # cut or skipped, and its size never crowds out the diff or the conventions file.
+        for key, doc_path, content in read_review_documents(inputs):
+            injections.append(
+                f"### {key}: {doc_path.name} (complete, {NUMBERED_NOTE})\n\n"
+                f"```\n{number_lines(content)}\n```"
+            )
+            injected_files.append(
+                injected_file(key, str(doc_path), content, injected_chars=len(content))
+            )
+
     for key, value in inputs.items() if include_bodies else ():
-        if key in _SKIP_KEYS:
+        if key in _SKIP_KEYS or (whole_documents and key in FILE_INPUT_KEYS):
             continue
 
         path = Path(value)
@@ -591,6 +672,9 @@ def _inject_file_contents(
 
         if not _add_injection(f"{key}: {path.name}", content):
             break
+        injected_files.append(
+            injected_file(key, str(path), content, injected_chars=min(len(content), max_file_size))
+        )
 
     # Handle diff input — run git diff locally
     diff_ref = inputs.get("diff")
@@ -601,15 +685,18 @@ def _inject_file_contents(
             # D2: the review had a diff input but nothing changed. The model saw all
             # zero characters, which is not a truncation.
             diff_injection = DiffInjection(total_chars=0, injected_chars=0)
-        elif _add_injection("Git Diff", diff_content):
-            diff_injection = DiffInjection(
-                total_chars=len(diff_content),
-                injected_chars=min(len(diff_content), max_file_size),
-            )
         else:
-            # D3: dropped entirely by the total-injection limit. The model saw none of
-            # it, the worst case of the same fact _add_injection already detected.
-            diff_injection = DiffInjection(total_chars=len(diff_content), injected_chars=0)
+            # #278: review.max_file_size_bytes caps each file's section, not the whole diff.
+            sized = size_diff(
+                diff_content,
+                max_file_chars=max_file_size,
+                max_total_chars=max_total_injection,
+                used_chars=total_size,
+            )
+            # D3: a diff the total limit dropped entirely is recorded as omitted files.
+            diff_injection = DiffInjection.from_files(sized.files)
+            if sized.text is not None:
+                _append(DIFF_LABEL, sized.text)
 
     # Handle files glob input — resolve and inject matching files
     files_glob = inputs.get("files") if include_bodies else None
@@ -622,22 +709,37 @@ def _inject_file_contents(
     # Headings are demoted (H1→H3, H2→H4, etc.) so they fit the same visual
     # hierarchy as the injected rules content and don't dominate the prompt.
     conventions_root = Path(convention_root if convention_root is not None else inputs.get("cwd", "."))
-    chosen = find_conventions(conventions_root).chosen
-    if chosen is None:
+    wanted = get_config(INJECT_CONVENTIONS_KEY, cwd=cwd_for_config)
+    chosen = find_conventions(conventions_root).chosen if wanted else None
+    if not wanted:
+        _logger.info("%s is off; review runs without the conventions file", INJECT_CONVENTIONS_KEY)
+        conventions = ConventionsSource.NONE
+    elif chosen is None:
         _logger.info("No conventions file under %s; review runs without one", conventions_root)
         conventions = ConventionsSource.NONE
     else:
         conventions = chosen.source
-        _add_injection(
-            f"{chosen.source.value} (project conventions)",
-            demote_headings(chosen.content, levels=2),
-        )
+        demoted = demote_headings(chosen.content, levels=2)
+        if _add_injection(f"{chosen.source.value} (project conventions)", demoted):
+            # Recorded as the file on disk; demoting headings adds characters, so the
+            # cut test is made on the demoted text that was actually capped.
+            source_chars = len(chosen.content)
+            reached = source_chars if len(demoted) <= max_file_size else source_chars - 1
+            injected_files.append(
+                injected_file(CONVENTIONS_KEY, str(chosen.path), chosen.content, injected_chars=reached)
+            )
 
+    # #278: tell the reviewer which files of the diff it did not receive in full.
+    cut_notice = describe_cut_files(diff_injection.files) if diff_injection else None
+    if cut_notice:
+        injections.insert(0, cut_notice)
+
+    files = tuple(injected_files)
     if not injections:
-        return InjectedPrompt(prompt, diff_injection, conventions)
+        return InjectedPrompt(prompt, diff_injection, conventions, files)
 
     file_section = "\n\n## File Contents\n\n" + "\n\n".join(injections)
-    return InjectedPrompt(prompt + file_section, diff_injection, conventions)
+    return InjectedPrompt(prompt + file_section, diff_injection, conventions, files)
 
 
 def _run_git_diff_filenames(
@@ -687,7 +789,7 @@ def _run_git_diff(
     git pathspec exclusion (``':!pattern'``), filtering matching files
     from the diff output.
     """
-    cmd = ["git", "diff", ref]
+    cmd = ["git", "diff", SUBMODULE_POINTERS_ONLY, ref]
     if exclude_patterns:
         cmd.append("--")
         cmd.append(".")

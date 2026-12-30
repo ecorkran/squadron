@@ -3,7 +3,7 @@ docType: slice-plan
 parent: 380-arch.pull-request-workflow.md
 project: squadron
 dateCreated: 20260912
-dateUpdated: 20260920
+dateUpdated: 20261228
 status: complete
 ---
 
@@ -198,7 +198,8 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
    order (`--base`, then the configured integration branch when the adapter confirms it exists on
    the host, else the host default branch, with the chosen base and its source printed and no
    fall-through to `main`); the pushed-branch precondition (head on the host and matching the
-   local branch; never pushes; names the push command on failure); input gathering (commits in the
+   local branch; since 2026-12-22 `sq pr create` pushes a missing or behind head itself, never
+   `main`, the base or the integration branch, and never by force); input gathering (commits in the
    base-to-head range, the slice design and tasks when the branch name matches
    `{index}-slice.{name}` and `cf` resolves it, and the latest review whose reviewed sha lies in
    that range, else none); deterministic assembly of the exact parts (commit list, linked slice,
@@ -223,7 +224,7 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
        not that review.
      - With `git.integration_branch` set to a branch absent from the host, creation fails naming
        the branch and does not target the default branch.
-     - An unpushed or behind branch fails before any host write and prints the push command.
+     - An unpushed or behind branch is pushed before the PR is created (changed 2026-12-22; originally it failed and printed the push command). A head that has diverged from the host, or is `main` or the base, is refused before any host write.
      - A model response missing a section fails the check and creates nothing.
      - `--dry-run` title and body equal what the next real run creates; one recorded live creation.
    - **Dependencies:** 381 (base, branch-exists, open-PR operations); 383 for the review input
@@ -235,11 +236,135 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
      are unverified until tried.
    - **Relative Effort:** 3/5
 
+6. [x] **(387) Inline Review Threads on the PR** — Designed: `387-slice.inline-review-threads-on-the-pr.md`. Posting a PR review's findings as line-anchored,
+   resolvable review threads beside the one summary comment of 384 (`--post --inline`): each
+   finding whose location lies on a line the PR added, or within the changed-lines margin of one
+   (placed on the nearest added line, with the cited location in the body; 387 D3), becomes one
+   thread in a single comment-type review; with `--inline` the summary also carries a hidden
+   line naming the reviewed sha, which is what 388 reads (387 D12), and 384's summary comment, still posted or updated in place, lists every finding so
+   none is dropped (387 D1: the summary is not moved into the review object);
+   every thread carries a hidden squadron marker with the PR key, the reviewed head sha and a
+   stable finding id, so another tool can tell squadron's threads from a person's without relying
+   on the login that posted them (the operator may review their own PR); idempotency per login at
+   the thread level (a second post at the same head sha adds no duplicate thread, a post at a new
+   head sha adds threads only for findings not already open, and a resolved thread is never
+   reopened or edited); the adapter protocol gaining the operations this needs (post a review with
+   line comments, list the marked threads) with the GitHub implementation over `gh`; `--dry-run`
+   printing the exact threads and summary; and the marker format written down as a contract,
+   since tools outside squadron read it. Only `concern` and `fail` findings get threads; notes
+   stay in the summary (387 D3). `--from FILE` posts a review saved earlier with `--json`, and
+   `--drop` leaves named findings out of everything posted, so a judge can sit between the review
+   and the post (387 D14). With `--inline` the summary also carries a hidden list of the concerns
+   that got no thread, for tools that answer reviews (387 D15).
+   - **Value:** User value — findings sit on the lines they are about and can be answered and
+     resolved one by one, by a person or by an agent that responds to reviews. This is what lets
+     `sq review pr` stand in for a host's own automatic review.
+   - **Success Criteria:**
+     - A finding located in the diff appears as a thread on that file and line; a finding located
+       outside the diff, or with no location, appears in the summary body, and the counts of both
+       are printed.
+     - Posting twice at one head sha leaves the same threads; posting after a push adds no thread
+       for a finding that is still open and reopens nothing that was resolved.
+     - Every thread's marker parses back to the PR key, sha and finding id; a test reads the marker
+       from the exact body that is posted.
+     - With the operator as PR author, the post succeeds as a comment-type review.
+     - Without the inline option, `--post` behaves exactly as 384 left it.
+     - `--dry-run` output equals what the next real run posts; one recorded live post on a real PR.
+   - **Dependencies:** 384 (posting and the marker it introduced), 381 (adapter), 904
+     (diff-membership location check), 954 (changed-line ranges).
+   - **Interfaces:** Extends the adapter protocol with review-thread operations. Provides the
+     thread marker format consumed by tools that answer reviews, and by 388.
+   - **Risk:** Medium — the host's rules for which lines accept a comment, and locations from the
+     reviewer that are slightly off the diff.
+   - **Relative Effort:** 3/5
+
+7. [x] **(388) Watch and Review Open PRs** — ⏪ Dropped 20261228 (PM). agent-review
+   (`ecorkran/agent-review`) is the long-running agent: its watcher follows the operator's pull
+   requests and will start the reviews (its slice 109). Squadron reviews one pull request when asked,
+   with `sq review pr`, and has no watcher and no workflow file of its own. The design is kept:
+   `388-slice.watch-and-review-open-prs.md`. Two parts of it that hold for any posted review shipped as
+   a fix (20261228): a review of someone else's pull request is no approval, and a fork's pull request
+   gets no submodules.
+
+8. [x] **(389) Judge PR Findings Before Posting** — Designed: `389-slice.judge-pr-findings-before-posting.md`. Built before 388. A judge pass squadron runs itself
+   between a PR review and its post: a second model call reads each `concern` and `fail` finding
+   against the changed-file list and the code at the reviewed sha (the shipped `comb` template,
+   unchanged, which is not shown the diff; 389 D2), and returns keep or drop with a reason for
+   each. Dropped findings are left out of everything posted, through the same path as 387's
+   `--drop` (387 D14), so an operator no longer has to judge the saved file by hand. A finding the
+   judge does not mention is kept. The saved review is never rewritten; the judge's verdicts,
+   reasons, model and cost are saved beside it, so what was dropped and why can be read later.
+   Opt-in on `sq review pr --post`, and it also works on a saved review with `--from`. The judge
+   model is configured, not hard-coded. The design decided: the option is `--judge` and the model
+   is the config key `review.pr_judge_model` (389 D1, D9); all findings are judged in one call
+   (389 D3); and a judge that fails posts nothing and exits 1 (389 D6).
+   - **Value:** User value — a reviewer told to find problems reports many that are not real, and
+     each one posted costs the author an answer. This is what makes it reasonable for 388 to post
+     with nobody looking first.
+   - **Success Criteria:**
+     - With the judge on, a finding it drops appears in no thread, not in the summary and not in the
+       hidden list of unthreaded concerns; the summary gives the kept and total counts.
+     - Every dropped finding can be read afterwards with the judge's reason, and the saved review
+       still holds all of them.
+     - A judge that fails, times out or returns an unreadable answer is reported and never drops a
+       finding silently.
+     - Without the option, `--post`, `--inline`, `--from` and `--drop` behave exactly as 387 left
+       them.
+     - `--dry-run` prints the verdicts and what would be posted, and writes nothing to the host.
+     - Recall and precision with and without the judge are measured on the 50-PR code review
+       benchmark, and the result decides whether 388 turns the judge on by default.
+   - **Dependencies:** 387 (the saved review, `--from` and `--drop`), 382.
+   - **Interfaces:** Provides the judge pass 388 runs before it posts. Consumes 387's saved-review
+     and post steps.
+   - **Risk:** Medium — a judge that drops real findings is worse than none, and those losses are
+     not visible on the PR.
+   - **Relative Effort:** 3/5
+
+9. [x] **(390) Sort PR Findings Into Block, Fix, Skip and Drop** — Designed:
+   `390-slice.sort-pr-findings-into-block-fix-skip-and-drop.md`. Built before 388. Replaces the
+   keep-or-drop answer of 389's judge. That judge is told never to weigh likelihood or effect, so
+   every true finding is posted alike and a wrong drop is lost. The new pass is shown the diff and
+   answers two questions for each `concern` and `fail` finding: is it worth fixing, and should it
+   hold up the pull request. **Block:** fix before merge; only these set the verdict that is
+   posted. **Fix:** worth fixing, gets a thread marked as not blocking. **Skip:** true but not worth
+   anyone's time, one line in the summary and no thread. **Drop:** wrong, not posted. Each answer
+   has its reason, and Block and Fix name the trigger and the effect. It also runs without
+   `--post`, so an agent can be given the sorted findings of a review nobody posted. The prompt
+   starts from the measured `triage4.yaml` and is its own template, since recipes share `comb`.
+   Decided by the Project Manager on 20261226: `--judge` keeps its name and does this sort in place
+   of keep or drop, with no second mode. The sorter's model has one built-in default, defined
+   where the default code reviewer is: Sonnet 5.6 at the effort the trial ran with (alias
+   `sonnet`). `--judge-model` overrides it for one run and takes a model alias, not a recipe. The
+   config key `review.pr_judge_model` is removed. Fixing the findings is not in scope.
+   The design decided: any Block makes the posted verdict FAIL, and without one it is PASS, except
+   that an incomplete review is never PASS and squadron's own coverage finding still gives CONCERNS
+   (390 D5).
+   - **Value:** User value — the author, or an agent, works on what matters and is not sent after
+     trivia, and nothing true is hidden.
+   - **Success Criteria:**
+     - Of the sorted findings only Block sets the posted verdict; the saved review is unchanged, and
+       every answer with its reason is saved beside it.
+     - A Fix thread says it does not block. Skipped findings can be read in the summary.
+     - A finding the pass does not mention is treated as Fix, never as Skip or Drop.
+     - Without the option, posting behaves as 387 left it.
+     - The shipped pass is scored on the 123 pull requests and comes close to the trial's 236 of
+       248 bugs in Block or Fix: at least 230 (390 D11), and no critical or high bug in Skip or Drop
+       (`user/reference/review-recall-results/20261122-martian/RESULTS.md`, 20261224).
+   - **Dependencies:** 389, 387. After 957 (maintenance plan), which changes the same review code.
+   - **Interfaces:** Provides the sorting 388 runs before it posts.
+   - **Risk:** Medium — it decides what blocks a pull request, and a bug sorted into Skip is easy to
+     miss.
+   - **Relative Effort:** 3/5
+
+10. [x] **(391) Fix PR Findings Automatically** — ⏪ Dropped 20261228 (PM), the day after it was added.
+   agent-review already does it: it judges each finding, fixes the real ones, runs the checks, pushes and
+   answers the threads, on the operator's own pull requests only.
+
 ---
 
 ## Integration Work
 
-6. [x] **(386) Slash-Command Parity, Documentation, and Live Evidence** — Designed: `386-slice.slash-command-parity-documentation-and-live-evidence.md`. `/sq:review pr` and
+11. [x] **(386) Slash-Command Parity, Documentation, and Live Evidence** — Designed: `386-slice.slash-command-parity-documentation-and-live-evidence.md`. `/sq:review pr` and
    `/sq:pr` transports producing the same artifacts as the CLI; README and quickstart coverage for
    review, post, and create, including the unplanned-repository path and the `--reviews-dir`
    and `review.external_reviews_dir` surface; `sq doctor` output documented; and a recorded
@@ -283,6 +408,17 @@ no-input line, which is a supported outcome.
 386 is last because it documents and advertises what exists, and its live run needs all three
 capabilities.
 
+387 and 388 were added on 20261221, after 386 shipped. 387 comes first because 388 posts through
+it and reads its markers to know which PRs are already reviewed.
+
+389 was added on 20261222 and is built before 388, despite its index: 388 posts with nobody
+looking first, so the judge has to exist by then. The order is 387 → 389 → 388.
+
+390 was added on 20261224 and is built before 388 too: 388 should post sorted findings from its
+first day. The order is 387 → 389 → 390 → 388.
+
+388 and 391 were dropped on 20261228 (PM): agent-review watches and fixes, squadron reviews.
+
 ---
 
 ## Future Work
@@ -292,8 +428,6 @@ capabilities.
    protocol; scheduled when a CI consumer exists.
 2. [ ] **(2) Pipeline PR Input** — A pipeline `review` step accepting a PR target, once the CLI has
    proven the shape. The code template's optional PR input already tolerates it.
-3. [ ] **(3) Inline Review Comments** — Posting findings as line-anchored comments rather than one
-   summary comment. Needs the parser's location data mapped to the host's diff-position model.
 4. [ ] **(4) Other Hosts** — GitLab or Gitea implementations of the adapter protocol.
 5. [ ] **(5) Cross-Repository Targets** — Reviewing a PR in a repository that is not the current
    one, which needs a clone-or-fetch strategy the parent explicitly excludes.
@@ -305,8 +439,10 @@ capabilities.
 - Every slice adds beside existing paths. `sq review code`, slice-keyed persistence, and the
   pipeline action must pass their existing tests unchanged after each slice; 383 is the one slice
   that changes their internals and does so behind the same interfaces.
-- Host writes in this initiative are exactly two: a comment (384) and a PR (385). No slice pushes
-  a branch, merges, or edits another operator's comment.
+- Host writes in this initiative are exactly three: a comment (384), a PR (385), and a
+  comment-type review holding line threads (387, only with `--inline`). `sq pr create` pushes the
+  PR's own branch when the host lacks it. No slice merges, approves, or edits another operator's
+  comment or any existing thread.
 - The fake process runner from 381 is the test seam for every later slice's host interaction;
   live runs are evidence, not the test suite.
 - 383's context-forge dependency is discovered by running `cf validate frontmatter` on a sample PR

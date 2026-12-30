@@ -121,6 +121,7 @@ def _run_one_creation_round(
             f"run{index}",
             str(real_checkout),
             root=worktrees_root,
+            fetch_submodules=True,
         )
         try:
             with sw as entered:
@@ -229,7 +230,13 @@ def test_submodule_fetch_is_cut_off_at_the_real_bound(
     ).stdout.strip()
 
     sw = ScratchWorktree(
-        runner, _record(number=1), head, "run1", str(real_checkout), root=tmp_path / "worktrees"
+        runner,
+        _record(number=1),
+        head,
+        "run1",
+        str(real_checkout),
+        root=tmp_path / "worktrees",
+        fetch_submodules=True,
     )
 
     started = time.monotonic()

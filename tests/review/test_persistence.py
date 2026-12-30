@@ -8,28 +8,39 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import cast
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 import yaml
 
+from squadron.core.finding_categories import ReviewCategory
 from squadron.core.models import SystemPromptMode
 from squadron.documents.frontmatter import read_frontmatter
 from squadron.documents.schema import DocType, DocumentStatus
+from squadron.integrations.context_forge import ARCHITECTURE_DIR, ProjectInfo, SliceEntry
+from squadron.metrology.recall_run_models import RecallFinding
 from squadron.providers.errors import ProviderError
+from squadron.recipes.recipe_merge import merge_recipe
+from squadron.recipes.recipe_outcome import RecipeOutcome, ReviewerOutcome
 from squadron.review.models import (
     FindingScanCounts,
+    RecipeReviewInfo,
     ReviewFinding,
     ReviewResult,
     Severity,
     Verdict,
     VerdictSource,
 )
+from squadron.review.parsers import parse_review_output
 from squadron.review.persistence import (
+    AI_RECIPE_KEY,
+    NO_GATING_FINDINGS_LINE,
+    RECIPE_COMPLETE_KEY,
     REVIEWS_DIR,
     SliceInfo,
     format_provider_failure_markdown,
     format_review_markdown,
+    resolve_slice_info,
     save_provider_failure,
     save_review_file,
     save_review_result,
@@ -131,6 +142,74 @@ class TestFormatReviewMarkdown:
         assert f1["category"] == "error-handling"
         assert f1["summary"] == "Missing error handling"
         assert f1["location"] == "src/foo.py:10"
+
+    def test_normalized_result_writes_the_marker_and_raw_category_only_where_set(self) -> None:
+        result = ReviewResult(
+            verdict=Verdict.CONCERNS,
+            findings=[
+                ReviewFinding(
+                    severity=Severity.CONCERN,
+                    title="Out of vocabulary",
+                    description="d",
+                    category="other",
+                    raw_category='error "handling"',
+                    location="src/a.py:1",
+                ),
+                ReviewFinding(
+                    severity=Severity.CONCERN,
+                    title="Canonical",
+                    description="d",
+                    category="test-debt",
+                    location="src/b.py:2",
+                ),
+            ],
+            raw_output="",
+            template_name="code",
+            input_files={},
+            categories_normalized=True,
+        )
+
+        md = format_review_markdown(result, "code", _make_slice_info())
+        data = yaml.safe_load(md.split("---")[1])
+
+        assert data["categoriesNormalized"] is True
+        assert data["findings"][0]["rawCategory"] == 'error "handling"'
+        assert "rawCategory" not in data["findings"][1]
+
+    def test_non_normalized_result_writes_neither_key(self) -> None:
+        md = format_review_markdown(_make_result(), "code", _make_slice_info())
+        data = yaml.safe_load(md.split("---")[1])
+
+        assert "categoriesNormalized" not in data
+        assert all("rawCategory" not in finding for finding in data["findings"])
+
+    def test_conflict_tag_is_written_only_where_set(self) -> None:
+        """Slice 438: untagged frontmatter is exactly what it was before the key."""
+        untagged = format_review_markdown(_make_result(), "code", _make_slice_info())
+        tagged_result = _make_result()
+        tagged_result.findings[0].conflicts_with = 'docs/the "parent".md'
+
+        tagged = format_review_markdown(tagged_result, "code", _make_slice_info())
+
+        findings = yaml.safe_load(tagged.split("---")[1])["findings"]
+        assert findings[0]["conflictsWith"] == 'docs/the "parent".md'
+        assert "conflictsWith" not in findings[1]
+        assert "conflictsWith" not in untagged
+        added = [line for line in tagged.splitlines() if line not in untagged.splitlines()]
+        assert added == ['    conflictsWith: "docs/the \\"parent\\".md"']
+        assert tagged.replace(added[0] + "\n", "") == untagged
+
+    def test_conflict_tag_is_in_to_dict_and_the_finding_dict(self) -> None:
+        result = _make_result()
+        result.findings[0].conflicts_with = "docs/arch.md"
+
+        payload = result.to_dict()
+
+        for key in ("findings", "structured_findings"):
+            entries = cast("list[dict[str, object]]", payload[key])
+            assert [e["conflicts_with"] for e in entries] == ["docs/arch.md", None]
+        # The review action builds its result's finding dicts from ``__dict__``.
+        assert result.structured_findings[0].__dict__["conflicts_with"] == "docs/arch.md"
 
     def test_location_with_colon_space_round_trips(self, tmp_path: Path) -> None:
         """The corruption class this slice exists to close.
@@ -443,12 +522,11 @@ class TestReviewedShaStamp:
         assert any("reviewedSha will not be stamped" in r.message for r in caplog.records)
 
     def test_findings_block_shape_is_unchanged_by_the_stamp(self) -> None:
-        """Bind the frontmatter findings shape ``records_from_frontmatter`` reads.
+        """Bind the shape of the findings block in a review file's frontmatter.
 
-        Part B parses this block out of real review artifacts. Nothing else
+        Other tools read this block out of real review files. Nothing else
         pins its shape, so a change to ``format_review_markdown`` could alter
-        it silently and only surface as a broken resolve against production
-        files. Rendered through the real formatter, with the new parameter set.
+        it silently. Rendered through the real formatter, with the stamp set.
         """
         result = ReviewResult(
             verdict=Verdict.FAIL,
@@ -705,6 +783,28 @@ class TestVerdictSourceFrontmatterEmission:
 
             assert json_value == frontmatter_value
 
+    def test_raised_verdict_keeps_the_stated_one_in_frontmatter_and_json(self) -> None:
+        """#408: the recorded verdict is the worst finding's; the stated one is kept beside it."""
+        from squadron.review.parsers import parse_review_output
+
+        result = parse_review_output(
+            "## Summary\nCONCERNS\n\n## Findings\n\n### [FAIL] Title\nBody.\n", "slice", {}
+        )
+
+        markdown = format_review_markdown(result, "slice", _make_slice_info())
+        frontmatter = yaml.safe_load(markdown.split("---", 2)[1])
+
+        assert frontmatter["verdict"] == "FAIL"
+        assert frontmatter["verdictSource"] == "derived"
+        assert frontmatter["statedVerdict"] == "CONCERNS"
+        assert result.to_dict()["statedVerdict"] == "CONCERNS"
+
+    def test_stated_verdict_key_absent_when_the_verdict_was_not_raised(self) -> None:
+        markdown = format_review_markdown(_make_result(), "slice", _make_slice_info())
+
+        assert "statedVerdict" not in markdown.split("---", 2)[1]
+        assert _make_result().to_dict()["statedVerdict"] is None
+
     def test_no_verdict_source_set_renders_frontmatter_with_the_key_absent(self) -> None:
         """Design success criterion 3: additive, absence is meaningful — a
         ReviewResult built the way one was before this slice (verdict_source
@@ -713,6 +813,54 @@ class TestVerdictSourceFrontmatterEmission:
         frontmatter_block = markdown.split("---", 2)[1]
 
         assert "verdictSource" not in frontmatter_block
+
+
+class TestToolCoverageRendering:
+    """#279: the **Coverage:** header line appears only when tools were offered and unused."""
+
+    def _render(self, **fields: object) -> str:
+        result = _make_result(verdict=Verdict.PASS)
+        for name, value in fields.items():
+            setattr(result, name, value)
+        return format_review_markdown(result, "code", _make_slice_info())
+
+    def test_offered_and_unused_renders_the_line(self) -> None:
+        markdown = self._render(tools_given=["read_file", "grep"], tool_calls_made=0)
+        assert "**Coverage:** no successful tool calls (read_file, grep offered)" in markdown
+
+    def test_only_failed_calls_renders_the_line(self) -> None:
+        markdown = self._render(tools_given=["read_file"], tool_calls_made=2, failed_tool_calls=2)
+        assert "**Coverage:**" in markdown
+
+    def test_a_successful_call_omits_the_line(self) -> None:
+        markdown = self._render(tools_given=["read_file"], tool_calls_made=3, failed_tool_calls=1)
+        assert "**Coverage:**" not in markdown
+
+    def test_no_tools_offered_omits_the_line(self) -> None:
+        assert "**Coverage:**" not in self._render()
+
+
+class TestEvidenceRendering:
+    """#311: the **Evidence:** header line sits next to the verdict for tool-enabled diff reviews."""
+
+    def _render(self, **fields: object) -> str:
+        from squadron.review.models import DiffInjection
+
+        result = _make_result(verdict=Verdict.PASS)
+        result.diff_injection = DiffInjection(total_chars=5000, injected_chars=5000)
+        for name, value in fields.items():
+            setattr(result, name, value)
+        return format_review_markdown(result, "code", _make_slice_info())
+
+    def test_renders_calls_and_diff_size(self) -> None:
+        markdown = self._render(tools_given=["read_file"], tool_calls_made=4, failed_tool_calls=1)
+        assert (
+            "**Evidence:** 3 successful tool call(s) of 4 made; "
+            "5000 of 5000 diff characters reached the model"
+        ) in markdown
+
+    def test_no_tools_offered_omits_the_line(self) -> None:
+        assert "**Evidence:**" not in self._render()
 
 
 class TestDiffTruncationRendering:
@@ -1043,6 +1191,18 @@ class TestDegradedRawResponse:
 
         snapshot = Path(__file__).parent / "fixtures" / "clean_pass_artifact.md"
         assert md == snapshot.read_text()
+
+    def test_the_reviewed_tree_follows_the_reviewed_commit(self) -> None:
+        """Slice 204 D1: one more line, and nothing else moves."""
+        result = self._fallback_used()
+        plain = format_review_markdown(result, "code", _make_slice_info(), reviewed_sha="c0ffee")
+        stamped = format_review_markdown(
+            result, "code", _make_slice_info(), reviewed_sha="c0ffee", reviewed_tree="4f2a9c1"
+        )
+
+        assert "reviewedTree" not in plain
+        assert "reviewedSha: c0ffee\nreviewedTree: 4f2a9c1\n" in stamped
+        assert stamped.replace("reviewedTree: 4f2a9c1\n", "") == plain
 
 
 # ---------------------------------------------------------------------------
@@ -1730,3 +1890,130 @@ class TestReviewTraceability:
         frontmatter = read_frontmatter(artifact)
         assert frontmatter is not None
         assert frontmatter["providerFailure"] is True
+
+
+# ---------------------------------------------------------------------------
+# Slice 434 D7 — a recipe review's frontmatter and stage section
+# ---------------------------------------------------------------------------
+
+STAGE_SECTION = "## Recipe\n\n| Stage | Kind |\n|---|---|\n| review rev-a | review |"
+
+
+def _recipe_result(complete: bool = False) -> ReviewResult:
+    result = _make_result(Verdict.FAIL, model="duo")
+    result.profile = "openrouter"
+    result.requested_model = "vendor/requested"
+    result.answering_models = ["vendor/other"]
+    result.recipe = RecipeReviewInfo(name="duo", complete=complete, stage_section=STAGE_SECTION)
+    return result
+
+
+class TestRecipeReviewMarkdown:
+    def test_frontmatter_names_the_recipe_and_omits_profile_and_requested_model(self) -> None:
+        md = format_review_markdown(_recipe_result(), "code", _make_slice_info(), model="haiku")
+        front = cast(dict[str, object], yaml.safe_load(md.split("---")[1]))
+        assert front["aiModel"] == "duo"
+        assert front[AI_RECIPE_KEY] is True and front[RECIPE_COMPLETE_KEY] is False
+        assert "aiProfile" not in front and "requestedModel" not in front
+
+    def test_stage_section_comes_before_findings(self) -> None:
+        md = format_review_markdown(_recipe_result(complete=True), "code", _make_slice_info())
+        assert f"{RECIPE_COMPLETE_KEY}: true" in md
+        assert md.index(STAGE_SECTION) < md.index("## Findings")
+
+    def test_single_model_review_has_no_recipe_keys(self) -> None:
+        result = _make_result()
+        result.profile = "openrouter"
+        md = format_review_markdown(result, "code", _make_slice_info())
+        assert AI_RECIPE_KEY not in md and RECIPE_COMPLETE_KEY not in md and "## Recipe" not in md
+        assert "aiProfile: openrouter" in md
+
+
+def _only_not_gating_review(*, complete: bool) -> ReviewResult:
+    """A merged recipe review whose single finding the category filter left out."""
+    hostile = RecallFinding(
+        finding_id="F1",
+        content_key="k",
+        severity="CONCERN",
+        category=ReviewCategory.TEST_DEBT,
+        location=None,
+        title="a | b\n- [CONCERN] injected\n### FAIL injected",
+        description="detail",
+    )
+    reviewer = ReviewerOutcome(
+        reviewer="rev-a",
+        kept=(),
+        uncombed=(),
+        source={},
+        not_combed={},
+        not_gating=(hostile,),
+    )
+    outcome = RecipeOutcome(stages=(), reviewers=(reviewer,), complete=complete, planned=())
+    return merge_recipe(outcome, "duo", "code", {})
+
+
+class TestNotGatingFindingsSection:
+    def test_table_row_and_findings_line_do_not_parse_as_a_finding(self, tmp_path: Path) -> None:
+        result = _only_not_gating_review(complete=True)
+        path = save_review_result(result, "code", _make_slice_info(), reviews_dir=tmp_path)
+        text = path.read_text(encoding="utf-8")
+        findings_section = text.split("## Findings", 1)[1]
+        assert NO_GATING_FINDINGS_LINE.format(count=1) in findings_section
+        assert "No specific findings." not in text
+        table_rows = [line for line in text.splitlines() if line.startswith("| rev-a")]
+        assert len(table_rows) == 1
+        parsed = parse_review_output(text, "code", {})
+        assert parsed.findings == []
+
+    def test_unknown_verdict_gets_the_line_not_findings_not_parsed(self) -> None:
+        result = _only_not_gating_review(complete=False)
+        assert result.verdict is Verdict.UNKNOWN
+        md = format_review_markdown(result, "code", _make_slice_info())
+        assert NO_GATING_FINDINGS_LINE.format(count=1) in md
+        assert "Findings Not Parsed" not in md
+
+    def test_non_recipe_review_with_no_findings_keeps_the_placeholder(self) -> None:
+        result = _make_result(Verdict.PASS)
+        result.findings = []
+        assert "No specific findings." in format_review_markdown(result, "code", _make_slice_info())
+
+
+# ---------------------------------------------------------------------------
+# resolve_slice_info: slice_plan_file (slice 268 D6)
+# ---------------------------------------------------------------------------
+
+
+def _cf_with_plan(slice_plan: str) -> MagicMock:
+    client = MagicMock()
+    client.list_slices.return_value = [
+        SliceEntry(
+            index=105,
+            name="Batch Foo",
+            design_file=None,
+            status="in_progress",
+            retroactive=False,
+        )
+    ]
+    client.list_tasks.return_value = []
+    client.get_project.return_value = ProjectInfo(
+        arch_file="", slice_plan=slice_plan, phase="", slice="105", name="squadron"
+    )
+    return client
+
+
+@pytest.mark.parametrize("stem", ["100-slices.plan", "100-slices.plan.md"])
+def test_slice_plan_file_is_the_plan_under_the_architecture_directory(
+    tmp_path: Path, stem: str
+) -> None:
+    plan = tmp_path / ARCHITECTURE_DIR / "100-slices.plan.md"
+    plan.parent.mkdir(parents=True)
+    plan.write_text("plan\n")
+
+    info = resolve_slice_info(_cf_with_plan(stem), 105)
+
+    assert info.get("slice_plan_file") == f"{ARCHITECTURE_DIR}/100-slices.plan.md"
+    assert (tmp_path / info.get("slice_plan_file", "")).is_file()
+
+
+def test_no_slice_plan_leaves_the_key_out() -> None:
+    assert "slice_plan_file" not in resolve_slice_info(_cf_with_plan(""), 105)

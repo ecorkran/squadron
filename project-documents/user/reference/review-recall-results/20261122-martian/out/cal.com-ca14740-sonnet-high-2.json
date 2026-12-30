@@ -1,0 +1,281 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Wrong guest list passed to `sendAddGuestsEmails`",
+      "description": "The handler filters the input into `uniqueGuests`. That list drops guests who are already attendees and guests on the blacklist. It then calls `sendAddGuestsEmails(evt, guests)` with the raw input. In `email-manager.ts`, `newGuests.includes(attendee.email)` decides who gets the \"scheduled\" email and who gets the \"guests added\" email. A filtered-out guest who is already an attendee gets a second \"you're booked\" email instead of the update notice. The call should pass `uniqueGuests`. The comparison is also case-sensitive, so mixed-case emails will land in the wrong branch.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:170",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Team admin check requires both ADMIN and OWNER",
+      "description": "`isTeamAdminOrOwner` is `isTeamAdmin(...) && isTeamOwner(...)`. In `packages/lib/server/queries/teams/index.ts:264-295`, `isTeamAdmin` already accepts ADMIN or OWNER, and `isTeamOwner` accepts only OWNER. The `&&` therefore makes this check owners-only, and team admins are wrongly denied. The variable name and the pattern in `confirm.handler.ts:127-128` both indicate `||` was intended. When the event type has no team, `teamId ?? 0` runs two pointless membership queries. Skip them when `teamId` is null.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:46-48",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Calendar update uses the acting user's credentials, not the organizer's",
+      "description": "The handler builds `EventManager` from `ctx.user` and `getUsersCredentials(ctx.user)`. It does this even though attendees and team admins can also call it. The booking's calendar events belong to `booking.user`, which the query includes along with its `credentials`. For any caller other than the organizer, the calendar update probably runs against the wrong credentials, or against none. It then fails silently or skips the update. The call to `updateCalendarAttendees` is also outside the `try` block. A calendar failure therefore surfaces as an error after the attendees have already been written to the database.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:158-165",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Server-side guest validation is weak and case-sensitive",
+      "description": "- The blacklist is lowercased, but the incoming `guest` is not. `Foo@Bad.com` bypasses the blacklist.\n- The check against existing attendees is also case-sensitive.\n- `ZAddGuestsInputSchema` in `addGuests.schema.ts` doesn't enforce uniqueness, a minimum of one guest, or a maximum count. A direct API caller can send duplicates, which `createMany` inserts as duplicate attendees. Uniqueness is only checked in the client dialog. Large lists can also trigger mass email sends.\n- Blacklisted or duplicate guests are reported as \"emails_must_be_unique_valid\", which hides the actual cause.\n- Normalize emails to lowercase and dedupe server-side. Add `.min(1)` and a `.max()` bound to the schema.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:74-84",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Swallowed error in the email-sending catch",
+      "description": "The `catch (err)` block calls `console.log(\"Error sending AddGuestsEmails\")` and drops `err`. The failure is neither logged with its cause nor returned to the caller. Use the project logger and include the error, as is done elsewhere in this codebase.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:168-172",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests for the new feature",
+      "description": "The change adds a permission-gated mutation, attendee DB writes, calendar updates, new email templates and a new UI dialog. It includes no unit, integration or e2e tests. The authorization bug above would have been caught by a basic permission test. The `data-testid=\"add_members\"` attribute suggests e2e tests were planned but they aren't included.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Dialog error handling and validation flaws",
+      "description": "- `const message = \\`${err.data?.code}: ${t(err.message)}\\`` is always a non-empty string, so the `|| t(\"unable_to_add_guests\")` fallback is dead code. Users see messages like \"FORBIDDEN: you_do_not_have_permission\" with the error code prefixed.\n- `ZAddGuestsInputSchema` is rebuilt on every render inside the component. It also duplicates the server schema in `addGuests.schema.ts`. Hoist it or reuse the shared schema.\n- `isInvalidEmail` is never cleared after a successful add or when the user edits the inputs. The error banner stays until Cancel is clicked.\n- The `multiEmailValue.length === 0` guard in `handleAdd` can't be reached in practice, because the value resets to `[\"\"]`. It would also silently do nothing if it were reached.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "apps/web/components/dialog/AddGuestsDialog.tsx:23-50",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`MultiEmail` has circular imports, a hardcoded string and accessibility gaps",
+      "description": "- The component sits inside `packages/ui` but imports `Button`, `EmailField`, `Icon` and `Tooltip` from the package's own barrel, `@calcom/ui`. It is also re-exported from that barrel, which creates a circular dependency. It is the only file in `packages/ui/form` that does this. Import from relative paths instead.\n- `Tooltip content=\"Remove email\"` is not localized. The rest of the component uses `t()`.\n- `<label htmlFor=\"emails\">` has no matching element id.\n- `key={index}` on a list that supports removal causes input state to shift between rows.\n- `value = value || []` reassigns a parameter.\n- The `readOnly` flag is passed to `EmailField` as `disabled`.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/ui/form/MultiEmail.tsx:1-2",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "\"Add guests\" action is shown for every booking",
+      "description": "The action is added unconditionally to `editBookingActions`, regardless of the user's permissions. It is also shown for past bookings and for seated events. Users without permission only find out after the server rejects the call. The id `add_members` and the label key `additional_guests` don't match the action's meaning of adding guests.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "apps/web/components/booking/BookingListItem.tsx:193-200",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Email templates follow the existing pattern",
+      "description": "The new templates and `sendAddGuestsEmails` mirror the `sendLocationChangeEmails` pattern, and the i18n keys exist in `en/common.json`. `this.calEvent.attendees[0].name` in the organizer subject is the first attendee, which can be an older attendee rather than the newly added guest. This is minor.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/emails/templates/organizer-add-guests-email.ts",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Wrong guest list passed to `sendAddGuestsEmails`",
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:170",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Team admin check requires both ADMIN and OWNER",
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:46-48",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Calendar update uses the acting user's credentials, not the organizer's",
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:158-165",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Server-side guest validation is weak and case-sensitive",
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:74-84",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Swallowed error in the email-sending catch",
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:168-172",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests for the new feature",
+      "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Dialog error handling and validation flaws",
+      "location": "apps/web/components/dialog/AddGuestsDialog.tsx:23-50",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`MultiEmail` has circular imports, a hardcoded string and accessibility gaps",
+      "location": "packages/ui/form/MultiEmail.tsx:1-2",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "\"Add guests\" action is shown for every booking",
+      "location": "apps/web/components/booking/BookingListItem.tsx:193-200",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Email templates follow the existing pattern",
+      "location": "packages/emails/templates/organizer-add-guests-email.ts",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca14740",
+    "diff": "86ddae51184bb6f3467375fbbf2656477fd284e5...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:27:42.147353",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 12,
+  "injected": [],
+  "files_read": [
+    "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts",
+    "packages/core/EventManager.ts",
+    "apps/web/components/booking/BookingListItem.tsx",
+    "packages/trpc/server/routers/viewer/bookings/confirm.handler.ts"
+  ],
+  "searches": [
+    "grep export (async function|const) (isTeamAdmin|isTeamOwner) in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca14740/packages/lib/server/queries/teams",
+    "grep \"(additional_guests|guests_added|new_guests_added|guests_added_event_type_subject|emails_must_be_unique_valid|unable_to_add_guests|add_emails|add_another|emailed_you_and_any_other_attendees)\" in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca14740/apps/web/public/static/locales/en/common.json",
+    "grep updateCalendarAttendees in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca14740/packages",
+    "grep AddGuests|add_members|additional_guests in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca14740",
+    "grep OrganizerScheduledEmail|AttendeeScheduledEmail|renderEmail in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca14740/packages/emails/src/renderEmail.ts",
+    "grep isTeamAdmin|isTeamOwner|isOrganizer|FORBIDDEN in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca14740/packages/trpc/server/routers/viewer/bookings",
+    "grep from \"@calcom/ui\" in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca14740/packages/ui/form",
+    "grep BLACKLISTED_GUEST_EMAILS in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca14740/packages"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 26333,
+  "diff_chars_injected": 26333,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 10,
+    "in_fences": 0,
+    "in_section": 10,
+    "surviving": 10
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 13,
+  "prompt_tokens": 124424,
+  "cached_tokens": 113952,
+  "cache_write_tokens": 10462,
+  "completion_tokens": 5859,
+  "reasoning_tokens": null,
+  "duration_seconds": 46.84693962498568,
+  "cost_usd": 0.1131767,
+  "cost_basis": "provider"
+}

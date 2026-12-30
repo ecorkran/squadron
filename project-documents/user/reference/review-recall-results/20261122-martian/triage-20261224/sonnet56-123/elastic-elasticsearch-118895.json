@@ -1,0 +1,35 @@
+{
+ "case": "elastic-elasticsearch-118895",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "True: the test still draws `randomIntBetween(-100, 0)`, but the setter now accepts `-1` and `0`, so no exception is thrown in 2 of 101 runs. This change introduces an intermittent CI failure; draw from values of `-2` or lower."
+  ],
+  "1": [
+   "FIX",
+   "A request with `max_analyzed_offset: 0` used to get a 400 and is now accepted, limiting highlighting to matches starting at offset 0, so results are silently near-empty. Only callers who send `0` are affected; the intended new value is `-1`, and the index setting's minimum is 1."
+  ],
+  "2": [
+   "FIX",
+   "In a mixed-version cluster, the YAML test (gated only on `gte_v7.12.0`) can fail when an older node answers with the old \"positive integer\" message, so it needs a feature gate. On the wire, only requests using the new `-1` are rejected by older nodes, as they were before this change."
+  ],
+  "3": [
+   "SKIP",
+   "This is only a missing test. The plain highlighter resolves `-1` through the same `QueryMaxAnalyzedOffset.create` and applies it correctly in both its length check and analyzer wrapping."
+  ],
+  "4": [
+   "SKIP",
+   "This is a documentation and changelog omission with no effect on behavior."
+  ]
+ },
+ "cost_usd": 0.1009131,
+ "raw_output": "F1: BLOCK \u2014 True: the test still draws `randomIntBetween(-100, 0)`, but the setter now accepts `-1` and `0`, so no exception is thrown in 2 of 101 runs. This change introduces an intermittent CI failure; draw from values of `-2` or lower.\nF2: FIX \u2014 A request with `max_analyzed_offset: 0` used to get a 400 and is now accepted, limiting highlighting to matches starting at offset 0, so results are silently near-empty. Only callers who send `0` are affected; the intended new value is `-1`, and the index setting's minimum is 1.\nF3: FIX \u2014 In a mixed-version cluster, the YAML test (gated only on `gte_v7.12.0`) can fail when an older node answers with the old \"positive integer\" message, so it needs a feature gate. On the wire, only requests using the new `-1` are rejected by older nodes, as they were before this change.\nF4: SKIP \u2014 This is only a missing test. The plain highlighter resolves `-1` through the same `QueryMaxAnalyzedOffset.create` and applies it correctly in both its length check and analyzer wrapping.\nF5: SKIP \u2014 This is a documentation and changelog omission with no effect on behavior."
+}

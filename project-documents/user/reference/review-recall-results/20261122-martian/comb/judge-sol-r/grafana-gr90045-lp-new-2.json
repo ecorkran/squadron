@@ -1,0 +1,73 @@
+{
+ "case": "grafana-gr90045",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7,
+  "F9": 8
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Create and Update record storage failures in the legacy histogram, while DeleteCollection records the legacy result in the storage histogram."
+  ],
+  "F2": [
+   "KEEP",
+   "All four legacy write timeouts inherit request cancellation, so writes still pending when the HTTP handler returns can be aborted."
+  ],
+  "F3": [
+   "KEEP",
+   "Mode 3 records only a boolean error label for legacy write failures and does not log the underlying errors."
+  ],
+  "F4": [
+   "KEEP",
+   "Independent goroutines can apply legacy writes out of order, leaving a legacy row after unified storage has deleted it."
+  ],
+  "F5": [
+   "KEEP",
+   "Passing raw `objInfo` lets legacy recompute the update from its own prior state instead of using the unified storage result."
+  ],
+  "F6": [
+   "KEEP",
+   "Both delete methods return before calling legacy on any storage error, so a storage NotFound can leave a legacy-only row undeleted."
+  ],
+  "F7": [
+   "DROP",
+   "`dualwriter_mode1_test.go` declares `p` at package scope, making it available to both test files."
+  ],
+  "F8": [
+   "KEEP",
+   "Successful storage deletes put the object name in the histogram\u2019s `kind` label."
+  ],
+  "F9": [
+   "KEEP",
+   "Delete puts `d.Log` in the context, so downstream logs miss the name, kind, and method fields added to `log`."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14
+ ],
+ "cost_usd": 0.0554692
+}

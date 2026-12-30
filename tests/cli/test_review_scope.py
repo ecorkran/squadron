@@ -20,6 +20,9 @@ from squadron.cli.app import app
 from squadron.review.models import ReviewResult, Verdict
 from squadron.review.rules import RulesSource
 
+# These tests mock the single-model review call.
+pytestmark = pytest.mark.usefixtures("single_reviewer_code_default")
+
 
 @pytest.fixture
 def cli_runner() -> CliRunner:

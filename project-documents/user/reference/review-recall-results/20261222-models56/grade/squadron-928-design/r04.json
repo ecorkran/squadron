@@ -1,0 +1,68 @@
+{
+ "review": "r04",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "The `uninstall --commands-dir` check is ill-defined and breaks existing tests",
+   "description": "The design makes `--commands-dir` on `skills uninstall` \"a check that must match the receipt's destination or the command exits 1\".\n- **Destination vs. root:** For skill packs the receipt destination is `commands_dir/<prefix>` or `commands_dir/sq` (`installer.py:83,103`). The `--commands-dir` value is the root. They are never equal.\n- **Existing tests:** `tests/skills/test_cli_skills.py:127,149,191` and the \"not installed\" test at `:163` pass the same `--commands-dir` to install and uninstall. A literal \"must match destination\" check fails all of them.\n- **Behavior change:** Today `uninstall` computes `commands_dir` and never uses it (`skills.py:95`), so the flag is silently ignored. Turning it into an exit-1 check is a behavior change. Line 184 and criterion 6 do not list it.\n- **Fix:** State what is compared (root against `destination`, or against `destination.parent` for prefix and dispatch packs) and canonicalize both sides, as `install.py:260` does. Add a Test Cases line for \"uninstall with the install-time `--commands-dir` succeeds\". Alternatively keep the flag ignored on uninstall.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:194"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "\"Existing tests pass without edits\" is wrong; `targets.py` renames break `test_targets.py`",
+   "description": "Line 184 says existing tests pass \"without edits other than the moved fixture paths\". The design also renames `TargetDelivery.receipt_base` to `receipt_suffix` and changes `receipt_name(target, *, local)` to `receipt_name(base, target, *, local)` (line 72).\n- **Tests that fail:** `tests/skills/test_targets.py:58` reads `claude.receipt_base`. `:63` and `:74` call `receipt_name(target, local=\u2026)`. All three fail.\n- **Moved fixtures:** The design says fixtures in `test_targets.py` move. They don't. Its `bundled_skill_names` fixtures use a tmp `agents/` and stay valid. The moved-path fixtures are in `test_install_commands.py`.\n- **`install_pack` signature:** `tests/skills/test_installer.py` calls `install_pack(name, entry, commands_dir)` about 12 times with no target. The design must say `target` defaults to `CLAUDE`, or those calls break.\n- **Fix:** List the test edits, and give `install_pack` a default target.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:184"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Doctor's \"pack ships no Codex content\" row has no specified source of truth",
+   "description": "D8 wants a WARN \"pack ships no Codex content\" for packs without agents content. `installed_path(entry, root)` (lines 104-109) only inspects the install root, so it cannot answer that.\n- **Needs the source:** Answering it means resolving the pack source. For `github:` entries that is a network clone. For a relative or absolute source it is a filesystem read.\n- **Purity:** `check_skill_packs` is documented as pure (`doctor_checks.py:432`). Nothing says how doctor avoids a clone on every `sq doctor`.\n- **`commands_dir` parameter:** The existing `check_skill_packs(commands_dir=, cwd=)` signature is used by `tests/cli/test_doctor_checks.py:412-433`. The design does not say how it interacts with the per-target loop. The agents rows would otherwise depend on whether the host has Codex and on a real `~/.agents`, which is #47/923's class of problem.\n- **Fix:** Specify the rule. For example, check `agents/` only for local and bundled sources, and for `github:` fall back to \"not installed\" with the install hint. Say what `commands_dir` means. Add Test Cases lines for the github source and for a host with Codex.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:140"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Agents `installed_path` globs by name prefix, contradicting \"receipts are the only authority\"",
+   "description": "For a prefix pack the agents status is \"first `root/p-*/SKILL.md`\", and doctor and `skills list` both use it.\n- **False positive:** `sq install-commands --ide codex` writes `analysis-understand/` and `analysis-tech-debt-audit/`. After that, the `analysis` pack reads \"Installed\" and `analysis (codex)` shows OK with no pack install. Any user skill named `<prefix>-*` does the same.\n- **Principle:** This conflicts with the Patterns line 176, \"Receipts remain the only authority for what squadron owns in a shared directory\".\n- **Overlap:** The same files are now owned by two receipts, `squadron-commands-agents` and `analysis-agents`. Uninstalling the pack deletes files the other receipt still lists. The Claude path has the same overlap, but D4 creates it newly for agents and never mentions it.\n- **Fix:** Derive status from the receipt's `files_written` for the agents target, or accept and document the heuristic. State the overlap explicitly. Add a Test Cases line for \"install-commands then `skills uninstall analysis --ide codex`\".",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:104-109"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Receipt key for skill packs is unspecified and the new suffixes collide with pack names",
+   "description": "`write_receipt` names the file from `receipt.pack_name` (`receipts.py:39`), and `install_pack` builds that receipt from `InstallResult.pack_name` (`installer.py:52-53`).\n- **Unstated change:** The design never says the pack-name field now carries the suffixed key (`mypack-agents-local`) rather than the pack name. It also never says whether `InstallReceipt.pack_name` stays the key.\n- **Collisions:** Suffixing the user's pack name makes user-pack collisions possible. Pack `foo` on agents and pack `foo-agents` on Claude both write `foo-agents.toml`. `foo --local` and a pack named `foo-local` collide the same way. The Exclusions (line 52) only waive collisions with squadron's own receipt names, which this does not cover.\n- **Fix:** State where the key is applied. Either reject or warn on a manifest pack name ending in `-agents` or `-local`, or add a Test Cases line accepting the limit.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:134"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The D10 subcommand list, the heart of Part B, is undetermined, and its probes are handed to a terminal and a Codex session",
+   "description": "The rule's pattern is `<subcommands from D10>` (line 146) and criterion 8 depends on it. D10 leaves most rows as \"confirm by probe\" or \"probe\".\n- **Incomplete enumeration:** It claims \"each top-level `sq` command\" but omits several registered in `app.py:47-70`. These include `serve`, `pools`, `config`, `events`, `summary`, `setup`, `doctor`, `install-commands` and `uninstall-commands`.\n- **Manual steps:** Probes \"from a terminal\", with `sq serve` started \"in a terminal\" (line 163, steps 5 and 315), and walkthrough steps 10-11 \"In a Codex session\" read as operator actions.\n- **Fix:** The agent runs them through Bash. `codex sandbox -- sq <cmd>` for the probes, `sq serve &` backgrounded for the daemon rows, and `codex exec '$sq-review code 928 \u2026'` for steps 10-11. Complete the command inventory, or state the exclusion rule for commands that make no network or daemon call.\n- **README sentence:** The README line 84-85 says `$sq-spawn` is \"fine to invoke directly\". It conflicts with the rule if the daemon rows classify \"yes\". The design only conditionally fixes it.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:155-166"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "\"One line each\" fix for `sq model list` is six lines in four places",
+   "description": "`sq model list` appears at `commands/sq/review.md:60,112,158` and `commands/agents/sq-review/SKILL.md:82,134,180`. `sq models list` is the registered command (`app.py:55`). The fix is right but the count is wrong. A grep-and-replace is the safe instruction.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:24"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "Weight: rejected-alternative prose and a new module for two targets",
+   "description": "- **Prose:** D2, D4 and D11 spend most of their length on rejected options (a converter, a resolver branch, a doctor check). Only the decisions need to stay.\n- **`PackLayout`:** The `pack_layouts.py` module with its own exhaustiveness assert holds three functions for two targets. The same data could live as fields on `TargetDelivery`.\n- **Scope beyond plan 928:** Plan entry 928 assigns Part A to install and uninstall only. Per-target `skills list`, doctor rows, and the `analysis/agents` move are additions, and the 2/5 \u2192 3/5 effort bump acknowledges it. They are defensible as consequences of #125, but they should be stated as scope additions.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:121"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Missing Test Cases section; several normal-use edge cases have no line",
+   "description": "Technical Requirements list test areas but there is no Test Cases section with expected results. Cheap one-liners worth adding:\n- `uninstall PACK` without `--ide` after a codex install exits 1 \"not installed\". The message should hint `--ide`.\n- `--commands-dir` combined with `--local` prints the ignored warning.\n- A `github:` pack with `agents/` validates inside the clone context.\n- Re-installing an agents pack whose source dropped a skill leaves the old skill directory. The Claude path behaves the same, and it is not a stale-removal case.\n- A process killed between `write_skill_dirs` and the receipt write leaves orphan files. The existing WARNING path covers a failed receipt write.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:233"
+  }
+ ]
+}

@@ -1,0 +1,35 @@
+{
+ "case": "grafana-gr76186",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2
+ },
+ "decisions": {
+  "F1": [
+   "DROP",
+   "The old test name does not affect test discovery or execution."
+  ],
+  "F2": [
+   "DROP",
+   "The underlying `FromContext` always returns a `*log.ConcreteLogger`, so the fallback is unreachable."
+  ],
+  "F3": [
+   "DROP",
+   "The tracing service registers a contextual log provider that adds `traceID` when the request context contains a valid span."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "cost_usd": 0.037602500000000004
+}

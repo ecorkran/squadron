@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Run the test suite on all cores. Tests marked `timing` need an idle machine, so they
+# run one at a time afterwards. Both parts always run.
+#
+# Usage: uv run scripts/test-parallel [-m SELECTION] [pytest options]
+#
+# SELECTION is a marker expression. It defaults to pytest's own default in pyproject.toml,
+# which any -m replaces.
+set -uo pipefail
+
+selection="not live_docker"
+if [[ "${1:-}" == "-m" ]]; then
+    selection="${2:?-m needs a marker expression}"
+    shift 2
+fi
+
+pytest -n auto -m "($selection) and not timing" "$@"
+parallel=$?
+pytest -m "($selection) and timing" "$@"
+timing=$?
+exit $((parallel != 0 ? parallel : timing))

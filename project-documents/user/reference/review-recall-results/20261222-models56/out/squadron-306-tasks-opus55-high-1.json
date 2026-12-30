@@ -1,0 +1,464 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Part D guards `save_review_file`, but `sq review code` and the pipeline's main path never call it",
+      "description": "T12 (lines 233-256) puts the archive guard inside `save_review_file`. All four CLI save sites call `save_review_result` instead: `src/squadron/cli/commands/review.py:451`, `:523`, `:610` and `:746`. `save_review_result` writes with a bare `path.write_text(...)` at `persistence.py:300` and `:303`. In the pipeline review action, any review with `slice_info` also goes through `save_review_result` (`src/squadron/pipeline/actions/review.py:253-263`). `save_review_file` is only the fallback when there is no `slice_info` (`review.py:265-278`).\n\nSo success criterion \"Re-running `sq review code <N>` over an edited review file archives the prior content and warns\" (design line 364) is not met, and the data-loss bug stays open on the path where it was actually seen. T13's tests would pass against `save_review_file` and prove nothing about the CLI.\n\nFix: put the guard in one shared helper that both functions call. `save_review_result` returns `Path`, not `Path | None`, and has no try/except. The abort path therefore needs its own contract there, and the four CLI callers must handle it. The design also says that on abort \"the review content is still printed to the terminal\" (design line 328), and the task needs to say which caller does that. T13 must test re-saving through `save_review_result`. The existing test `testsave_review_result_overwrites_existing` (`tests/cli/test_review_save.py:117-127`) is the natural place to add the archive check.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/review/persistence.py:257-314",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The \"verbatim\" moves add review\u2192pipeline imports and an import cycle, undoing F002",
+      "description": "Right now `src/squadron/review/` has no imports from `squadron.pipeline` (grep finds none). The plan breaks that three ways:\n\n- **T1 (line 82)** moves `models.py` \"verbatim\". That file imports `squadron.pipeline.models.ActionResult` (`models.py:14`), and `read_findings` takes an `ActionResult` (`models.py:93`).\n- **T3 (lines 109-113)** keeps `from squadron.pipeline.actions.findings_addressed.screens import RoundDiff` in the moved `verification.py` (`verification.py:17`). It calls this the \"pipeline\u2192review direction\", but a review module importing pipeline is the review\u2192pipeline direction. That is exactly what F002 (design lines 141-155) forbids.\n- **T5's** core also takes `diff: RoundDiff`, so it has the same problem (`judge.py:21`).\n\nThis is also a real cycle. Importing `squadron.review.addressed.verification` first loads `pipeline.actions.findings_addressed.screens`. That runs the package `__init__`, which after T3 imports `squadron.review.addressed.verification` while it is only partly loaded, and the import fails. T7's `review/addressed/__init__.py` exports `verify_outcomes`, and file 2's `resolution.py` imports this package directly, so both would trigger it.\n\nFix: move `RoundDiff` (a plain dataclass, `screens.py:33-54`) into `review/addressed/`. Split `read_findings` so the `ActionResult`\u2192findings adapter stays on the pipeline side. Then `review/addressed/` has no pipeline imports. Also correct T3's statement about direction.",
+      "file_ref": null,
+      "category": "architecture",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/actions/findings_addressed/models.py:14",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "T5/T6: the existing tests patch `run_review_with_profile` in the pipeline module, so they can't pass unchanged",
+      "description": "Both `test_findings_addressed_judge.py:32` and `test_findings_addressed_e2e.py:27` patch `squadron.pipeline.actions.findings_addressed.judge.run_review_with_profile`. Once T5 moves the call into `review/addressed/judge.py`, that patch either raises `AttributeError` (if the import is removed) or patches nothing, and the real provider gets called.\n\nT6 (lines 149-151) says if any test needs rewriting, stop and reconcile. So the plan stops at T6. Add a rule that changing the patch target to `squadron.review.addressed.judge.run_review_with_profile` is a mechanical update allowed in T5/T6.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "tests/pipeline/test_findings_addressed_judge.py:32",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "T1\u2013T8 say \"unchanged\" while also requiring test edits",
+      "description": "- T1 (lines 85-91) tells you to edit the test importers.\n- T7 (lines 165-169) removes the re-exports that tests currently import from the package. Examples: `FindingRecord`, `read_findings` and `concern_plus` in `test_findings_addressed.py:18-28`; `is_parse_failure`, `parse_status_lines` and `verify_outcomes` in `test_findings_addressed_judge.py:16-28`; `FindingOutcome` and `SettlingScreen` in `test_findings_addressed_evidence.py:16-24`.\n- Yet T2, T4 and T6 say the suite \"passes unchanged\", and T6 forbids rewrites.\n\nState the rule once in \"Test-with discipline\" (lines 68-72): import-path and patch-target edits are allowed in the task that moves the code, and nothing else in 305's tests may change.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "tests/pipeline/test_findings_addressed.py:18-28",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "T1's list of affected test files is wrong",
+      "description": "T1 (lines 88-91) says \"the four `tests/pipeline/test_findings_addressed*.py` files\" import models. In fact:\n- `test_findings_addressed_e2e.py` has no `findings_addressed` import at all, only the patch-target string.\n- The other three test files import from the package `__init__`, not from `.models`. They only break when T7 removes the re-exports.\n- The grep pattern also matches `tests/metrology/test_capture_discovery.py:100` (`GateEvidence`, which stays in place).\n\nCorrect the list so the junior agent knows which tests break at which task.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "tests/pipeline/test_findings_addressed_e2e.py:27",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "T5's description of the core contradicts the current code",
+      "description": "T5 (lines 126-130) says the core is \"the body of today's `judge_residue` from `_resolve_model` onward (template load, \u2026)\". But in the current code the template is loaded *before* `_resolve_model`, and `_resolve_model` needs `template.model` as an argument (`judge.py:106-116`). The wrapper therefore has to load the template itself, and the core either loads it again or receives it.\n\nThe task also doesn't say where these go:\n- the `if not residue` early return (`judge.py:103-104`), which `test_empty_residue_produces_zero_transport_calls` relies on\n- the missing-template fail-closed branch\n- the `ModelResolutionError` handling\n\nSpell out the split: whether the core takes a `template` or a template name, and which branches stay in the wrapper.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/actions/findings_addressed/judge.py:103-119",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "T10: `save_review_result` has no `cwd`, so HEAD is resolved in the wrong repo",
+      "description": "T10 (lines 203-208) calls `run_git([\"rev-parse\",\"HEAD\"], cwd=...)` inside `save_review_result`, but that function has no `cwd` argument. It only has `reviews_dir`. The pipeline action calls `save_review_result` from a step whose working directory is `context.cwd` (`pipeline/actions/review.py:255`). Resolving HEAD against the process directory there would stamp the wrong SHA, or none.\n\nT10's sub-items also suggest both `save_review_result` and the pipeline action resolve HEAD, which would do it twice on the `slice_info` path. Fix: add a `reviewed_sha` (or `cwd`) parameter to `save_review_result`, have each entry point resolve HEAD once, and pass it through. That covers the four CLI callers, the pipeline `save_review_result` call, and the direct `format_review_markdown` call at `review.py:265`. Also say whether JSON output (`persistence.py:300`) carries the stamp.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/review/persistence.py:257-267",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "T11 tests only one of the two persistence paths the criterion requires",
+      "description": "The criterion says `reviewedSha` must be present \"from both the CLI and the pipeline persistence paths\" (design lines 349-350). T11 (lines 219-222) says \"save_review_result (or the pipeline review action, whichever is more directly testable)\", so only one path gets tested. Add a test through `ReviewAction` that covers both the `slice_info` branch and the fallback branch, next to `tests/pipeline/actions/test_review_action.py`.",
+      "file_ref": null,
+      "category": "coverage",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/actions/review.py:252-278",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "T14 hands the Context Forge question to the Project Manager, and the guide it cites isn't in the repo",
+      "description": "T14 (lines 281-284) says to ask the Project Manager if the guide doesn't answer. No context-forge tool guide exists under this repo (no `**/tool-guides/context-forge/**` match). Answering this needs none of the reasons that justify waiting on a person. The agent can find out directly:\n- Read the installed source: `python -c \"import context_forge, os; print(os.path.dirname(context_forge.__file__))\"`, or check `uv tool dir`, then grep for `rglob`, `os.walk` and `**/` around the reviews directory.\n- Or test it: in a throwaway worktree, place `project-documents/user/reviews/archive/306-review.code.probe.md` with `verdict: FAIL`, then run `cf status` and `cf next` and see whether it is picked up.\n\nReplace the Project Manager step with these commands and record the result.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "T14 comes after Part D has already been committed",
+      "description": "The design requires this check \"sequenced before Part D lands\" (design lines 381-383). T14 is numbered after T12/T13, and T13's commit (line 272) lands Part D before T14 has run. Lines 293-295 admit the ordering problem rather than fixing it. Move T14 ahead of T12, so the archive filename is settled before the guard is written and committed.",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Repeat overwrites replace the earlier archived copy",
+      "description": "T12 archives to `archive/{original filename}` (line 236). The review filename is fixed per slice and type (`persistence.py:244`, `:294`), so the second overwrite replaces the first archived copy. A hand-edited review that was archived is lost on the next re-run of `sq review code <N>`, and pipeline loop rounds overwrite the same file every round. This is normal use and it loses data.\n\nUse a unique archive name, for example a timestamp or `-a{n}` counter, adjusted to whatever T14 decides, and add a T13 test that overwrites twice and checks both archived versions survive.",
+      "file_ref": null,
+      "category": "data-loss",
+      "raw_category": null,
+      "location": "src/squadron/review/persistence.py:244",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "T13 doesn't check the success-path WARNING",
+      "description": "The criterion is \"archives the prior content **and warns**\" (design line 365). T12 adds the WARNING (lines 250-252), but none of T13's three tests (lines 259-271) assert it. Add a `caplog` check to the first test.",
+      "file_ref": null,
+      "category": "coverage",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "T12 gives the archive path from the repo root instead of from `cwd`",
+      "description": "`save_review_file` resolves its directory from `base_dir = Path(cwd)`. T12 writes the literal `project-documents/user/reviews/archive/`. Say `path.parent / \"archive\"`, so tests using `tmp_path` and pipelines with a non-default `cwd` write to the right place.",
+      "file_ref": null,
+      "category": "clarity",
+      "raw_category": null,
+      "location": "src/squadron/review/persistence.py:241-245",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Part 0 has more tasks than it needs",
+      "description": "T2, T4, T6 and T8 only run commands. T1+T2, T3+T4 and T7+T8 could each be one task with a commit marker, which would take the file from 14 tasks to about 10 with no loss of coverage. Separately, T9 is not directly followed by a test (T10 comes between), which is acceptable given how small T9 is.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "T8's baseline count can't be checked and its wording doesn't fit",
+      "description": "\"2832 passed, 2 skipped\" doesn't appear in any other project document. And \"plus this slice's later additions\" makes no sense at T8, because nothing has been added yet. Record the actual count before T1 and compare against that.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Commit markers are bulleted `- Commit:` lines",
+      "description": "They are plain lines, not checkboxes, and they sit at tested points, so they're fine. The usual form is `**Commit**:`.",
+      "file_ref": null,
+      "category": "format",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "No CI, load-test or branch-merge items",
+      "description": "The slice states no NFR, so no load test or CI gating task is needed. No task merges or pushes the slice branch or `main`.",
+      "file_ref": null,
+      "category": "scope",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Part D guards `save_review_file`, but `sq review code` and the pipeline's main path never call it",
+      "location": "src/squadron/review/persistence.py:257-314",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "architecture",
+      "raw_category": null,
+      "summary": "The \"verbatim\" moves add review\u2192pipeline imports and an import cycle, undoing F002",
+      "location": "src/squadron/pipeline/actions/findings_addressed/models.py:14",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "T5/T6: the existing tests patch `run_review_with_profile` in the pipeline module, so they can't pass unchanged",
+      "location": "tests/pipeline/test_findings_addressed_judge.py:32",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "T1\u2013T8 say \"unchanged\" while also requiring test edits",
+      "location": "tests/pipeline/test_findings_addressed.py:18-28",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "T1's list of affected test files is wrong",
+      "location": "tests/pipeline/test_findings_addressed_e2e.py:27",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "T5's description of the core contradicts the current code",
+      "location": "src/squadron/pipeline/actions/findings_addressed/judge.py:103-119",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "T10: `save_review_result` has no `cwd`, so HEAD is resolved in the wrong repo",
+      "location": "src/squadron/review/persistence.py:257-267",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "coverage",
+      "raw_category": null,
+      "summary": "T11 tests only one of the two persistence paths the criterion requires",
+      "location": "src/squadron/pipeline/actions/review.py:252-278",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "T14 hands the Context Forge question to the Project Manager, and the guide it cites isn't in the repo",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "T14 comes after Part D has already been committed",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "data-loss",
+      "raw_category": null,
+      "summary": "Repeat overwrites replace the earlier archived copy",
+      "location": "src/squadron/review/persistence.py:244",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "coverage",
+      "raw_category": null,
+      "summary": "T13 doesn't check the success-path WARNING",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "clarity",
+      "raw_category": null,
+      "summary": "T12 gives the archive path from the repo root instead of from `cwd`",
+      "location": "src/squadron/review/persistence.py:241-245",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "Part 0 has more tasks than it needs",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "T8's baseline count can't be checked and its wording doesn't fit",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "note",
+      "category": "format",
+      "raw_category": null,
+      "summary": "Commit markers are bulleted `- Commit:` lines",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "pass",
+      "category": "scope",
+      "raw_category": null,
+      "summary": "No CI, load-test or branch-merge items",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/306-tasks.review-resolution-recording-that-findings-were-addressed-1.md",
+    "against": "project-documents/user/slices/306-slice.review-resolution-recording-that-findings-were-addressed.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-306-tasks"
+  },
+  "timestamp": "2026-12-22T22:02:33.080170",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 36,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/306-tasks.review-resolution-recording-that-findings-were-addressed-1.md",
+      "chars": 17119,
+      "sha256": "3e1c22b4339fc986214026a7cb12566c56f6ff59dd2a5ac2241066c8c7468212",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/306-slice.review-resolution-recording-that-findings-were-addressed.md",
+      "chars": 21813,
+      "sha256": "fb05b28864f3458d760c8eb537e60366fa6b6d0a83a3a1ac418d6c631606f0e6",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/squadron/pipeline/actions/findings_addressed/__init__.py",
+    "src/squadron/pipeline/actions/findings_addressed/models.py",
+    "src/squadron/pipeline/actions/findings_addressed/verification.py",
+    "src/squadron/pipeline/actions/findings_addressed/parsing.py",
+    "src/squadron/pipeline/actions/findings_addressed/judge.py",
+    "tests/pipeline/test_findings_addressed_judge.py",
+    "tests/pipeline/test_findings_addressed_e2e.py",
+    "tests/pipeline/test_findings_addressed.py",
+    "tests/pipeline/test_findings_addressed_evidence.py",
+    "src/squadron/pipeline/actions/findings_addressed/screens.py",
+    "src/squadron/review/persistence.py",
+    "src/squadron/pipeline/actions/review.py",
+    "tests/cli/test_review_save.py"
+  ],
+  "searches": [
+    "list_files src/squadron/pipeline/actions/findings_addressed/*.py in .",
+    "list_files tests/**/*findings_addressed* in .",
+    "list_files src/squadron/review/*.py in .",
+    "grep ^from|^import in src/squadron/pipeline/actions/findings_addressed",
+    "grep findings_addressed in tests",
+    "grep findings_addressed in src",
+    "grep ^from squadron|^import squadron in src/squadron/pipeline/models.py",
+    "grep ^from squadron|^import squadron in src/squadron/review/__init__.py",
+    "grep squadron\\.pipeline in src/squadron/review",
+    "grep ^from|^import in src/squadron/pipeline/actions/__init__.py",
+    "grep save_review_file|save_review_result|format_review_markdown in src",
+    "grep save_review_file|save_review_result|format_review_markdown in tests",
+    "grep def test_|^from|^import in tests/cli/test_review_resolve.py",
+    "list_files project-documents/user/tasks/306* in .",
+    "grep def run_git in src/squadron/review/git_utils.py",
+    "grep save_review_result|save_review_file|write_text|run_git in tests/review/test_persistence.py",
+    "grep save_review_file|save_review_result|iterdir|glob\\( in tests/cli/test_review_save.py",
+    "grep dateUpdated|== expected|splitlines\\(\\)\\[|frontmatter ==|lines == in tests",
+    "list_files **/tool-guides/context-forge/** in .",
+    "grep def discover_judge_results in src",
+    "grep unwritable|def test_ in tests/pipeline/test_findings_addressed_evidence.py",
+    "list_files **/ai-project-guide/**/context-forge* in .",
+    "grep 2832 in project-documents/user"
+  ],
+  "sections_in_document": 6,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": "CONCERNS",
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 17,
+    "in_fences": 0,
+    "in_section": 17,
+    "surviving": 17
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 37,
+  "prompt_tokens": 693197,
+  "cached_tokens": 629905,
+  "cache_write_tokens": 63266,
+  "completion_tokens": 18664,
+  "reasoning_tokens": null,
+  "duration_seconds": 201.15416612499394,
+  "cost_usd": 1.0072467,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,35 @@
+{
+ "case": "bluewave-labs-Checkmate-1897",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "The daily schedule copies the export over `src/locales/` and pushes with no check. A POEditor project that lags the repo (for example, without the nested `notifications.*` keys) or returns an empty export would silently delete translations on the branch."
+  ],
+  "1": [
+   "FIX",
+   "A manual run with default inputs requests `tr,en`, leaving `gb.json` stale and, if `en` exists in POEditor, committing an `en.json` that shows up as a new language. Codes are also neither trimmed nor mapped to file names. That POEditor rejects `gb`, which would fail the scheduled run, is not verifiable from this repo."
+  ],
+  "2": [
+   "FIX",
+   "On the default `key_value_json` path, any untranslated term exported as `\"\"` is saved as is, and i18next shows blank text instead of falling back to `gb`. The context and plural problems affect only a manual run with a non-default array format."
+  ],
+  "3": [
+   "FIX",
+   "A failed export POST logs the whole Axios error, including `config.data` with `api_token`. Actions masks the registered secret, so plaintext exposure is mainly on local runs of the script."
+  ],
+  "4": [
+   "SKIP",
+   "Missing secrets still fail the run loudly at the API call, with nothing committed. A stalled request is rare and only holds a background CI job until the runner limit."
+  ]
+ },
+ "cost_usd": 0.0952712,
+ "raw_output": "F1: BLOCK \u2014 The daily schedule copies the export over `src/locales/` and pushes with no check. A POEditor project that lags the repo (for example, without the nested `notifications.*` keys) or returns an empty export would silently delete translations on the branch.\nF2: FIX \u2014 A manual run with default inputs requests `tr,en`, leaving `gb.json` stale and, if `en` exists in POEditor, committing an `en.json` that shows up as a new language. Codes are also neither trimmed nor mapped to file names. That POEditor rejects `gb`, which would fail the scheduled run, is not verifiable from this repo.\nF3: FIX \u2014 On the default `key_value_json` path, any untranslated term exported as `\"\"` is saved as is, and i18next shows blank text instead of falling back to `gb`. The context and plural problems affect only a manual run with a non-default array format.\nF4: FIX \u2014 A failed export POST logs the whole Axios error, including `config.data` with `api_token`. Actions masks the registered secret, so plaintext exposure is mainly on local runs of the script.\nF5: SKIP \u2014 Missing secrets still fail the run loudly at the API call, with nothing committed. A stalled request is rare and only holds a background CI job until the runner limit."
+}

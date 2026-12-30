@@ -181,6 +181,20 @@ class TestValidAndInapplicable:
         assert result.success is True
 
     @pytest.mark.asyncio
+    async def test_three_dashes_inside_a_value_do_not_end_the_frontmatter(self, tmp_path: Path) -> None:
+        """A review's recorded search held `---`, and the gate refused the commit."""
+        frontmatter = (
+            "docType: review\n"
+            'searches:\n  - "grep ^# --- Slice 953 in tests/recipes/test_recipe_merge.py"\n'
+            f"verdict: {Verdict.CONCERNS.value}"
+        )
+        staged = _write(tmp_path, _in_scope("dashes.md"), frontmatter)
+
+        result = await _run(tmp_path, staged)
+
+        assert result.success is True
+
+    @pytest.mark.asyncio
     async def test_non_review_doctype_ignored(self, tmp_path: Path) -> None:
         """Keyed on the document's own declaration, not on a path convention."""
         staged = _write(tmp_path, "design.md", "docType: slice-design\nverdict: BANANA")

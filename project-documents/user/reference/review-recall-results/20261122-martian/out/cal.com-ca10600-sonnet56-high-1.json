@@ -1,0 +1,233 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "A backup code plus any `totpCode` value signs in without a password",
+      "description": "Password verification at `next-auth-options.ts:121` runs only when `!credentials.totpCode`. The new branch at line 131 takes priority whenever `backupCode` is present, and it never looks at `totpCode`.\n\nA request with `email`, a valid `backupCode` and `totpCode: \"x\"` therefore skips the password check. It also skips TOTP validation and succeeds. One leaked backup code plus an email address becomes full account access, so the second factor acts as the only factor.\n\nThe same gate has a worse case that predates this diff. For a user **without** 2FA, any non-empty `totpCode` skips the password check at line 121, and neither branch at lines 131 or 157 runs. Login succeeds with only an email address.\n\nTo fix both:\n- Don't let the presence of a client-supplied `totpCode` decide whether the password is checked.\n- Always verify the password for credential logins.\n- If the external identity-provider TOTP flow needs an exception, base it on server-verified proof, such as the signed JWT from `loginWithTotp`. Require 2FA to be enabled and the TOTP to be validated on that path.\n\nAdd negative tests for both requests.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/features/auth/lib/next-auth-options.ts:131",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Single use of a backup code is not atomic",
+      "description": "The code reads the encrypted list, finds the match, sets it to `null` and writes the whole blob back unconditionally.\n- Two concurrent requests with the same code can both pass.\n- Two concurrent requests with different codes can overwrite each other, which makes a used code valid again.\n\nMake the write conditional, for example with `updateMany` where `backupCodes` still equals the ciphertext that was read. Fail the login if the update count is 0.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/auth/lib/next-auth-options.ts:143-156",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Dismissing the dialog on the backup-codes step leaves the UI and modal state stale",
+      "description": "2FA is already enabled on the server when this step appears, but only the Close button calls `onEnable()` and `resetState()` (lines 266-270).\n\nDismissing with Escape or an outside click goes through `onOpenChange`, which only toggles `enableModalOpen` (`two-factor-auth.tsx:64`). I found no handler in the dialog components that blocks this dismissal. The result:\n- `viewer.me` is not invalidated, so the switch still shows disabled.\n- The modal stays on `DisplayBackupCodes`, so reopening it shows the old codes.\n- The user can lose the codes without having saved them.\n\nEither block dismissal on this step, or route `onOpenChange` through the same completion logic as Close.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:135",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The backup-code login and disable paths have no tests",
+      "description": "The new authentication paths are covered only by a TODO. Nothing tests any of these:\n- login with a backup code\n- rejection of a wrong code\n- rejection of an already used code\n- disabling 2FA with a backup code\n- the password still being required alongside a backup code\n\nThe new e2e steps cover only the download filename, the copy toast and the Close button. Add these tests in this change. An API-level test of `authorize` would have been a natural place to catch the bypass above.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "apps/web/playwright/login.2fa.e2e.ts:12",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`backupCode` is used as a string without checking its type",
+      "description": "`req.body.backupCode` is untrusted. A truthy non-string such as `123` or `{}` reaches `.replaceAll` and throws a `TypeError`, giving a 500 instead of a 400. Validate the request body with a schema.\n\nThe decrypted list is also an untyped `JSON.parse` result, here at line 58 and at `next-auth-options.ts:139`. After a code is used it contains `null` entries, so it is `(string | null)[]`.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "apps/web/pages/api/auth/two-factor/totp/disable.ts:61",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Backup-code verification is duplicated",
+      "description": "The key check, decrypt, parse, hyphen stripping and `indexOf` are repeated at `next-auth-options.ts:131-145`. A shared helper would keep normalisation and validation consistent. Matching is also case-sensitive against lowercase hex, so a code typed in capitals is rejected.\n\nThe log message at `disable.ts:50` says \"backup code login\", but this is the disable endpoint.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "apps/web/pages/api/auth/two-factor/totp/disable.ts:48-64",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Smaller naming and UI points",
+      "description": "- The component in `BackupCode.tsx` is named `TwoFactor`, the same as the component in `TwoFactor.tsx`. Rename it to `BackupCode`.\n- The external-TOTP footer (`login.tsx:135-143`) has no \"Lost access\" option, so users on that flow cannot enter a backup code.\n- `DisableTwoFactorModal`'s Cancel button (line 122) does not reset `twoFactorLostAccess` or the form, so that state is still there when the modal is reopened.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "apps/web/components/auth/BackupCode.tsx:7",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "A backup code plus any `totpCode` value signs in without a password",
+      "location": "packages/features/auth/lib/next-auth-options.ts:131",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Single use of a backup code is not atomic",
+      "location": "packages/features/auth/lib/next-auth-options.ts:143-156",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Dismissing the dialog on the backup-codes step leaves the UI and modal state stale",
+      "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:135",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "The backup-code login and disable paths have no tests",
+      "location": "apps/web/playwright/login.2fa.e2e.ts:12",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`backupCode` is used as a string without checking its type",
+      "location": "apps/web/pages/api/auth/two-factor/totp/disable.ts:61",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Backup-code verification is duplicated",
+      "location": "apps/web/pages/api/auth/two-factor/totp/disable.ts:48-64",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Smaller naming and UI points",
+      "location": "apps/web/components/auth/BackupCode.tsx:7",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10600",
+    "diff": "a23cab01b20e33a0a8dee9c5d42f07da237335a7...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:26:22.634441",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 24,
+  "injected": [],
+  "files_read": [
+    "apps/web/components/settings/EnableTwoFactorModal.tsx",
+    "apps/web/components/settings/DisableTwoFactorModal.tsx",
+    "apps/web/pages/api/auth/two-factor/totp/disable.ts",
+    "apps/web/pages/api/auth/two-factor/totp/setup.ts",
+    "packages/features/auth/lib/next-auth-options.ts",
+    "apps/web/pages/auth/login.tsx",
+    "apps/web/components/auth/TwoFactor.tsx",
+    "apps/web/pages/api/auth/two-factor/totp/enable.ts",
+    "apps/web/playwright/login.2fa.e2e.ts",
+    "apps/web/pages/settings/security/two-factor-auth.tsx",
+    "packages/ui/components/button/Button.tsx"
+  ],
+  "searches": [
+    "grep twoFactorSecret|twoFactorEnabled: false|two-factor/totp|TwoFactorAuthAPI|backupCode in .",
+    "grep \"(backup_code|backup_codes|backup_code_instructions|backup_codes_copied|incorrect_backup_code|missing_backup_codes|lost_access|download|copy|go_back|close)\": in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10600/apps/web/public/static/locales/en/common.json",
+    "grep (Enable|Disable)TwoFactor(Auth)?Modal\\b in .",
+    "grep twoFactorSecret|twoFactorEnabled|password: _?password|\\.\\.\\.user\\b|delete .*\\.password in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10600/packages/trpc/server",
+    "grep symmetricDecrypt = |symmetricEncrypt =  in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10600/packages/lib/crypto.ts",
+    "grep checkRateLimitAndThrowError|rateLimit in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10600/apps/web/pages/api/auth",
+    "grep type=|onPointerDownOutside|onInteractOutside|onEscapeKeyDown in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10600/packages/ui/components/button/Button.tsx",
+    "grep onPointerDownOutside|onInteractOutside|onEscapeKeyDown in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10600/packages/ui/components/dialog",
+    "grep (const|let) \\{[^}]*\\bpassword\\b[^}]*\\.\\.\\.\\w+ \\}|delete \\w+\\.(password|twoFactorSecret) in .",
+    "grep handleSubmit in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10600/packages/ui/components/form/inputs/Input.tsx",
+    "grep export (const|function) Form\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10600/packages/ui/components/form",
+    "grep signIn\\b.*totp|totpCode in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10600/packages/features/auth"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 28845,
+  "diff_chars_injected": 28845,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 25,
+  "prompt_tokens": 359357,
+  "cached_tokens": 304236,
+  "cache_write_tokens": 55107,
+  "completion_tokens": 8743,
+  "reasoning_tokens": null,
+  "duration_seconds": 58.20673574996181,
+  "cost_usd": 0.33961800000000003,
+  "cost_basis": "provider"
+}

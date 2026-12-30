@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "An email address and one backup code are enough to sign in, with no password. The password check (line 121) is skipped whenever `totpCode` is non-empty, but the new branch checks `backupCode` first and never validates that `totpCode`.",
+   "description": "POST to the credentials callback with {email, password: \"\", totpCode: \"x\", backupCode: <valid code>}. The identity-provider and password checks are skipped, the backup code matches, and a session is issued without the password or a valid TOTP.",
+   "category": null,
+   "location": "packages/features/auth/lib/next-auth-options.ts:131"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Pressing Escape or clicking outside on the backup codes step leaves the settings switch showing 2FA as disabled, although it is already enabled. This dismissal goes through `onOpenChange`, so `onEnable` (which invalidates `viewer.me`) and `resetState` never run.",
+   "description": "The user enters a valid TOTP, the backup codes appear, and they press Escape. The switch stays off; clicking it reopens the modal still on the old backup codes step instead of the disable flow.",
+   "category": null,
+   "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:166"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A single-use backup code can be accepted more than once. The code list is read, edited in memory and written back with no lock or conditional update.",
+   "description": "Two concurrent logins with the same code both find it and both succeed. Two concurrent logins with different codes each write their own array, so the last write restores the other's consumed code.",
+   "category": null,
+   "location": "packages/features/auth/lib/next-auth-options.ts:148"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A correct backup code typed in capitals or with stray spaces is rejected as incorrect. Codes are stored as lowercase hex, the placeholder shows `XXXXX-XXXXX`, and only dashes are stripped before the exact match. The same happens at login (next-auth-options.ts:144).",
+   "description": "A mobile keyboard capitalises the first letter, so `A1b2c...` does not match `a1b2c...`. A user who has lost their authenticator gets \"Backup code is incorrect\" for a valid code.",
+   "category": null,
+   "location": "apps/web/pages/api/auth/two-factor/totp/disable.ts:61"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Any non-empty `totpCode` skips the password and identity-provider checks, and for a user without 2FA nothing else is verified. These lines are unchanged by this change, but it extends the same gap to backup codes.",
+   "description": "POST {email: victim@example.com, password: \"\", totpCode: \"1\"} for an account without 2FA. `authorize` returns the user and a session is created.",
+   "category": null,
+   "location": "packages/features/auth/lib/next-auth-options.ts:121"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Submitting the login form in backup-code mode with an empty field does nothing visible. The form is `noValidate`, so `required` is not enforced, and the server treats the empty `backupCode` as a TOTP login and returns SecondFactorRequired, which only re-sets existing state.",
+   "description": "The user clicks \"Lost access\" and then Submit with the field empty. Any error is cleared and no message appears.",
+   "category": null,
+   "location": "apps/web/pages/auth/login.tsx:221"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Users who enabled 2FA before this change have no backup codes and are told to \"generate them in your settings\", but no such action exists. Codes are only created by `totp/setup`, which refuses while 2FA is enabled.",
+   "description": "An existing 2FA user who lost their device tries \"Lost access\", gets this message, and can neither sign in nor find a way to generate codes.",
+   "category": null,
+   "location": "apps/web/pages/auth/login.tsx:158"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The Copy button can report \"Backup codes copied!\" when nothing was copied. `navigator.clipboard.writeText` is not awaited, and `navigator.clipboard` is undefined in insecure contexts.",
+   "description": "If clipboard permission is denied, the success toast still shows and the user may close the modal without saving the codes. On a plain-HTTP self-hosted instance the click throws a TypeError.",
+   "category": null,
+   "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:278"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The admin user `get` and `list` responses now include the encrypted `backupCodes`, because they exclude only `password` (also line 85). `twoFactorSecret` is already exposed the same way.",
+   "description": "An admin calls the user list query and the response carries every user's encrypted backup codes to the browser.",
+   "category": null,
+   "location": "packages/features/ee/users/server/trpc-router.ts:69"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Keyboard users can no longer reach the show/hide password button in any `PasswordField` across the app, because it now has `tabIndex={-1}`.",
+   "description": "A keyboard-only user tabs from the password input and skips the visibility toggle, so they cannot reveal what they typed.",
+   "category": null,
+   "location": "packages/ui/components/form/inputs/Input.tsx:49"
+  }
+ ],
+ "cost_usd": 0.2932534,
+ "duration_seconds": 67.6298201084137
+}

@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Booking a Google Meet event crashes when the host has no destination calendar. `create()` reads `mainHostDestinationCalendar.integration` without optional chaining, and the value is undefined when `destinationCalendar` is null or `[]`; the old code used `?.`.",
+   "description": "The organizer and event type have no destination calendar and the location is `integrations:google:meet`. `const [x] = evt.destinationCalendar ?? []` gives undefined, so `.integration` throws a TypeError. EventManager.create rejects instead of falling back to Cal Video, and the booking, confirm or payment flow fails.",
+   "category": null,
+   "location": "packages/core/EventManager.ts:119"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The billing check for organization slugs is inverted. With team billing enabled, a new unpaid organization gets its live slug at once; with billing disabled it gets neither `slug` nor `requestedSlug`. The old code used `!IS_TEAM_BILLING_ENABLED && { slug }`.",
+   "description": "Self-hosted with IS_TEAM_BILLING_ENABLED=false: the org is created with slug null and no requestedSlug, so its URL does not resolve and publish/createTeams reject it for having no slug. Hosted with billing enabled: the org goes live on its slug without going through the publish/payment step.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/organizations/create.handler.ts:151"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Cancelling a booking no longer deletes its Zoom or other video meeting. `create()` now stores `credentialId: undefined` for every non-calendar reference, where it used to store `result.credentialId`.",
+   "description": "A booking with a Zoom location is created, and its zoom_video reference is saved with a null credentialId. On cancel, handleCancelBooking only calls deleteMeeting when `bookingVideoReference.credentialId` is set, so the Zoom meeting stays on the host's account.",
+   "category": null,
+   "location": "packages/core/EventManager.ts:170"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Changing a booking's location saves a calendar reference with no calendar id and no credential id. `updateLocation()` now reads `result.externalId` and `result.credentialId`, but `updateEvent` in CalendarManager returns neither; the old code fell back to `evt.destinationCalendar`.",
+   "description": "An organizer edits the location of a booking that has a calendar event. A new google_calendar reference is added with externalCalendarId and credentialId null (and a blank uid, since updateEvent sets updatedEvent, not createdEvent). Later cancels and reschedules now loop over every reference, so they also run update/delete for this blank one against all of the user's calendar credentials, giving failed calls and failed results.",
+   "category": null,
+   "location": "packages/core/EventManager.ts:208"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Google events can land in the primary calendar instead of the chosen destination calendar. `createEvent` only picks a destination whose `credentialId` equals the credential in use, so destination calendars saved without a `credentialId` never match. The follow-up `events.patch` then also gets `calendarId: undefined`.",
+   "description": "A legacy user has a destinationCalendar with externalId `work@group.calendar.google.com` and credentialId null. createAllCalendarEvents takes the no-credentialId branch and calls createEvent with the real credential id. `find` returns undefined, so the event is inserted in \"primary\". If it has a hangoutLink, the patch fails with a missing calendarId and the Meet link is never added to the description.",
+   "category": null,
+   "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:147"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Rescheduling fails for Google bookings whose reference has no external calendar id. In `updateEvent` the fallback only runs when `externalCalendarId` is empty, yet it searches for a calendar whose `externalId` equals that empty value, so it always returns undefined. `deleteEvent` at line 317 has the same mistake.",
+   "description": "A booking reference has externalCalendarId null, as with older bookings or ones created through the branch that calls createEvent without an externalId. Rescheduling calls events.update with calendarId undefined and Google's client rejects it, so the event keeps the old time. Cancelling targets \"primary\" instead of the real calendar; the 404 is swallowed and the event remains.",
+   "category": null,
+   "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:256"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Collective team events are not created for non-first hosts on Office 365, CalDAV/Apple or Lark. These `createEvent` methods always use `destinationCalendar[0]`, although EventManager now calls them once per host with that host's credential. The same mistake is in `packages/lib/CalendarService.ts:156` and `packages/app-store/larkcalendar/lib/CalendarService.ts:128`.",
+   "description": "In a collective event, host A uses Google and host B uses Office 365. For B, the service posts to `/me/calendars/<A's Google calendar id>/events` with B's token and gets an error, so B has no event. With CalDAV the filter matches no calendar, nothing is written, and success is still reported with a uid for an event that does not exist.",
+   "category": null,
+   "location": "packages/app-store/office365calendar/lib/CalendarService.ts:73"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Cancelling all remaining bookings of a recurring collective event leaves the events on the other hosts' calendars. The recurring branch only uses the organizer's credentials and only the first `_calendar` reference of each booking, and it repeats that same work for every outer reference.",
+   "description": "A recurring collective booking with hosts A and B stores two calendar references per occurrence. Cancelling with allRemainingBookings runs the inner loop twice, both times deleting only A's events with A's credentials. B's events are never deleted, and the reference rows for the cancelled booking are then removed.",
+   "category": null,
+   "location": "packages/features/bookings/lib/handleCancelBooking.ts:449"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Collective bookings that need confirmation or payment only create an event on the first host's calendar. The booking saves just `evt.destinationCalendar[0]`, and `confirm.handler.ts:175` and the Stripe/PayPal webhooks rebuild the event with only that one calendar.",
+   "description": "A collective event type with hosts A and B has requiresConfirmation on. The booking is made and later confirmed. confirmHandler passes `[booking.destinationCalendar]` to the event manager, so only A gets a calendar event, while the same event type without confirmation creates events for both A and B.",
+   "category": null,
+   "location": "packages/features/bookings/lib/handleNewBooking.ts:1875"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Requesting a reschedule of a collective booking leaves the event on the other hosts' calendars. The handler picks a credential by type from the current user only, but this change now stores references that belong to several hosts' credentials.",
+   "description": "Hosts A and B both use Google and the booking has two google_calendar references. A clicks Request reschedule. Both deletes run with A's credential; the one for B's calendar gets a 404, which is swallowed, or a permission error, which allSettled hides. B's event stays although the booking is cancelled. If B uses another calendar type, the reference is filtered out entirely.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/requestReschedule.handler.ts:208"
+  }
+ ],
+ "cost_usd": 0.7465398000000001,
+ "duration_seconds": 76.09787011146545
+}

@@ -1,0 +1,16 @@
+{
+ "case": "symfony-symfony-61601",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "This only asks for tighter assertions in a new test and has no behaviour effect. The facts hold (`<bogusTag />` is on line 5, and the loader's \"Unable to parse file\" prefix alone satisfies the filename check), but the test still checks for the schema error detail and a line/column position."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.029715,
+ "raw_output": "F1: SKIP \u2014 This only asks for tighter assertions in a new test and has no behaviour effect. The facts hold (`<bogusTag />` is on line 5, and the loader's \"Unable to parse file\" prefix alone satisfies the filename check), but the test still checks for the schema error detail and a line/column position."
+}

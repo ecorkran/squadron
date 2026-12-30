@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -17,13 +18,33 @@ from typer.testing import CliRunner
 
 from squadron.cli.app import app
 from squadron.cli.commands.review_pr import assemble_pr_metadata
+from squadron.cli.commands.review_recipe import CliPersist
 from squadron.codehost.github_cli import GitHubCli
-from squadron.codehost.models import PullRequestState, ResolvedPullRequest
+from squadron.codehost.models import (
+    PullRequestState,
+    RefRole,
+    ResolvedPullRequest,
+    ReviewDiscussion,
+)
+from squadron.codehost.refs import local_ref
 from squadron.codehost.worktree import ScratchWorktree, WorktreeCreationError
+from squadron.config.manager import set_config
 from squadron.core.process_runner import ProcessResult
+from squadron.review.default_reviewer import CODE_REVIEW_MODEL, CODE_REVIEW_RECIPE
+from squadron.review.git_utils import changed_paths
 from squadron.review.persistence import REVIEWS_DIR
 from squadron.review.reviews_dir import ReviewsDirRule
+from squadron.review.templates import ReviewTemplate
 from tests.codehost.fake_runner import FakeProcessRunner
+from tests.conftest import run_test_git
+from tests.providers.sdk.scripted_client import ScriptedClient
+from tests.review.command_review.support import (
+    RAN_LINE,
+    RECIPE,
+    answered,
+    commit_files,
+    write_python_rule,
+)
 
 GITHUB = "github.com"
 _FIXTURES = Path(__file__).parent.parent / "codehost" / "fixtures" / "gh"
@@ -217,6 +238,31 @@ def test_worktree_creation_failure_renders_as_an_error_panel_not_a_traceback(
     assert "boom" in result.stderr
 
 
+def _discussion(body: str, *, author: str = "someone") -> ReviewDiscussion:
+    return ReviewDiscussion(
+        path="src/x.py", line=12, author_login=author, body=body, url="https://example/1"
+    )
+
+
+def test_a_squadron_thread_is_left_out_and_a_persons_thread_on_the_line_stays() -> None:
+    """387 D13: a marked thread is dropped whoever posted it; its neighbour is kept."""
+    marked = "<!-- squadron-finding: github.com/ecorkran/squadron#83 sha=abc id=def -->\ntext"
+    metadata = assemble_pr_metadata(
+        _resolved(),
+        _FakeHost([_discussion(marked, author="ecorkran"), _discussion("a human remark")]),
+    )
+
+    assert "a human remark" in metadata
+    assert "squadron-finding" not in metadata
+
+
+def test_only_squadron_threads_leave_no_discussions_heading() -> None:
+    marked = "<!-- squadron-finding: github.com/ecorkran/squadron#83 sha=abc id=def -->\ntext"
+    metadata = assemble_pr_metadata(_resolved(), _FakeHost([_discussion(marked)]))
+
+    assert "Unresolved discussions" not in metadata
+
+
 def test_assemble_pr_metadata_no_discussions_has_no_discussions_section() -> None:
     resolved = _resolved()
     metadata = assemble_pr_metadata(resolved, _FakeHost([]))
@@ -240,6 +286,7 @@ def captured_review(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
 
     class _Result:
         verdict = "PASS"
+        recipe = None
 
     def _fake(*args: object, **kwargs: object) -> _Result:
         calls.append({"args": args, **kwargs})
@@ -293,6 +340,166 @@ def test_flag_parity_reaches_the_review_call(
 
     assert captured_review, f"review was never invoked: {result.output}"
     assert captured_review[0][kwarg] == expected
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        ([], CODE_REVIEW_RECIPE),
+        (["--no-tools"], CODE_REVIEW_MODEL),
+        (["--profile", "sdk"], CODE_REVIEW_MODEL),
+        (["--model", "opus"], "opus"),
+    ],
+)
+def test_a_pr_review_uses_the_code_review_default_unless_a_model_is_named(
+    patched_host: dict[str, object],
+    captured_review: list[dict[str, object]],
+    cli_runner: CliRunner,
+    monkeypatch: pytest.MonkeyPatch,
+    args: list[str],
+    expected: str,
+) -> None:
+    _arm(patched_host)
+    # The worktree is real git work, covered in test_review_pr_worktree.py.
+    worktree = SimpleNamespace(path=Path("/tmp/fake"))
+    monkeypatch.setattr(ScratchWorktree, "__enter__", lambda _self: worktree)
+    monkeypatch.setattr(ScratchWorktree, "__exit__", lambda *_args: None)
+    cli_runner.invoke(app, ["review", "pr", "83", *args])
+    assert [call["model_flag"] for call in captured_review] == [expected]
+
+
+@pytest.fixture
+def worktree_is_the_checkout(monkeypatch: pytest.MonkeyPatch, pr_review_repo: Path) -> Path:
+    """The review runs in the checkout; the worktree is covered in test_review_pr_worktree.py."""
+    worktree = SimpleNamespace(path=pr_review_repo)
+    monkeypatch.setattr(ScratchWorktree, "__enter__", lambda _self: worktree)
+    monkeypatch.setattr(ScratchWorktree, "__exit__", lambda *_args: None)
+    return pr_review_repo
+
+
+@pytest.mark.parametrize("source", ["--rules", "--rules-dir", "default_rules"])
+def test_a_command_recipe_is_refused_the_callers_rules(
+    cli_runner: CliRunner,
+    patched_host: dict[str, object],
+    patch_config_paths: dict[str, Path],
+    worktree_is_the_checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+) -> None:
+    client = ScriptedClient(answered(findings=[])).install(monkeypatch)
+    rules = worktree_is_the_checkout / "own"
+    rules.mkdir()
+    (rules / "python.md").write_text("Use tabs.\n")
+    named = [source, str(rules if source == "--rules-dir" else rules / "python.md")]
+    if source == "default_rules":
+        set_config(*named)
+    base = ["review", "pr", "83", "--no-save", "--model", RECIPE]
+    base += [] if source == "default_rules" else named
+
+    _arm(patched_host)
+    refused = cli_runner.invoke(app, base)
+    assert refused.exit_code == 1
+    assert "would not get the rules" in refused.output
+    assert client.options == []
+
+    _arm(patched_host)
+    suppressed = cli_runner.invoke(app, [*base, "--no-rules"])
+    assert suppressed.exit_code == 0, suppressed.output
+    assert len(client.queries) == 1
+
+
+def test_a_command_recipe_s_review_file_claims_no_rules(
+    cli_runner: CliRunner,
+    patched_host: dict[str, object],
+    patch_config_paths: dict[str, Path],
+    worktree_is_the_checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    write_python_rule(worktree_is_the_checkout / ".claude" / "rules")
+    ScriptedClient(answered(findings=[])).install(monkeypatch)
+    reviews = tmp_path / "pr-reviews"
+    _arm(patched_host)
+
+    result = cli_runner.invoke(
+        app, ["review", "pr", "83", "--model", RECIPE, "--reviews-dir", str(reviews)]
+    )
+
+    assert result.exit_code == 0, result.output
+    (saved,) = reviews.glob("*.md")
+    lines = saved.read_text(encoding="utf-8").splitlines()
+    assert "projectRules: []" in lines and "rulesSource: none" in lines
+    assert any(line.startswith(RAN_LINE) for line in lines)
+
+
+def _pull_request_changes(repo: Path, *files: str) -> None:
+    """Make the pull request's only change *files*."""
+    # The fake GitHub config lies in the repository and is itself a config file.
+    with (repo / ".git" / "info" / "exclude").open("a") as exclude:
+        exclude.write("/gh/\n")
+    run_test_git(repo, "reset", "-q", "--hard", "HEAD~1")
+    commit_files(repo, *files)
+    run_test_git(repo, "update-ref", local_ref("origin", 83, RefRole.HEAD), "HEAD")
+
+
+def test_a_config_only_pull_request_is_reviewed_for_its_config(
+    cli_runner: CliRunner,
+    patched_host: dict[str, object],
+    captured_review: list[dict[str, object]],
+    pr_review_repo: Path,
+) -> None:
+    """A CI and dependency change was refused: the template hides every file in it."""
+    lockfiles = ("uv.lock", "package-lock.json", "web/package-lock.json", "web/pnpm-lock.yaml")
+    _pull_request_changes(
+        pr_review_repo, "ci.yml", "pyproject.toml", "web/package.json", "CHANGELOG.md", *lockfiles
+    )
+    _arm(patched_host)
+
+    result = cli_runner.invoke(app, [*_PARITY_BASE, "--no-save"])
+
+    assert captured_review, f"review was never invoked: {result.output}"
+    (call,) = captured_review
+    template, args = call["template"], call["args"]
+    assert isinstance(template, ReviewTemplate) and isinstance(args, tuple)
+    hidden = template.diff_exclude_patterns or []
+    # The prompt's git command and the reviewer's diff must leave out the same files.
+    assert args[1]["diff_exclude_patterns"].split(",") == hidden
+    shown = changed_paths(args[1]["diff"], str(pr_review_repo), hidden)
+    assert shown == ["ci.yml", "pyproject.toml", "web/package.json"]
+
+
+@pytest.mark.parametrize("changed", ["notes.md", "uv.lock", "package-lock.json"])
+def test_a_command_recipe_makes_no_call_for_a_diff_with_nothing_to_review(
+    cli_runner: CliRunner,
+    patched_host: dict[str, object],
+    worktree_is_the_checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    changed: str,
+) -> None:
+    _pull_request_changes(worktree_is_the_checkout, changed)
+    client = ScriptedClient().install(monkeypatch)
+    _arm(patched_host)
+
+    result = cli_runner.invoke(app, ["review", "pr", "83", "--no-save", "--model", RECIPE])
+
+    assert result.exit_code == 1 and "Error" in result.output
+    assert client.options == []
+
+
+def test_a_command_recipe_reviews_a_config_only_pull_request(
+    cli_runner: CliRunner,
+    patched_host: dict[str, object],
+    worktree_is_the_checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _pull_request_changes(worktree_is_the_checkout, "config.yaml")
+    client = ScriptedClient(answered(findings=[])).install(monkeypatch)
+    _arm(patched_host)
+
+    result = cli_runner.invoke(app, ["review", "pr", "83", "--no-save", "--model", RECIPE])
+
+    assert result.exit_code == 0, result.output
+    assert len(client.queries) == 1
 
 
 def test_no_rules_suppresses_rules_content(
@@ -582,3 +789,40 @@ def test_a_fetch_timeout_is_rendered_not_a_traceback(patched_host: dict[str, obj
     assert result.exception is None or isinstance(result.exception, SystemExit)
     assert "Traceback" not in result.stderr
     assert result.stderr.count("host command exceeded 300.0s") == 1
+
+
+def test_a_recipe_review_saves_once_through_the_persist_step(
+    cli_runner: CliRunner,
+    patched_host: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`sq review pr --model <recipe>` hands the review its save step, as `sq review code` does.
+
+    The recipe flow runs the save before writing its record; the command's own
+    ``persist.run`` afterwards must not save a second time.
+    """
+
+    class _Result:
+        verdict = "PASS"
+        recipe = None
+
+    calls: list[dict[str, object]] = []
+
+    def _fake_recipe_run(*args: object, **kwargs: object) -> _Result:
+        calls.append(kwargs)
+        result = _Result()
+        persist = kwargs["persist"]
+        assert isinstance(persist, CliPersist)
+        persist.run(result)  # type: ignore[arg-type]
+        return result
+
+    monkeypatch.setattr("squadron.cli.commands.review_pr._run_review_command", _fake_recipe_run)
+    _arm(patched_host)
+    with patch("squadron.cli.commands.review_pr.save_review_result") as save:
+        save.return_value = Path("/tmp/pr-83-review.code.md")
+        result = cli_runner.invoke(app, [*_PARITY_BASE, "--model", "haiku-line-pass"])
+
+    assert calls, f"review was never invoked: {result.output}"
+    assert calls[0]["model_flag"] == "haiku-line-pass"
+    assert calls[0]["changed_files"], "the recipe needs the PR's changed files"
+    assert save.call_count == 1

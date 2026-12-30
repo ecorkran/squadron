@@ -1,0 +1,89 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Task 2 breaks three existing tests and forbids changing them",
+   "description": "Task 2 requires that \"the full `tests/metrology/` suite passes unchanged\". It cannot, once the enum has eight members:\n\n- **`test_render.py:31-65`:** `python_snapshot()` builds a `LanguageSnapshot` with four measurements. The validator (`snapshot_models.py:190-193`) raises \"missing metrics\", so both render tests fail.\n- **`test_snapshot_models.py:229-246`:** `test_json_round_trip_is_lossless` also lists exactly four measurements and fails the same way.\n- **`test_python_length.py:60`:** this asserts `adapter.metrics == set(SnapshotMetric)`. Task 2 narrows `PythonAdapter.metrics` to four, so it fails until Task 25.\n\nNo rule in the task file covers these edits, and \"unchanged\" forbids them. Every commit from Task 2 to Task 24 would carry a failing test.\n\nTask 2 should name these changes:\n- Add the four new measurements (absent is enough) to the two hand-built snapshots.\n- Change `test_python_length.py:60` to the explicit set, then update it as Tasks 8, 12 and 25 add metrics.",
+   "location": "tests/metrology/snapshot/test_render.py:31-65"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "The `Tokenizer` type has no path, so `.tsx` files cannot be tokenized correctly",
+   "description": "Task 10 defines `Tokenizer` as \"file text in, ordered (token text, line number) pairs out\". The TypeScript side picks its grammar from the file suffix (`_parser(Path(path).suffix.lower() == _TSX_SUFFIX)`).\n\nA text-only tokenizer cannot choose. With the TypeScript grammar, JSX produces an error node. Task 14 then raises `TypeScriptParseError`, and every JSX file lands in `unparsed_files`. Task 15's \"a `.tsx` file with a shared JSX block does too\" cannot pass.\n\nDefine the type as `(path, text)`, matching `FunctionExtractor`. Update Tasks 10, 11 and 12 to match.",
+   "location": "src/squadron/metrology/snapshot/typescript_length.py:119-120"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "A TypeScript `MemoryError` would give a partial duplication figure",
+   "description": "Task 14 lists `MemoryError` among the TypeScript `token_errors`. Task 10 says any `token_errors` exception marks only that file unparsed and continues. It also says a `MemoryError` during the pass gives `tool_failed`, \"never a partial figure\".\n\nAs written, the per-file handler catches the TypeScript `MemoryError` first, and the metric is reported from the remaining files. That contradicts D3. Task 11's `MemoryError` test uses a fake tokenizer and test `token_errors`, so it would not catch this.\n\nRemove `MemoryError` from the TypeScript token errors, or have Task 10 handle it before `token_errors`.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:160"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "A deep TypeScript complexity walk can crash the snapshot",
+   "description": "The design's failure-mode table says a complexity-walk `RecursionError` is \"already one of the adapter's parse errors\". That is true for Python, but TypeScript passes only `(TypeScriptParseError, MemoryError)`.\n\nThe existing `_extract_functions` walk uses an explicit stack. Task 5 does not require the new walk to do the same, so a recursive implementation is likely. A long `a + b + \u2026` or `&&` chain, as found in generated code, nests deeply enough to raise an uncaught `RecursionError`.\n\nTask 5 should require an iterative walk, with a deeply nested test in Task 6. Adding `RecursionError` to the TypeScript parse errors would also work.",
+   "location": "src/squadron/metrology/snapshot/typescript_length.py:151"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The \"edited only for the rename\" criterion cannot be met",
+   "description": "Task 7 renames `FunctionLength` and also adds a required `complexity: int`. Existing tests construct it positionally with four arguments, at `test_lengths.py:104-106` and `test_render.py:36`. Both raise `TypeError` after a pure rename.\n\nTask 7 should say these constructors also gain a `complexity` argument, with expected values unchanged. Otherwise a junior may add a default to the field to satisfy the criterion.",
+   "location": "tests/metrology/snapshot/test_lengths.py:103-107"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Fixture saved under its written name would be gitignored",
+   "description": "Task 18 says to keep the coverage.py report \"as it was written\" and gives no fixture filename. The written name is `coverage.xml`, and `.gitignore` ignores that name in every directory.\n\n`git add` would silently skip it. The success check \"tree is clean apart from the new fixtures\" would not show the omission, and tests would pass locally but fail in a fresh clone.\n\nName both fixtures in Task 18, for example `cobertura_coveragepy.xml` and `cobertura_istanbul.xml`. Add `git ls-files` on those paths to the success criteria.",
+   "location": ".gitignore:56"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "No test shows other metrics unchanged when duplication hits the ceiling",
+   "description": "Success Criterion 10 requires `tool_failed` with a WARNING \"and its other metrics are unchanged\". The failure-mode table says the same. Task 11 tests only `measure_duplication`, which returns one measurement, so it cannot show the second half.\n\nAdd an adapter-level test, in Task 13 or Task 26. It should lower `DUPLICATION_MAX_TOKENS` and compare the other measurements with a normal run.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:138"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The `RecursionError` row has no signal assertion",
+   "description": "The design's Technical Requirements say failure-mode tests assert both the signal and the outcome for each row. The complexity `RecursionError` row requires a WARNING per file. Task 9 asserts only where the file appears.\n\nAdd a `caplog` WARNING assertion for both the parse-error and `RecursionError` cases.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:111"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Task 28 leaves existing documentation wrong",
+   "description": "Task 28 adds the new metrics and the config key, but misses text that becomes false or incomplete:\n\n- **Line 505:** says each language gets four metrics, Python measures all four, and TypeScript measures only length and lint.\n- **Lines 520-526:** the absence-reason table would lack `coverage_not_configured`, `report_missing` and `report_stale`.\n- **`cli/commands/metrology_snapshot.py:51-52`:** the command help lists the same four metrics.\n\nAdd all three to Task 28.",
+   "location": "docs/COMMANDS.md:505-526"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Some test instructions can mislead",
+   "description": "- **Task 11, repeated-token run:** \"doesn't count\" holds only for runs under 200 tokens. A longer run contains two windows that do not overlap, which correctly count. State the fixture length.\n- **Task 13, \"function length is unaffected\":** an unterminated string or bad indentation also fails `ast.parse`. Those files are therefore unparsed for function length too, exactly as in 400. Say what to assert.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:134"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Small points on helpers and rendering",
+   "description": "- **`command=` argument:** `tool_failed` requires it, but duplication and coverage run no command. Tasks 10 and 23 could say what to pass.\n- **Repeated warnings:** Task 21 logs each coverage failure, and `tool_failed` logs it again for each metric.\n- **Unparsed files hidden:** the \"N in M file(s)\" branch (`render.py:54-63`) does not show `unparsed_files`. Files that failed to tokenize will not appear in the `duplicated_lines` summary line.",
+   "location": "src/squadron/metrology/snapshot/tool_support.py:42-54"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Walkthrough setup details are missing",
+   "description": "- **Step 9:** the scratch vitest project also needs `node_modules/` gitignored, and an origin remote or `metrology.project_id`. Without them the snapshot exits 1.\n- **Step 10:** re-snapshotting an old commit should use the slice code with `--cwd` on a worktree of that commit. Checking that commit out in place could run the 400 code again.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:279-280"
+  }
+ ]
+}

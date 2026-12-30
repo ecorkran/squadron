@@ -1,0 +1,25 @@
+{
+ "case": "cal.com-ca8087",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "It is true that `import()` runs eagerly for all 28 entries, so nothing is deferred. The old static imports also loaded every app up front, and a broken module already failed at load, so this is a missed optimization rather than a regression, and lookups still resolve correctly."
+  ],
+  "1": [
+   "FIX",
+   "On request-reschedule (tRPC, vital, wipemycalother), a throwing calendar constructor (e.g. closecom with a bad key) is now an unhandled rejection instead of being caught or failing the mutation, and deletions now start late and un-awaited, so a serverless exit can leave stale calendar events. The recurring-cancel `forEach` in `handleCancelBooking.ts:460` also misses `apiDeletes`. The un-awaited deletes mostly predate this change and the constructor trigger is uncommon; no flag gates these paths."
+  ],
+  "2": [
+   "SKIP",
+   "It is true that no tests were added and that the only related test mocks `CalendarManager`, but missing tests have no behavior effect in themselves."
+  ]
+ },
+ "cost_usd": 0.2621353,
+ "raw_output": "F1: SKIP \u2014 It is true that `import()` runs eagerly for all 28 entries, so nothing is deferred. The old static imports also loaded every app up front, and a broken module already failed at load, so this is a missed optimization rather than a regression, and lookups still resolve correctly.\nF2: FIX \u2014 On request-reschedule (tRPC, vital, wipemycalother), a throwing calendar constructor (e.g. closecom with a bad key) is now an unhandled rejection instead of being caught or failing the mutation, and deletions now start late and un-awaited, so a serverless exit can leave stale calendar events. The recurring-cancel `forEach` in `handleCancelBooking.ts:460` also misses `apiDeletes`. The un-awaited deletes mostly predate this change and the constructor trigger is uncommon; no flag gates these paths.\nF3: SKIP \u2014 It is true that no tests were added and that the only related test mocks `CalendarManager`, but missing tests have no behavior effect in themselves."
+}

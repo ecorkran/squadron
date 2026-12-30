@@ -1,0 +1,40 @@
+{
+ "case": "cal.com-ca7232",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Prisma deletes are lazy, so any `client.request` failure inside the single `try` skips all the queued deletes and every later cancel. Cancelled rows get re-cancelled on later runs, which SendGrid is likely to reject (not verified here), so later cancelled emails can be sent until the failing row ages out."
+  ],
+  "1": [
+   "FIX",
+   "Deferred cancels now depend on the 15-minute cron, so a booking cancelled shortly before its send time, or a late, failed or unconfigured cron, lets the reminder email go out. The line 34 `deleteMany` then removes the row, leaving no record."
+  ],
+  "2": [
+   "BLOCK",
+   "The cron route calls `client.request` without ever calling `client.setApiKey`, and `@sendgrid/mail` keeps a separate client instance (from library knowledge; `node_modules` is absent). Unless another module in the same process has set the key, every deferred cancel fails authentication and cancelled or rescheduled bookings still get their emails."
+  ],
+  "3": [
+   "FIX",
+   "On reschedule, the immediate cancel leaves the old row with `scheduled: true` and a cancelled `referenceId`. A later workflow step edit can flag it again, making the cron re-cancel the batch and possibly trip the F1 loop failure."
+  ],
+  "4": [
+   "FIX",
+   "The `cancelled` updates and row deletes are now fire-and-forget on the cancel, reschedule and workflow edit paths, so a serverless freeze after the response can lose them and the reminder still sends. The SMS row delete on workflow or step deletion can also race the cascade and log a false error."
+  ],
+  "5": [
+   "SKIP",
+   "Missing tests only, with no behaviour effect of its own."
+  ]
+ },
+ "cost_usd": 0.1684006,
+ "raw_output": "F1: BLOCK \u2014 Prisma deletes are lazy, so any `client.request` failure inside the single `try` skips all the queued deletes and every later cancel. Cancelled rows get re-cancelled on later runs, which SendGrid is likely to reject (not verified here), so later cancelled emails can be sent until the failing row ages out.\nF2: FIX \u2014 Deferred cancels now depend on the 15-minute cron, so a booking cancelled shortly before its send time, or a late, failed or unconfigured cron, lets the reminder email go out. The line 34 `deleteMany` then removes the row, leaving no record.\nF3: BLOCK \u2014 The cron route calls `client.request` without ever calling `client.setApiKey`, and `@sendgrid/mail` keeps a separate client instance (from library knowledge; `node_modules` is absent). Unless another module in the same process has set the key, every deferred cancel fails authentication and cancelled or rescheduled bookings still get their emails.\nF4: FIX \u2014 On reschedule, the immediate cancel leaves the old row with `scheduled: true` and a cancelled `referenceId`. A later workflow step edit can flag it again, making the cron re-cancel the batch and possibly trip the F1 loop failure.\nF5: FIX \u2014 The `cancelled` updates and row deletes are now fire-and-forget on the cancel, reschedule and workflow edit paths, so a serverless freeze after the response can lose them and the reminder still sends. The SMS row delete on workflow or step deletion can also race the cascade and log a false error.\nF6: SKIP \u2014 Missing tests only, with no behaviour effect of its own."
+}

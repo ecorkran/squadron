@@ -1,0 +1,166 @@
+{
+ "review": "r05",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Tick-loop and entity-lifecycle ownership contradicts the behavior engine contract",
+   "description": "Line 21 gives the server \"tick loop orchestration.\" Line 70 says the behavior engine \"does not manage the entity lifecycle itself\" and that the server alone does. The engine doc says the opposite in three places. Its scope (100-arch line 21) includes \"the simulation tick loop.\" Its system-level interface (100-arch line 81) exposes \"register/remove agents,\" which implies a registry and sits uneasily with its own \"stateless between ticks\" claim (100-arch line 70). Slice 2 (Entity management) and slice 3 (Behavior engine integration) would be built against incompatible contracts, with no agreed answer to who spawns, who allocates array slots, or who owns the schedule. Recommendation: the engine exposes a pure `tick()` function. The server owns the loop, lifecycle, and array allocation. Remove register/remove from the engine interface.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:70"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Mutable-state ownership and entity identity are undefined",
+   "description": "Line 39 defines tick-as-transaction (\"read current state, compute next state, commit\"), and line 64 says the updated state becomes \"the new canonical state.\" The doc never says whether the engine mutates the arrays in place or returns new ones. That decides whether commit is atomic. If in place, a mid-tick failure leaves partial state with no rollback. If new arrays, the server needs double-buffering, which the doc never mentions. The thread upgrade path (line 78) would race client snapshots against writes without it.\n\nIdentity has the same gap. Line 70 says the server \"assigns entity IDs, allocates space in the state arrays, and removes entities,\" but removing from SoA arrays either compacts them, which renumbers every index the engine's subset interface uses (100-arch line 49), or leaves holes, which needs a mask and a free list. The doc picks neither. ID reuse after removal is undefined, which matters for any client holding an ID. Capacity exhaustion at spawn is also undefined: line 84 fixes capacity, and aggregate disaggregation (line 104) can spawn thousands of entities at once.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:39-70"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The synchronous tick on the asyncio loop has no defined bridge to async client I/O",
+   "description": "Line 78 says to run the tick synchronously and yield to the event loop between ticks. Three problems follow.\n\n- I/O is serviced only during the sleep in step 6. A tick that uses 40 of its 50 ms leaves about 10 ms per tick for handshakes, reads, and flushes. An overrunning tick leaves none.\n- Step 5 (\"push the committed state to clients\") and line 82 (\"without blocking the tick loop\") need a sync-to-async bridge that the doc never names, such as a per-client bounded queue with latest-frame-wins or a writer task per connection. A WebSocket send is a coroutine, and a synchronous tick cannot await it. Without the bridge, the implementation either blocks on socket writes or lets transport buffers grow without bound.\n- Logging writes in step 5 are synchronous disk I/O inside the tick budget.\n\nAlso specify monotonic-deadline scheduling with `asyncio.sleep`, not `time.sleep`, which would block the loop and drift the tick rate. Recommendation: commit emits an immutable frame to a queue, and fan-out and logging consume it off the tick path.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:78"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Multi-core scaling tiers are unreachable under the stated concurrency model",
+   "description": "Line 95 says 50K\u2013500K entities need \"2\u20134 cores saturated.\" The design is one CPython 3.12 process with a synchronous tick. Elementwise NumPy ufuncs run on a single thread; only BLAS-backed calls are multithreaded. Offloading the tick to a thread (line 78) overlaps the tick with I/O. It does not spread compute across cores, because the GIL serializes the Python-level orchestration and only GIL-releasing kernels run in parallel. The concept's argument that the GIL \"is not the bottleneck\" (000-concept line 84) covers the kernels, not the rest of the tick, and the concept itself defers free-threaded 3.13t/3.14t to a much later multi-region point.\n\nMulti-core within the process therefore requires one of two things. Either free-threading becomes a v1 language-version decision, which is not a footnote, or multiprocessing with shared memory is adopted, which conflicts with \"no inter-process communication\" (line 27). The doc has to pick one now, or state that the 50K\u2013500K tier is out of scope.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:95"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The single-CPU claim at 10K\u201350K is unbenchmarked and likely wrong at the top of the range",
+   "description": "Line 94 calls 10K\u201350K \"comfortable on a single CPU,\" with no number behind it. The Current State evidence (the 2000-agent 120fps render in 000-concept line 40) measures rendering, not simulation. This is a back-of-envelope estimate, not a measurement. At 50K agents with about 100 neighbors each, 20 tps means roughly 5M neighbor pairs per tick. A force pass over pair arrays typically takes 20\u201330 full-array operations, which is on the order of 100M element operations per tick. At typical single-thread NumPy throughput that lands near 0.1 s, against a 50 ms budget. At 10K it is about a fifth of that, workable but with little headroom for the rest of the tick.\n\nAdd a benchmark gate to the first slice: measure a 10K and a 50K tick, record the largest agent count that fits 50 ms on the target hardware, and only then use the tier table for planning.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:94"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "\"Memory is never the constraint\" ignores per-tick pair temporaries and leaves precision unstated",
+   "description": "Line 92's \"500K entities \u2248 24MB\" implies float64 with 3D position and velocity, which is 48 bytes per entity. Line 108 assumes 12 bytes per entity (float32 positions). The doc never states which precision the server holds.\n\nMore important, the force computation's transient memory scales with pairs, not entities. A single float64 pair-by-3 temporary at 500K entities \u00d7 100 neighbors is 50M \u00d7 24 B \u2248 1.2 GB. At 50K it is about 120 MB, and a typical force pass keeps several of these alive at once. Memory therefore becomes a constraint for the vectorized approach well inside the stated v1 range unless the pair computation is chunked. Converting state to float32 for each client frame (line 80) is another per-tick allocation the doc does not cost. Specify chunking, a per-chunk memory budget, and the internal precision, and remove the \"never the constraint\" claim.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:92"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Hand-rolled NumPy spatial hashing is chosen over SciPy's cKDTree without comparison",
+   "description": "The 10K\u201350K tier assumes \"NumPy-vectorized spatial hashing.\" Variable-length neighbor results in NumPy need a per-tick sort of cell IDs, `searchsorted` over neighboring cells, and ragged-array expansion with repeat/cumsum tricks to produce pair lists. That is the hidden complexity cliff, and it produces dynamically sized arrays every tick, which the engine doc's hot-loop constraint forbids (100-arch line 99).\n\nThe concept already names SciPy KD-trees as part of the stack (000-concept line 83). `cKDTree` has maintained pair-query methods (`query_pairs`, `query_ball_point`) that return vectorized results. The doc should compare these before committing to a custom index. Alternatively, it should leave the index choice to the engine's pluggable-query interface (100-arch line 45) and drop it from the server's tier analysis.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:94"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Per-client culling and serialization sit inside the tick, and the protocol cannot express them",
+   "description": "Step 5 (line 65) pushes \"the committed state\" to clients, while line 108 requires per-client view-frustum culling and says it \"adds per-client cost.\" Culling means each client gets a different gather of the same arrays, so per-client serialization runs on the synchronous tick path. At 500K entities, 6 MB per client per tick is copied on the tick thread. With ten clients that is about 1.2 GB/s of copying inside a 50 ms budget. The doc costs bandwidth but not this CPU work.\n\nFrustum culling also needs each client's camera, which is inbound data. Line 68 says no client-to-server messages exist in v1, so culling cannot be built without a new inbound message type. Finally, the concept's \"raw telemetry stream\" client (000-concept line 73) would be a Python consumer, and common libraries such as `websockets` default to a 1 MiB incoming-message limit. A 6 MB frame would be rejected unless the limit is raised. Specify per-client work as off-tick tasks with bounded queues, and state the message-size limit.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:108"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "The wire protocol is undefined and has no extension point for features the doc already plans",
+   "description": "The framing at line 80 covers one thing: a state frame (tick number, entity count, layout descriptor). The doc does not provide:\n\n- a message-type discriminator;\n- a protocol version;\n- a handshake carrying client version, requested view, and schema;\n- byte order;\n- a delta baseline or resync request. Line 82 leaves deltas versus snapshots open, but deltas need an agreed baseline, so any skipped frame requires a resync path;\n- a second record type for aggregate descriptors (line 108 lists position, radius, count, heading), which does not fit the single-entity layout descriptor.\n\nLine 68 says the protocol \"should not preclude\" client commands. Without a typed envelope, adding a command means changing the frame format under existing clients. Define the envelope now (type, version, payload), even if v1 has one message type. Also name the WebSocket library, since the framing and size limits depend on it.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:80"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Observer-driven fidelity contradicts \"state flows outward\" and the authority principle",
+   "description": "Line 43 says nothing flows back from clients into simulation state in v1, and line 29 says clients \"do not contribute to it.\" But lines 102\u2013104 tie fidelity to observers: full simulation applies to entities \"near observers,\" and aggregates disaggregate \"when an observer approaches.\" That makes simulation output depend on client viewpoints.\n\nConsequences:\n\n- Replay (line 74: log plus config reconstructs the run) breaks unless observer positions are logged as inputs. Line 90 assumes the only non-deterministic inputs are spawns and config changes.\n- One client's viewpoint changes the trajectories every other client sees.\n\nChoose one of two resolutions. Either fidelity tiers are driven by server-side criteria such as density and interaction boundaries, or observer position becomes a logged input and the principle at line 43 is amended. The doc currently asserts both.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:43"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Failure handling is absent despite the \"explicit lifecycle\" promise",
+   "description": "Line 45 says error states are \"first-class\" with \"no silent failures, no undefined states,\" but the doc defines none. Unaddressed cases:\n\n- **Engine or environment exception or non-finite state mid-tick.** Euler integration at high force magnitudes can drift (100-arch line 93). The server has no NaN/Inf guard, so it can commit corrupt state and keep running.\n- **Log write failure** (disk full, permissions) inside step 5. Does the tick halt, drop logs, or continue?\n- **Overrun policy.** Line 88 says \"warn and continue at best effort.\" Step 6 sleeps for the \"remainder,\" so the loop either runs back-to-back ticks to catch up, which can spiral, or silently drops sim time. Either choice changes what a tick means.\n- **Startup failures** beyond \"fail fast\" for config: environment generation, port binding.\n- **Client send failures** and per-client backlog overflow.\n\nName the server's states (for example Starting, Running, Degraded, Halted, Stopping), the transitions between them, and the behavior of each failure.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:45"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Reduced-rate simulation has no scheduler, and the tick interface drops the subset parameter",
+   "description": "The envisioned tick (lines 59\u201366) calls behavior evaluation with no subset, but the engine contract requires an active-agent subset (100-arch lines 49, 64). Lines 100\u2013103 call variable-rate ticking \"the key scaling strategy,\" yet nothing assigns:\n\n- which entities are active on which tick (the scheduler);\n- who computes \"interpolated positions between evaluations.\" The engine returns only active agents, the commit step (line 64) writes only those, and the snapshot in line 65 does not say whether clients interpolate;\n- how the log records the schedule.\n\nNo slice in lines 116\u2013128 covers this work either. Either add a scheduler component with a stated owner and output, or defer the multi-resolution strategy out of this document.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:59"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Aggregate dynamics are assigned to the server, contradicting its own scope",
+   "description": "Line 21 says the server \"does not own behavioral computation.\" Lines 104\u2013106 say aggregates \"move with simplified dynamics\" and disaggregate into entities \"spawned from the statistical model,\" and line 112 calls for \"temporary aggregation elevation.\" Those are behavioral computations: heading updates, dispersion, sampled spawn positions. The engine doc says aggregates \"are managed by the world server, not the behavior engine\" (100-arch line 97), which hands the computation to the server. Neither doc owns the aggregate model, and the sampling needs RNG ownership (see the determinism finding).\n\nDecide whether aggregates are engine entities with a different tick and the server only owns their create and destroy lifecycle, or whether a named aggregation module owns them outside the server.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:21"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Configuration is documented as startup-only, but runtime changes are assumed elsewhere",
+   "description": "Line 47 says configuration \"is loaded at startup.\" Line 64 lists \"profile changes\" as lifecycle events committed during a tick. Line 90 names \"configuration changes\" as non-deterministic log inputs. The engine doc says profiles are \"swapped at runtime\" (100-arch line 43). These cannot all hold.\n\nLine 86 also says \"YAML or similar\" and \"validated before the server begins operation\" but names no format, schema, or validator. The choice (dataclasses, pydantic, msgspec) determines the error paths. Decide: either config is immutable for a run and profile changes require a restart, or there is a documented reload path with validation, versioning, and a log record of each change. Settle the format and validator in this document.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:47"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "The environment layer has no write path, no owning document, and appears in the v1 loop before its slice",
+   "description": "Line 62 includes resource regeneration in the per-tick environment step, but nothing consumes resources. The environment interface is read-only (100-arch line 47), and the commit step (line 64) does not mention depletion. The concept lists food as a movement driver (000-concept line 32), so migration driven by depleted resources has no owner.\n\nThe environment layer is named as a subsystem (line 19) and given a \"read-only query interface\" (line 72), but no environment architecture document is referenced or listed in `dependsOn`, and the interface is not specified. The v1 loop also includes seasonal progression and regeneration (lines 62, 72), while the slices list the environment foundation at slice 4 (line 122) and seasonal systems at slice 7 (line 128). Move those steps out of the v1 loop, or reorder the slices to match.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:62"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "The determinism and replay claims are asserted without the conditions that make them true",
+   "description": "Lines 74 and 90 say that log plus config lets the simulation be \"reconstructed tick-by-tick,\" and that logging the initial state plus non-deterministic inputs is \"sufficient.\" That holds only under conditions the doc does not state:\n\n- **Bit-exact floating point.** NumPy reductions (sum, `add.reduceat`, `bincount`) can vary with SIMD width, CPU, and NumPy version. The log must pin versions, or checkpoint state periodically to verify.\n- **Neighbor ordering.** Float accumulation is order-dependent, so the spatial index's output order must be specified.\n- **Wall-clock leakage.** Step 1 records a timestamp (line 61). If any state or log content reads it, replay breaks. Simulation time should be tick \u00d7 dt, with wall time as metadata only.\n- **Seeded RNG.** Aggregate spawns (line 104), initial placement (line 86, \"where\"), and terrain generation (line 72) are stochastic. Each needs a seeded stream with defined ordering. Line 90 treats spawns and removals as external inputs, but the server itself produces them.\n- **Dynamic tick-rate reduction** (line 88) changes the mapping from tick index to sim time, which breaks replay unless it is logged.\n\nThe doc should state which of these it guarantees. The log format is also still open (\"depends on actual usage patterns,\" line 90), and the concept lists the format as TBD (000-concept line 89).",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:90"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "\"Logging\" conflates four concerns with different owners, durability needs, and budgets",
+   "description": "The doc uses \"logging\" for operational logs (overrun warnings, line 66), metrics (line 88, \"provide metrics,\" with no metrics named), the replay event log (lines 65, 74, 90), and implicitly the client telemetry stream the concept describes (000-concept line 73). Replay must not drop records, while operational warnings may. Per-tick snapshot writes and warnings have very different budgets. Separate them: the replay log is a durable commit-stage sink, metrics are in-process counters exposed through a status endpoint, and warnings go through standard logging. Name the metric set, or the \"observable by default\" goal (line 31) is not met.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:21"
+  },
+  {
+   "i": 17,
+   "severity": "CONCERN",
+   "title": "The server accumulates too many responsibilities, and the orchestration boundary leaks",
+   "description": "Line 41 says \"orchestrator, not monolith,\" but the server owns process lifecycle, config, entity lifecycle and ID allocation, array management, environment update (seasonal, regeneration, terrain hosting), aggregate management, per-client culling, WebSocket fan-out and backpressure, replay logging, and metrics. Environment, the client gateway, and replay are each subsystems with their own failure modes and budgets, and the doc gives them no boundary. The natural decomposition is commit-emits-frame, with the client gateway, replay writer, and metrics as sinks behind a queue, and the environment as a module with its own interface doc. That decomposition also resolves the step-5 I/O conflict above.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:41"
+  },
+  {
+   "i": 18,
+   "severity": "CONCERN",
+   "title": "Proportionality: the scaling narrative outweighs the v1 design, and v1 is thin",
+   "description": "Lines 92\u2013112, about a fifth of the body, cover GPU tiers, multi-GPU spatial partitioning, multi-machine load balancing, group-encounter strategies, and a 4M+ path. The doc's own initial range is 10K\u201350K (line 94), and every slice (lines 116\u2013128) is single-process CPU. None of the scaling material has an interface in this document. Line 110 says the architecture \"should not prescribe a solution\" but \"must ensure\" the design does not preclude one, and gives no test for that.\n\nMeanwhile the v1 items that need real design get one line each: config schema, persistence, protocol, failure states, lifecycle order, logging format.\n\nCut or defer lines 98\u2013112 to a deferred-decisions note. Keep the one rule that matters now: the subset-tick and neighbor-query interfaces, plus stable IDs. Spend the words on v1 contracts. The line 97 claim that GPU particle systems \"handle 4M+ at 60fps \u2014 the physics is similar\" is also unsupported. Those systems typically run simple per-particle forces, not 100-neighbor flocking.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:92"
+  },
+  {
+   "i": 19,
+   "severity": "CONCERN",
+   "title": "\"Region-aware\" and \"pure tick\" design goals are not delivered by the design",
+   "description": "Line 35 lists \"region-aware entity management\" among the decisions that keep distribution possible. No region, partition, or ownership concept appears in Envisioned State, and line 70 says entity management is \"centralized.\" Line 35 also lists \"pure tick functions,\" but the server's tick (steps 1, 5, 6) reads wall-clock time, writes logs, pushes to sockets, and sleeps. Only the engine's tick is pure. Either define a region abstraction (even a region ID on each entity) or remove the claim, and limit \"pure\" to the engine's tick function.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:35"
+  },
+  {
+   "i": 20,
+   "severity": "CONCERN",
+   "title": "Interface contracts are named but never specified",
+   "description": "The doc says subsystems are coordinated \"through well-defined interfaces\" (line 33). The environment exposes \"a read-only query interface\" (line 72), and the client protocol needs a contract (line 68). None has a signature, input and output shape, or error behavior. At minimum the doc needs:\n\n- the engine tick: arrays in, arrays out, optional active index array, and whether it mutates or returns;\n- the environment query: what is queryable, batch or per-point, coordinate system, out-of-bounds behavior;\n- the neighbor query: ragged or padded output;\n- the commit frame and sink interface.\n\nWorld boundary behavior is also unspecified. Line 84 defines finite bounds but not wrap, clamp, or reflect, and that choice affects both the engine and the environment. Without written contracts, the \"isolated testing\" claim at line 41 cannot be checked.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:33"
+  },
+  {
+   "i": 21,
+   "severity": "CONCERN",
+   "title": "No connection limits, origin policy, or network-exposure stance, for a server the concept plans to make public",
+   "description": "Line 86 lists \"network binding\" as configuration with no default. The concept expects browser observers, possibly shared on social media (000-concept lines 61, 63). The doc has no maximum client count, no per-client queue cap (line 82 defers this), no origin check for browser WebSocket connections, and no v1 authentication position, not even \"none, localhost only.\" It also does not say who serves the static Three.js client. An open endpoint with unbounded per-client buffers is a memory and egress exposure. Specify the default bind address, a connection cap, a per-client queue cap, an origin policy, and the v1 auth position.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:86"
+  },
+  {
+   "i": 22,
+   "severity": "CONCERN",
+   "title": "Cross-references are broken",
+   "description": "Line 9 (`dependsOn`) and line 132 both reference `001-concept.migratory`. The file is `project-documents/user/project-guides/000-concept.migratory.md`. The behavior-engine doc links back to `200-arch.world-server-foundation.md` (100-arch line 122), but this document is `300-arch.worldserver-foundation.md`. Tooling that resolves `dependsOn` will fail on this document's concept dependency. Fix the two links here and the one in the engine doc.",
+   "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:132"
+  }
+ ]
+}

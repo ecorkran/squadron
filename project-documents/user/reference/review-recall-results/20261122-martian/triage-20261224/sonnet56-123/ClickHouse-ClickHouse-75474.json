@@ -1,0 +1,30 @@
+{
+ "case": "ClickHouse-ClickHouse-75474",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed: `handle_row` workers now attach to the loading query's thread group, and the loader's thread-local `MemoryTrackerBlockerInThread` doesn't reach them, whereas the old raw `GlobalThreadPool` threads had no `ThreadStatus`. When a query triggers a polygon dictionary load, grid allocations are charged to that query or user, which can cause `MEMORY_LIMIT_EXCEEDED` or accounting drift; only polygon dictionary users are affected."
+  ],
+  "1": [
+   "FIX",
+   "Confirmed: the constructor returns on a null group before `setThreadName`, whereas the replaced sites mostly named the thread regardless. Work running without a thread group (such as some background loads or destruction) keeps a stale or default name in stack traces and trace span names; the effect is limited to diagnostics."
+  ],
+  "2": [
+   "FIX",
+   "Confirmed: if `applyQuerySettings` or `setThreadName` throws after the group is linked, the `catch` clears both pointers, so the destructor neither detaches nor restores. The trigger is a rare syscall or attach failure, but a reused pool thread then stays in the wrong group, misattributing memory and counters and breaking later attaches."
+  ],
+  "3": [
+   "SKIP",
+   "This is only a request for missing tests and has no behavior effect; the naming change it mentions is covered by F2."
+  ]
+ },
+ "cost_usd": 0.1668957,
+ "raw_output": "F1: FIX \u2014 Confirmed: `handle_row` workers now attach to the loading query's thread group, and the loader's thread-local `MemoryTrackerBlockerInThread` doesn't reach them, whereas the old raw `GlobalThreadPool` threads had no `ThreadStatus`. When a query triggers a polygon dictionary load, grid allocations are charged to that query or user, which can cause `MEMORY_LIMIT_EXCEEDED` or accounting drift; only polygon dictionary users are affected.\nF2: FIX \u2014 Confirmed: the constructor returns on a null group before `setThreadName`, whereas the replaced sites mostly named the thread regardless. Work running without a thread group (such as some background loads or destruction) keeps a stale or default name in stack traces and trace span names; the effect is limited to diagnostics.\nF3: FIX \u2014 Confirmed: if `applyQuerySettings` or `setThreadName` throws after the group is linked, the `catch` clears both pointers, so the destructor neither detaches nor restores. The trigger is a rare syscall or attach failure, but a reused pool thread then stays in the wrong group, misattributing memory and counters and breaking later attaches.\nF4: SKIP \u2014 This is only a request for missing tests and has no behavior effect; the naming change it mentions is covered by F2."
+}

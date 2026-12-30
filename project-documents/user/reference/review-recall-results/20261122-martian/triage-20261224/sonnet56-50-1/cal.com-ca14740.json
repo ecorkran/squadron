@@ -1,0 +1,65 @@
+{
+ "case": "cal.com-ca14740",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`isTeamAdmin` matches ADMIN or OWNER, and ANDing it with `isTeamOwner` leaves only owners. A team admin who isn't the organizer or an attendee gets `FORBIDDEN` when adding guests."
+  ],
+  "1": [
+   "BLOCK",
+   "A differently cased or `+alias` address gets past the guest blocklist, which the booking flow would catch. The server also accepts duplicate addresses and an unlimited array, so any permitted caller can insert duplicate attendees or send mass invites."
+  ],
+  "2": [
+   "BLOCK",
+   "Any logged-in attendee can call this on a cancelled, rejected, pending or past booking, or where `disableGuests` is set, and send `CONFIRMED` invites. On seated events it also adds attendees with no `BookingSeat` and can exceed `seatsPerTimeSlot`."
+  ],
+  "3": [
+   "FIX",
+   "A request mixing new and already-attending addresses passes raw `guests` to the sender, so existing attendees get the \"scheduled\" email instead of \"guests added\". Pass `uniqueGuests`."
+  ],
+  "4": [
+   "BLOCK",
+   "`evt.team` is never set, so adding a guest to a collective booking sends co-hosts no email. The Google Calendar update rebuilds the attendee list without them, which can remove them from the event."
+  ],
+  "5": [
+   "BLOCK",
+   "`evt` omits `booking.iCalUID`, so the ICS falls back to the bare `booking.uid` with sequence 0, while the original invite used the stored UID. On ordinary adds, existing participants' calendars are likely to show a duplicate event instead of an update."
+  ],
+  "6": [
+   "FIX",
+   "References with a `credentialId` are fetched from the database correctly. For references without one, or `other_calendar` integrations, a non-organizer caller's credentials are used, so the organizer's calendar can be missed or the update can go through the wrong account."
+  ],
+  "7": [
+   "FIX",
+   "Event types with `disableStandardEmails.all.host` or `.attendee` set still send these emails to the opted-out side, unlike sibling senders such as the location-change one."
+  ],
+  "8": [
+   "FIX",
+   "Email failures are logged without the error or booking ID. If something throws after attendees are saved, the user sees a failure, and a retry is rejected as duplicate with no emails sent."
+  ],
+  "9": [
+   "SKIP",
+   "Missing tests have no behavior effect of their own; the defects they would cover are reported separately."
+  ],
+  "10": [
+   "SKIP",
+   "This is mostly duplication and structure. The untranslated tooltip and unmatched `htmlFor` are cosmetic, and the barrel import cycle shows no demonstrated failure."
+  ]
+ },
+ "cost_usd": 0.2015994,
+ "raw_output": "F1: BLOCK \u2014 `isTeamAdmin` matches ADMIN or OWNER, and ANDing it with `isTeamOwner` leaves only owners. A team admin who isn't the organizer or an attendee gets `FORBIDDEN` when adding guests.\nF2: BLOCK \u2014 A differently cased or `+alias` address gets past the guest blocklist, which the booking flow would catch. The server also accepts duplicate addresses and an unlimited array, so any permitted caller can insert duplicate attendees or send mass invites.\nF3: BLOCK \u2014 Any logged-in attendee can call this on a cancelled, rejected, pending or past booking, or where `disableGuests` is set, and send `CONFIRMED` invites. On seated events it also adds attendees with no `BookingSeat` and can exceed `seatsPerTimeSlot`.\nF4: FIX \u2014 A request mixing new and already-attending addresses passes raw `guests` to the sender, so existing attendees get the \"scheduled\" email instead of \"guests added\". Pass `uniqueGuests`.\nF5: BLOCK \u2014 `evt.team` is never set, so adding a guest to a collective booking sends co-hosts no email. The Google Calendar update rebuilds the attendee list without them, which can remove them from the event.\nF6: BLOCK \u2014 `evt` omits `booking.iCalUID`, so the ICS falls back to the bare `booking.uid` with sequence 0, while the original invite used the stored UID. On ordinary adds, existing participants' calendars are likely to show a duplicate event instead of an update.\nF7: FIX \u2014 References with a `credentialId` are fetched from the database correctly. For references without one, or `other_calendar` integrations, a non-organizer caller's credentials are used, so the organizer's calendar can be missed or the update can go through the wrong account.\nF8: FIX \u2014 Event types with `disableStandardEmails.all.host` or `.attendee` set still send these emails to the opted-out side, unlike sibling senders such as the location-change one.\nF9: FIX \u2014 Email failures are logged without the error or booking ID. If something throws after attendees are saved, the user sees a failure, and a retry is rejected as duplicate with no emails sent.\nF10: SKIP \u2014 Missing tests have no behavior effect of their own; the defects they would cover are reported separately.\nF11: SKIP \u2014 This is mostly duplication and structure. The untranslated tooltip and unmatched `htmlFor` are cosmetic, and the barrel import cycle shows no demonstrated failure."
+}

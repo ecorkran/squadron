@@ -1,0 +1,50 @@
+{
+ "case": "cal.com-ca10967",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "With a reference lacking `externalCalendarId`, the `find` can never match, so Google update sends an undefined `calendarId` and delete targets `\"primary\"`, where a 404 is swallowed and the event stays. On create, destinations with a null `credentialId` no longer match and their events go to `\"primary\"`; restore the fallback to the destination's `externalId`, including in that case."
+  ],
+  "1": [
+   "FIX",
+   "Booking with Google Meet when neither the event type nor the organizer has a destination calendar makes `mainHostDestinationCalendar.integration` at `EventManager.ts:119` throw a TypeError, so creation fails; use `?.`."
+  ],
+  "2": [
+   "FIX",
+   "`create()` now drops `credentialId` for video references, so cancel (`handleCancelBooking.ts:491`) never deletes the video meeting. `updateLocation` also loses `externalCalendarId` and `credentialId` for calendar references, because `updateEvent` in `CalendarManager.ts` returns neither `externalId` nor `credentialId`."
+  ],
+  "3": [
+   "FIX",
+   "In collective bookings, Office365, Lark and CalDAV use `destinationCalendar[0]` (the organizer's calendar) with a member's credential, so member events fail, or CalDAV writes nothing yet reports success. Member calendars are also dropped when the organizer has no destination, because `evt.destinationCalendar?.push` is a no-op on null."
+  ],
+  "4": [
+   "MENTION",
+   "The catch loses the original error and maps Prisma errors to 400, but the request still fails visibly and this only affects diagnosis and the status code on a rare user-load failure. The unreachable `Array.isArray` check has no effect."
+  ],
+  "5": [
+   "FIX",
+   "The slug condition is inverted: with team billing disabled, organizations are now created with no `slug`, and with billing enabled the slug is set immediately instead of only as `requestedSlug`. Restore `!IS_TEAM_BILLING_ENABLED` on the `slug` spread."
+  ],
+  "6": [
+   "DROP",
+   "The `eventType.users` fallback is only reached when `eventTypeId` is set, where the Prisma query selects the `users` relation (`handleNewBooking.ts:242`), which is always an array."
+  ],
+  "7": [
+   "FIX",
+   "Any awaited failure in `updateAllCalendarEvents`, such as a DB lookup or the old-event delete on a merged reschedule, now builds `message` and never logs it, so the failure leaves no log entry; restore the log call."
+  ]
+ },
+ "cost_usd": 0.21663400000000002,
+ "raw_output": "F1: FIX \u2014 With a reference lacking `externalCalendarId`, the `find` can never match, so Google update sends an undefined `calendarId` and delete targets `\"primary\"`, where a 404 is swallowed and the event stays. On create, destinations with a null `credentialId` no longer match and their events go to `\"primary\"`; restore the fallback to the destination's `externalId`, including in that case.\nF2: FIX \u2014 Booking with Google Meet when neither the event type nor the organizer has a destination calendar makes `mainHostDestinationCalendar.integration` at `EventManager.ts:119` throw a TypeError, so creation fails; use `?.`.\nF3: FIX \u2014 `create()` now drops `credentialId` for video references, so cancel (`handleCancelBooking.ts:491`) never deletes the video meeting. `updateLocation` also loses `externalCalendarId` and `credentialId` for calendar references, because `updateEvent` in `CalendarManager.ts` returns neither `externalId` nor `credentialId`.\nF4: FIX \u2014 In collective bookings, Office365, Lark and CalDAV use `destinationCalendar[0]` (the organizer's calendar) with a member's credential, so member events fail, or CalDAV writes nothing yet reports success. Member calendars are also dropped when the organizer has no destination, because `evt.destinationCalendar?.push` is a no-op on null.\nF5: MENTION \u2014 The catch loses the original error and maps Prisma errors to 400, but the request still fails visibly and this only affects diagnosis and the status code on a rare user-load failure. The unreachable `Array.isArray` check has no effect.\nF6: FIX \u2014 The slug condition is inverted: with team billing disabled, organizations are now created with no `slug`, and with billing enabled the slug is set immediately instead of only as `requestedSlug`. Restore `!IS_TEAM_BILLING_ENABLED` on the `slug` spread.\nF7: DROP \u2014 The `eventType.users` fallback is only reached when `eventTypeId` is set, where the Prisma query selects the `users` relation (`handleNewBooking.ts:242`), which is always an array.\nF8: FIX \u2014 Any awaited failure in `updateAllCalendarEvents`, such as a DB lookup or the old-event delete on a merged reschedule, now builds `message` and never logs it, so the failure leaves no log entry; restore the log call."
+}

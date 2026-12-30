@@ -1,0 +1,45 @@
+{
+ "case": "keycloak-ke36880",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "DROP",
+   "The two flags can't both be on. `ADMIN_FINE_GRAINED_AUTHZ` and `_V2` are versions of one feature (same unversioned key, `Profile.java:143-169`, `252-307`), so only one is ever enabled. The V1-gated listener and V1-only management endpoints therefore never reach the V2 stubs."
+  ],
+  "1": [
+   "SKIP",
+   "The V2-only skip is real, but the role and group cleanup only removes V1 permissions in the `realm-management` resource server. A V2 realm can't create those, so at most some unused leftovers from a V1-to-V2 switch remain."
+  ],
+  "2": [
+   "FIX",
+   "With V2 plus the preview V1 `token-exchange` feature, exchanging to a different audience reaches `ClientPermissionsV2.canExchangeTo`, which throws `UnsupportedOperationException`. The caller gets a 500 instead of the previous 403 denial; V2 should return false."
+  ],
+  "3": [
+   "SKIP",
+   "The method is wrong as written, since per-client resources have no type and the all-clients resource \"Clients\" would be returned. Its only caller reaches it only when V1 is enabled, which excludes `ClientPermissionsV2`, so nothing currently triggers it."
+  ],
+  "4": [
+   "FIX",
+   "In experimental V2 realms initialised before this change, or with admin permissions later switched off, `getResourceTypeResource` returns null and `findByResource` dereferences it. A delegated admin without client admin roles gets a 500 instead of a 403, and upgraded realms also lack the \"Clients\" resource and new scopes because `init` returns early."
+  ],
+  "5": [
+   "SKIP",
+   "JUnit 4 `fail` is already used in the same module (`FlowTest.java:71`), so the classpath concern doesn't hold. What remains is only import style."
+  ],
+  "6": [
+   "DROP",
+   "`org.keycloak.common.Profile` is already imported at `AdminPermissions.java:19`."
+  ]
+ },
+ "cost_usd": 0.5640913999999999,
+ "raw_output": "Checking whether the JUnit 4 import in F6 actually compiles, then I'll give the verdicts.\nF1: DROP \u2014 The two flags can't both be on. `ADMIN_FINE_GRAINED_AUTHZ` and `_V2` are versions of one feature (same unversioned key, `Profile.java:143-169`, `252-307`), so only one is ever enabled. The V1-gated listener and V1-only management endpoints therefore never reach the V2 stubs.\nF2: SKIP \u2014 The V2-only skip is real, but the role and group cleanup only removes V1 permissions in the `realm-management` resource server. A V2 realm can't create those, so at most some unused leftovers from a V1-to-V2 switch remain.\nF3: FIX \u2014 With V2 plus the preview V1 `token-exchange` feature, exchanging to a different audience reaches `ClientPermissionsV2.canExchangeTo`, which throws `UnsupportedOperationException`. The caller gets a 500 instead of the previous 403 denial; V2 should return false.\nF4: SKIP \u2014 The method is wrong as written, since per-client resources have no type and the all-clients resource \"Clients\" would be returned. Its only caller reaches it only when V1 is enabled, which excludes `ClientPermissionsV2`, so nothing currently triggers it.\nF5: FIX \u2014 In experimental V2 realms initialised before this change, or with admin permissions later switched off, `getResourceTypeResource` returns null and `findByResource` dereferences it. A delegated admin without client admin roles gets a 500 instead of a 403, and upgraded realms also lack the \"Clients\" resource and new scopes because `init` returns early.\nF6: SKIP \u2014 JUnit 4 `fail` is already used in the same module (`FlowTest.java:71`), so the classpath concern doesn't hold. What remains is only import style.\nF7: DROP \u2014 `org.keycloak.common.Profile` is already imported at `AdminPermissions.java:19`."
+}

@@ -1,0 +1,45 @@
+{
+ "case": "sentry-ge67876",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`state` is `pipeline.signature`, an MD5 of the view class names that is the same for everyone, and the advancer is CSRF-exempt. A victim with a GitHub setup in progress who follows one crafted callback URL (attacker's `code` and `installation_id`) passes the sender check, which can link the victim's organization to the attacker's installation."
+  ],
+  "1": [
+   "BLOCK",
+   "A normal pipeline finish has no `sender` in state, and `ensure_integration` replaces all of `metadata`, erasing any `sender` the webhook stored. Relinking an active integration that has no `OrganizationIntegration` and no `sender` then raises `KeyError` and returns a 500 on the public GitHub setup flow."
+  ],
+  "2": [
+   "FIX",
+   "When no `Integration` row exists (webhook delayed or failed, or row removed), any authenticated GitHub user can claim a supplied `installation_id` with no ownership check. This predates the change, which only leaves the gap open, but it is a real takeover hole in the flow being hardened."
+  ],
+  "3": [
+   "FIX",
+   "Ownership is compared by reusable login although the webhook stores `sender.id`. Someone who acquires the installer's old login after a rename could pass the check for an unlinked integration."
+  ],
+  "4": [
+   "FIX",
+   "Timeouts on the token exchange, or a 401, 5xx or connection error from `/user`, escape as a 500 on the GitHub setup callback. State, token and sender rejections are also not logged, so blocked takeover attempts leave no trace."
+  ],
+  "5": [
+   "FIX",
+   "`_(error_short)` wraps a variable and the literals are no longer marked, so message extraction misses these error strings and non-English users can see them in English."
+  ],
+  "6": [
+   "SKIP",
+   "It is true that `test_installation_not_found` no longer reaches the 404 path and that some new paths are untested, but this is test coverage only, with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.1638474,
+ "raw_output": "F1: BLOCK \u2014 `state` is `pipeline.signature`, an MD5 of the view class names that is the same for everyone, and the advancer is CSRF-exempt. A victim with a GitHub setup in progress who follows one crafted callback URL (attacker's `code` and `installation_id`) passes the sender check, which can link the victim's organization to the attacker's installation.\nF2: BLOCK \u2014 A normal pipeline finish has no `sender` in state, and `ensure_integration` replaces all of `metadata`, erasing any `sender` the webhook stored. Relinking an active integration that has no `OrganizationIntegration` and no `sender` then raises `KeyError` and returns a 500 on the public GitHub setup flow.\nF3: FIX \u2014 When no `Integration` row exists (webhook delayed or failed, or row removed), any authenticated GitHub user can claim a supplied `installation_id` with no ownership check. This predates the change, which only leaves the gap open, but it is a real takeover hole in the flow being hardened.\nF4: FIX \u2014 Ownership is compared by reusable login although the webhook stores `sender.id`. Someone who acquires the installer's old login after a rename could pass the check for an unlinked integration.\nF5: FIX \u2014 Timeouts on the token exchange, or a 401, 5xx or connection error from `/user`, escape as a 500 on the GitHub setup callback. State, token and sender rejections are also not logged, so blocked takeover attempts leave no trace.\nF6: FIX \u2014 `_(error_short)` wraps a variable and the literals are no longer marked, so message extraction misses these error strings and non-English users can see them in English.\nF7: SKIP \u2014 It is true that `test_installation_not_found` no longer reaches the 404 path and that some new paths are untested, but this is test coverage only, with no behavior effect."
+}

@@ -1,0 +1,536 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "The density signal reads capped counts, not pre-cap counts",
+      "description": "The design says the signal comes from `filtered_counts` \"post-`exclude_self`, pre-cap\" (line 116). The slice plan (`100-slices.behavior-engine.md:49`) and perf journal Entry 5 both require pre-cap density. But in `src/migratory/engine/tick.py:69-77`, `filtered_counts` is reassigned to the output of `apply_neighbor_cap` whenever any profile sets `max_neighbors`. Step 8 calls `spatial.record_density(filtered_counts)` at the end of the tick, so it receives the capped counts.\n\nWith the walkthrough's own config (`max_neighbors=1`, lines 376 and 369), `m \u2264 1` on every tick. That is always below `t \u2212 h = 8`, so the dispatcher locks onto the grid. The steady state that walkthrough step 5 expects to be \"`brute_selected` dominates\" never happens, and the dispatcher stays on the slower backend in the clustered regime. Lines 27, 61, 321, 342, 409 (\"the cap cannot perturb backend selection\") and line 116 (\"`counts.sum()` is the CSR's `total_edges`\", which is only true *after* the cap) all depend on this mistake.\n\nFix: take the signal before the cap. The lightest fix is in the next finding. If the hook is kept, step 8 needs a separate variable bound before line 69, and line 342's \"no other lines move\" must go.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:147-160",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A `tick.py` hook plus `hasattr` guard is heavier than letting the wrapper measure itself",
+      "description": "`AdaptiveSpatial.query_radius_batch` already sees the raw `counts` it returns. Every active agent matches itself, because `query_radius` is validated `> 0` (`config.py:336`). So `counts.sum() / n_active \u2212 1` is exactly the post-`exclude_self`, pre-cap mean the slice plan asks for. The wrapper can record it at the end of its own call.\n\nThat removes:\n- the `tick.py` change and its `hasattr` guard (lines 147-164, 342, 437);\n- the guard test (line 344);\n- the development step 4 commit (line 420);\n- the \"density signal in `tick.py`\" integration point (line 315);\n- the hidden duck-typed dependency of `migratory.engine` on a method that only one spatial class has.\n\nIt also fixes the FAIL above by construction. Cut the hook and use self-measurement.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md#tick-integration",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "When the switch takes effect is contradictory, and an immediate switch breaks queries made after a tick",
+      "description": "The two statements conflict:\n- Line 110: `record_density` \"changes the selected backend\".\n- Line 138: the switch \"takes effect on the **next** `build()`\".\n\nIf the selection changes inside `record_density`, the next `query_radius` delegates to a backend that has not been built for the current positions. A never-built `HashGridQuery` raises `RuntimeError(\"build() must be called before query_radius()\")` (`hash_grid.py:148-149`). A backend built ticks ago returns stale neighbors.\n\nExisting tests do exactly this. `tests/test_tick.py:71` and `:135` call `spatial.query_radius` after `tick()`. The design wants the suite to run under `adaptive` (lines 335, 352), and with 3 agents `m < 8`, so the wrapper would switch to the grid and those tests would raise.\n\nSpecify that `record_density` sets a pending choice and `build()` applies it. Add a Testing Strategy line: \"`query_radius` after a tick that flagged a switch \u2192 served by the backend that was built\".",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:108-110",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`initial_backend` is described as operator-configurable but there is no config field for it",
+      "description": "Line 301 says \"Make it configurable (`initial_backend: \"brute\"` by default) so an operator\u2026 can choose grid-first\", and risk line 400 assumes \"an operator sets `initial_backend: grid`\". But `SpatialConfig` (lines 171-176) has no such field, and `_build_spatial` hardcodes `initial_backend=\"brute\"` (line 238). Line 305 then says the threshold and band are \"the only dispatcher parameters the operator needs\". Either add `initial_backend` to `SpatialConfig` with validation, or delete line 301 and the operator scenario on line 400.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:301",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The default threshold contradicts the design's own density figures",
+      "description": "Line 210 computes about 132 mean neighbors for a *uniform* spread at N=3100, r=35, on 300\u00d7300. Line 211 then claims that the uniform expansion phase \"can drop below 10\". Both describe uniform spread, so they cannot both hold.\n\nEntry 4's benchmark, where the grid was 3.3\u00d7 faster (N=2000, r=50, 1000\u00d71000), works out to about 16 mean neighbors. That is above the brute\u2192grid trigger of `t \u2212 h = 8`. The in-repo `config/test.yaml` (1000 agents, r=35, spawned over the full 300\u00d7300 world) gives about 43.\n\nSo the default `10.0 / 2.0` keeps the dispatcher on brute in exactly the regimes where the journal shows the grid winning. Only the capped-counts bug in the FAIL above would make it switch. The slice's value claim (line 23) depends on a default that the design's own numbers rule out. Set the default from the Entry 4 crossover data, or pick the default as an output of walkthrough step 4, and correct line 211.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:208-213",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Validation allows `hysteresis_band >= threshold`, which silently disables the grid, and the walkthrough sweep runs into it",
+      "description": "The brute\u2192grid rule is `m < t \u2212 h` (line 133). Mean neighbors cannot be negative, so when `h >= t` the dispatcher can never leave brute. Validation only checks `t > 0` and `h >= 0`.\n\nWalkthrough step 4 (line 369) sweeps `t = 2` with the default `h = 2.0`. That run never selects the grid and would be recorded as a real data point. Reject `hysteresis_band >= grid_threshold_mean_neighbors` with a `ConfigError`, add that line to the config tests, and make step 4 set the band per threshold.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:198-202",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Claims about which existing tests exercise the backend are wrong",
+      "description": "Line 352 says tests \"that previously ran against `BruteForceQuery()` now run against `AdaptiveSpatial`\". In fact every engine and simulation test builds `BruteForceQuery()` inline:\n- `tests/test_simulation.py`: about 20 sites (e.g. lines 150-578);\n- `tests/test_tick.py:22`;\n- `tests/test_flocking.py`, `tests/test_herding.py`;\n- `tests/test_force_builder.py:204`, `tests/test_repulsor_integration.py:56`.\n\nOnly `tests/test_server.py` goes through `server.py:127`.\n\nLine 432 names `test_server_tick.py`, `test_integration.py` and `test_simulation.py` as the end-to-end tests to run under all three backends with \"a simple pytest fixture\". But `test_server_tick.py` tests `TickLoop` timing and `test_integration.py` tests `integrate()`, and neither touches a spatial query. `test_simulation.py` would need its inline constructions rewritten, which conflicts with lines 343 and 48. The `MIGRATORY_SPATIAL_BACKEND` variable in step 2 (lines 355-359) does not exist anywhere in `src/` or `tests/`, and the design leaves the mechanism open.\n\nAs written, the requirement \"Full existing test suite passes under all three backends\" (line 335) cannot be checked. Name the files that get a backend fixture: `test_tick.py`, `test_simulation.py`, `test_flocking.py`, `test_herding.py` and `test_server.py`. Define the fixture, drop the made-up env var, and remove `test_server_tick.py` and `test_integration.py` from line 432.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:352",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The integration test promises bit-exact positions across backends, which cannot hold",
+      "description": "Step 5 of the development plan asks for \"bit-exact position equality against brute-force-only\" while a mocked density sequence drives both backends. The grid returns each agent's neighbors in cell-sorted order (the design itself says so at line 431, and see `tests/test_hash_grid.py:81`). The forces sum each row with `np.add.reduceat` (`engine/flocking.py:53`), and floating-point sums depend on order. Positions will differ in the last bits, and the differences grow over N ticks.\n\nThe architecture's tick-determinism principle (`100-arch.behavior-engine.md:34`) holds *within* a configuration, because the switch decision is a pure function of state. It does not make outputs match across backends. Line 359's \"modulo documented determinism caveats\" points at no actual documentation. Restate the determinism guarantee as same config \u2192 same run. Change the parity test to compare neighbor sets per tick, plus `allclose` positions with a stated tolerance.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:421",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The walkthrough's perf scenario depends on a config that is not in the repo",
+      "description": "Steps 4 and 5 assume `test.yaml` is \"2500 entities, `max_neighbors=1`, soft bounds\", matching the Entry 5 baseline. The in-repo `config/test.yaml` has 1000 entities (950 + 50), no `max_neighbors`, and soft bounds. `resolve_config_path` (`config.py:653-656`) checks `~/.migratory/config/test.yaml` first, so the result depends on whatever is in the user's home directory. From a clean checkout, the Entry 5 baseline comparison on line 379 cannot be reproduced.\n\nCommit the scenario as a named config (e.g. `config/bench-adaptive.yaml` with the Entry 5 populations), and point steps 4 and 5 at it by path. The harness on line 369 lives in `/tmp` and is \"constructed during implementation\". Specify its inputs and outputs, or commit it under `scripts/`.",
+      "file_ref": null,
+      "category": "operability",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:369-380",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Selection counters that the walkthrough checks are never designed",
+      "description": "Step 5 judges each phase by \"the `grid_selected` count in the dispatcher's log output\" and \"`brute_selected` dominates\". Step 4 records \"the ratio of ticks served by grid vs. brute\". Nothing in the `AdaptiveSpatial` interface (lines 82-104) or anywhere else defines these counters, a log call, a log level, or how often it logs. Add `selected_backend` and per-backend tick counters to the class, plus a log line on each switch (or a periodic summary in `SimulationManager` or `tick_body`), so the walkthrough has something to read.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:377-379",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Walkthrough steps 6 and 7 cannot run as written",
+      "description": "Step 7's heredoc writes `... simulation.spatial.backend: kdtree`, which is not a valid server config. `load()` would fail on the missing `server` and `logging` sections or on malformed YAML, never on the backend check. Also, `__main__.py:39-41` catches `ConfigError` and prints `Configuration error: \u2026` with exit code 1; no `ConfigError` traceback appears. Write a complete YAML (copy `config/default.yaml` and add `spatial.backend: kdtree`), and expect exit code 1 with stderr listing the valid set.\n\nStep 6 says \"Confirm behavior matches slices 105 and pre-113\" with no observable pass criterion. Replace it with a command that runs `SimulationManager` for N ticks under each pinned backend and asserts neighbor-set or `allclose` parity with the brute run.",
+      "file_ref": null,
+      "category": "operability",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:382-392",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Inconsistent names between the config fields, constructor and `_build_spatial`",
+      "description": "The config fields are `grid_threshold_mean_neighbors` and `hysteresis_band` (lines 174-175). The constructor parameters are `threshold_mean_neighbors` and `hysteresis_band` (lines 87-88). `_build_spatial` passes `threshold=` and `hysteresis=` (line 238), which match neither. Pick one set of names.",
+      "file_ref": null,
+      "category": "interface",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:238",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The cell-size helper \"moves from `server.py`\", but that logic is not there",
+      "description": "When slice 105 was reverted, `server.py:127` went back to `BruteForceQuery()`. No `max(query_radius)` or empty-profile fallback exists in `server.py` now; it survives only as prose in `105-slice\u2026md:268-273`. The helper has to be written from scratch.\n\nThere is also a type gap. `HashGridQuery` takes a `(x_min, y_min, x_max, y_max)` tuple (`hash_grid.py:40`), while `ServerConfig.simulation.world_bounds` is a `WorldBoundsConfig` with `width` and `height` (`config.py:47-53`). Lines 68 and 237 should state the conversion `(0.0, 0.0, width, height)`.",
+      "file_ref": null,
+      "category": "existing-code",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:217-219",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Entry 4 addendum is misquoted as endorsing mean neighbors",
+      "description": "Line 122 says Entry 4 addendum \"identif[ies] [mean neighbors] as the correct cost proxy\". The addendum (`900-notes.performance-journal.md:1042-1046`) proposes `max(cell_counts)`. The design itself rejects that two lines later. Only Entry 5 names `mean_neighbors_per_agent`.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:122",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Brute-force cost is stated two different ways",
+      "description": "Line 120 says \"`n_active \u00d7 n`\" and line 278 says \"`n\u00b2 / 2`\". `brute_force.py:127-129` builds the full `(n_active, n)` matrix, with no symmetry halving. Use `n_active \u00d7 n` in both places.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:278",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`record_density` is described as O(1) and the sum as BLAS",
+      "description": "`record_density(counts)` receives the array and sums it itself, which is O(n_active), not O(1). `np.ndarray.sum()` on an int array is a NumPy reduction, not BLAS. The cost is still negligible, but the requirement as worded cannot be verified.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:340",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Empty active set divides by zero",
+      "description": "`tick()` returns early only when `n == 0` (`tick.py:36-37`). If `active_indices` is an empty array, the counts are empty and `float(counts.sum()) / len(counts)` raises `ZeroDivisionError`. No production caller passes `active_indices` (`simulation.py:105-111`), so add one Testing Strategy line: \"empty eval set \u2192 no density update, backend unchanged\".",
+      "file_ref": null,
+      "category": "edge-case",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:25",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Config round-trip through the sim-log header has no test line",
+      "description": "`config_to_yaml` uses `dataclasses.asdict` (`config.py:739`), so every new log header will include `spatial:`. `SimulationReader` reloads it through `config.load()` (`logging_sim.py:216-222`). Add to step 1's `test_config.py` cases: \"`config_to_yaml` \u2192 `load` preserves `SpatialConfig`\" and \"header without `spatial` \u2192 `SpatialConfig()`\".",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:417",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The \"pluggable dispatcher\" claim goes further than the constructor supports",
+      "description": "`AdaptiveSpatial.__init__` takes exactly `grid` and `brute`, plus a single threshold (lines 84-90). Adding a KD-tree means changing the constructor, the switching rule and `SpatialConfig`. Reword this to \"future backends can follow the same wrapper pattern\".",
+      "file_ref": null,
+      "category": "scope",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:313",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The flip-flop mitigation cites a band sweep that step 4 does not run",
+      "description": "The risk mitigation says \"walkthrough step 4 sweep includes band sensitivity\", but step 4 (line 369) sweeps only the threshold. Add band values to step 4, or drop the claim.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:398",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Small wording inconsistencies",
+      "description": "- Line 38 calls `spatial:` both \"top-level\" and \"under `simulation:`\".\n- Line 254 says only `tick.py` and `server.py` change, leaving out `config.py`.\n- Walkthrough step 1 ignores `tests/test_main.py` but step 2 does not (lines 350 and 356).",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:38",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The density signal reads capped counts, not pre-cap counts",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:147-160",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "A `tick.py` hook plus `hasattr` guard is heavier than letting the wrapper measure itself",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md#tick-integration",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "When the switch takes effect is contradictory, and an immediate switch breaks queries made after a tick",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:108-110",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "`initial_backend` is described as operator-configurable but there is no config field for it",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:301",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The default threshold contradicts the design's own density figures",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:208-213",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "Validation allows `hysteresis_band >= threshold`, which silently disables the grid, and the walkthrough sweep runs into it",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:198-202",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "Claims about which existing tests exercise the backend are wrong",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:352",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "The integration test promises bit-exact positions across backends, which cannot hold",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:421",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "operability",
+      "raw_category": null,
+      "summary": "The walkthrough's perf scenario depends on a config that is not in the repo",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:369-380",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "Selection counters that the walkthrough checks are never designed",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:377-379",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "operability",
+      "raw_category": null,
+      "summary": "Walkthrough steps 6 and 7 cannot run as written",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:382-392",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "interface",
+      "raw_category": null,
+      "summary": "Inconsistent names between the config fields, constructor and `_build_spatial`",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:238",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "existing-code",
+      "raw_category": null,
+      "summary": "The cell-size helper \"moves from `server.py`\", but that logic is not there",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:217-219",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "Entry 4 addendum is misquoted as endorsing mean neighbors",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:122",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "Brute-force cost is stated two different ways",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:278",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "`record_density` is described as O(1) and the sum as BLAS",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:340",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "note",
+      "category": "edge-case",
+      "raw_category": null,
+      "summary": "Empty active set divides by zero",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:25",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "note",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Config round-trip through the sim-log header has no test line",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:417",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F019",
+      "severity": "note",
+      "category": "scope",
+      "raw_category": null,
+      "summary": "The \"pluggable dispatcher\" claim goes further than the constructor supports",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:313",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F020",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The flip-flop mitigation cites a band sweep that step 4 does not run",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:398",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F021",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Small wording inconsistencies",
+      "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:38",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "slice",
+  "input_files": {
+    "input": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md",
+    "against": "project-documents/user/architecture/100-slices.behavior-engine.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-113-slice"
+  },
+  "timestamp": "2026-12-22T22:31:18.475916",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 29,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md",
+      "chars": 32458,
+      "sha256": "410f7eed3e67737fca93575ffcd104a9a3051c44f1f2489202b25199c3815c8d",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/architecture/100-slices.behavior-engine.md",
+      "chars": 15488,
+      "sha256": "f1651d99cea7069aec8eed3e5e3c915fd55424f0e9a83e8e3f2f4ad962933f56",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/migratory/spatial/interface.py",
+    "src/migratory/spatial/hash_grid.py",
+    "src/migratory/spatial/brute_force.py",
+    "src/migratory/engine/tick.py",
+    "src/migratory_server/server.py",
+    "src/migratory_server/config.py",
+    "src/migratory/engine/neighbors.py",
+    "src/migratory_server/simulation.py",
+    "tests/test_tick.py",
+    "project-documents/user/notes/900-notes.performance-journal.md",
+    "project-documents/user/slices/105-slice.spatial-query-optimization.md",
+    "config/test.yaml",
+    "src/migratory_server/__main__.py"
+  ],
+  "searches": [
+    "list_files src/**/*.py in .",
+    "list_files tests/**/*.py in .",
+    "grep BruteForceQuery|HashGridQuery|query_radius\\( in /Users/manta/.config/squadron/reading-20261122/wt/migratory-113-slice",
+    "grep ^\\s*def test_ in /Users/manta/.config/squadron/reading-20261122/wt/migratory-113-slice/tests",
+    "grep Server\\(|SimulationManager\\(|spatial|def test_ in /Users/manta/.config/squadron/reading-20261122/wt/migratory-113-slice/tests",
+    "grep fallback|max\\(.*width|cell_size|world_bounds in /Users/manta/.config/squadron/reading-20261122/wt/migratory-113-slice/project-documents/user/slices/105-slice.spatial-query-optimization.md",
+    "grep ^#+ |Entry|TPS|max_cell|mean_neighbors|pre-cap in /Users/manta/.config/squadron/reading-20261122/wt/migratory-113-slice/project-documents/user/notes/900-notes.performance-journal.md",
+    "list_files config/*.yaml in .",
+    "grep asdict|config_to_yaml|SimulationConfig\\(|sim_logging in /Users/manta/.config/squadron/reading-20261122/wt/migratory-113-slice/tests",
+    "grep MIGRATORY_|environ|getenv in /Users/manta/.config/squadron/reading-20261122/wt/migratory-113-slice",
+    "grep bit-exact|allclose|assert_array_equal|order|tolerance in /Users/manta/.config/squadron/reading-20261122/wt/migratory-113-slice/tests/test_hash_grid.py",
+    "grep reduceat|bincount|add\\.at in /Users/manta/.config/squadron/reading-20261122/wt/migratory-113-slice/src/migratory/engine",
+    "grep (?i)tick rate|TPS|latency|ms per tick|budget|determinis|NFR|non-functional in /Users/manta/.config/squadron/reading-20261122/wt/migratory-113-slice/project-documents/user/architecture/100-arch.behavior-engine.md",
+    "grep parametrize in /Users/manta/.config/squadron/reading-20261122/wt/migratory-113-slice/tests/test_hash_grid.py",
+    "grep def config|_parse_config|config\\.load|yaml\\.safe_load|_validate_simulation in /Users/manta/.config/squadron/reading-20261122/wt/migratory-113-slice/src/migratory_server/logging_sim.py"
+  ],
+  "sections_in_document": 39,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 185,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 21,
+    "in_fences": 0,
+    "in_section": 21,
+    "surviving": 21
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 30,
+  "prompt_tokens": 1209090,
+  "cached_tokens": 1112908,
+  "cache_write_tokens": 96150,
+  "completion_tokens": 21611,
+  "reasoning_tokens": null,
+  "duration_seconds": 222.66572329192422,
+  "cost_usd": 1.4261722,
+  "cost_basis": "provider"
+}

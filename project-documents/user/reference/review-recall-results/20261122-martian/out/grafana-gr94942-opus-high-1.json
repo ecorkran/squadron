@@ -1,0 +1,198 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`enableSqlExpressions` always returns false, and its feature-flag check does nothing",
+      "description": "In `enableSqlExpressions`, the local `enabled` is set to the *negation* of `IsEnabledGlobally(FlagSqlExpressions)`, and then both branches `return false`. So:\n- The function returns `false` whatever the `sqlExpressions` flag says. The flag check is dead code that only looks meaningful.\n- The variable name says the opposite of what it holds (`enabled` is true when the flag is *off*).\n- The function name says \"enable\", but it is a predicate that never enables anything.\n\nIf the intent is to hard-disable SQL expressions until a new engine replaces DuckDB, write that plainly. Either delete the helper and return the error directly in the `QueryTypeSQL` case with a comment explaining why, or make it `func (h *ExpressionQueryReader) sqlExpressionsEnabled() bool { return false /* TODO: re-enable once a SQL engine replaces go-duck */ }`. If the intent is to respect the flag, the body should be `return h.features.IsEnabledGlobally(featuremgmt.FlagSqlExpressions)`. As written, a reader can't tell which was meant. It is also a free function taking `h` when the code around it uses methods.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "pkg/expr/reader.go:194-200",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The two parsing paths reject SQL expressions differently",
+      "description": "The new gate in `reader.go:128-132` only runs when `FlagExpressionParser` is on (`nodes.go:123-146`). On the default legacy path, `TypeSQL` still goes to `UnmarshalSQLCommand` \u2192 `NewSQLCommand` \u2192 `sql.TablesList` (`pkg/expr/sql_command.go:30`). That now always fails because of the stub's `RunCommands`. Two things follow:\n1. `parser.go:28` logs at error level (\"error serializing sql\") and `sql_command.go:32` logs a warning (\"invalid sql query\") on every SQL expression request. That is log noise for a feature that is simply turned off.\n2. The user gets a `BadRequest` with the public message \"error reading SQL command\". That suggests their SQL is malformed, when the feature is actually unavailable.\n\nMeanwhile, the expression-parser path returns \"sqlExpressions is not implemented\". The same disabled state should produce the same clear error on both paths. Put the check in one shared place, such as `UnmarshalSQLCommand`/`NewSQLCommand` or the top of `buildCMDNode` for `TypeSQL`, and return a public \"not implemented / disabled\" message.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/expr/nodes.go:159-160",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No test covers the new \"SQL expressions disabled\" behavior",
+      "description": "This change adds new user-visible behavior: `ReadQuery` returns an error for `QueryTypeSQL`, and SQL commands fail on the legacy path. But `reader_test.go` has no SQL cases at all. The existing tests in `pkg/expr/sql/parser_test.go` and `pkg/expr/sql_command_test.go:9` are all `t.Skip()`'d, so nothing exercises the changed code. `sql_command_test.go:11` also checks for the string \"feature is not enabled\", which matches neither new error message. Add a table-driven case in `reader_test.go` asserting that `type: \"sql\"` returns the expected error, ideally with the flag both on and off so the intended flag behavior is documented. Also add a case on the legacy `buildCMDNode` path.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/expr/reader_test.go",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The stub `DB` keeps DuckDB-specific logic and has no docs",
+      "description": "`DB`, `NewInMemoryDB`, `TablesList`, `RunCommands` and `QueryFramesInto` are exported with no doc comments, and nothing says they are placeholders for a removed engine. `DB.TablesList` is never called, because the package-level `sql.TablesList` in `parser.go` is used instead, so it is dead code. Also, `parser.go:23-25` still names the variable `duckDB` and builds a DuckDB-only `SELECT json_serialize_sql(...)` command with manual quote escaping, which can never succeed against the stub. Add a package or type comment saying this is a temporary no-op until a replacement SQL engine lands, and either drop the unused `DB.TablesList` or route `parser.go` through it.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "pkg/expr/sql/db.go:9-26",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Dependency removal is complete and consistent",
+      "description": "Grepping `pkg/` finds no remaining imports of `github.com/scottlepp/go-duck`. `go.mod` drops the direct requirement and its transitive-only indirect dependencies: thrift, overflow, asmfmt, asm2plan9s, c2goasm, go-which and orderedmap. In `go.sum`, the `h1:` hashes for these modules are removed and the `/go.mod` hashes still needed by other modules in the graph are kept. In `go.work.sum`, `h1:` entries are added for modules that other workspace modules still reference. That is the expected output of `go mod tidy` plus `go work sync`, and nothing here looks hand-edited.",
+      "file_ref": null,
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "location": "go.mod",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "`sql_command.go` switches cleanly to the local stub",
+      "description": "Renaming `duckDB` to `db` and calling `sql.NewInMemoryDB()` keeps the same call signature. When `QueryFramesInto` fails, the error goes into `rsp.Error` and is returned as a result, which is how this code already handled failures. So the stub's \"not implemented\" error reaches callers as a query result instead of a panic.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/expr/sql_command.go:96-105",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`enableSqlExpressions` always returns false, and its feature-flag check does nothing",
+      "location": "pkg/expr/reader.go:194-200",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "The two parsing paths reject SQL expressions differently",
+      "location": "pkg/expr/nodes.go:159-160",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No test covers the new \"SQL expressions disabled\" behavior",
+      "location": "pkg/expr/reader_test.go",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "The stub `DB` keeps DuckDB-specific logic and has no docs",
+      "location": "pkg/expr/sql/db.go:9-26",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "pass",
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "summary": "Dependency removal is complete and consistent",
+      "location": "go.mod",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`sql_command.go` switches cleanly to the local stub",
+      "location": "pkg/expr/sql_command.go:96-105",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr94942",
+    "diff": "24df225723c50023b7b955dd32ab576b183e69b9...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:19:34.456387",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 9,
+  "injected": [],
+  "files_read": [
+    "pkg/expr/reader.go",
+    "pkg/expr/sql/parser.go",
+    "pkg/expr/sql_command.go",
+    "pkg/expr/nodes.go",
+    "pkg/expr/sql/parser_test.go",
+    "pkg/expr/sql_command_test.go"
+  ],
+  "searches": [
+    "grep UnmarshalSQLCommand|FlagSqlExpressions|TypeSQL|QueryTypeSQL|sql\\.TablesList|NewInMemoryDB|go-duck in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr94942/pkg",
+    "list_files pkg/expr/{sql/*_test.go,sql_command_test.go,reader_test.go,query_test.go} in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr94942",
+    "grep sql|SQL in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr94942/pkg/expr/reader_test.go"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 19087,
+  "diff_chars_injected": 19087,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 10,
+  "prompt_tokens": 136762,
+  "cached_tokens": 110033,
+  "cache_write_tokens": 26719,
+  "completion_tokens": 4516,
+  "reasoning_tokens": null,
+  "duration_seconds": 48.933970124984626,
+  "cost_usd": 0.3276054,
+  "cost_basis": "provider"
+}

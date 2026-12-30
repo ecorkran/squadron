@@ -1,0 +1,49 @@
+{
+ "case": "grafana-gr106778",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The Grafana rule link omits `returnTo`, so the rule viewer\u2019s back button goes to the unfiltered list."
+  ],
+  "F2": [
+   "KEEP",
+   "The delegated ability hook ignores federation, so users with write permission can see Edit and Delete for federated rules."
+  ],
+  "F3": [
+   "KEEP",
+   "The Grafana branch returns an unkeyed element from `rules.map`, triggering React\u2019s missing-key warning and making row identity positional."
+  ],
+  "F4": [
+   "KEEP",
+   "The Prometheus-only list hides Export for Grafana recording rules because the new hook marks `ModifyExport` unsupported for them."
+  ],
+  "F5": [
+   "DROP",
+   "`UnknownRuleListItem` accepts `Rule | RulerRuleDTO`, and it serializes the Grafana Prometheus DTO without relying on ruler-specific fields."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "cost_usd": 0.0832916
+}

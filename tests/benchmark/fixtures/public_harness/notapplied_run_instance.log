@@ -1,0 +1,13 @@
+2026-12-02 12:16:25,121 - INFO - Creating container for sympy__sympy-20590...
+2026-12-02 12:16:25,273 - INFO - Container for sympy__sympy-20590 created: 08d3772ec887bfa830e4309b5c1d12c806f42a75870d20e8f2687791d19274a1
+2026-12-02 12:16:25,354 - INFO - Container for sympy__sympy-20590 started: 08d3772ec887bfa830e4309b5c1d12c806f42a75870d20e8f2687791d19274a1
+2026-12-02 12:16:25,355 - INFO - Intermediate patch for sympy__sympy-20590 written to logs/run_evaluation/bad-run/bad/sympy__sympy-20590/patch.diff, now applying to container...
+2026-12-02 12:16:25,463 - INFO - Failed to apply patch to container: git apply --verbose
+2026-12-02 12:16:25,935 - INFO - Failed to apply patch to container: git apply --verbose --3way
+2026-12-02 12:16:26,286 - INFO - Failed to apply patch to container: git apply --verbose --reject
+2026-12-02 12:16:26,478 - INFO - Failed to apply patch to container: patch --batch --forward --fuzz=5 -p1 -i
+2026-12-02 12:16:26,539 - INFO - >>>>> Patch Apply Failed:
+patching file sympy/core/_print_helpers.py
+Hunk #1 FAILED at 17.
+1 out of 1 hunk FAILED -- saving rejects to file sympy/core/_print_helpers.py.rej
+

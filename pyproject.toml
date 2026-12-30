@@ -1,6 +1,6 @@
 [project]
 name = "squadron-ai"
-version = "0.23.8"
+version = "0.26.15"
 description = "Repeatable AI workflows from the terminal — structured reviews, YAML pipelines, and project artifacts, with any model"
 readme = "README.md"
 license = {file = "LICENSE"}
@@ -13,6 +13,7 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Quality Assurance",
     "Topic :: Software Development :: Testing",
     "Typing :: Typed",
@@ -21,12 +22,10 @@ classifiers = [
 dependencies = [
     "pydantic>=2.0",
     "pydantic-settings>=2.0",
-    "typer>=0.12.0",
-    "fastapi>=0.115.0",
-    "uvicorn[standard]>=0.30.0",
-    "mcp>=1.0.0,<3.0.0",
+    "typer>=0.29.2",
+    "mcp>=2.3,<3",
     "rich>=14.0.0",
-    "claude-agent-sdk>=0.2.162",
+    "claude-agent-sdk>=0.2.204",
     "httpx>=0.27.0",
     "python-dotenv>=1.0.0",
     "openai>=1.0.0",
@@ -34,13 +33,22 @@ dependencies = [
     "tomli-w>=1.0",
     "pyperclip>=1.8.2",
     "regex>=2024.0.0",
+    # Code snapshot (slice 400): in-process TypeScript parsing for function length.
+    # tree-sitter 0.26.0 corrupts the heap while parsing real TypeScript with the 0.23.2
+    # grammar (segfault in pymalloc); 0.24.0 and 0.25.2 parse the same files cleanly.
+    "tree-sitter>=0.25.2,<0.26",
+    "tree-sitter-typescript>=0.23.2",
     # Codex provider (openai-oauth): official SDK with a bundled runtime binary.
-    "openai-codex>=0.159.3,<1",
+    "openai-codex>=0.178.0,<1",
+    # CA bundle floor: earlier releases still trust the emSign root removed from Mozilla/Apple/MS in Oct 2026.
+    "certifi>=2026.10.19",
 ]
 
 [project.scripts]
 sq = "squadron.cli.app:app"
 squadron = "squadron.cli.app:app"
+sq-mcp = "squadron.mcp_server.server:main"
+squadron-agent = "squadron.core.confined_agent:main"
 
 [project.urls]
 Repository = "https://github.com/ecorkran/squadron"
@@ -51,8 +59,8 @@ Issues = "https://github.com/ecorkran/squadron/issues"
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
-    "ruff>=0.7.0",
-    "pyright>=1.1.390",
+    "ruff>=0.17.7",
+    "pyright>=1.1.414",
     "packaging>=24.0",
 ]
 
@@ -66,9 +74,20 @@ packages = ["src/squadron"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "commands" = "squadron/commands"
+"docs/AGENT-OVERVIEW.md" = "squadron/docs/AGENT-OVERVIEW.md"
 
 [tool.ruff]
 line-length = 104
+# Deliberately failing/odd projects that tests copy into sandboxes, and the one-off
+# analysis scripts archived with the review-recall results (never imported or shipped).
+extend-exclude = [
+    "tests/benchmark/fixtures",
+    "project-documents/user/reference/review-recall-results",
+]
+
+[tool.ruff.format]
+# Leave the code blocks in project documents and guides as written.
+exclude = ["*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "BLE", "ASYNC", "B"]
@@ -80,9 +99,15 @@ select = ["E", "F", "W", "I", "UP", "BLE", "ASYNC", "B"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+# ``live_docker`` tests need a Docker daemon and the trial image, so the default run skips them.
+# ``loadgroup`` acts only in a parallel run (``-n``): tests of one ``xdist_group`` share a worker.
+addopts = "-m 'not live_docker' --dist loadgroup"
 markers = [
+    "live_docker: needs a Docker daemon and the trial image; the confinement test also calls the Claude Code CLI (not in the default run; run with '-m live_docker')",
     "network: marks tests that require network access (deselect with '-m \"not network\"')",
     "host_cf: test needs cf's real project registry under the host's home (deselect with '-m \"not host_cf\"')",
+    "timing: asserts a short time limit, so it needs an idle machine; scripts/test-parallel runs these alone",
+    "locked_versions: holds only for the versions in uv.lock; the CI job with the newest libraries leaves it out",
 ]
 
 [tool.pyright]
@@ -91,6 +116,13 @@ markers = [
 # include is tracked with the ruff rule-set adoption above (issue #50) rather
 # than done piecemeal.
 include = ["src"]
+# The dataset export script runs in the SWE-bench harness's environment and imports its
+# libraries, which squadron's environment does not have (slice 429).
+exclude = ["src/squadron/data/benchmark"]
+# Resolve imports from the project's own venv however pyright is started. Without this a
+# bare `.venv/bin/pyright` uses the first python on PATH and reports every dependency missing.
+venvPath = "."
+venv = ".venv"
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
 reportMissingImports = true
@@ -98,8 +130,9 @@ reportMissingTypeStubs = false
 
 [dependency-groups]
 dev = [
-    "pyright>=1.1.408",
+    "pyright>=1.1.414",
     "pytest>=9.0.2",
     "pytest-asyncio>=1.3.0",
-    "ruff>=0.15.1",
+    "pytest-xdist>=3.8",
+    "ruff>=0.17.7",
 ]

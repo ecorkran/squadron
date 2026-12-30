@@ -1,0 +1,62 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Anonymous visitors can see the website domain (sometimes with its path) of TL0 users, which is meant to be hidden. `website_name` is not covered by `untrusted_attributes`, and `user.hbs` now renders it whenever it is present.",
+   "description": "A new TL0 spam account sets website `http://spam.example/buy`. An anonymous request to `/users/x.json` omits `website` but returns `website_name: \"spam.example\"`, and the profile page shows it. Renaming the method to `include_website_name?` alone would not help, because `website.present?` never checks `restrict_user_fields?`.",
+   "category": null,
+   "location": "app/serializers/user_serializer.rb:153"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "After a user changes their website in preferences, the profile keeps showing the old name (or none) until a full reload. The removed `websiteName` property recomputed from `model.website`, but `save` never copies the server's new `website_name` onto the model.",
+   "description": "A user changes `http://old.com` to `http://new.com`, saves, and navigates back to their profile without reloading. The link's href is new.com but its text still reads old.com; a first-time website shows nothing, and a cleared one leaves the old name visible.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/models/user.js.es6:210"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Some websites that used to appear on profiles now disappear entirely. `URI()` raises on spaces, non-ASCII paths or internationalized domains, `rescue nil` turns that into a nil `website_name`, and the template hides the whole link.",
+   "description": "For website `http://b\u00fccher.de` or `http://example.com/my page`, `URI()` raises `InvalidURIError`, so no globe or link is rendered. The old client-side `split(\"/\")[2]` showed `b\u00fccher.de` and `example.com`.",
+   "category": null,
+   "location": "app/serializers/user_serializer.rb:138"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Unrelated sites under a shared public suffix are treated as part of the forum's domain, so their path is shown in the website name. The sibling-subdomain branch only compares everything after the first label when both hosts have the same label count of three or more.",
+   "description": "On a forum at `myforum.co.uk`, website `http://unrelated.co.uk/some/path` matches on `co.uk` and displays as `unrelated.co.uk/some/path` instead of `unrelated.co.uk`.",
+   "category": null,
+   "location": "app/serializers/user_serializer.rb:144"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Websites on a subdomain of the forum's own domain lose their path, although parent and sibling domains keep it. The final branch only checks whether the forum host ends with the website host, not the reverse.",
+   "description": "With the forum at `example.com`, website `http://blog.example.com/alice` (or `http://www.example.com/alice`) displays only the host, without `/alice`.",
+   "category": null,
+   "location": "app/serializers/user_serializer.rb:149"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A website on the forum's own domain loses its path if the letter case differs. `URI#host` keeps the user's capitalisation and every domain comparison here is case-sensitive.",
+   "description": "With `current_hostname` `example.com`, website `http://Example.com/user` displays as `Example.com` rather than including `/user`.",
+   "category": null,
+   "location": "app/serializers/user_serializer.rb:141"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The intended condition for omitting `website_name` never runs, so the key is sent as null for users with no website. ActiveModel::Serializers 0.8 looks for `include_website_name?`, and this method lacks the `?`.",
+   "description": "Serializing a user with no website still includes `\"website_name\": null`; `include_website_name` is dead code.",
+   "category": null,
+   "location": "app/serializers/user_serializer.rb:153"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The displayed website name no longer includes a non-default port, unlike the old client-side version. `URI#host` excludes the port in every branch of `website_name`.",
+   "description": "Website `http://example.com:8080` used to display as `example.com:8080` and now displays as `example.com`.",
+   "category": null,
+   "location": "app/serializers/user_serializer.rb:143"
+  }
+ ],
+ "cost_usd": 0.17327209999999998,
+ "duration_seconds": 51.83460307121277
+}

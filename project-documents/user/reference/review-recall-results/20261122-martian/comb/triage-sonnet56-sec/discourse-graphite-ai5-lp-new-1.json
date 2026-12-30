@@ -1,0 +1,30 @@
+{
+ "case": "discourse-graphite-ai5",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`_header.html.erb` has `.contents > .row > (.title, .panel)`, so `.row` is now the only flex item and `.panel` has lost its right float while `margin-left: auto` and `order` do nothing for it. Anonymous visitors on `no_ember` pages, or without JavaScript, get a shrunken header row with the login button no longer at the right edge."
+  ],
+  "1": [
+   "FIX",
+   "`mobile/topic-post.scss:520-522` still applies `margin-left: -40px`, but the 4em gutter it offset is gone. On mobile, a small action with a custom message now pulls that text about 40px left into the avatar/icon column, where it can overlap the icon."
+  ],
+  "2": [
+   "MENTION",
+   "`-ms-align-items` is not a real property, but browsers ignore it and the valid `-ms-flex-align` and `align-items` declarations are present, so behaviour is unaffected."
+  ],
+  "3": [
+   "DROP",
+   "`-webkit-order` is a real vendor-prefixed property, used by older WebKit (Safari 7\u20138, early prefixed Chrome flexbox), so the claim that it does not exist is wrong."
+  ]
+ },
+ "cost_usd": 0.08523240000000001,
+ "raw_output": "F1: FIX \u2014 `_header.html.erb` has `.contents > .row > (.title, .panel)`, so `.row` is now the only flex item and `.panel` has lost its right float while `margin-left: auto` and `order` do nothing for it. Anonymous visitors on `no_ember` pages, or without JavaScript, get a shrunken header row with the login button no longer at the right edge.\nF2: FIX \u2014 `mobile/topic-post.scss:520-522` still applies `margin-left: -40px`, but the 4em gutter it offset is gone. On mobile, a small action with a custom message now pulls that text about 40px left into the avatar/icon column, where it can overlap the icon.\nF3: MENTION \u2014 `-ms-align-items` is not a real property, but browsers ignore it and the valid `-ms-flex-align` and `align-items` declarations are present, so behaviour is unaffected.\nF4: DROP \u2014 `-webkit-order` is a real vendor-prefixed property, used by older WebKit (Safari 7\u20138, early prefixed Chrome flexbox), so the claim that it does not exist is wrong."
+}

@@ -1,0 +1,47 @@
+{
+ "case": "sentry-greptile-ai3",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The substring check enables error upsampling for Discover queries that negate `event.type:error` or combine it with a transaction branch."
+  ],
+  "F2": [
+   "KEEP",
+   "Eligibility uses the outer metrics dataset and raw request query, so even an explicitly error-filtered Discover split runs without upsampling."
+  ],
+  "F3": [
+   "DROP",
+   "The undercount is unverified because a missing `sample_rate` does not establish that Snuba stores a null `sample_weight`."
+  ],
+  "F4": [
+   "KEEP",
+   "The rewrite leaves counts inside equations and the separate Top-N ranking query unchanged, so they can use raw counts while the plotted series is weighted."
+  ],
+  "F5": [
+   "DROP",
+   "`factories.py` already imports `Any` from `typing` and postpones annotation evaluation."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  3,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "cost_usd": 0.21258670000000002
+}

@@ -1,0 +1,26 @@
+{
+ "case": "squadron-320-arch",
+ "flaws": [
+  {
+   "id": "F1",
+   "text": "Technical Considerations and Related Work say \"140's `fan_out`\" (lines 81, 110), but 140's own slice plan says fan-out was relocated to initiative 180 (`140-slices.pipeline-foundation.md:158`, \"Slice 159 (Fan-Out / Fan-In) relocated to initiative 180\"; `180-slices.pipeline-intelligence.md:39` slice 182 `fan_out`), while the parent initiative plan says 320 is \"Independent of 180\" (`001-initiative-plan.squadron.md:44`). **VALID**: contradicts the parent plan and 140's documents. Needs: doc (sibling documents). Raised by the original review (F004).",
+   "hits": {
+    "r01": [],
+    "r02": [],
+    "r03": [],
+    "r04": [
+     2
+    ],
+    "r05": [
+     9
+    ],
+    "r06": [
+     1,
+     6
+    ],
+    "r07": []
+   }
+  }
+ ],
+ "note": "r01, r02, r03 and r07 quote \"140's fan_out\" but challenge only whether the machinery exists or keeps scores, not that fan_out is attributed to the wrong initiative, so they are not counted. r06 finding 1 states the 140-to-180 move, and finding 6 states the conflict with the plan's independence from 180; both are counted."
+}

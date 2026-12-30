@@ -1,0 +1,21 @@
+{
+ "case": "facebook-react-32499",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True: `case ActivityComponent:` in `getDisplayNameForFiber` and `shouldFilterFiber` uses the imported constant 31, because neither destructuring of `ReactTypeOfWork` pulls the version-specific tag, so the new table entries are never read. Nothing breaks today, but a reconciler renumbering would make DevTools mislabel or wrongly filter fibers on released React versions, and the fix is small."
+  ],
+  "1": [
+   "SKIP",
+   "The omissions are real, but `unstable_Activity` previously mapped to `REACT_OFFSCREEN_TYPE`, which these type-name and component-stack helpers didn't handle either. The change doesn't make it worse; the only effect is a missing name or frame in diagnostics for an unstable API."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.11389909999999999,
+ "raw_output": "F1: FIX \u2014 True: `case ActivityComponent:` in `getDisplayNameForFiber` and `shouldFilterFiber` uses the imported constant 31, because neither destructuring of `ReactTypeOfWork` pulls the version-specific tag, so the new table entries are never read. Nothing breaks today, but a reconciler renumbering would make DevTools mislabel or wrongly filter fibers on released React versions, and the fix is small.\nF2: SKIP \u2014 The omissions are real, but `unstable_Activity` previously mapped to `REACT_OFFSCREEN_TYPE`, which these type-name and component-stack helpers didn't handle either. The change doesn't make it worse; the only effect is a missing name or frame in diagnostics for an unstable API."
+}

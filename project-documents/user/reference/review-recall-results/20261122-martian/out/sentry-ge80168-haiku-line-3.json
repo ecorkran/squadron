@@ -1,0 +1,125 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "MetricAlertDetectorHandler is now a bare `pass` subclass that leaves abstract methods unimplemented",
+      "description": "The handler previously implemented `evaluate` and could be instantiated. It now subclasses `StatefulDetectorHandler[QuerySubscriptionUpdate]` with only `pass`. In the same diff, `StatefulDetectorHandler` gains a new `@abc.abstractmethod build_occurrence_and_event_data` in `src/sentry/workflow_engine/processors/detector.py`, and the existing abstract hooks (`get_dedupe_value`, `get_group_key_values`, and the counter/state hooks) are not implemented here either. Instantiating this class will raise `TypeError` for the unimplemented abstract methods. The `detector_handler` property in `src/sentry/workflow_engine/models/detector.py` instantiates the registered handler, so a metric-alert detector would fail at runtime instead of returning `[]`/`{}`. The comment above the class says the handler is an example for metric alerts, which suggests it is registered.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/incidents/grouptype.py:8",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Expected result in test_dedupe uses an occurrence built for a different group key",
+      "description": "In `TestEvaluateGroupKeyValue.test_dedupe`, the occurrence and event data are built with `build_mock_occurrence_and_event(handler, \"val1\", 6, ...)`, which sets the fingerprint from `\"val1\"`. The `expected_result` is then constructed with `group_key=\"group_key\"`. Because `build_fingerprint` depends on the group key, the expected occurrence does not match what `evaluate_group_key_value` produces for `\"group_key\"`, so the assertion is likely to fail or compare the wrong thing. The occurrence should be built with the same group key that is passed to the call under test. The rest of the assertion is truncated in the diff, so this is based on the visible hunk.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/workflow_engine/processors/test_detector.py:~515-525",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`Any` is used in a new annotation without an import shown in the diff",
+      "description": "The new abstract method `build_occurrence_and_event_data` returns `tuple[IssueOccurrence, dict[str, Any]]`. The diff adds `from sentry.types.group import PriorityLevel` to this module but no `from typing import Any`. If `Any` is not already imported elsewhere in the file, the module will raise `NameError` at import time. This could not be verified from the diff alone, so the finding is conditional on the file's existing imports.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/sentry/workflow_engine/processors/detector.py:166-168",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "MetricAlertDetectorHandler is now a bare `pass` subclass that leaves abstract methods unimplemented",
+      "location": "src/sentry/incidents/grouptype.py:8",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Expected result in test_dedupe uses an occurrence built for a different group key",
+      "location": "tests/sentry/workflow_engine/processors/test_detector.py:~515-525",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`Any` is used in a new annotation without an import shown in the diff",
+      "location": "src/sentry/workflow_engine/processors/detector.py:166-168",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168",
+    "diff": "feafc4b297275021a56ba865840b8849899b3f3e...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:45:12.917946",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 29492,
+  "diff_chars_injected": 29492,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 3,
+    "in_fences": 0,
+    "in_section": 3,
+    "surviving": 3
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 14846,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 12759,
+  "completion_tokens": 4340,
+  "reasoning_tokens": null,
+  "duration_seconds": 19.38859320897609,
+  "cost_usd": 0.00608915,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

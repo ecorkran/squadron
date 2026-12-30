@@ -1,0 +1,152 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "The `tick()` contract and agent state schema are never specified",
+   "description": "The interfaces appear only in prose. Scope (line 21) names `tick()` but gives no signature. The subset is \"index array or mask\" (lines 49, 64), two representations that differ in dtype, bounds checking, and duplicate handling, and nothing picks one. The neighbor query (lines 45, 85, 87) has no signature: no per-query radius (separation, flight response, and territorial avoidance at range all need different radii, per lines 76 and 91), no return shape, no ordering contract. The environment query (line 47) has no type or bulk form. The state schema is \"positions, velocities, profile indices\" (line 39), but the archetypes need more: a leadership or experience value (line 74), a home-range center (line 76), a target identity and hunt/rest or energy state (lines 75, 111). The document never says whether the world is 2D or 3D. The world-server doc's 12-byte-per-position figure (`300-arch` line 110) implies 3D, but the prototypes are 2D canvas and 3D Three.js. The claim \"feed in state, get back state. No mocks\" (line 70) is also false once the tick needs an environment and a neighbor interface supplied by the caller.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:35-70"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "The Envisioned State prescribes a per-agent loop that the hot-loop principles forbid, and the variable-length neighbor computation is never designed",
+   "description": "Step 2 reads \"For each active agent, queries nearby neighbors,\" and step 3 evaluates forces \"against its local neighborhood.\" That is object-by-object iteration. Lines 33 (\"not object-by-object iteration\"), 39, and 99 (\"no Python-level per-agent branching\u2026 no callbacks into Python during the hot loop\") say the opposite, so an implementer following the Envisioned State writes the prohibited loop.\n\nThe hard part goes unmentioned. Neighbor counts vary per agent and per profile (line 87), so pair data is either a CSR-style flat pair list with offsets, rebuilt each tick at variable size, or a padded fixed-K matrix that needs a cap K that no profile enforces. Line 99 forbids dynamic allocation, which a per-tick variable-size pair list violates unless buffers are preallocated and reused. The document names neither the pair representation nor the reduction (for example, `np.bincount` with weights per component, or `np.add.reduceat` over CSR offsets). That choice belongs in this document, not in slice 100.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:65-66"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "Variable-rate ticking has no defined semantics for inactive agents, and conflicts with fixed-timestep integration",
+   "description": "Lines 49 and 97 describe agents ticked at 1/4 or 1/16 rate, and line 65 says a reduced-rate agent \"is still visible to its neighbors.\" The document does not say:\n- **Position while inactive.** If an inactive agent is not advanced, its entry in the spatial index is frozen and neighbors sense a stale location. If it is advanced, the rule is unstated. The interpolation in `300-arch` line 105 is a display concept, not simulation state.\n- **Integration timestep.** An agent evaluated every 16th tick integrates with 16\u00d7 dt, but line 93 requires fixed-timestep integration for determinism. Semi-implicit Euler at 16\u00d7 dt amplifies the instability line 93 warns about.\n- **Velocities.** Alignment from an inactive neighbor uses its stale velocity, and this is not stated.\n- **Schedule state.** Each agent's rate phase must be replay state, and the document does not say so.\n\nThe index must still cover all N agents every tick (line 97), so the tier saves only force evaluation, not the index rebuild that line 87 names as dominant. The document should say what the variable-rate tier actually saves. Until these points are decided, the determinism claim (line 31) and \"partial evaluation from the start\" (line 49) cannot be tested.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:65-67"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Engine lifecycle and state ownership contradict the stateless, server-owned model",
+   "description": "Line 70 says the engine \"is stateless between ticks \u2014 all state lives in the arrays passed to it.\" Line 81 gives the engine's system interface as \"tick the simulation forward, query agent state, register/remove agents.\" Register and remove imply a registry the engine owns, and \"query agent state\" implies a state holder. The world-server doc says entity lifecycle is centralized in the server and the engine \"does not manage the entity lifecycle itself\" (`300-arch` line 70). The same interface is also described three different ways: Design Goals (line 35) lists state I/O, neighbor, and environment queries; Envisioned State (line 81) lists tick, query, register/remove. Profiles \"can be\u2026 swapped at runtime\" (line 43), but the document never says where the profile table lives or who validates it.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:70-81"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Swarm intelligence needs a write path that the read-only environment interface forbids",
+   "description": "Line 47 makes the environment a read-only input the engine \"does not own or manage.\" Line 77 says swarm agents \"respond to environmental stigmergy (reinforced paths).\" Reinforcement is written by agents, through deposit on use and decay over time. Stigmergy therefore needs a write path. If the environment exposes a deposit operation, the tick has side effects, which breaks the pure-tick model (line 70) and the tick-as-transaction model (`300-arch` line 39). If the markers live elsewhere, a second interface is needed. The slice plan (106) notes the trail substrate depends on the Environment Layer, but this document does not say where the write happens or in which tick phase.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:47,77"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Overview and Design Goals promise archetypes the Anticipated Slices defer, and slice ordering disagrees with the slice plan",
+   "description": "Line 19 says the engine produces \"flocking, herding, pack hunting, territorial spacing, and migration.\" Migration appears nowhere in Anticipated Slices (lines 103\u2013115). The slice plan puts it in Future Work (107), gated on herding and the Environment Layer. Swarm is in Design Goals (line 27) and Envisioned State (line 77) but is absent from Anticipated Slices and deferred to 106 in the plan. Sequencing also disagrees. Line 107 makes the spatial query abstraction a separate third slice that replaces naive queries. The slice plan (100) already defines the neighbor interface with a brute-force implementation inside the foundation slice, and the spatial hash swap is slice 105, placed last and gated on a regression baseline. The Overview should match what the plan will actually deliver.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:19,27,103-115"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Herding's \"travel corridors\" depend on the Environment Layer, which the herding slice does not declare",
+   "description": "Line 74 says herding moves \"along travel corridors,\" and line 109 lists \"momentum-based corridor movement.\" Corridors are environment features: the initiative plan lists \"corridor effects\" under the Environment Layer (500, `001-initiative-plan` line 53). Slice 102's only dependency is flocking (101). So slice 102 must either invent a corridor representation inside the engine, which is a second environment substrate, or block on the Environment Layer. The dependency should be explicit. Leadership has a related gap: \"experienced individuals\" (slice 102 and the concept) need a per-agent experience value with an update rule, and neither the rule nor its owner is stated.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:74,109"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The multi-resolution and aggregate contract is split across two documents with a circular dependency and no owner",
+   "description": "Line 97 says the world server presents aggregates \"through the same neighbor query interface,\" and that the engine \"may need to evaluate forces\" against them. The world-server doc defines the aggregate record and the scaling tiers this engine must satisfy (`300-arch` lines 102\u2013108), and it depends on this document for the tick interface. The engine's requirements therefore live in the document that depends on the engine. Unspecified:\n- **Index namespace.** The neighbor query now returns a mixed set: indices into agent arrays and aggregate records of a different shape.\n- **Force form.** The force between an individual and a 500K aggregate has no definition. Is count a mass? Does dispersion gate the force?\n- **Write-back.** If an agent pushes an aggregate, the change must go to the world server, but the engine is stateless and does not own aggregates.\n- **Scope.** Line 33 says \"the engine does not implement scaling strategies,\" yet line 115 asks it to implement aggregate force evaluation.\n\nSlice 115 (plan 108) depends on a \"World Server multi-resolution implementation.\" No 300-band slice plans it (`300-arch` lines 116\u2013130), and the initiative plan defers Distribution & Scaling (620) to later. The slice has no path to execution.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:97,115"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Profile-driven extensibility does not hold for new force kinds, and \"forces, not decisions\" is violated by the archetypes the document lists",
+   "description": "Line 29 says a new species means \"defining a new profile, not writing new simulation logic.\" But weights can only scale force kinds that already exist. Pack convergence on a target (75), target selection (111), leadership (74), and stigmergy (77) all need new force kinds, per-agent target or role state, or new write paths. Line 41 rejects \"behavioral state machines or decision trees,\" but target selection and hunt/rest cycles are decisions. Slice 103 says \"pack hunting emerges from tight cohesion + shared target convergence,\" but members of a pack must share a target identity, and no cohesion term supplies one. The document also gives no registry or plug point for force kinds: how a new kind declares its inputs, how its weight fields appear in the profile schema, or whether the schema is versioned. Without these, every archetype edits the tick function, which accumulates every force kind, interaction rule, target state, and future stigmergy term. Define force kinds as bulk operators with declared inputs and profile-declared weights, and make target selection an explicit state slot updated in a named phase.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:29,41,75,111"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Layout, integrator, precision, and tick rate are left open in Technical Considerations, though the slice plan already decides them",
+   "description": "Four load-bearing choices are unresolved. Array layout is \"needs validation\" (line 85). The integrator is \"Euler\u2026 Verlet or semi-implicit Euler may be needed\" (line 93). Internal precision: \"the engine should define its internal precision\" (line 95), which the engine never does. Tick rate has no number, only \"fast enough\" and \"slow enough\" (line 93). Meanwhile Architectural Principles (line 39) treats layout as settled, and slice 100 states SoA and semi-implicit Euler as decided. A reader cannot tell what is decided. Verlet would also need a previous-position array absent from the schema, and it interacts badly with variable-rate evaluation. The document should decide: SoA; semi-implicit Euler with a per-agent maximum speed and force clamp, which nothing in the document mentions and which boid models need at high weights; and a tick rate referencing the 20\u201360 Hz range in `300-arch` line 78.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:85,93,95"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Internal precision is unresolved, and the stated zero-copy path is impossible under float64",
+   "description": "Line 95 offers \"directly serializable (raw Float32 buffers) or a zero-copy serialization path.\" If internal state is float64, which the same sentence suggests for simulation precision, any float32 transfer or GPU upload needs a conversion copy, so no zero-copy path exists for it. `tobytes()` also copies. Float32 precision in world coordinates is a real hazard. At coordinates near 10\u2076 m, float32 spacing is 0.0625 m, and a 1 m/s agent at 20 Hz moves 0.05 m per tick, so it stalls or jitters in steps. The concept calls time meaningless (concept line 44), so error accumulates over a long run. Either bound the coordinates and store positions relative to a local origin, or keep float64 storage and convert only on output. The world-server memory figures (500K \u2248 24MB, 12M \u2248 576MB; `300-arch` line 94) match 48 bytes per entity, which is float64 3D position plus velocity. Its network figure (12 bytes per position, line 110) assumes float32 transfer. The two documents assume different precisions, and this document is where that gets resolved.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:95"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "The SciPy KD-tree output form contradicts the no-Python-per-agent rule",
+   "description": "The concept names SciPy KD-trees (concept line 83), and line 99 forbids per-agent Python work in the hot loop. `cKDTree.query_ball_point` with an array of query points returns an object array of Python lists, one per agent, so variable-length neighbor output reintroduces per-agent Python objects every tick. The vectorizable forms are `cKDTree.query(x, k=K, distance_upper_bound=r)`, which returns fixed-shape arrays padded with a sentinel index, and `sparse_distance_matrix(..., output_type='ndarray')`, which returns flat pair arrays. The document should commit to one output shape as part of the query interface. It should also say how a per-profile radius range is handled: a grid's cell size or a tree's build radius is set by the largest radius, and the document does not address that.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:45,87,99"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "The single-process, tens-of-thousands claim does not address NumPy's threading model",
+   "description": "Line 33 targets \"tens of thousands\u2026 on a single CPU process.\" NumPy elementwise ufuncs and reductions run on one core each. Releasing the GIL only lets other Python threads run concurrently, and the document describes no threads or pool. The world-server doc says the 50K\u2013500K tier needs \"2-4 cores saturated on spatial queries\" (`300-arch` line 97). That is possible only if the engine runs independent array operations on several threads or processes. The engine document must state its threading model. Either the hot loop is single-threaded, in which case the 50K claim needs a far faster algorithm than this design implies, or it uses explicit parallelism over agent chunks, in which case the hot loop must be written to allow it and per-chunk reductions must stay deterministic.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:33"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "No performance budget or validation; the prototype evidence measures rendering, not simulation",
+   "description": "Current State says the prototypes \"validated the approach\" and \"confirm\u2026 the rendering pipeline can handle the agent counts we're targeting\" (line 58). Prototype 2 measured rendering of about 2000 agents (line 56), and neither prototype reports simulation tick time. The target is 10K\u201350K agents (line 33; `300-arch` line 96), which is 5\u201325\u00d7 larger. The document sets no tick budget (20 Hz is 50 ms, 60 Hz is about 17 ms), no per-entity cost target, and no neighbor cap.\n\nA rough, unmeasured estimate: at 10K agents with about 100 neighbors (`300-arch` line 94), there are about 1M pairs per tick. A force model with 30\u201340 NumPy passes over pair arrays costs on the order of tens of milliseconds to about 100 ms per tick on one core. That is at or over budget at 20 Hz before the spatial query, and 50K is about five times larger. \"Comfortable on a single CPU\" (`300-arch` line 96) is therefore unvalidated and may not hold for this design. Neighbor count is also set by profile perception radius, not capped. A pack predator with a large radius near a 50K herd can receive every herd member as a neighbor, so the ~100 average is not an invariant. Slice 100 should include a benchmark with a fixed agent count and profile set, and a tick-time target that must be met before slice 101 starts.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:53-58"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "Determinism as stated cannot hold across neighbor strategies or machines, and slice 105's acceptance test is ill-defined",
+   "description": "Line 31 promises identical outputs for identical inputs, and says regions must agree after distribution. Three things break bitwise equality:\n- **Neighbor ordering.** Brute-force and spatial-hash queries return neighbors in different orders, and floating-point accumulation is order-dependent, so swapping strategies changes low-order bits. Slice 105's test (\"behavioral output is identical before and after the swap\") cannot pass unless neighbors are sorted canonically by agent index before accumulation.\n- **SIMD and reduction grouping.** NumPy selects SIMD paths at runtime and groups pairwise sums by memory layout, so results can differ across CPU feature sets and builds.\n- **GPU offload.** Line 99's GPU path changes reduction order.\n\nThe document needs to define the equality criterion, either bitwise on a pinned platform or tolerance-based across strategies, and require canonical neighbor ordering in the query interface.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:31"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "Observer-driven fidelity makes the world's trajectory depend on who is watching",
+   "description": "Line 49 lists \"spatial prioritization (full fidelity near observers, reduced elsewhere)\" as a purpose of the subset interface. If the caller chooses the subset from observer positions, the simulated outcome depends on who is connected: two observers change where a herd goes. That conflicts with the single-truth requirement (`300-arch` line 29, \"exactly one truth\"), with the concept's \"source of truth\" (concept line 36), and with replay, since the observer schedule becomes a required replay input. Subset evaluation is fine as a scaling mechanism, but the schedule should be a function of simulation state or a fixed configured partition. Observer-driven choices should affect only output sampling, not agent state. The document should say which.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:49"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "No mutation model and no failure contract for the tick",
+   "description": "Line 68 says tick \"returns the updated state array,\" and line 70 says \"feed in state, get back state,\" but the document never says whether the tick mutates its input or allocates new arrays. Each option breaks a stated principle. Allocating new arrays every tick conflicts with line 99's no-dynamic-allocation rule. Mutating in place makes the tick impure, overwrites the previous snapshot the logger may still hold, and leaves partially updated state after a mid-tick exception. Failure handling is also absent. Steps 66\u201367 divide by distances and normalize headings, but the document does not say what happens when two agents share a position (common at spawn from one profile point), when an agent has zero speed, when a force sum produces NaN, or when a subset contains duplicates or out-of-range indices. NaN then flows into arrays that are streamed (`300-arch` line 80) and logged. `300-arch` line 86 requires explicit, immediate failures for configuration, but the tick has no equivalent. A workable design is double-buffered, preallocated state: the tick reads one buffer and writes the other, the server swaps references at commit (`300-arch` step 4), and failure leaves the previous buffer intact. The document should specify this, including the epsilon guards and the zero-distance separation response.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:66-70"
+  },
+  {
+   "i": 17,
+   "severity": "CONCERN",
+   "title": "Abstraction leaks: the layout is hidden in principle but exposed in practice, and index ownership is ambiguous",
+   "description": "Line 35 says array layout is \"hidden behind these interfaces and replaceable without affecting consumers.\" But line 95 says the internal format \"must be directly serializable\" and \"influences the array layout decision,\" and `300-arch` line 80 puts an array-layout descriptor on every frame. Layout is therefore part of the wire protocol, and changing it changes clients. Ownership of the neighbor index is also unclear. Scope (line 21) says the engine owns \"neighbor queries.\" Design Goal line 45 says the engine depends only on a neighbor interface. Line 97 has the world server present aggregates through \"the same neighbor query interface.\" It is not stated whether the engine or the server implements the index, or who owns cell size and rebuilds. Either leak reintroduces the coupling the design aims to avoid.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:21,35,45,95"
+  },
+  {
+   "i": 18,
+   "severity": "CONCERN",
+   "title": "Archetype \"statistical fidelity\" is a design goal with no metric",
+   "description": "The first design goal is \"visually and statistically distinguishable movement patterns,\" but the document names no statistic, threshold, or test. Slice 101's acceptance is \"visually distinct flocking styles\" (plan 101), which is a judgment call, not a regression gate. Without measurable signatures, slices 101\u2013104 cannot fail a test, and a change to shared force code can silently degrade another archetype. Candidate metrics are polarization or order parameter, nearest-neighbor distance distribution, group density, and path tortuosity for herding. The concept already describes sensor signatures for each archetype (concept lines 26\u201329), which are a ready source. Each archetype needs one metric and a fixture that exercises it.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:27"
+  },
+  {
+   "i": 19,
+   "severity": "CONCERN",
+   "title": "The design carries the GPU and multi-resolution tiers that the initiative plan explicitly defers",
+   "description": "The v1 target is 10K\u201350K agents on one CPU (line 33; `300-arch` line 96). Technical Considerations spends two of its largest bullets on multi-resolution aggregation (97) and a GPU force path for 1M+ entities (99). Principles add subset evaluation (49), a pluggable spatial interface (45), and no-allocation and no-callback rules (99). The initiative plan says Distribution & Scaling (620), which owns multi-resolution and GPU work, \"need not be designed proactively\" (`001-initiative-plan` lines 97\u201399). Some of these constraints cost v1 now: the no-allocation and no-per-agent-Python rules shape the CPU hot loop before any GPU work exists. Cut the following:\n- Reduce the GPU bullet (99) and the aggregate-force discussion (97, slice 115) to one \"not precluded\" note.\n- Drop the Verlet discussion (93).\n\nKeep the subset parameter (cheap, in slice 100) and the query interface (needed for slice 105). Keep the no-per-agent-Python rule, because it is needed for CPU speed now.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:97-99"
+  },
+  {
+   "i": 20,
+   "severity": "CONCERN",
+   "title": "The world-server link is broken, and the frontmatter omits the dependency",
+   "description": "Related Work links `200-arch.world-server-foundation.md`, which does not exist in `project-documents/user/architecture/`. The world-server document is `300-arch.worldserver-foundation.md`. Line 21 of this same document calls it \"300-arch,\" so the document contradicts itself. The slice plan (`100-slices.behavior-engine.md` line 43) repeats the wrong name. The frontmatter `dependsOn` (line 9) lists only the concept, even though the body depends on the world server's tick-loop ownership and scaling tiers. The world-server document has a similar broken link to `001-concept.migratory.md` (`300-arch` line 134), where the file is `000-concept.migratory.md`. Fix both.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:122"
+  }
+ ]
+}

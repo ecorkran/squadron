@@ -36,6 +36,9 @@ class _FakeStepType:
     def expand(self, config):  # type: ignore[no-untyped-def]
         return [("dispatch", {})]
 
+    def needs_context_forge(self, config):  # type: ignore[no-untyped-def]
+        return False
+
 
 register_step_type("fake-dispatch", _FakeStepType())
 
@@ -268,7 +271,7 @@ async def _resume_lazily(tmp_path: Path, run_id: str) -> AsyncMock:
     noop = _make_noop_action()
     connect = AsyncMock(return_value=_make_session_mock())
     with (
-        patch("squadron.pipeline.executor._step_needs_sdk", return_value=True),
+        patch("squadron.pipeline.executor._step_sdk_candidate", return_value="sonnet"),
         patch("squadron.pipeline.executor._connect_lazy_session", connect),
     ):
         await execute_pipeline(

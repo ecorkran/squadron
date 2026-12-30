@@ -1,0 +1,31 @@
+{
+ "case": "electron-electron-45671",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "After a Bluetooth-only `requestPort` (service-class filters plus allowed IDs) is picked or cancelled, the adapter observer stays active, so a later Bluetooth power-on emits `select-serial-port` again. Choosing a port then calls `GrantPortPermission` with no pending request, so reset the observation in `RunCallback` and ignore refreshes when `!callback_`."
+  ],
+  "1": [
+   "FIX",
+   "On a pending Bluetooth-only request, each power-on re-emits `select-serial-port`. An app using `.once` then has no listener, so `Emit` returns false and the request is cancelled while its picker may still be open; this needs Bluetooth toggled mid-request, and the repeat emission is undocumented."
+  ],
+  "2": [
+   "FIX",
+   "`GetDevices` dereferences the `chooser_context_` WeakPtr unchecked, and the adapter observer survives `OnSerialChooserContextShutdown`, so a power-on or pending task after context shutdown would crash the browser process. The trigger is rare (essentially teardown, Bluetooth-only requests), and the guard is trivial."
+  ],
+  "3": [
+   "SKIP",
+   "It is true that no spec covers the Bluetooth-only path, but missing tests have no behavior effect, and power toggling would need a fake adapter."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.08855,
+ "raw_output": "F1: BLOCK \u2014 After a Bluetooth-only `requestPort` (service-class filters plus allowed IDs) is picked or cancelled, the adapter observer stays active, so a later Bluetooth power-on emits `select-serial-port` again. Choosing a port then calls `GrantPortPermission` with no pending request, so reset the observation in `RunCallback` and ignore refreshes when `!callback_`.\nF2: FIX \u2014 On a pending Bluetooth-only request, each power-on re-emits `select-serial-port`. An app using `.once` then has no listener, so `Emit` returns false and the request is cancelled while its picker may still be open; this needs Bluetooth toggled mid-request, and the repeat emission is undocumented.\nF3: FIX \u2014 `GetDevices` dereferences the `chooser_context_` WeakPtr unchecked, and the adapter observer survives `OnSerialChooserContextShutdown`, so a power-on or pending task after context shutdown would crash the browser process. The trigger is rare (essentially teardown, Bluetooth-only requests), and the guard is trivial.\nF4: SKIP \u2014 It is true that no spec covers the Bluetooth-only path, but missing tests have no behavior effect, and power toggling would need a fake adapter."
+}

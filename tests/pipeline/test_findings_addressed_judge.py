@@ -13,9 +13,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from squadron.core.models import Effort
+from squadron.core.usage import CostBasis
+from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.findings_addressed import judge_residue
 from squadron.pipeline.models import ActionContext
-from squadron.pipeline.usage_capture import UsageCapture
+from squadron.pipeline.resolver import ModelResolutionError, ResolvedModel
+from squadron.pipeline.usage_capture import UsageCapture, UsageCaptureMissingError
 from squadron.review.addressed import (
     derive_addressed_verdict,
     is_parse_failure,
@@ -51,9 +55,9 @@ def _finding(
     )
 
 
-def _context(**params: object) -> ActionContext:
+def _context(effort: Effort | None = None, **params: object) -> ActionContext:
     resolver = MagicMock()
-    resolver.resolve.return_value = ("claude-sonnet-5", "sdk")
+    resolver.resolve_full.return_value = ResolvedModel("claude-sonnet-5", "sdk", effort=effort)
     return ActionContext(
         pipeline_name="p",
         run_id="run-1",
@@ -219,7 +223,55 @@ async def test_judge_block_model_overrides_the_cascade() -> None:
             diff=_diff("src/x.py"),
         )
 
-    context.resolver.resolve.assert_called_once_with("haiku", None)  # pyright: ignore[reportFunctionMemberAccess]
+    context.resolver.resolve_full.assert_called_once_with("haiku", None)  # pyright: ignore[reportFunctionMemberAccess]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("effort", [Effort.high, None])
+async def test_judge_sends_its_alias_effort(effort: Effort | None) -> None:
+    transport = AsyncMock(return_value=_review_result("F001: addressed"))
+
+    with patch(_JUDGE_TRANSPORT, transport):
+        await judge_residue(
+            _context(effort),
+            residue=[_finding("F001")],
+            fresh_findings=[],
+            diff=_diff("src/x.py"),
+        )
+
+    assert transport.await_args.kwargs["effort"] is effort
+
+
+@pytest.mark.asyncio
+async def test_judge_block_and_template_fallback_each_send_their_own_effort() -> None:
+    transport = AsyncMock(return_value=_review_result("F001: addressed"))
+    efforts = {"block-alias": Effort.low, "template-alias": Effort.xhigh}
+
+    def _resolve_full(model: str, _step_model: str | None) -> ResolvedModel:
+        if model not in efforts:
+            raise ModelResolutionError("no model")
+        return ResolvedModel(model, "sdk", effort=efforts[model])
+
+    template = MagicMock()
+    template.model = "template-alias"
+    judge_module = "squadron.pipeline.actions.findings_addressed.judge"
+
+    async def _sent_effort(**params: object) -> Effort | None:
+        context = _context(**params)
+        context.resolver.resolve_full.side_effect = _resolve_full  # pyright: ignore[reportFunctionMemberAccess]
+        transport.reset_mock()
+        with patch(_JUDGE_TRANSPORT, transport), patch(f"{judge_module}.get_template") as get:
+            get.return_value = template
+            await judge_residue(
+                context,
+                residue=[_finding("F001")],
+                fresh_findings=[],
+                diff=_diff("src/x.py"),
+            )
+        return transport.await_args.kwargs["effort"]
+
+    assert await _sent_effort(judge={"model": "block-alias"}) is Effort.low
+    assert await _sent_effort() is Effort.xhigh  # block names none: the cascade fails over
 
 
 @pytest.mark.asyncio
@@ -363,6 +415,27 @@ def test_derivation_table(statuses: list[FindingStatus], judge_failed: bool, exp
 
 
 @pytest.mark.asyncio
+async def test_fresh_ids_get_a_prefix_so_a_moved_successor_is_unambiguous() -> None:
+    """Prior and fresh findings are both numbered from F001; the judge sees them apart."""
+    transport = AsyncMock(return_value=_review_result("F001: moved successor=new-F001"))
+    with patch(_JUDGE_TRANSPORT, transport):
+        result = await judge_residue_core(
+            residue=[_finding("F001")],
+            fresh_findings=[_finding("F001", location="src/z.py:3")],
+            diff=_diff("src/x.py"),
+            model_id="claude-sonnet-5",
+            profile="sdk",
+            cwd="/repo",
+            effort=None,
+        )
+
+    inputs = transport.call_args.args[1]
+    assert inputs["prior_findings"].startswith("- F001:")
+    assert inputs["fresh_findings"].startswith("- new-F001:")
+    assert [outcome.successor_id for outcome in result.outcomes] == ["F001"]
+
+
+@pytest.mark.asyncio
 async def test_multi_line_finding_text_stays_on_one_prompt_line() -> None:
     """A newline in a finding field must not present as a second finding.
 
@@ -389,8 +462,129 @@ async def test_multi_line_finding_text_stays_on_one_prompt_line() -> None:
             model_id="claude-sonnet-5",
             profile="sdk",
             cwd="/repo",
+            effort=None,
         )
 
     rendered = transport.call_args.args[1]["prior_findings"]
     assert rendered.count("\n") == 0
     assert "first line F002: addressed third line" in rendered
+
+
+@pytest.mark.asyncio
+async def test_the_judge_call_is_recorded_as_usage_for_the_run_totals() -> None:
+    """The gate's judge spend must reach the run's totals and cost cap (#294)."""
+    priced = ReviewResult(
+        verdict=Verdict.UNKNOWN,
+        findings=[],
+        template_name="judge.findings-addressed",
+        input_files={},
+        raw_output="F001: addressed",
+        turns=3,
+        cost_usd=0.12,
+        cost_basis=CostBasis.PROVIDER,
+    )
+
+    with patch(_JUDGE_TRANSPORT, AsyncMock(return_value=priced)):
+        leg = await judge_residue(
+            _context(),
+            residue=[_finding("F001")],
+            fresh_findings=[],
+            diff=_diff("src/x.py"),
+        )
+
+    assert leg.usage is not None
+    assert (leg.usage.turns, leg.usage.cost_usd, leg.usage.cost_basis) == (
+        3,
+        0.12,
+        CostBasis.PROVIDER,
+    )
+    assert leg.usage.profile == "sdk"
+
+
+@pytest.mark.asyncio
+async def test_a_judge_call_that_failed_records_no_usage() -> None:
+    with patch(_JUDGE_TRANSPORT, AsyncMock(side_effect=RuntimeError("down"))):
+        leg = await judge_residue(
+            _context(),
+            residue=[_finding("F001")],
+            fresh_findings=[],
+            diff=_diff("src/x.py"),
+        )
+
+    assert leg.failed is True
+    assert leg.usage is None
+
+
+@pytest.mark.asyncio
+async def test_a_given_model_is_resolved_alone_whatever_the_cascade_and_step_say() -> None:
+    """954: the review path names the judge's alias; ``-m`` and the step model cannot pick it."""
+    transport = AsyncMock(return_value=_review_result("F001: addressed"))
+    context = _context(step_model="recipe-name", judge={"model": "haiku"})
+    context.resolver.resolve_full.return_value = ResolvedModel(  # pyright: ignore[reportAttributeAccessIssue]
+        "judge-model", "openrouter"
+    )
+
+    with patch(_JUDGE_TRANSPORT, transport):
+        await judge_residue(
+            context,
+            residue=[_finding("F001")],
+            fresh_findings=[],
+            diff=_diff("src/x.py"),
+            model="judge-alias",
+        )
+
+    context.resolver.resolve_full.assert_called_once_with("judge-alias")  # pyright: ignore[reportFunctionMemberAccess]
+    assert transport.call_args.kwargs["model"] == "judge-model"
+
+
+@pytest.mark.asyncio
+async def test_a_given_model_uses_its_own_profile_not_the_review_steps() -> None:
+    transport = AsyncMock(return_value=_review_result("F001: addressed"))
+    context = _context(profile="openai")
+    context.resolver.resolve_full.return_value = ResolvedModel(  # pyright: ignore[reportAttributeAccessIssue]
+        "judge-model", "openrouter"
+    )
+
+    with patch(_JUDGE_TRANSPORT, transport):
+        await judge_residue(
+            context,
+            residue=[_finding("F001")],
+            fresh_findings=[],
+            diff=_diff("src/x.py"),
+            model="judge-alias",
+        )
+
+    assert transport.call_args.kwargs["profile"] == "openrouter"
+
+
+@pytest.mark.asyncio
+async def test_a_given_model_without_a_profile_uses_the_sdk() -> None:
+    transport = AsyncMock(return_value=_review_result("F001: addressed"))
+    context = _context(profile="openai")
+    context.resolver.resolve_full.return_value = ResolvedModel("judge-model", None)  # pyright: ignore[reportAttributeAccessIssue]
+
+    with patch(_JUDGE_TRANSPORT, transport):
+        await judge_residue(
+            context,
+            residue=[_finding("F001")],
+            fresh_findings=[],
+            diff=_diff("src/x.py"),
+            model="judge-alias",
+        )
+
+    assert transport.call_args.kwargs["profile"] == "sdk"
+
+
+@pytest.mark.asyncio
+async def test_usage_is_captured_under_the_given_action_type() -> None:
+    context = _context()
+    context.usage_capture = None
+    with patch(_JUDGE_TRANSPORT, AsyncMock(return_value=_review_result("F001: addressed"))):
+        with pytest.raises(UsageCaptureMissingError, match=ActionType.REVIEW.value):
+            await judge_residue(
+                context,
+                residue=[_finding("F001")],
+                fresh_findings=[],
+                diff=_diff("src/x.py"),
+                action_type=ActionType.REVIEW,
+            )

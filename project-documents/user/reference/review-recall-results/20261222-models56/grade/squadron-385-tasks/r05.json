@@ -1,0 +1,173 @@
+{
+ "review": "r05",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "The slice design's content never reaches the model, and no task writes the prompt",
+   "description": "The design's table feeds \"why\" from the slice design, with \"what changed\" using it too. `PrFacts` (Task 9.1) carries only the design **path**. Task 7.1 reads the task file but never the design, and Task 10.1 gives the model no tools. A model handed a path can only guess \"why\" from the filename, which breaks the traceability rule.\n\nThe LLD also lists \"the prompt\" as part of body composition, and no task writes it.\n\nAdd to Task 7.1 or 9.1: read the design text, bounded in size, and carry it in the facts. Add a prompt-building step to Task 11. Test that design text from the input appears in the composer's prompt.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:199"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Checked and unchecked task items are not written by squadron or asserted in the body",
+   "description": "Task 11.1 lists the deterministic blocks: commit list, design path, and review path, verdict and sha. Task items are missing, so they would reach the body only through model prose, which can drop, paraphrase or invent them.\n\nThe first success criterion requires the body to list checked items under \"how it was verified\" and unchecked items under \"known gaps\". No test in 11.2 or 13.2 asserts this.\n\nHave Task 11.1 write the item lists verbatim in those two sections. Add an assertion to 11.2 that each item appears under the correct heading.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:261"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "A fully checked task file produces a false \"No task records\" line",
+   "description": "Task 9.1 represents absent inputs as empty tuples. A task file with every item checked therefore looks the same as no task file under \"known gaps\". Task 11.1 would then print \"No task records for this branch.\" although records exist.\n\nThis is the normal state of a finished slice, since 16.4 requires every item to be `[x]`. The reverse happens for a slice with nothing checked yet.\n\n`PrFacts` needs to distinguish \"no task file\" from \"file read, group empty\". Specify fixed text for the empty-group case, such as \"No unchecked task items.\" The presence check must accept it, and the model must not be asked for prose there. Add both cases to 11.2.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:201"
+  },
+  {
+   "i": 3,
+   "severity": "FAIL",
+   "title": "The commit range and review scan use the local base ref",
+   "description": "`select_base` returns a host branch name. Tasks 7.1 and 8.1 then run `git log` and `git rev-list` on `<base>..<head>` locally, and nothing fetches the base.\n\n- **Stale local base:** the range includes already-merged commits. The body lists other slices' commits, and a merged ancestor's review qualifies, which breaks the third success criterion.\n- **Local base ahead of the host:** commits that will be in the PR are left out.\n- **No local base:** this covers a fresh clone, or a `--base` or default branch never checked out. Git fails.\n\nAdd a step after base selection that fetches the base from `locator.remote_name`, and compute the range against that fetched ref or sha. `codehost/refs.py` already fetches this way. Test with a local base that is behind the remote one.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:179"
+  },
+  {
+   "i": 4,
+   "severity": "FAIL",
+   "title": "Model alias and profile resolution is missing",
+   "description": "Task 10.1 takes `profile: str` \"exactly as the CLI flags supply them\", but `--profile` is optional, so with no flags there is no value to pass.\n\nThe review flags are not used raw. `review.py:625-636` resolves the model (flag, then config), expands aliases with `resolve_model_alias`, then picks the profile (flag, alias profile, `default_review_profile`, `sdk`). As written, `--model <alias>` sends the alias name to the provider and ignores the alias's profile. Task 10.2's \"`model=None` is passed through\" also bypasses `default_model`.\n\nAdd this resolution to Task 13.1, with tests for no flags, an alias and an explicit profile. An unknown profile raises `KeyError` in `get_profile`, which also needs handling.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:217"
+  },
+  {
+   "i": 5,
+   "severity": "FAIL",
+   "title": "Dry-run and real run cannot produce the same body",
+   "description": "The success criterion says `--dry-run` title and body equal what the next real run creates. These are two processes, each making its own model call. Binding one variable (13.1) gives equality only within a single invocation.\n\nThe 13.2 test passes only because the faked composer is constant. It also compares two separately composed strings, which the LLD's Testing section says not to do. Walkthrough step 5 in Task 16.2 will differ live. The third title term has the same problem.\n\nChoose one and write it into the tasks:\n- The dry run saves the composed title and body, keyed by head sha, base and inputs, and the real run reuses them. Cover stale and damaged cache files.\n- The criterion is amended in this slice's LLD to \"same assembly path and same deterministic blocks\", and 13.2 and 16.2 are reworded to match.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:309"
+  },
+  {
+   "i": 6,
+   "severity": "FAIL",
+   "title": "The real-file parser test cannot keep passing with either named file",
+   "description": "Task 2.2 requires both checked and unchecked groups to be non-empty.\n\n- `384-tasks.post-findings-to-the-pr.md` has 166 checkbox matches and no `[ ]` items, so the fallback fails immediately.\n- This task file starts with nothing checked. Task 16.4 requires everything checked at close, so the test fails from then on.\n\nCopy a snapshot of this file with mixed states into `tests/pr/fixtures/` and assert against that.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:67"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "\"Give the model no tools\" can be implemented as full tool access",
+   "description": "`AgentConfig.allowed_tools` defaults to `None`. The SDK provider restricts tools only when it is not `None`, so omitting it leaves the CLI's full tool set, with `permission_mode` defaulting to `acceptEdits`. Task 10.2's \"no tools are requested\" would pass with `None`.\n\nTask 10.1 also points at `run_review_with_profile`'s sequence, which turns on the Claude Code preset prompt and template setting sources.\n\nState the config values: `allowed_tools=[]`, `setting_sources=[]`, no preset, no hooks, `cwd=None`. Assert `allowed_tools == []` exactly.",
+   "location": "src/squadron/providers/sdk/provider.py:64"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Only the first task file is read",
+   "description": "Split task files are normal here: slice 381 has two parts and 382 has three. Reading only the first silently drops unchecked items in later parts from \"known gaps\".\n\nRead all of `task_files` and join the results. Each entry is a bare filename, so join it with `TASKS_DIR` under the repo root. Add a split-file case to 7.2.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:159"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "`ls-remote` failures are not converted to `CodeHostError`",
+   "description": "Calling the runner directly raises `ProcessTimedOutError` or `ProcessNotFoundError`. `GitHubCli._run_gh` converts these for `gh`, but nothing does for this call. The `except CodeHostError` pattern in 14.1 would miss them and print a traceback.\n\nA non-zero `ls-remote` (auth or network) also returns empty stdout. It would be reported as \"behind\", telling the operator to push.\n\nTask 6.1 should convert both exceptions and a non-zero exit into `CodeHostError` subclasses. It should also say what an exit-0 result with no matching ref means.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:141"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Refusal error types are undefined, and one instruction breaks the import guard",
+   "description": "Task 3.1 says to match `github_cli._branch_for` for detached HEAD, which raises `TargetUnresolvableError`. Raising that from `review/git_utils.py` imports `squadron.codehost` and fails `test_review_does_not_import_codehost`.\n\nTasks 5.1, 6.1 and 12.1 say \"raise\" without naming a type. Git failures in 3.1 have none either. Task 13.1 never says the command catches them, and the only handler specified is for `CodeHostError`.\n\nName the exception types. Have 13.1 catch each, print the message and exit 1, and test the detached-HEAD and base-refusal paths through the command.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:79"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "`--cwd` does not reach `cf` or the artifact paths",
+   "description": "`ContextForgeClient._run` runs `cf` with no `cwd`. With `--cwd` pointing at another repository, the integration branch and slice lookup come from the invoking directory's project. That can target the wrong base or attach the wrong design. Design and task paths are also repo-relative.\n\nAdd a task step so the client runs `cf` in the target repo, or `create` refuses the mismatch. Resolve artifact paths against `repo_cwd`, and test with `--cwd` elsewhere.",
+   "location": "src/squadron/integrations/context_forge.py:104"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "A branch with no commits ahead of base is not refused",
+   "description": "Task 7.1 calls an empty range \"impossible\" because such a PR cannot be opened. Nothing stops the command being run on `main`, on the integration branch or on a fresh branch. It would spend a model call and end in a 422, and the title fallback would index an empty list.\n\nRefuse an empty range before composing, and test it.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:158"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "The import-guard case as described would fail on `squadron.providers`",
+   "description": "The existing walker matches with `imported.startswith(forbidden)`. The obvious change, adding `\"squadron.pr\"` to `_FORBIDDEN_FROM_REVIEW`, also matches `squadron.providers`, which `review_client.py` imports.\n\nTask 15.1 should require an exact module match or a `squadron.pr.` prefix.",
+   "location": "tests/codehost/test_import_boundaries.py:78"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "The PR body has no size bound",
+   "description": "The body carries every commit and, per the success criteria, every task item including sub-items. Large or split slices can exceed GitHub's 65,536-character limit, so creation is rejected after the model call. 384 truncates its comment for the same reason.\n\nAdd truncation with an omitted count, and a test.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:261"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "Reviews sharing a sha have no tie-break",
+   "description": "Code, tasks and split-part reviews saved at the same HEAD share `reviewedSha`. \"Newest in the range\" leaves glob order to decide, so a PASS could be cited over a FAIL.\n\nSpecify a deterministic rule, for example preferring `reviewType: code`, then the worst verdict. Add the case to 8.2.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:180"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "The model's request and response format is undefined",
+   "description": "Task 11.1 says the model supplies prose for some sections and its headings are discarded. It does not say whether there is one call or one per section. With one call and no headings, nothing says how to split the response.\n\nSpecify it, such as one call per section or named delimiters, including what a missing delimiter does.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:262"
+  },
+  {
+   "i": 17,
+   "severity": "CONCERN",
+   "title": "Command tests do not prove the inputs are wired into the body",
+   "description": "The 13.2 happy path asserts only one write, so it passes even if `create` gathers no slice or review. No test asserts that the printed base source appears, which the integration-branch criterion requires.\n\nAdd two command cases:\n- A planned slice branch: the body sent has the design path, the task items and the review sha, and the output names the source.\n- An unplanned non-slice branch: the body has three no-input lines and creation succeeds.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:309"
+  },
+  {
+   "i": 18,
+   "severity": "CONCERN",
+   "title": "Task 16.4 merges the slice branch",
+   "description": "The tasks cannot be complete until this merge is done, and it cannot be done until they are complete. Remove the item.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:373"
+  },
+  {
+   "i": 19,
+   "severity": "CONCERN",
+   "title": "Task 16.4 hands the code review choice to the Project Manager",
+   "description": "Choosing how to run the review needs no authorization. Replace the question with a command the agent runs, such as `sq review code 385`.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:372"
+  },
+  {
+   "i": 20,
+   "severity": "CONCERN",
+   "title": "Live verification needs a pushed slice branch and leaves scratch state behind",
+   "description": "Walkthrough steps 1 and 5 need the head branch on the host, which means pushing the slice branch and opening a PR from it. Step 3 leaves `385-scratch` locally and remotely, and nothing closes the live PR.\n\nHave the agent create a throwaway branch such as `385-slice.live-evidence`, which still exercises the slice path. Then `git push -u origin 385-slice.live-evidence` and run steps 1 and 5 from it. Afterwards run `gh pr close <n> --delete-branch`, delete the scratch branches, and check out the slice branch again.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:355"
+  },
+  {
+   "i": 21,
+   "severity": "NOTE",
+   "title": "\"First commit's subject\" is ambiguous",
+   "description": "`commits_in_range` returns newest first, so \"first\" could mean `[0]` or the oldest commit. Say which one, and use at least two commits in the 10a.2 test.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:242"
+  },
+  {
+   "i": 22,
+   "severity": "NOTE",
+   "title": "Some claims about callers and task dependencies are inaccurate",
+   "description": "- `identify_operator` already has a production caller here, from 384. The frontmatter and line 16 say the four operations have none.\n- `parse_slice_branch` is consumed by Task 7, not Task 9 (line 37).\n- `parse_task_items` is consumed by Task 7, not Tasks 9 and 10 (line 55).",
+   "location": "src/squadron/cli/commands/review_pr.py:226"
+  },
+  {
+   "i": 23,
+   "severity": "NOTE",
+   "title": "`resolve_locator`'s signature drops the parsed target",
+   "description": "`resolve_and_fetch_pull_request` still needs `parsed` for `resolve_pull_request`. With the stated return type it has to call `parse_target` a second time. That works, but returning `parsed` as well would be cleaner.",
+   "location": "src/squadron/cli/commands/pr.py:53"
+  }
+ ]
+}

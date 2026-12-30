@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import typer
 from rich import print as rprint
 from rich.markup import escape
 
-from squadron.config.keys import CONFIG_KEYS
+from squadron.config.keys import CONFIG_KEYS, ON_PAUSE_KINDS_KEY
 from squadron.config.manager import (
     get_config,
     project_config_path,
@@ -15,6 +17,10 @@ from squadron.config.manager import (
     unset_config,
     user_config_path,
 )
+from squadron.pipeline.pause_hook import parse_pause_kinds
+
+#: Raise ValueError for a value that `sq config set` must refuse.
+_VALUE_CHECKS: dict[str, Callable[[str], object]] = {ON_PAUSE_KINDS_KEY: parse_pause_kinds}
 
 config_app = typer.Typer(
     name="config",
@@ -41,6 +47,8 @@ def config_set(
 ) -> None:
     """Set a config value."""
     try:
+        if check := _VALUE_CHECKS.get(key):
+            check(value)
         set_config(key, value, project=project, cwd=cwd)
     except (KeyError, ValueError) as exc:
         rprint(f"[red]Error: {escape(str(exc))}[/red]")

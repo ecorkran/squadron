@@ -1,0 +1,25 @@
+{
+ "case": "mpv-player-mpv-15828",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed on the default CLI path with no scripts to wait for: the queued all-flags update first runs from `mp_idle` in `open_demux_reentrant`, where `UPDATE_DVB_PROG` sets `stop_play` and aborts the first file's open (no flag or gate). The `on_load` hooks also run before the built-in scripts such as `ytdl_hook` are loaded, and the help and nothing-to-play exits never apply the queued handlers."
+  ],
+  "1": [
+   "BLOCK",
+   "Confirmed: option-backed sets such as `set aid 2` now only queue the handler until all pending commands have run. The immediate property OSD and any following `${aid}` or other read of derived state see the old track or state, on ordinary input, script and client API paths."
+  ],
+  "2": [
+   "SKIP",
+   "The finding only reports missing tests; the behaviour defects they would catch are covered by F1 and F2."
+  ]
+ },
+ "cost_usd": 0.2391541,
+ "raw_output": "F1: BLOCK \u2014 Confirmed on the default CLI path with no scripts to wait for: the queued all-flags update first runs from `mp_idle` in `open_demux_reentrant`, where `UPDATE_DVB_PROG` sets `stop_play` and aborts the first file's open (no flag or gate). The `on_load` hooks also run before the built-in scripts such as `ytdl_hook` are loaded, and the help and nothing-to-play exits never apply the queued handlers.\nF2: BLOCK \u2014 Confirmed: option-backed sets such as `set aid 2` now only queue the handler until all pending commands have run. The immediate property OSD and any following `${aid}` or other read of derived state see the old track or state, on ordinary input, script and client API paths.\nF3: SKIP \u2014 The finding only reports missing tests; the behaviour defects they would catch are covered by F1 and F2."
+}

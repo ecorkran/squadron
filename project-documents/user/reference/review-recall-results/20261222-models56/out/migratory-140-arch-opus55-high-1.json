@@ -1,0 +1,422 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "The tick return type contract is left open, and the current contract is described wrongly",
+      "description": "The Overview (line 18) and `001-initiative-plan.migratory.md:44` both say this document \"defines\" the tick return type contract. Line 80 lists options (a), (b) and (c), then says \"the architecture should support all three behind an abstraction, with the choice made per-platform.\" That puts off the only cross-boundary decision the initiative owns. The base it starts from is also wrong:\n- Lines 76 and 80 say `tick()` \"returns NumPy arrays (positions, velocities)\" / \"`tick() \u2192 state arrays`\". The real signature (`src/migratory/engine/tick.py:14-21`) returns `None` and changes the caller-owned `AgentState` in place. `EntityManager` owns those host arrays, and serialization, snapshots and logging (`protocol.py:174-213`, `logging_sim.py`) read them directly.\n- So option (a) is not \"copy off the GPU.\" It is a host\u2192GPU upload *and* a GPU\u2192host download every tick, unless state lives on the GPU. If state lives on the GPU, `EntityManager`'s ownership of state, the \"stateless engine / caller owns state\" principle (100-arch line 73), and spawn/remove all have to be redesigned.\n- \"On Apple Silicon unified memory, option (a) may be nearly free (no actual copy, just cache flush)\" is unvalidated. Taichi-family `to_numpy()` allocates a new array and runs a copy kernel; it is not a mapped view.\n- Option (c) has a gap the document doesn't mention. `np.from_dlpack` only accepts CPU-device tensors, so a CUDA DLPack handle gives no zero-copy to a server whose serializer is `ndarray.tobytes()`. The server would have to become device-aware, which is exactly the leak option (b) was rejected for. Metal DLPack export support is also unverified.\n- Line 72 says the contract \"determines whether position data exits the GPU at all\" (the server-render path). That requires a GPU-resident consumer, which rules out (a).\n\nFix: pick one contract. A reasonable choice is GPU-resident canonical state plus an explicit `export_host(view) -> ndarray` that the engine calls only for tiers/consumers that need host data. Specify who owns state, how spawn/remove reach the device, and which consumers (wire, log, snapshot) read which copy.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:80",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "\"Behind the existing SpatialQuery and BulkForce interfaces\" contradicts an all-GPU tick",
+      "description": "Lines 30 and 82 say the Quadrants substrate runs behind the existing `SpatialQuery` and `BulkForce` interfaces, so the backends can coexist. Line 68 (Tier 2) says \"All forces, spatial queries, and integration run as compiled GPU kernels,\" and line 109 adds a \"full tick on GPU\" slice. These can't both hold:\n- `SpatialQuery.build(positions)` / `query_knn_batch(...)` return host `(flat_neighbors, counts, raw_counts)` arrays.\n- `BulkForce.__call__(state, csr_neighbors, profiles, active_indices)` returns a host `(n_active, 2)` ndarray that `tick()` sums with `np.zeros_like` / `+=` (`tick.py:102-104`).\n- Every Quadrants implementation behind these interfaces would make several host\u2194device round trips per tick, one per force plus one for CSR.\n\nA GPU tick has to replace the `tick()` orchestrator itself, for example with a `TickPipeline`/backend protocol one level above `SpatialQuery`/`BulkForce`. The current interfaces can't express it. The document should name that boundary. It should also state that the \"incremental, no big-bang\" goal (line 30) holds only for the Numba tier. Moving to the GPU tier is a pipeline swap, verified against the Numba pipeline.",
+      "file_ref": null,
+      "category": "abstraction",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:30",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Delta compression conflicts with drop-oldest backpressure, open-loop accumulation and index-keyed state",
+      "description": "Line 88: \"The client reconstructs by accumulating deltas onto its last-known positions.\" Three things break this:\n1. **Dropped messages.** Slice 318 (complete) drops the oldest queued STATE_UPDATEs when a client's queue is full, and the 300-arch NFRs allow up to 5% drops. If one delta is dropped, that client's positions are permanently wrong. The design needs keyframes, a per-client acknowledged baseline, or deltas encoded against the last *sent* frame per client. Any of these changes slice 318's \"droppable STATE_UPDATE\" contract.\n2. **Quantization drift.** int16 at 1/1024 LSB gives up to \u00b10.5 LSB error per tick. Accumulated open-loop, that error grows as a random walk. The server has to encode against the client's reconstructed position (closed loop), and the document doesn't say so.\n3. **No entity identity on the wire.** `serialize_state_update` (`protocol.py:174-187`) sends position-ordered arrays with no IDs. `EntityManager.remove_entity` (`entities.py:175-200`) compacts and shifts indices. After any removal (predation, the Flight/Pursuit forces), deltas land on the wrong agents. Frustum culling (line 90) needs IDs for the same reason, and it adds another gap: agents entering the view have no baseline.\n\nLine 101's slice entry (\"int16 delta encoding with large-delta fallback\") covers none of these points.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:88",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Current-state wire facts and compression math are wrong",
+      "description": "- Line 60 says \"The wire protocol is currently uncompressed JSON over WebSocket.\" Slice 306 (status complete) replaced JSON with a binary protocol, and `protocol.py` emits binary frames. Line 68's \"Binary WebSocket replaces JSON\" is therefore already done, and the Tier 2 scope is overstated.\n- \"24 bytes \u00d7 3,500\" is also wrong. STATE_UPDATE is `9 + n \u00d7 32` bytes (f64 2D positions plus f64 2D velocities, `protocol.py:181-182`), so 3,500 agents is about 112 KB/tick, and 10k is about 320 KB/tick. At 10k \u00d7 60 Hz \u00d7 5 clients (the 300-arch envelope shape) that is about 96 MB/s from the server. \"Still viable\" at Tier 1 should be checked against that number.\n- Line 88: \"int16 \u2026 gives ~32\u00d7 compression over float32 positions\" is off by more than an order of magnitude. int16 against float32 is 2\u00d7 per component, and 4\u00d7 against the f64 actually on the wire.\n- The design never says what happens to velocities. They are half the current payload, and the viewer may use them for heading.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:60",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Wire-track designs break 300-arch NFRs and principles without amending them",
+      "description": "- Decoupled stream rate (\"sim 60, stream 30\", lines 68 and 102) gives STATE_UPDATE inter-arrival = 2 \u00d7 tick budget. The 300-arch NFR \"p99 STATE_UPDATE inter-arrival < 1.5 \u00d7 tick budget\" is a release blocker with CI load tests, so this design fails it by construction. The NFR needs to be redefined in terms of stream budget.\n- The camera control channel (line 90) contradicts the 300-arch principle \"State flows outward \u2014 Nothing flows back from clients\". Line 90 acknowledges \"inverts the current data flow\" but plans no 300-arch amendment, no client\u2192server message type or opcode in the type-byte framing, no input validation, and no behavior for a missing or stale camera (cull to nothing? send everything?).",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:68",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Per-client culling and deltas break the build-once broadcast and its threading model",
+      "description": "`ClientManager.broadcast()` (`clients.py:189-194`) serializes one message and enqueues it for every client. Frustum culling (per-client visible set) and safe deltas (per-client baseline, see the delta FAIL above) make serialization per-client: O(clients \u00d7 visible) work per streamed frame. The 300-arch execution model sends work \u22651 ms off-loop, so this needs an explicit home, such as the sim executor after the tick or a separate serializer worker. It must not run on the asyncio loop. The 300-arch stretch target of 20 concurrent clients multiplies this cost. The document doesn't mention multi-client at all, and the \"player camera\" framing (line 90) quietly assumes one client.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:90",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The GPU spatial hash ignores the density dependence that sank the CPU hash grid",
+      "description": "Line 84 says the hash grid failed in NumPy only because of \"bookkeeping overhead\" and that it \"works on GPU because \u2026 no Python dispatch overhead.\" Entry 4 and Entry 7 of the journal found two causes, and the second still applies on GPU: in clustered regimes the candidates per cell rise toward n, and every profile uses a topological cap (`max_neighbors=13`, `query_knn_batch` fast path). On GPU that means per-thread top-k selection over hundreds or thousands of candidates, which brings divergence and register pressure. The Tier 5 scenario, two 1M populations colliding, is the worst density case. The document needs:\n- a cell-size and k-selection strategy;\n- a benchmark gate on the *clustered* regime (the journal's own lesson 9);\n- a decision on the uncapped/mixed-cap general path (`tick.py:78-95`). That path produces an unbounded edge count, which doesn't fit fixed-size GPU fields.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:84",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Precision and determinism change on the GPU tier with no verification oracle",
+      "description": "Line 26 requires outputs \"verifiable against the current NumPy implementation\" at every tier. Line 86 claims determinism \"within a given stagger configuration should still hold.\" Neither survives the GPU tier as written:\n- The Taichi-lineage Metal backend has no f64, while the engine and wire are f64 today.\n- GPU spatial hashing with atomic scatter/accumulate gives non-deterministic summation order.\n- Metal and CUDA will produce different float results.\n\nThis also breaks slice 307 replay, which per 300-arch relies on tick determinism (\"initial state plus non-deterministic inputs\"). The document should:\n- define the regression oracle: per-tick tolerance for Numba vs NumPy, statistical or emergent metrics for GPU (cluster count, polarization, nearest-neighbor distribution);\n- state the GPU tier's precision;\n- say whether replay becomes snapshot-based on GPU.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:26",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The performance budget ignores server-side overhead and mixes up its baseline",
+      "description": "- Line 50 states \"N=3,500 \u2026 57 TPS,\" but the journal has no such measurement (it has 2492\u219259, 2500\u219279, 4500\u219243). The breakdown that follows is from N=2492 *synthetic*, which totals 9.42 ms (106 TPS ceiling).\n- Live TPS at the same N was ~59 (about 17 ms). Roughly 7 ms per tick is therefore spent outside the engine phases listed: serialization (`tobytes` copies 64 MB/tick at 2M), executor hops, Python orchestration, GIL contention. That share also grows with N.\n- Tier 1 shows the risk. Scaling 4500@43 TPS linearly gives about 51 ms at 10k. Numba (3\u20135\u00d7 on `force_total` only) plus stagger (\u22483\u00d7 on spatial) cuts engine time to maybe 13 ms at 10k. The unmeasured live overhead alone could then exceed 16.7 ms.\n\nAdd a server-side phase profile (serialize, broadcast, barrier) to Current State, and make the 10k gate a live-server number.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:50-58",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The force inventory is understated: \"4 forces\" against 9 BulkForce implementations",
+      "description": "Line 55 says \"4 forces over CSR,\" and slice 118 (`100-slices:61-73`) ports 5. The codebase has 9: Cohesion, Separation, Alignment (`flocking.py`); Momentum, Propulsion, Leadership (`herding.py`); Flight, Pursuit (`predator_prey.py`); and Repulsor (`repulsor.py`).\n- Configs that use the unported forces will be dominated by the NumPy leftovers, which undermines Tier 1's 10k target.\n- Flight and Pursuit are inter-profile forces. 100-arch line 102 says they need index-based lookup-table dispatch before any GPU port. Line 108 (\"port all BulkForce implementations\") lists none of this work.\n- Repulsors and terrain/bounds interaction (environment layer, slice 313 world bounds) need environment data on the device. That is not addressed either.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:55",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The staggered neighbor cache is underspecified and conflicts with existing contracts",
+      "description": "- **Ordering.** Line 42 says \"Staggered neighbor updates \u2026 before Numba JIT,\" but `100-slices:99-100` makes 119 depend on 118. The document and the slice plan disagree on order.\n- **Index validity.** The refresh mask is `agent_index % stagger_period` and cached CSR holds raw indices. `remove_entity` compacts indices (`entities.py:187-200`) and `spawn` concatenates arrays, so after any lifecycle event the cached rows point at the wrong agents. The document needs an invalidation rule, such as a full refresh on any lifecycle event.\n- **Statelessness.** A `NeighborCache` that persists across ticks contradicts 100-arch's \"engine is stateless between ticks \u2026 caller owns the spatial index\" (line 73). The cache's owner must be named.\n- **Cost.** Merging fresh and cached CSR segments every tick is O(n\u00b7k) NumPy work, about the size of `self_excl_cap`, and it eats part of the claimed ~3\u00d7 saving.\n- **Tier 2.** The document doesn't say whether the stagger is kept, ported or dropped once the GPU hash replaces cKDTree.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:86",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "JIT compile latency and runtime thread affinity are unaddressed",
+      "description": "This is cross-cutting; the document has no lifecycle section to point to.\n- **Compile latency.** Numba `@njit` compiles on first call, and Quadrants/Taichi kernels compile on first launch. The first ticks take seconds. That hits the `TickBarrier` finite timeout (2 \u00d7 tick budget, per 300-arch), which serves stale snapshots, and produces overrun warnings. It also hurts the CI load tests. The design should require warmup at startup (and/or `cache=True` / offline kernel cache) before the tick loop starts.\n- **Thread affinity.** The sim runs on `ThreadPoolExecutor(max_workers=1, thread_name_prefix=\"sim\")`. Taichi-lineage runtimes are not thread-safe, so the runtime should be initialized and all kernels launched on that one thread. The document should state this and tie it to the \"single-worker pool is a correctness contract\" rule.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tiers 4\u20135 and biome shading add unowned, out-of-scope subsystems",
+      "description": "- Tier 4 proposes a \"server-side render path (Vulkan framebuffer \u2192 H.264 stream).\" That is a whole new rendering and video-streaming subsystem. Line 20 explicitly excludes viewer/rendering work and network hardware, and no slice in lines 94\u2013110 owns it.\n- Biome terrain shading (line 92) is described as viewer-only with no sim cost, yet it gets a delivery deadline (\"ship before or alongside the 50k milestone\") without an owner.\n- \"Support all three [contract options] behind an abstraction\" (line 80) is configuration nothing needs yet.\n\nRecommendation: cut Tiers 4\u20135 to a one-paragraph \"designed-for\" note that records only the constraint they place on the contract (GPU-resident state must be possible). Move biome shading to the client initiative (600). Commit to a single contract option per tier.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:72-74",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Overlap with initiative 620 and the 300-arch multi-resolution strategy is not reconciled",
+      "description": "- `001-initiative-plan:69-74` gives initiative 620 \"GPU-accelerated force accumulation (CuPy/CUDA) and multi-resolution simulation strategies.\" 140 now claims GPU compute through Quadrants but never mentions 620. The two initiatives have overlapping ownership and possibly different technology (CuPy vs Quadrants).\n- The 300-arch \"Entity scaling (future)\" section names multi-resolution simulation (variable-rate ticking, aggregate flock entities) and per-client culling with aggregate descriptors as *the* scaling strategy. 100-arch says the subset-evaluable tick (`active_indices`) exists for that. This document chooses full-fidelity brute scaling to 2M, says nothing about aggregation, and doesn't say whether the GPU pipeline must keep supporting `active_indices` subset evaluation.\n\nRelated Work should list 620, and the document should state which strategy wins and what happens to the subset-evaluable contract.",
+      "file_ref": null,
+      "category": "dependencies",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:112-118",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Entity lifecycle at scale is not addressed for GPU-resident or large state",
+      "description": "- GPU fields are fixed-capacity, but `spawn_population` grows state by `np.concatenate` (`entities.py:~165-171`).\n- `remove_entity` rebuilds two Python dicts in O(n) per removal (`entities.py:191-200`), which is seconds per removal at 2M.\n- 300-arch requires lifecycle events at step 4 of the tick, between evaluation and distribution.\n\nThe design needs pre-allocated capacity, a swap-remove or free-list policy (which also gives stable IDs for the delta finding), and a specification of how those changes are pushed to device state.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:62-76",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Version and API assumptions to pin",
+      "description": "- `pyproject.toml` declares `requires-python = \">=3.12\"` and `numpy>=1.26`, both open-ended. Quadrants supports 3.10\u20133.13 (line 82), and Numba historically lags new NumPy minor releases. The dev environment in journal Entry 1 already runs NumPy 2.4.4 and Python 3.13.7. Both GPU and JIT dependencies need upper-bound pins and a CI matrix entry.\n- Line 44 uses Taichi namespace names (`@ti.kernel`, `field.to_numpy()`). Whether the Quadrants fork keeps the `ti` namespace and these APIs is unverified. The evaluation slice (line 106) should confirm the API surface, not just performance.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:82",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The tick return type contract is left open, and the current contract is described wrongly",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:80",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "abstraction",
+      "raw_category": null,
+      "summary": "\"Behind the existing SpatialQuery and BulkForce interfaces\" contradicts an all-GPU tick",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:30",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Delta compression conflicts with drop-oldest backpressure, open-loop accumulation and index-keyed state",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:88",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Current-state wire facts and compression math are wrong",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:60",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Wire-track designs break 300-arch NFRs and principles without amending them",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:68",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Per-client culling and deltas break the build-once broadcast and its threading model",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:90",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "The GPU spatial hash ignores the density dependence that sank the CPU hash grid",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:84",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "Precision and determinism change on the GPU tier with no verification oracle",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:26",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "The performance budget ignores server-side overhead and mixes up its baseline",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:50-58",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The force inventory is understated: \"4 forces\" against 9 BulkForce implementations",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:55",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The staggered neighbor cache is underspecified and conflicts with existing contracts",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:86",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "JIT compile latency and runtime thread affinity are unaddressed",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "Tiers 4\u20135 and biome shading add unowned, out-of-scope subsystems",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:72-74",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "concern",
+      "category": "dependencies",
+      "raw_category": null,
+      "summary": "Overlap with initiative 620 and the 300-arch multi-resolution strategy is not reconciled",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:112-118",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Entity lifecycle at scale is not addressed for GPU-resident or large state",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:62-76",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "note",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "Version and API assumptions to pin",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:82",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "arch",
+  "input_files": {
+    "input": "project-documents/user/architecture/140-arch.simulation-scaling.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-140-arch"
+  },
+  "timestamp": "2026-12-22T22:25:09.441750",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 22,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/architecture/140-arch.simulation-scaling.md",
+      "chars": 14742,
+      "sha256": "bba331b0da0007e729ef371bba45c6440c3a2c6a677fbf6459d0f254ee7ecfd1",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "project-documents/user/notes/900-notes.performance-journal.md",
+    "project-documents/user/architecture/100-arch.behavior-engine.md",
+    "project-documents/user/architecture/300-arch.worldserver-foundation.md",
+    "src/migratory_server/protocol.py",
+    "src/migratory/engine/tick.py",
+    "project-documents/user/architecture/100-slices.behavior-engine.md",
+    "project-documents/user/project-guides/001-initiative-plan.migratory.md",
+    "src/migratory_server/entities.py"
+  ],
+  "searches": [
+    "list_files project-documents/user/**/*.md in .",
+    "grep (?i)(json|msgpack|binary|float32|bytes|wire|encoding) in /Users/manta/.config/squadron/reading-20261122/wt/migratory-140-arch/project-documents/user/slices/306-slice.state-serialization-and-protocol.md",
+    "grep ^status: in /Users/manta/.config/squadron/reading-20261122/wt/migratory-140-arch/project-documents/user/slices",
+    "grep (?i)(json|tobytes|binary|serialize_state_update) in /Users/manta/.config/squadron/reading-20261122/wt/migratory-140-arch/src",
+    "list_files src/**/tick*.py in .",
+    "grep (?i)(drop|coalesc|latest|maxsize) in /Users/manta/.config/squadron/reading-20261122/wt/migratory-140-arch/project-documents/user/slices/318-slice.client-send-backpressure-and-slow-client-policy.md",
+    "grep def (remove|spawn)|swap in /Users/manta/.config/squadron/reading-20261122/wt/migratory-140-arch/src/migratory_server",
+    "grep (?i)(118|119|numba|stagger|140|quadrants|scaling) in /Users/manta/.config/squadron/reading-20261122/wt/migratory-140-arch/project-documents/user",
+    "grep (?i)(python|numpy|scipy|numba|taichi|quadrants|websockets) in .",
+    "grep (?i)(velocit|heading|interpolat|entity_count|Float64Array|camera) in .",
+    "grep ^class \\w+ in /Users/manta/.config/squadron/reading-20261122/wt/migratory-140-arch/src",
+    "grep class \\w+Force\\b|class \\w+Force\\( in /Users/manta/.config/squadron/reading-20261122/wt/migratory-140-arch/src",
+    "grep def __call__\\( in /Users/manta/.config/squadron/reading-20261122/wt/migratory-140-arch/src",
+    "grep (?i)(boxsize|wrap|toroid) in /Users/manta/.config/squadron/reading-20261122/wt/migratory-140-arch/src/migratory"
+  ],
+  "sections_in_document": 8,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 161,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 16,
+    "in_fences": 0,
+    "in_section": 16,
+    "surviving": 16
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 23,
+  "prompt_tokens": 874817,
+  "cached_tokens": 793074,
+  "cache_write_tokens": 81717,
+  "completion_tokens": 18985,
+  "reasoning_tokens": null,
+  "duration_seconds": 205.47637712489814,
+  "cost_usd": 1.1928551,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,75 @@
+{
+ "case": "sentry-greptile-ai5",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "rrweb event timestamps are in milliseconds and nodestore error timestamps are in seconds, so every replay with linked errors sends Seer all errors before any breadcrumb. This breaks the new error-context feature on its normal path (enabled by default, behind the three replay AI summary flags)."
+  ],
+  "1": [
+   "FIX",
+   "Errors from other projects in `error_ids` are silently dropped, and every segment page receives all errors. The `zip` misalignment is real but currently latent because the ID is never printed; this is all behind the replay AI summary flags."
+  ],
+  "2": [
+   "FIX",
+   "A deep mailbox backlog can hit the 120s processing deadline before the 3-minute graceful exit, killing the parallel drain mid-batch and risking webhook redelivery."
+  ],
+  "3": [
+   "FIX",
+   "With the search box empty, which is the default, the EAP span attribute list still shows `is_segment`, `project_id` and `received`, and they vanish once the user types."
+  ],
+  "4": [
+   "FIX",
+   "Creating an error detector through the API with `owner` succeeds but silently saves no owner, because `ErrorDetectorValidator.create` ignores it."
+  ],
+  "5": [
+   "FIX",
+   "Real browser reports without `destination` or `attempts` get 422, and one unlisted `type` now rejects the whole batch. The required fields predate this change (the old dataclass also failed on them), and the endpoint is off by default behind an option."
+  ],
+  "6": [
+   "SKIP",
+   "The gaps are real, but they need malformed reports, and the only effect is that such a report is counted in a metric on an option-gated experimental endpoint."
+  ],
+  "7": [
+   "FIX",
+   "Event-controlled issue titles go unescaped into link text in GitHub and GitLab PR comments, so a crafted title containing `](url)` can redirect the link, and brackets can break formatting. This affects organizations with the PR bot enabled."
+  ],
+  "8": [
+   "FIX",
+   "Two organizations with identical filter options share a cache key, so switching between them in one session can briefly show the other's attribute names. Dropping `retry: false` also means failed requests are now retried."
+  ],
+  "9": [
+   "SKIP",
+   "The branch is evidently unfinished scaffolding behind `use-table-widget-visualization`, which is not registered in the backend, so users do not reach it."
+  ],
+  "10": [
+   "FIX",
+   "The trace view header lost its vertical alignment and gap, the waterfall container lost `height: 100%`, and long attachment names lost the wrapper's overflow styling. These are visible layout regressions on ordinary pages."
+  ],
+  "11": [
+   "FIX",
+   "An organization with `user-feedback-ai-summaries` but without `gen-ai-features` now has feedback sent to a model automatically when the new UI loads, because neither the UI nor the endpoint checks the AI gate."
+  ],
+  "12": [
+   "SKIP",
+   "This only reports missing tests and has no effect on behavior."
+  ]
+ },
+ "cost_usd": 0.7190708000000001,
+ "raw_output": "F1: BLOCK \u2014 rrweb event timestamps are in milliseconds and nodestore error timestamps are in seconds, so every replay with linked errors sends Seer all errors before any breadcrumb. This breaks the new error-context feature on its normal path (enabled by default, behind the three replay AI summary flags).\nF2: FIX \u2014 Errors from other projects in `error_ids` are silently dropped, and every segment page receives all errors. The `zip` misalignment is real but currently latent because the ID is never printed; this is all behind the replay AI summary flags.\nF3: FIX \u2014 A deep mailbox backlog can hit the 120s processing deadline before the 3-minute graceful exit, killing the parallel drain mid-batch and risking webhook redelivery.\nF4: FIX \u2014 With the search box empty, which is the default, the EAP span attribute list still shows `is_segment`, `project_id` and `received`, and they vanish once the user types.\nF5: FIX \u2014 Creating an error detector through the API with `owner` succeeds but silently saves no owner, because `ErrorDetectorValidator.create` ignores it.\nF6: FIX \u2014 Real browser reports without `destination` or `attempts` get 422, and one unlisted `type` now rejects the whole batch. The required fields predate this change (the old dataclass also failed on them), and the endpoint is off by default behind an option.\nF7: SKIP \u2014 The gaps are real, but they need malformed reports, and the only effect is that such a report is counted in a metric on an option-gated experimental endpoint.\nF8: FIX \u2014 Event-controlled issue titles go unescaped into link text in GitHub and GitLab PR comments, so a crafted title containing `](url)` can redirect the link, and brackets can break formatting. This affects organizations with the PR bot enabled.\nF9: FIX \u2014 Two organizations with identical filter options share a cache key, so switching between them in one session can briefly show the other's attribute names. Dropping `retry: false` also means failed requests are now retried.\nF10: SKIP \u2014 The branch is evidently unfinished scaffolding behind `use-table-widget-visualization`, which is not registered in the backend, so users do not reach it.\nF11: FIX \u2014 The trace view header lost its vertical alignment and gap, the waterfall container lost `height: 100%`, and long attachment names lost the wrapper's overflow styling. These are visible layout regressions on ordinary pages.\nF12: FIX \u2014 An organization with `user-feedback-ai-summaries` but without `gen-ai-features` now has feedback sent to a model automatically when the new UI loads, because neither the UI nor the endpoint checks the AI gate.\nF13: SKIP \u2014 This only reports missing tests and has no effect on behavior."
+}

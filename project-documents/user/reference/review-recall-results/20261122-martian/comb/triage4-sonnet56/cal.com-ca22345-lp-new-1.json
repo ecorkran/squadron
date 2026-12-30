@@ -1,0 +1,30 @@
+{
+ "case": "cal.com-ca22345",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: with org or team scope and no filters, `getBaseConditions()` returns a bare `A OR B`, so a caller writing `<predicate> AND ${base}` lets the member-booking branch escape that predicate and possibly the authorization it expects. No production caller exists yet, but this is the new public authorization contract, so parenthesize what it returns (including the single-filter fragment) and update the expected test strings."
+  ],
+  "1": [
+   "SKIP",
+   "True that raw column names lose compile-time checking, but the names match the view today, so there is no behavior effect."
+  ],
+  "2": [
+   "SKIP",
+   "The looser type does allow team scope without `teamId`, but zod rejects it and the service fails closed with `1=0`. No in-repo production code constructs the service, and the separate public type looks deliberate."
+  ],
+  "3": [
+   "SKIP",
+   "This is an API design and consistency point with no behavior effect. The removed `findMany` had no production callers, and moving to SQL fragments is the evident intent of the change."
+  ]
+ },
+ "cost_usd": 0.0717922,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: with org or team scope and no filters, `getBaseConditions()` returns a bare `A OR B`, so a caller writing `<predicate> AND ${base}` lets the member-booking branch escape that predicate and possibly the authorization it expects. No production caller exists yet, but this is the new public authorization contract, so parenthesize what it returns (including the single-filter fragment) and update the expected test strings.\nF2: SKIP \u2014 True that raw column names lose compile-time checking, but the names match the view today, so there is no behavior effect.\nF3: SKIP \u2014 The looser type does allow team scope without `teamId`, but zod rejects it and the service fails closed with `1=0`. No in-repo production code constructs the service, and the separate public type looks deliberate.\nF4: SKIP \u2014 This is an API design and consistency point with no behavior effect. The removed `findMany` had no production callers, and moving to SQL fragments is the evident intent of the change."
+}

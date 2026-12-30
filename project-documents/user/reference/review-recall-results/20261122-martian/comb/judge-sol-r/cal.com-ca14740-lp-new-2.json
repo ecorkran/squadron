@@ -1,0 +1,76 @@
+{
+ "case": "cal.com-ca14740",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7,
+  "F9": 8,
+  "F10": 9
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The owner-only check rejects team admins who are neither the organizer nor an attendee."
+  ],
+  "F2": [
+   "KEEP",
+   "The blacklist compares raw guest addresses against lowercase entries without normalizing case or stripping plus aliases."
+  ],
+  "F3": [
+   "KEEP",
+   "When a request includes both new and existing guests, resubmitted attendees receive a full booking confirmation instead of a guests-added notice."
+  ],
+  "F4": [
+   "KEEP",
+   "If the email helper rejects, the handler discards the error and reports success without preserving the cause."
+  ],
+  "F5": [
+   "KEEP",
+   "The formatted string is always truthy, so the fallback never appears and a missing error code renders as `undefined`."
+  ],
+  "F6": [
+   "KEEP",
+   "The server caps neither the guest list nor duplicate entries, so identical addresses in one request can produce multiple attendee rows."
+  ],
+  "F7": [
+   "KEEP",
+   "A session email matching an attendee grants permission to send invitations on the organizer\u2019s behalf without email verification or a guest cap."
+  ],
+  "F8": [
+   "KEEP",
+   "The email sender ignores the event type\u2019s host and attendee opt-outs when dispatching guest notifications."
+  ],
+  "F9": [
+   "KEEP",
+   "A rejection from the calendar update can escape after the attendee rows commit, skipping notifications and leaving an identical retry blocked as a duplicate."
+  ],
+  "F10": [
+   "KEEP",
+   "Successful submission leaves the validation flag set, and dismissing the dialog without Cancel preserves both the flag and the entered emails."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11
+ ],
+ "cost_usd": 0.134061
+}

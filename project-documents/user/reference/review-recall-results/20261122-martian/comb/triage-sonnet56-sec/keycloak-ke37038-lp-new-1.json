@@ -1,0 +1,40 @@
+{
+ "case": "keycloak-ke37038",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "An admin with only an all-groups VIEW grant passes `requireManage()` in `GroupsResource.addTopLevelGroup` (`GroupPermissionsV2.java:70`). They can create top-level groups or move any existing subgroup to the top level, which is a privilege escalation introduced by this override."
+  ],
+  "1": [
+   "FIX",
+   "`getGroupIdsWithViewPermission` visits only `Groups`-typed resources (the type-level one), looks them up by name using their UUID, and collects UUIDs. An all-groups VIEW_MEMBERS admin gets a bogus `GROUPS` filter and an empty user search, and per-group grantees get an empty set and a restricted user count of 0."
+  ],
+  "2": [
+   "FIX",
+   "The JPA subquery requires a resource named `group.resource.<id>`, but V2 names resources with the bare group ID. Once F2 returns real group IDs, restricted search and count would still return nothing, so fix both together without breaking V1."
+  ],
+  "3": [
+   "MENTION",
+   "True that a group with its own resource ignores all-groups grants, so flat and hierarchical listings can disagree. It is the same specific-resource-then-type fallback that `UserPermissionsV2` already uses, so it looks like the intended V2 design and errs toward denying access."
+  ],
+  "4": [
+   "MENTION",
+   "Realms that enabled V2 earlier get no `Groups` type resource or new scopes, since `init` returns early. This only affects upgrades of an experimental feature, so a migration isn't worth a fix round here."
+  ],
+  "5": [
+   "DROP",
+   "`hasOneAdminRole` checks client roles on the realm-management or master admin client (`MgmtPermissions.java:163-173`), while `admin` is a realm role. Removing it from these lists therefore changes nothing."
+  ]
+ },
+ "cost_usd": 0.33124410000000004,
+ "raw_output": "F1: FIX \u2014 An admin with only an all-groups VIEW grant passes `requireManage()` in `GroupsResource.addTopLevelGroup` (`GroupPermissionsV2.java:70`). They can create top-level groups or move any existing subgroup to the top level, which is a privilege escalation introduced by this override.\nF2: FIX \u2014 `getGroupIdsWithViewPermission` visits only `Groups`-typed resources (the type-level one), looks them up by name using their UUID, and collects UUIDs. An all-groups VIEW_MEMBERS admin gets a bogus `GROUPS` filter and an empty user search, and per-group grantees get an empty set and a restricted user count of 0.\nF3: FIX \u2014 The JPA subquery requires a resource named `group.resource.<id>`, but V2 names resources with the bare group ID. Once F2 returns real group IDs, restricted search and count would still return nothing, so fix both together without breaking V1.\nF4: MENTION \u2014 True that a group with its own resource ignores all-groups grants, so flat and hierarchical listings can disagree. It is the same specific-resource-then-type fallback that `UserPermissionsV2` already uses, so it looks like the intended V2 design and errs toward denying access.\nF5: MENTION \u2014 Realms that enabled V2 earlier get no `Groups` type resource or new scopes, since `init` returns early. This only affects upgrades of an experimental feature, so a migration isn't worth a fix round here.\nF6: DROP \u2014 `hasOneAdminRole` checks client roles on the realm-management or master admin client (`MgmtPermissions.java:163-173`), while `admin` is a realm role. Removing it from these lists therefore changes nothing."
+}

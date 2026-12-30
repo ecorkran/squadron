@@ -1,0 +1,39 @@
+{
+ "case": "cal.com-ca14943",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "A third sequential attempt is blocked, but overlapping runs can leave a scheduled row at retry count 2, and cleanup then deletes its Twilio cancellation reference."
+  ],
+  "F2": [
+   "KEEP",
+   "If the retry update inside the catch block rejects, the handler exits the loop and skips the remaining reminders."
+  ],
+  "F3": [
+   "KEEP",
+   "A lock or missing Twilio credentials can cause pending reminders to be deleted after two attempts, although exceeding the monthly quota does not itself throw."
+  ],
+  "F4": [
+   "KEEP",
+   "Overlapping runs can read the same retry count and write the same incremented value, losing one increment."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "cost_usd": 0.0243108
+}

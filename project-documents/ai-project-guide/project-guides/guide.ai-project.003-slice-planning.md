@@ -8,7 +8,7 @@ description: Phase 3 playbook for breaking work into manageable vertical slices.
 dependsOn:
   - guide.ai-project.process.md
 dateCreated: 20250101
-dateUpdated: 20260324
+dateUpdated: 20261207
 ---
 
 #### Summary
@@ -86,7 +86,7 @@ Not all projects will have all four types. A greenfield project may have no migr
 **Architecture-level**: The parent document is an architecture document (`user/architecture/nnn-arch.{name}.md`), where `nnn` is the initiative's base index in the 100-799 working range (see `file-naming-conventions.md`). The architecture document functions as the HLD — do not create a separate one. The output slice plan goes in `user/architecture/` sharing the same base index.
 
 If parent is project level spec (002), use 003 for the output index here.  Output file is placed in `user/architecture/` in both cases.
-If unclear, confirm with the Project Manager before proceeding.
+The parent is the architecture document named in the request or in the project's `arch` field. If none is named and more than one exists, stop and say which ones exist.
 
 ##### Step 2: Identify Foundation Work
 List all work that must be completed before other slices can begin:
@@ -264,7 +264,6 @@ status: not_started
 - Key decisions made during planning
 - Alternative approaches considered
 - Future work planned for later phases
-- Open questions for later phases
 
 Include only the slice categories that apply. A restructuring effort may have no feature slices. A greenfield project may have no migration slices.
 
@@ -282,4 +281,3 @@ Phase 3 is complete when:
 - [ ] Each slice has clear success criteria
 - [ ] Migration slices (if any) each leave the system in a working state
 - [ ] Slice plan document is created in the correct location with proper frontmatter
-- [ ] Project Manager approves the slice plan

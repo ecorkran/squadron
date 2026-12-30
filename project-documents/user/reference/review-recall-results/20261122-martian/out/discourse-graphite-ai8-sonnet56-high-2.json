@@ -1,0 +1,314 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Adding an existing member raises an unhandled database error",
+      "description": "`add_members` calls `group.add(user)` for every submitted username without checking membership. `Group#add` (`app/models/group.rb:272-274`) is `users.push(user)`, which saves the join row immediately. `group_users` has a unique index on `(group_id, user_id)`, so an existing member, or a name listed twice, raises `ActiveRecord::RecordNotUnique`.\n\nThe request then returns a 500. Names processed before the duplicate stay added. The client has no failure handler, so the admin sees nothing and the list isn't reloaded.\n\nThe old `usernames=` path added only the difference from current members. Skip users who are already members and de-duplicate the input.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/admin/groups_controller.rb:71-75",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Removing a member no longer clears their primary group",
+      "description": "`group.users.delete(user_id)` bypasses `destroy_deletions` (`app/models/group.rb:287-295`), which sets `users.primary_group_id` to NULL. That hook runs only when `usernames=` has filled `@deletions`, so the `group.save` on line 92 doesn't trigger it.\n\nA removed user keeps the group as their primary group, and `PostSerializer#primary_group_name` will still show it on their posts. `spec/models/user_spec.rb:1022-1027` expects removal to clear the field, but it only exercises `usernames=`, which the admin UI no longer uses.\n\n- Clear `primary_group_id` as part of removal, preferably in one model method.\n- `Admin::UsersController#remove_group` (`app/controllers/admin/users_controller.rb:128`) has the same omission and could use that method.\n- `usernames=` now appears to be used only by specs.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/admin/groups_controller.rb:90",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The public members page shows only the first 50 members",
+      "description": "The endpoint now limits every group to 50 by default. Before, only automatic groups were limited (to 200) and other groups returned everyone.\n\n`discourse/routes/group-members.js.es6:11` calls `findMembers()` once. `discourse/templates/group/members.hbs` has no pager or load-more control, so members after the 50th can't be seen there. Add paging to that view in this change.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/groups_controller.rb:22-26",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Admin pagination shows an empty page at exact multiples of the page size",
+      "description": "`totalPages` is `floor(user_count / limit) + 1`. With 50 members and a limit of 50 it shows `1/2`, and \"next\" goes to an empty page. Use `Math.ceil`.\n\nRelated offset handling has the same result:\n- `admin-group.js.es6:33` clamps the next offset to `user_count`, one past the last row.\n- `discourse/models/group.js:23` clamps to the old `user_count`. Removing the only member on the last page therefore reloads an empty page.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/admin/controllers/admin-group.js.es6:11-14",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`limit` and `offset` are not bounded",
+      "description": "Both values come straight from the request on an endpoint that serves any visible group. A very large `limit` returns the whole membership in one response, including for automatic groups such as `trust_level_0`. Negative values reach SQL, where PostgreSQL rejects them and the request fails with a 500. Clamp `limit` to a fixed range and `offset` to zero or more.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/controllers/groups_controller.rb:22-23",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Typed usernames carry over to other groups",
+      "description": "`usernames` is stored on the controller, which Ember reuses for every group. It is never cleared after an add (the TODO on line 62) or when the model changes. `user-selector` fills its input from that value when it renders.\n\nNames entered for group A can therefore reappear on group B and be added to the wrong group. Reset `usernames` in `setupController` and after a successful add.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/admin/controllers/admin-group.js.es6:61-65",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Member loading uses the editable, unsaved group name",
+      "description": "The admin name field is bound directly to `model.name`, and `findMembers` builds its URL from that value. If an admin edits the name without saving, paging and the reload after add or remove request the new name. That gives an error, or another group's members if the name is taken. Keep the edit in a separate property, or load members using the saved name or ID.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/models/group.js:25",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Member operations fail silently",
+      "description": "`addMembers`, `removeMember` and `findMembers` have no rejection handling, and their controller callers add none. A 422 or 500 gives the admin no message, unlike `save`, which shows an alert.\n\nOn the server, `add_members` (`app/controllers/admin/groups_controller.rb:71-75`) ignores unknown usernames and still returns success. Show request errors and report any names that weren't found.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/models/group.js:40-60",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The alias level chosen for a new group is discarded",
+      "description": "`asJSON` sends `alias_level` on create, but `create` sets only `name` and `visible`. The new group gets the default level while the UI reports success. The old code also ignored it, but this rewritten action is a good place to fix it, as `update` does on line 37.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/admin/groups_controller.rb:22-25",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tests miss the new behavior, and the pagination spec is still pending",
+      "description": "- The response changed from an array to `{members, meta}`, but no spec checks the new shape, the default limit or the offset.\n- \"ensures that membership can be paginated\" (`spec/controllers/groups_controller_spec.rb:72`) is still `pending`. It expects an array, so update it and enable it.\n- The nearby members test at line 65 calls `:posts`, not `:members`.\n- The admin specs don't cover duplicate or unknown usernames, clearing `primary_group_id`, `alias_level` on create, or `user_count` after removal.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "app/controllers/groups_controller.rb:28-35",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The admin API contract changed",
+      "description": "`create` and `update` now expect top-level parameters instead of `group[...]`, and the incremental `PATCH` with `changes` is gone. An old client sending either form to `update` would set `visible` to false and still get a success response. If scripts or plugins use this API, document the change or reject the old shapes.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "app/controllers/admin/groups_controller.rb:34-40",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Adding an existing member raises an unhandled database error",
+      "location": "app/controllers/admin/groups_controller.rb:71-75",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Removing a member no longer clears their primary group",
+      "location": "app/controllers/admin/groups_controller.rb:90",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The public members page shows only the first 50 members",
+      "location": "app/controllers/groups_controller.rb:22-26",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Admin pagination shows an empty page at exact multiples of the page size",
+      "location": "app/assets/javascripts/admin/controllers/admin-group.js.es6:11-14",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "`limit` and `offset` are not bounded",
+      "location": "app/controllers/groups_controller.rb:22-23",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Typed usernames carry over to other groups",
+      "location": "app/assets/javascripts/admin/controllers/admin-group.js.es6:61-65",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Member loading uses the editable, unsaved group name",
+      "location": "app/assets/javascripts/discourse/models/group.js:25",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Member operations fail silently",
+      "location": "app/assets/javascripts/discourse/models/group.js:40-60",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The alias level chosen for a new group is discarded",
+      "location": "app/controllers/admin/groups_controller.rb:22-25",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Tests miss the new behavior, and the pagination spec is still pending",
+      "location": "app/controllers/groups_controller.rb:28-35",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "The admin API contract changed",
+      "location": "app/controllers/admin/groups_controller.rb:34-40",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai8",
+    "diff": "a9bdd78c37b33118c148364396308b8bba632563...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T22:00:10.694732",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 24,
+  "injected": [],
+  "files_read": [
+    "app/controllers/admin/groups_controller.rb",
+    "app/controllers/groups_controller.rb",
+    "app/assets/javascripts/discourse/models/group.js",
+    "app/assets/javascripts/admin/controllers/admin-group.js.es6",
+    "app/models/group.rb",
+    "app/models/group_user.rb",
+    "app/assets/javascripts/admin/routes/admin_groups_route.js",
+    "app/assets/javascripts/admin/routes/admin_group_route.js",
+    "app/assets/javascripts/discourse/components/user-selector.js.es6",
+    "app/serializers/basic_group_serializer.rb",
+    "spec/controllers/groups_controller_spec.rb",
+    "app/assets/javascripts/discourse/templates/group/members.hbs",
+    "lib/guardian.rb",
+    "app/controllers/admin/users_controller.rb",
+    "app/serializers/group_user_serializer.rb"
+  ],
+  "searches": [
+    "grep findMembers|createWithUsernames|saveWithUsernames|Discourse\\.Group\\b|adminGroup|AdminGroup|usernames in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai8/app",
+    "grep group in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai8/config/routes.rb",
+    "list_files **/*group* in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai8",
+    "grep delete_member_confirm|add_members|group_members|can_not_modify_automatic|yes_value|no_value|^\\s+add:|members: in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai8/config/locales",
+    "grep members|group/members|Discourse\\.Group in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai8/test",
+    "grep usernames\\s*=|\\.remove\\(|primary_group|def can_see_group|def can_see\\?|def add_group|def remove_group in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai8",
+    "grep members in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai8/app/assets/javascripts",
+    "grep ^    (rails|activerecord) \\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai8",
+    "list_files **/activerecord-4.1.8/lib/active_record/associations/has_many_through_association.rb in /Users/manta"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 1,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 29541,
+  "diff_chars_injected": 29541,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 11,
+    "in_fences": 0,
+    "in_section": 11,
+    "surviving": 11
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 25,
+  "prompt_tokens": 194933,
+  "cached_tokens": 163796,
+  "cache_write_tokens": 31127,
+  "completion_tokens": 11943,
+  "reasoning_tokens": null,
+  "duration_seconds": 96.6020617079921,
+  "cost_usd": 0.26160370000000005,
+  "cost_basis": "provider"
+}

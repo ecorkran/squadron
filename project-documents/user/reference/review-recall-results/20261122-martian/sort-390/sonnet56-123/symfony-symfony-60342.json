@@ -1,0 +1,16 @@
+{
+ "case": "symfony-symfony-60342",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The new docblock is the whole change, and it rejects values that `MercureTransport.php:81` publishes unchanged: a static-analysis user passing `['vibrate' => 200]`, valid under the Notifications API, can get a false error, so widen it to `int|int[]`. Runtime is unaffected, and whether extra keys such as `title` are flagged depends on the analyser, so opening the shape is secondary."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.0252854,
+ "raw_output": "F1: FIX \u2014 The new docblock is the whole change, and it rejects values that `MercureTransport.php:81` publishes unchanged: a static-analysis user passing `['vibrate' => 200]`, valid under the Notifications API, can get a false error, so widen it to `int|int[]`. Runtime is unaffected, and whether extra keys such as `title` are flagged depends on the analyser, so opening the shape is secondary."
+}

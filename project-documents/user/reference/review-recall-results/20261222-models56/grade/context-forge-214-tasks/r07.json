@@ -1,0 +1,54 @@
+{
+ "review": "r07",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Task 0 stops for the Project Manager when an integration branch is set",
+   "description": "Line 37 says \"If not empty, stop and ask the Project Manager\", and line 38 hard-codes `main` as the fork point. None of the permitted reasons for a stop applies: no spending, missing credentials, release or irreversible action.\n\n`CLAUDE.md:107-117` already settles this case. The target is the value of `git.integration_branch`, or `main` if it is empty, and the slice branch forks from that target. The agent can do this unaided:\n- Read the value with `cf config get git.integration_branch --value`. The plain form prints `Key:`/`Value:` lines, so its output is never literally empty (`packages/cli/src/commands/config.ts:111-123`).\n- Run `git checkout -b 214-slice.native-slice-design-validation {target}`, where `{target}` is that value or `main`.\n\nRemove the stop and replace the literal `main` with the resolved target.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:37"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Commit markers are checkbox tasks, not plain `**Commit**:` lines",
+   "description": "All five markers (lines 71, 94, 117, 126, 134) are written as `- [ ] **Task 2C: Commit** \u2014 ...`. They must be plain lines of the form ``**Commit**: `message` ``.\n\nThe implementation prompt looks for \"lines starting with `**Commit**:`\" and otherwise commits at the end of every task (`project-documents/ai-project-guide/project-guides/prompt.ai-project.system.md:368`). None of these lines match, so the planned checkpoints could be replaced by a commit after each task, including Task 2 before its tests exist.\n\nThe placement is good: each marker sits after a tested point. Only the form needs to change.\n\nAlso, Task 5 may fix code and add tests (line 122), but its only commit message is `docs: record slice 214 parity sweep results`. Give any code fix its own `fix:` commit.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:71"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Task 3's per-file order lets a read failure surface as a doctype failure",
+   "description": "Task 3 (line 78) calls `parseFrontmatter` first for each file and fails with `reason: 'doctype'` if `docType` is not `slice-design`. Line 79 then says to wrap unexpected `fs` errors so that all I/O failures surface as `SliceDesignValidationError`.\n\n`parseFrontmatter` does its own `readFile` and never throws. It catches every error and returns `{ found: false, data: {} }`. If a file passes preflight but then fails to read, the steps as written report a missing `docType` and exit 1, and there is no error left to wrap.\n\nThe design requires the opposite (slice design line 78): an `fs` error the preflight didn't anticipate is wrapped too, \"so every I/O failure exits 2\".\n\nFix: have Task 3 read each file's text itself, inside the wrapped section, before it calls `parseFrontmatter`. That text is needed for heading matching anyway.",
+   "location": "packages/core/src/introspection/parsers/frontmatterParser.ts:9-66"
+  },
+  {
+   "i": 3,
+   "severity": "NOTE",
+   "title": "The worktree template test can be met without testing a worktree",
+   "description": "The step accepts \"`--project` or a worktree checkout fixture\". A `--project` test run from outside any worktree resolves to the project root. It would not prove the success criterion that a worktree uses its own guide copy (slice design line 173).\n\nRequire the worktree fixture and make `--project` optional. The referenced file also explains why two worktrees are needed: a single-worktree fixture can pass against broken code (`packages/cli/tests/commands/validate-worktree-scope.test.ts:76-77`).",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:114"
+  },
+  {
+   "i": 4,
+   "severity": "NOTE",
+   "title": "The `validate.test.ts` setup needs a real project path for these tests",
+   "description": "Task 4T says to follow this file's setup, but its sample project uses `projectPath: '/tmp/test'`, which has no guide template. Every real-design test would exit 2 with that value.\n\nState that `projectPath` must be the repo root for those cases. For the \"empty stdout\" assertions, check both `console.log` and `process.stdout.write`, because the existing setup mocks them separately.",
+   "location": "packages/cli/tests/commands/validate.test.ts:23-29"
+  },
+  {
+   "i": 5,
+   "severity": "NOTE",
+   "title": "Unreadable file and unreadable template have no test",
+   "description": "The success criterion at slice design line 171 names unreadable files and unreadable templates among the exit 2 cases. Task 3 implements both (lines 76-77), but Task 3T tests only a missing template, no markers, a missing file and a directory. Passing a directory as the template path would cover the unreadable-template branch cheaply.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:91"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "No CHANGELOG entry for a new user-facing command",
+   "description": "`CHANGELOG.md:8` says all notable changes are documented there, and `[Unreleased]` is currently empty. Slices 213 and 930 both had a changelog step. Task 6 covers only README. One line under `### Added` in Task 6 would be enough.",
+   "location": "CHANGELOG.md:16"
+  }
+ ]
+}

@@ -1,0 +1,194 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Exports can never measure type errors, so export-equals-in-place fails at HEAD",
+   "description": "D5 says the uv check takes its venv from `environment_root` but runs tools with `cwd=repo_root`. `src/squadron/metrology/snapshot/python_types.py:93` runs `uv sync --check --locked --offline` with `cwd=ctx.repo_root`. uv finds the project environment at `.venv` under the project root it discovers from its working directory. In an export that directory has no `.venv` (`python_types.py:79` looks under `repo_root`). The D7 gate therefore reports out-of-sync or tool failure, and type errors are absent with `environment_unresolved` even when `uv.lock` matches. D6 (line 222) and criterion 6 (line 337) never produce a present type count at an export. Criterion 5 (line 336) and walkthrough step 3 (line 365) compare that export with an in-place snapshot that has type errors present on a checkout with a resolved environment, so both fail. The conformance test in D5 (line 215) accepts `absent: environment_unresolved`, so it would not catch this. Fix: run the uv check with `cwd=environment_root` (or pass `--project <environment_root>`), state it in D5, and have the conformance test require type errors to be present when the live environment resolves.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:212"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "A commit export run from a subdirectory silently records a subtree as the whole commit",
+   "description": "`sq metrology snapshot` defaults `repo_root` to `Path.cwd()` (`src/squadron/cli/commands/metrology_snapshot.py:63`). The in-place path refuses a non-root directory in `_head_sha` (`src/squadron/metrology/snapshot/preflight.py:134-138`). The export path calls `read_snapshot_config` (no toplevel check) and then `git archive <sha> -- .` through `run_git(cwd=repo_root)`. Git resolves `.` against the working directory, so run from `src/` the export holds only `src/`. That is stored under the whole commit's SHA and project id, and D2 and the failure table treat records as kept. Fix: resolve the export's root to the toplevel, or refuse a non-root `--cwd` as `_head_sha` does. Add a test that `--commit` from a subdirectory either fails or measures the full tree.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:127-137"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The export has no way to pass its file list or environment root through the shared `_measure_all`",
+   "description": "The design says `take_snapshot_at` shares `_measure_all`. `_measure_all` (`src/squadron/metrology/snapshot/take.py:93-111`) calls `resolve_files(repo_root, exclusions)`, which runs `git ls-files` in `repo_root` (`files.py:42-51`), and builds one `AdapterContext(repo_root=...)`. A temp directory is not a git repository, so `ls-files` fails and raises `SnapshotIntegrityError`. The export needs the archive's file list and a separate `environment_root`, so `_measure_all` must take both. The design names neither, and the implementer would have to invent the signature. Name the parameters and say `resolve_files` is bypassed on the export path.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:92"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Fast-forward durability after reflog expiry (criterion 2) has no test or walkthrough step",
+   "description": "Criterion 2 says a fast-forward range still resolves after `slice-ranges` persisted it, the branch was deleted and the reflog expired. The test list (line 347) covers a `--no-ff` landing, a fast-forward, and other shapes, but no test persists a fast-forward landing and then resolves it with the branch and reflog gone. The walkthrough does not do it either: steps 1 and 2 use slice 400, which resolves from topology and needs no stored record. This is the durability claim the slice exists to make. Add a test case: fast-forward slice, `slice-ranges`, delete the branch, expire the reflog in the throwaway repo, `slice-ranges` again \u2192 the stored landing with the same `before_sha` and `after_sha` and no new landing.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:333"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Walkthrough step 2 cannot show persistence and writes a path-keyed record",
+   "description": "`ProjectId` comes from `remote.origin.url` (`src/squadron/metrology/identity.py:131-145`). `git clone . /tmp/sq-clone` sets the clone's origin to the source path, and `normalize_remote_url` returns a plain path unchanged (`identity.py:101-128`), so the clone's ProjectId is a filesystem path, different from the original's. This checkout's `.git/config` has no origin at all, so its ProjectId comes from the gitignored `.squadron.toml` `metrology.project_id` (`identity.py:147-149`), which the clone lacks. The step therefore never reads the stored record. It also uses slice 400, which re-resolves from topology, so the output would look the same without persistence. Fix: give the clone the original's `metrology.project_id`, and use a fast-forward slice so that only the stored record can answer.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:364"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "\"None means the git call could not answer\" cannot be implemented with the existing helpers",
+   "description": "The failure table (line 164) says a reflog read or merge search returning `None` is \"can't answer\", and that a path failing gives an unresolved reason, never an empty range. The helpers don't separate the cases. `_search_merge_commit` returns `None` for a git failure and for no match (lines 239-240), and `_find_slice_branch` does the same (`:178-190`). A git timeout during the merge search therefore falls through to the fast-forward path, and with no branch found is reported as `NO_LANDING`, which reads as \"this slice never landed.\" No reason covers \"git could not answer,\" and the `git cat-file -e` check for stored commits (line 165) has the same problem, since its `None` must not mean \"commit not found.\" Add a `GIT_UNAVAILABLE` reason, or have the helpers return the `run_git` result so the caller can tell the cases apart.",
+   "location": "src/squadron/review/git_utils.py:221-242"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Fast-forward landings are searched only when no merge landing exists",
+   "description": "The data flow runs the fast-forward path only when the merge search finds nothing (\"none found \u2192 fast-forward landing\"). D1 says a slice can land more than once (line 182). A slice with a `--no-ff` landing and a later fast-forward landing would store only the merge landing, and the fast-forward landing is lost once its reflog expires, because stored landings are never revisited. Run the fast-forward search on every resolution and add any landing it finds, keyed on `after_sha` as D1 describes. Add a test with one `--no-ff` landing and one later fast-forward landing of the same slice.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:111-115"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "A corrupt or concurrently overwritten `slice_ranges` record can lose landings permanently",
+   "description": "The failure row says two concurrent writers make \"the last write win\" and only lose new landings. Two things make it worse. `_write_atomic` writes every record through one fixed sibling name (`src/squadron/metrology/store.py:168`, `path.with_suffix(\".tmp\")`), so two writers can interleave in that file. `_iter_records` (`store.py:186-199`) skips an unreadable file with a WARNING, so `get_slice_ranges` returns `None` and `record_slice_ranges` writes a fresh record holding only the new landings. Fast-forward landings whose reflog has expired are then gone for good. Read the record with a targeted load that raises, as `load_record` does (`store.py:467-481`), refuse to overwrite an unreadable record, and state in the row that expired fast-forward landings are lost in that case.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:166"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "`_search_merge_commit` returns one hash, but the resolver needs the full landing list",
+   "description": "The design says `_search_merge_commit` \"gains `first_parent: bool`\" (lines 89, 195). The resolver needs every merge landing, oldest first (line 112, `--reverse`). The current helper returns one hash from `-1` (line 236). The design doesn't name the list-returning search it needs, and adding it to `git_utils.py` would exceed the \"rename, pattern function and first_parent argument\" bound in line 346. Name the new function and decide whether it lives in `slice_range.py` (calling `run_git`). Give `first_parent` a default of `False`: the existing assertion `search.assert_called_once_with(145, \".\", \"dev/erik\")` (`tests/review/test_git_utils.py:480`) holds only if the current call sites don't pass it.",
+   "location": "src/squadron/review/git_utils.py:221-242"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The renames contradict the claim that the `sq review code` range tests pass unchanged",
+   "description": "The design renames `_find_slice_branch`, `_resolve_fork_point` and `_search_merge_commit` to public names (line 77) and says the `sq review code` range tests pass unchanged (line 351). The test file imports the private names (lines 26-28) and patches them by dotted path (`squadron.review.git_utils._find_slice_branch` at lines 217, 240, 273, 299, 344, 376, 401, 414; `_search_merge_commit` at 474-515). `tests/pipeline/test_code_pipelines_branching.py:17` imports `_find_slice_branch` as well. Renaming without aliases breaks these patch targets and imports. Keep the private names as aliases, or list the test edits as part of this slice.",
+   "location": "tests/review/test_git_utils.py:26-28"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The new required `AdapterContext.environment_root` and the pyright argv change break existing 400 tests",
+   "description": "Development Approach step 4 says the 400 tests pass unchanged (line 389). `make_context` (`builders.py:80-89`) and `tests/metrology/snapshot/test_python_length.py:25-34` construct `AdapterContext` without the field, which the design makes required with no default (line 211). `tests/metrology/snapshot/test_python_types.py:119` asserts the pyright argv `(\"--outputjson\", \"--pythonpath\", \".venv/bin/python\", \"mod.py\")`, which D6 (line 223) changes to `<live>/.venv/bin/python`. Line 188 asserts the text `can't read the .venv/bin/python`, which changes if that path is printed absolute. Either give `environment_root` a default of `repo_root` or list these test edits in scope.",
+   "location": "tests/metrology/snapshot/builders.py:80"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Reports rescan the whole store for each boundary and each figure",
+   "description": "Every store query globs and parses every record file (`store.py:186-199`). `list_snapshots` (`:446-465`), `list_audit_runs` and `list_noise_floors` each call it. As written, `report slice` makes `ensure_snapshot` calls for both boundaries of every landing, and also calls `baseline_report` (which reads runs and floors) and `list_code_reviews`. A two-landing slice scans the store at least four times. `report history` has the same problem if its rows query per commit. The architecture names this scan as the cost that matters (`400-arch.code-quality-measurement.md:49`). Say that each report command reads each source once and passes the result to `ensure_snapshot` and the assembly functions.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:144-151"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "A two-landing slice's reviews have no defined row in `report history`",
+   "description": "The history section puts review findings \"on the row of the landing's `after_sha` for the slice they belong to.\" A slice with two landings (D1, the case the design exists for) has two rows, and the sentence says \"the landing\" in the singular. A review's `commit_sha` (402's `reviewedSha`) is the commit reviewed, which for a pre-merge review is the slice tip. That matches a fast-forward landing's `after_sha` but not a merge landing's. Say which landing a review attaches to (for example the latest landing whose `after_sha` is at or after its `reviewedSha`), or show the slice's reviews once, on its last landing row.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:298"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "\"Latest snapshot\" in `report project` is by measurement time",
+   "description": "`list_snapshots` sorts by `measured_at` (`src/squadron/metrology/store.py:464`). \"The latest snapshot's summary\" therefore means the most recently taken snapshot. Walkthrough step 4 takes a snapshot of an old commit, and until something newer is measured `report project` shows that commit as its latest. Define \"latest\" as the snapshot of the target's current head (or the latest first-parent commit that has a snapshot), not by time.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:297"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "Identity errors are missing from the failure table and exit rules",
+   "description": "`derive_project_id` raises `MetrologyIdentityError` when a checkout has no remote and no recorded `metrology.project_id` (`identity.py:151-155`). The exit rules say `slice-ranges` exits 1 on \"a git or store error\" (line 275), and the failure table (153-167) omits identity. The existing `snapshot` command catches it (`metrology_snapshot.py:29-34`). A checkout without a remote is a normal case (this one has none), so the new commands must catch it and exit 1 with the fix message. Add a row.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:275"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "A wrong landing can be removed only by hand, and that also drops fast-forward landings",
+   "description": "The risk at line 376 says a wrong landing \"stays in the store,\" and the mitigation at line 381 is to delete the project's record by hand. The match is `--grep` over the full commit message, so a merge whose body mentions another slice's number records a permanent landing for that slice. Deleting the file is the only recovery, and it also destroys fast-forward landings whose reflogs have expired, which line 381 itself notes. Add a command that removes one landing by `after_sha`, so the operator doesn't edit the store file.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:381"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "The design restates other documents and repeats its own sections",
+   "description": "Cut or shorten, largest first:\n- `## Value` (41-45) restates Overview (29-39).\n- D10 (246-251) repeats API Contracts (265-273) and the Component table's CLI row (100-101).\n- D1's field list (184) repeats the schema (303-312). Keep the schema.\n- Failure rows \"Store write fails \u2026 as in 400\" (167) and \"tool hangs \u2026 unchanged from 400\" (162), and the Security bullet (396), restate 400. Refer to 400 instead.\n- Technical Requirements (347-350) lists test cases as prose. Turn each into a Test Cases line with its expected result.\n- `resolved_at` and `target_ref` (184) are stored, and no output or consumer in the design reads them. Drop them unless 420 needs them.\nKeep D1-D9 and the failure rows that are new.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "The audit section needs a filter that `baseline_report` does not provide",
+   "description": "`baseline_report(store, *, project_filter, category_filter)` (`src/squadron/metrology/audit_report.py:54-59`) takes no commit argument and returns one baseline per (project, commit, prompt hash). The audit section needs the baseline whose `commit_sha == before_sha` and whose `audit_prompt_hash` matches the new run. That is a filter over `.projects`. Say so, since the design calls `baseline_report` unchanged.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:149"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "`snapshot --commit` accepts a dirty tree without saying so",
+   "description": "The architecture says a dirty tree is refused (`400-arch.code-quality-measurement.md:51`). The export path skips the clean check by design, so `--commit HEAD` on a dirty tree measures HEAD's committed content. That doesn't attribute the dirty tree to HEAD, so the principle holds, but the design should say the behavior is intended.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:129-130"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "The `node_modules` symlink lets tools write into the live working tree",
+   "description": "D5 says the symlink is \"in the temp directory, never in the measured repo\" (line 213). A tool that writes through it, such as an ESLint or plugin cache under `node_modules`, writes into the live checkout's `node_modules`, which `check_integrity` doesn't check because ignored paths are skipped. Criterion 4 says the working tree is unchanged. Say which writes are possible, or which tools are known not to write.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:335"
+  },
+  {
+   "i": 20,
+   "severity": "NOTE",
+   "title": "The regular-file file set diverges from `ls-files` for symlinked sources",
+   "description": "In place, `ls-files` lists symlinks and the measurement reads through them. The export's file set is \"the archive's member names (regular files)\" (line 135), so a symlinked `.py` or `.ts` source appears in the in-place snapshot and not in the export, and criterion 5 would fail on such a repo. Squadron probably has no such links. Say so, or include symlink members.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:135"
+  },
+  {
+   "i": 21,
+   "severity": "NOTE",
+   "title": "The history claims for slices 172, 305 and 940 are unverified",
+   "description": "I could not confirm that slices 172, 305 and 940 each have two landing merges, or the 2,127-file count (line 255). I had no way to run git here, and the reflog has no entries for these slices. The walkthrough depends on these claims. Check them with `git log --merges --first-parent` before the walkthrough is run.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:182"
+  },
+  {
+   "i": 22,
+   "severity": "NOTE",
+   "title": "A squash-merged slice would be reported as `NOT_LANDED`",
+   "description": "A slice landed by squash has no merge commit naming it, and its tip is not an ancestor of the target, so it reads as \"in progress\" and is never persisted. I could not check whether squadron lands by squash. If it does, the design needs a reason for squashed slices.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:116"
+  },
+  {
+   "i": 23,
+   "severity": "NOTE",
+   "title": "`slice-ranges` is a fourth command that the plan did not list",
+   "description": "The slice plan's entry for 403 provides the record type, commit export and report commands. The design adds `slice-ranges` (line 52) to persist fast-forward ranges before reflog expiry. Criterion 2 needs some trigger, and D4's rationale holds, so this is a reasonable addition. Say that it is the persistence trigger so a reviewer doesn't read it as scope creep.",
+   "location": "project-documents/user/architecture/400-slices.code-quality-measurement.md:81"
+  },
+  {
+   "i": 24,
+   "severity": "NOTE",
+   "title": "420 calling `take_snapshot_at` writes `code_snapshot` records from 420's process",
+   "description": "The architecture says 420 neither writes these record types, and this component is the only writer (`400-arch.code-quality-measurement.md:84`). The design provides `take_snapshot_at(commit)` with a `store` argument for 420, so 420's calls write records. The writer code is still this component's, which is probably acceptable, but state it.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:320"
+  },
+  {
+   "i": 25,
+   "severity": "NOTE",
+   "title": "Target resolution reaches Context Forge config from the metrology package",
+   "description": "`resolve_diff_base` lazily imports `squadron.integrations.context_forge` and reads `cf` config (`src/squadron/review/git_utils.py:340-383`). `slice-ranges` and `report` therefore call `cf` when it is installed, which `sq review code` already does. The new dependency of `metrology` on the integration layer is acceptable, but the design should call it deliberate.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:109"
+  },
+  {
+   "i": 26,
+   "severity": "NOTE",
+   "title": "The `ComparabilityBreak` values are listed in two places and the lists differ",
+   "description": "The closed enum is named in Patterns (line 260) and D7 lists five values at line 228. Line 229 uses `exclusions_changed` and `limits_changed`, which are not in that list. List all seven in one place.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:228"
+  }
+ ]
+}

@@ -1,0 +1,50 @@
+{
+ "case": "wavetermdev-waveterm-1755",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Remote SSH command blocks (`-c`) and `sh`/`dash`/`ksh` shells source no Wave rc file, so nothing exchanges the swap token. Unless sshd accepts `Setenv`, `wsh` there has no JWT and falls back to terminal mode, a regression from the old command-line prefix."
+  ],
+  "1": [
+   "BLOCK",
+   "On any PowerShell shell that gets a swap token, values matching `psSafePattern` are emitted bare (e.g. `$env:TERM_PROGRAM = waveterm`, and likewise the JWT), so PowerShell runs them as commands or errors. Variables go unset, including the JWT that remote pwsh now gets only this way; fix together with F3."
+  ],
+  "2": [
+   "BLOCK",
+   "Every PowerShell start with a swap token gets multi-line `wsh token` output as `Object[]`, which `Invoke-Expression` rejects. None of the variables are applied and an error shows; remote pwsh gets no JWT this way."
+  ],
+  "3": [
+   "SKIP",
+   "The branch is empty, but it already returns an explicit \"connection not authenticated\" error. Router mode is used only by WSL, whose shells never receive a swap token, so nothing reaches it with a valid token."
+  ],
+  "4": [
+   "FIX",
+   "WSL shells never get a packed or registered token, so the new assignment is dead and the new variables are missing. WSL PowerShell also prints a `Remove-Item` error at startup because `WAVETERM_SWAPTOKEN` does not exist."
+  ],
+  "5": [
+   "FIX",
+   "If `InstallRcFiles` fails on an SSH host (e.g. unwritable home or full disk), or anything else prints first, that line is taken as the status line. No JWT is sent and `connserver` hangs on stdin, so `wsh` fails for that connection; the trigger is uncommon."
+  ],
+  "6": [
+   "FIX",
+   "Raw and packed swap tokens are logged, some to the block terminal when conndebug logging is on. An unconsumed token (e.g. from a command block) can be exchanged for the JWT until its 5-minute expiry."
+  ],
+  "7": [
+   "SKIP",
+   "Missing tests only, with no behavior effect; the PowerShell defect they might have caught is covered by F2."
+  ]
+ },
+ "cost_usd": 0.3136396,
+ "raw_output": "F1: BLOCK \u2014 Remote SSH command blocks (`-c`) and `sh`/`dash`/`ksh` shells source no Wave rc file, so nothing exchanges the swap token. Unless sshd accepts `Setenv`, `wsh` there has no JWT and falls back to terminal mode, a regression from the old command-line prefix.\nF2: BLOCK \u2014 On any PowerShell shell that gets a swap token, values matching `psSafePattern` are emitted bare (e.g. `$env:TERM_PROGRAM = waveterm`, and likewise the JWT), so PowerShell runs them as commands or errors. Variables go unset, including the JWT that remote pwsh now gets only this way; fix together with F3.\nF3: BLOCK \u2014 Every PowerShell start with a swap token gets multi-line `wsh token` output as `Object[]`, which `Invoke-Expression` rejects. None of the variables are applied and an error shows; remote pwsh gets no JWT this way.\nF4: SKIP \u2014 The branch is empty, but it already returns an explicit \"connection not authenticated\" error. Router mode is used only by WSL, whose shells never receive a swap token, so nothing reaches it with a valid token.\nF5: FIX \u2014 WSL shells never get a packed or registered token, so the new assignment is dead and the new variables are missing. WSL PowerShell also prints a `Remove-Item` error at startup because `WAVETERM_SWAPTOKEN` does not exist.\nF6: FIX \u2014 If `InstallRcFiles` fails on an SSH host (e.g. unwritable home or full disk), or anything else prints first, that line is taken as the status line. No JWT is sent and `connserver` hangs on stdin, so `wsh` fails for that connection; the trigger is uncommon.\nF7: FIX \u2014 Raw and packed swap tokens are logged, some to the block terminal when conndebug logging is on. An unconsumed token (e.g. from a command block) can be exchanged for the JWT until its 5-minute expiry.\nF8: SKIP \u2014 Missing tests only, with no behavior effect; the PowerShell defect they might have caught is covered by F2."
+}

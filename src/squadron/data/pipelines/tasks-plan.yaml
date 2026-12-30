@@ -3,8 +3,8 @@ description: Break down every designed slice in a plan whose design review is ac
 
 params:
   plan: required
-  model: sonnet
-  review-model: glm-flash
+  model: opus-high
+  review-model: haiku-xhigh
   max-revisions: "2"
   pass-threshold: review.pass
   accept-threshold: review.concerns_or_better
@@ -36,6 +36,7 @@ steps:
             accept_if: "{accept-threshold}"
             skip_if_met: true
             commit_each_iteration: true
+            resolve: { model: "{model}" }
             steps:
               - dispatch: { name: revise, model: "{model}", feedback: review }
               - review: { template: tasks, model: "{review-model}", slice: "{slice.index}" }

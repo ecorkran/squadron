@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -14,9 +15,20 @@ from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.models import ActionResult, PipelineDefinition
 from squadron.pipeline.sdk_turns import SessionReply
 from squadron.pipeline.state import StateManager
+from squadron.pipeline.step_notice import PIPELINE_STEP_NOTICE
+
+if TYPE_CHECKING:
+    from squadron.pipeline.sdk_session import SDKExecutionSession
 
 # Test-only pipelines; kept out of the shipped data/pipelines directory.
 FIXTURE_PIPELINES_DIR = Path(__file__).parent / "fixtures" / "pipelines"
+
+
+def below_step_notice(prompt: str) -> str:
+    """The part of *prompt* under the pipeline step notice, which must open it."""
+    notice, _, rest = prompt.partition("\n\n")
+    assert notice == PIPELINE_STEP_NOTICE
+    return rest
 
 
 def load_fixture_pipeline(name: str) -> PipelineDefinition:
@@ -54,7 +66,13 @@ def phase_artifact_cf_client(slice_index: int, design_file: str, task_file: str)
 
     cf_client = MagicMock()
     cf_client.list_slices.return_value = [
-        SliceEntry(index=slice_index, name="stub", design_file=design_file, status="in_progress"),
+        SliceEntry(
+            index=slice_index,
+            name="stub",
+            design_file=design_file,
+            status="in_progress",
+            retroactive=False,
+        ),
     ]
     cf_client.list_tasks.return_value = [
         TaskEntry(index=slice_index, files=[task_file]),
@@ -76,6 +94,10 @@ def write_checked_task_file(repo: Path, file_name: str) -> None:
     path.write_text("- [x] done\n")
 
 
+#: The least a written artifact needs to pass the dispatch post-condition (#385).
+STUB_FRONTMATTER = "---\ndocType: stub\n---\n\n"
+
+
 def artifact_writing_action(cwd: Path, slice_index: int) -> MagicMock:
     """A dispatch-style mock action that writes the expected phase artifact.
 
@@ -87,9 +109,9 @@ def artifact_writing_action(cwd: Path, slice_index: int) -> MagicMock:
     task_path = cwd / f"project-documents/user/tasks/{slice_index}-tasks.stub.md"
 
     async def dispatch_execute(ctx: object) -> ActionResult:
-        design_path.write_text("# stub design")
+        design_path.write_text(f"{STUB_FRONTMATTER}# stub design")
         task_path.parent.mkdir(parents=True, exist_ok=True)
-        task_path.write_text("# stub tasks")
+        task_path.write_text(f"{STUB_FRONTMATTER}# stub tasks")
         return ActionResult(success=True, action_type="dispatch", outputs={})
 
     dispatch_mock = MagicMock()
@@ -131,6 +153,36 @@ def sdk_text(text: str, *, parent_tool_use_id: str | None = None) -> object:
 
     return AssistantMessage(
         content=[TextBlock(text=text)], model="test-model", parent_tool_use_id=parent_tool_use_id
+    )
+
+
+def sdk_context_message(
+    context_tokens: int,
+    message_id: str | None,
+    *,
+    parent_tool_use_id: str | None = None,
+) -> object:
+    """A real AssistantMessage whose request sent ``context_tokens`` of context (slice 951).
+
+    The sum is split over the three keys ``scripts/probes/context_ceiling.py`` prints, so
+    a reader that drops one of them reads the wrong total.
+    """
+    from claude_agent_sdk import AssistantMessage, TextBlock
+
+    uncached = min(context_tokens, 10)
+    cache_write = (context_tokens - uncached) // 4
+    cache_read = context_tokens - uncached - cache_write
+    return AssistantMessage(
+        content=[TextBlock(text="working")],
+        model="test-model",
+        parent_tool_use_id=parent_tool_use_id,
+        message_id=message_id,
+        usage={
+            "input_tokens": uncached,
+            "cache_read_input_tokens": cache_read,
+            "cache_creation_input_tokens": cache_write,
+            "output_tokens": 5,
+        },
     )
 
 
@@ -227,17 +279,38 @@ def sdk_session_state(state: str) -> object:
     return SystemMessage(subtype="session_state_changed", data={"state": state})
 
 
+@dataclass
+class ToolCall:
+    """A script item: the tool call whose ``PostToolUse`` hooks run before the next item."""
+
+    hook_input: dict[str, Any]
+
+
+#: The window ``get_context_usage`` reports unless a test sets another (slice 951 D3).
+DEFAULT_CONTEXT_WINDOW = 1_000_000
+
+
 class ScriptedClient:
     """Fake ClaudeSDKClient: each receive_response() call plays the next script.
 
     A script item that is a float sleeps that many seconds before the next
-    message (to exercise timeouts). Calls past the last script yield nothing.
+    message (to exercise timeouts). A ``ToolCall`` awaits every hook in ``hooks`` with its
+    input, as the CLI does after a tool runs. Calls past the last script yield nothing.
+    ``get_context_usage`` answers ``rawMaxTokens`` (``DEFAULT_CONTEXT_WINDOW``); a test
+    sets ``get_context_usage.return_value`` or ``side_effect`` to change it.
     """
 
-    def __init__(self, *scripts: list[object], connect_error: Exception | None = None) -> None:
+    def __init__(
+        self,
+        *scripts: list[object],
+        connect_error: Exception | None = None,
+        hooks: list[Any] | None = None,
+    ) -> None:
         from unittest.mock import AsyncMock
 
         self._scripts = list(scripts)
+        self.hooks: list[Any] = hooks if hooks is not None else []
+        self.get_context_usage = AsyncMock(return_value={"rawMaxTokens": DEFAULT_CONTEXT_WINDOW})
         self.receive_calls = 0
         self.connect = AsyncMock(side_effect=connect_error)
         self.disconnect = AsyncMock()
@@ -253,6 +326,10 @@ class ScriptedClient:
             if isinstance(item, float):
                 await asyncio.sleep(item)
                 continue
+            if isinstance(item, ToolCall):
+                for hook in self.hooks:
+                    await hook(item.hook_input, "tool-use-id", {"signal": None})
+                continue
             yield item
 
     def receive_response(self):  # type: ignore[no-untyped-def]
@@ -262,15 +339,17 @@ class ScriptedClient:
         return self._play(script)
 
 
-def scripted_session(client: ScriptedClient) -> object:
+def scripted_session(client: ScriptedClient) -> SDKExecutionSession:
     """A real SDKExecutionSession around a scripted client."""
     from claude_agent_sdk import ClaudeAgentOptions
 
+    from squadron.pipeline.context_ceiling import ContextGauge
     from squadron.pipeline.sdk_session import SDKExecutionSession
 
     return SDKExecutionSession(
         client=client,  # type: ignore[arg-type]
         base_options=ClaudeAgentOptions(cwd=".", permission_mode="bypassPermissions"),
+        context_gauge=ContextGauge(),
     )
 
 

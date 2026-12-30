@@ -1,0 +1,69 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "The Log In button is no longer on the right of the header on server-rendered pages. `_header.html.erb` nests `.title` and `.panel` inside `.contents > .row`, so `.panel` is not a flex item there. With `float: right` removed, `margin-left: auto` and `order` do nothing.",
+   "description": "[important] A logged-out user opens a `no_ember` page (password reset, account activation, invite error) or the noscript page. `.row` becomes a shrink-to-fit flex item and `.panel` is a plain block inside it. The Log In button renders next to or under the logo at the left, not at the right edge as before.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/base/header.scss:35"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Long topic titles squeeze the header icons and logo when the docked header shows topic info. All three flex children keep the default `flex-shrink: 1`, and the title is `white-space: nowrap`, so its base width can exceed the header. The overflow is taken partly from `.panel`, whose floated icons then wrap.",
+   "description": "[important] On desktop, scroll down a topic whose title is wider than the space between logo and icons. The panel shrinks below the total width of its floated `li` items. The search, hamburger and avatar icons drop to a second line and overflow the 60px header. Previously the floats kept their size and the title was truncated.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/base/header.scss:17"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The edit and delete buttons on small-action posts no longer sit at the right edge of the row. `.small-action-desc` is now a flex item with no `flex-grow`, so it is only as wide as its text, and the `float: right` buttons inside it float to that narrower edge.",
+   "description": "[important] A staff member views a topic with a \"closed this topic 2 days ago\" action. The pencil and times buttons appear directly after the text in the middle of the row, at a different position for each message length. Before, they lined up at the right side of the 755px row.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/base/topic-post.scss:279"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "On mobile, the custom message of a small-action post now overlaps the action icon. `mobile/topic-post.scss:520` still sets `margin-left: -40px` on `.custom-message` to cancel the old 4em left padding, which this change reduced to 1.5%.",
+   "description": "[important] On a phone, view a small action that has a custom message, such as a split-topic notice. The message starts about 35px left of the description column, on top of the 45px icon. The icon's container has `z-index: 999`, so it paints over the start of the text.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/base/topic-post.scss:280"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The header layout breaks in browsers without modern flexbox, because the floats on `.title` and `.panel` were removed with no fallback. The app still handles IE9 (the `ie9` html class in `application.html.erb`, `ie9-hax.js.es6`), and IE9 has no flexbox. The old `-webkit-box` model targeted by the new mixins also does not absorb space with auto margins.",
+   "description": "[important] Open any page in IE9. `display: flex` is ignored, so `.title` and `.panel` are stacked full-width blocks. The icons fall below the logo at the left and spill out of the 60px header over the page content.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/base/header.scss:17"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Wide preformatted content in a small-action message now stretches past the post column instead of scrolling. `.small-action-desc` is a flex item with the default `min-width: auto`, so it cannot shrink below the width of an unwrapped code line.",
+   "description": "[important] Staff edit a small-action post to include a code block with a long line. The description column grows to the full line width and runs past the 755px row, over the gutter on desktop or off-screen on mobile. Before, the block-level container was bounded and `pre code { overflow: auto }` showed a scrollbar.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/base/topic-post.scss:279"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Paragraphs in a small-action custom message now run together with no gap. The `.custom-message p` margin changed from `5px 0` to `0`, which removes the spacing between paragraphs as well as the outer spacing.",
+   "description": "[nit] A staff member writes a small-action message with two paragraphs separated by a blank line. They render as consecutive lines with no visual break, so the message reads as one paragraph.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/base/topic-post.scss:292"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "On mobile, the clock icon in \"X days later\" rows is off-centre from its text. The row now centres its children, but `mobile/topic-post.scss:530` still applies `margin-top: -5px` to `.small-action.time-gap .topic-avatar`, a nudge for the old float layout.",
+   "description": "[nit] View a topic with a time gap on a phone. The leftover negative margin shifts the icon upward relative to the centred description, so the two no longer line up.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/base/topic-post.scss:265"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Old Firefox versions get a flex container without vertical alignment. The `flexbox` and `inline-flex` mixins emit `-moz-box` and `-moz-inline-box`, and `order` emits `-moz-box-ordinal-group`, but `align-items` has no `-moz-box-align`. It also emits `-ms-align-items`, which is not the IE10 property (`-ms-flex-align` is).",
+   "description": "[nit] In a Firefox version that only supports the `-moz-box` model, the header, small-action rows and bullet badges use the default stretch alignment. Their contents sit at the top instead of being centred or baseline-aligned.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/foundation/mixins.scss:117"
+  }
+ ],
+ "cost_usd": 0.49866119999999997,
+ "duration_seconds": 71.02354288101196
+}

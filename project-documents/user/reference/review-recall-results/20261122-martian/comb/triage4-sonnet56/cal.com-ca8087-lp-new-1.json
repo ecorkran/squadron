@@ -1,0 +1,25 @@
+{
+ "case": "cal.com-ca8087",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "In the vital, wipemycalother and `viewer/bookings.tsx` reschedule loops, a throw from `getCalendar` (such as a CalendarService constructor rejecting a bad or undecryptable key) is now an unhandled rejection; before, it was logged by the `try` or failed the mutation. The trigger is uncommon, and un-awaited deletes, including the recurring-cancel `forEach` in `handleCancelBooking.ts`, already existed before this change."
+  ],
+  "1": [
+   "FIX",
+   "`getCalendarCredentials` calls `getCalendar` before the variant filter, so for non-\"calendar\" apps whose type ends in `_calendar` (e.g. closecom) the promise is discarded, and a constructor throw from a bad key goes unhandled when connected calendars are listed. The current callers pass the array to `getConnectedCalendars`, which awaits `item.calendar`, so the stored-promise shape itself breaks nothing."
+  ],
+  "2": [
+   "DROP",
+   "A repo search shows every `appStore[...]` access (in `getCalendar`, `videoClient`, the two payment helpers, `handleCancelBooking` and `bookings.tsx`) now uses `await`. The type of `appStore` is inferred from the `import()` expressions, so it correctly describes the values as promises."
+  ]
+ },
+ "cost_usd": 0.1533406,
+ "raw_output": "F1: FIX \u2014 In the vital, wipemycalother and `viewer/bookings.tsx` reschedule loops, a throw from `getCalendar` (such as a CalendarService constructor rejecting a bad or undecryptable key) is now an unhandled rejection; before, it was logged by the `try` or failed the mutation. The trigger is uncommon, and un-awaited deletes, including the recurring-cancel `forEach` in `handleCancelBooking.ts`, already existed before this change.\nF2: FIX \u2014 `getCalendarCredentials` calls `getCalendar` before the variant filter, so for non-\"calendar\" apps whose type ends in `_calendar` (e.g. closecom) the promise is discarded, and a constructor throw from a bad key goes unhandled when connected calendars are listed. The current callers pass the array to `getConnectedCalendars`, which awaits `item.calendar`, so the stored-promise shape itself breaks nothing.\nF3: DROP \u2014 A repo search shows every `appStore[...]` access (in `getCalendar`, `videoClient`, the two payment helpers, `handleCancelBooking` and `bookings.tsx`) now uses `await`. The type of `appStore` is inferred from the `import()` expressions, so it correctly describes the values as promises."
+}

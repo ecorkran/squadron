@@ -1,0 +1,35 @@
+{
+ "case": "keycloak-ke32918",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The org-aware wrapper can suppress invalidation when an IDP is hidden while its organization is disabled, so the stale login entry can reappear when the organization is re-enabled."
+  ],
+  "F2": [
+   "KEEP",
+   "Changing `BROKER_PUBLIC` on a realm-level IDP changes the `ORG_ONLY` result without invalidating its cache, though it does not change the cached `ALL` set."
+  ],
+  "F3": [
+   "KEEP",
+   "Using the current counter in the merge branch lets it republish old search results if a concurrent update invalidates the entry after it was read."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "cost_usd": 0.086859
+}

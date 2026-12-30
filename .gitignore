@@ -67,6 +67,7 @@ test/unit/temp_dir/
 
 # Django stuff:
 *.log
+!tests/benchmark/fixtures/public_harness/*.log
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
@@ -169,9 +170,6 @@ cython_debug/
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 .claude/scheduled_tasks.lock
-
-# Per-developer squadron project config
-.squadron.toml
 
 # context-forge installs its slash commands project-local by default; the
 # user-level install at ~/.claude/commands/ is the source of truth.

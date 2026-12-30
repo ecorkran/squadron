@@ -1,0 +1,48 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "The app store is still not lazy-loaded: every app is imported as soon as this module is evaluated. Each entry calls `import(\"./x\")` directly in the object literal, so all the imports start at once, and a failing one rejects with no handler until something awaits that key.",
+   "description": "Any request that imports `@calcom/app-store`, even one that only needs Stripe, starts loading all 28 apps and their SDKs. If one app module throws while loading (for example on a top-level config error), its rejected promise is unhandled, even for users who never use that app. Severity: important.",
+   "category": null,
+   "location": "packages/app-store/index.ts:3"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A reschedule request can report success while the old calendar events or meetings are never deleted, and errors are not handled. `forEach(async ...)` is not awaited. The same change is in packages/app-store/vital/lib/reschedule.ts:125 and packages/app-store/wipemycalother/lib/reschedule.ts:125, where the surrounding try/catch no longer catches `getCalendar` failures.",
+   "description": "`getCalendar` throws for a bad credential (a CalendarService constructor failure), or `deleteEvent` rejects. The result is an unhandled rejection, while the reschedule emails are sent and the handler returns normally. On serverless the function can also be frozen before the deletions finish. Severity: important.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings.tsx:553"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A broken CRM or SendGrid credential can now cause an unhandled promise rejection when the connected calendars are loaded. `getCalendarCredentials` calls the now-async `getCalendar` for every `*_calendar` credential, then discards the promise when `app.variant !== \"calendar\"`.",
+   "description": "A user has a closecom_other_calendar or sendgrid_other_calendar credential with no valid API key, so the constructor throws. The promise is dropped from the returned list, so `getConnectedCalendars` never awaits or catches it. Before this change the error was thrown synchronously to the caller; now it is an unhandled rejection, which can terminate a Node process depending on its settings. Severity: important.",
+   "category": null,
+   "location": "packages/core/CalendarManager.ts:28"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Cancelling all remaining events of a recurring booking does not wait for the calendar deletions. `forEach(async ...)` pushes into `apiDeletes` only after its awaits, so `Promise.all` at line 652 has already read the array without them.",
+   "description": "A user cancels a recurring series and a calendar `deleteEvent` is slow or fails. The API reports success, events can remain in the calendar, and the rejection is unhandled. Severity: pre_existing.",
+   "category": null,
+   "location": "packages/features/bookings/lib/handleCancelBooking.ts:460"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Cancelling a paid booking does not wait for the calendar and video deletions. `await apiDeletes` awaits an array, which does not await the promises inside it.",
+   "description": "A paid booking is cancelled and a calendar or video deletion rejects. The response is still success, the rejection is unhandled, and the event or meeting stays behind. Severity: pre_existing.",
+   "category": null,
+   "location": "packages/features/bookings/lib/handleCancelBooking.ts:617"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "In seated-event cancellation, the last-attendee path can never run. `lastAttendee` is computed as `filter(...).length < 0`, which is always false.",
+   "description": "All remaining attendee rows share the leaving attendee's email, so no one else is left. The code updates the calendar and video entries instead of deleting them, and the booking is never marked CANCELLED. Severity: pre_existing.",
+   "category": null,
+   "location": "packages/features/bookings/lib/handleCancelBooking.ts:223"
+  }
+ ],
+ "cost_usd": 0.2555805,
+ "duration_seconds": 60.67880201339722
+}

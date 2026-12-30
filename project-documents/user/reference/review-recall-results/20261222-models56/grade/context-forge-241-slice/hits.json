@@ -1,0 +1,34 @@
+{
+ "case": "context-forge-241-slice",
+ "flaws": [
+  {
+   "id": "F1",
+   "text": "Technical Scope says to \"Fill the reserved `LIFECYCLE: review-gate` branch in `getNext()`; route each boundary's gated status to `review` / `blocked`\", and the Overview says the four boundaries ship through it, including pre-slice-plan (\"extend the no-active-slice / pre-slice-plan path for the `arch` gate\"). In `WorkflowNavigator.ts` at `fb0f3f50^` that branch (line 248) sits after the `GUARD: no-active-slice` block (line 98), which returns on every path before it. A project at the pre-slice-plan boundary has no active slice, and `deriveSliceStatus` returns `no-active-slice` for an unset `fileSlice` (line 453), so a gated status for the arch boundary can never reach the reserved branch. The design also never says which index looks up the arch review (`detectDocuments(path, sliceIndex, reviewType)` takes a slice index; arch reviews carry the arch index). **VALID**: contradicts code. Needs: code. Corroboration (a lead, not the proof): `d9466c5d` later adds an implementation note that the arch gate had to be evaluated before `detectFirstRunContext`, outside the sketched path.",
+   "hits": {
+    "r01": [
+     0
+    ],
+    "r02": [
+     0
+    ],
+    "r03": [
+     0,
+     1
+    ],
+    "r04": [
+     0
+    ],
+    "r05": [
+     1
+    ],
+    "r06": [
+     2
+    ],
+    "r07": [
+     0
+    ]
+   }
+  }
+ ],
+ "note": "r03 i0 argues the arch gate is unreachable because detectFirstRunContext returns early inside the no-active-slice guard, rather than citing the reserved branch at :248 directly. It was counted because it is the same unreachable-path defect. r03 i1 was also counted because it covers the missing arch-review index and the missing status carrier."
+}

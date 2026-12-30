@@ -10,6 +10,7 @@ import pytest
 from claude_agent_sdk import ClaudeAgentOptions
 
 from squadron.core.usage import TokenUsage
+from squadron.pipeline.context_ceiling import ContextGauge
 from squadron.pipeline.sdk_session import SDKExecutionSession
 from squadron.pipeline.sdk_turns import SESSION_STATE_ENV
 from tests.pipeline.conftest import (
@@ -33,6 +34,7 @@ def _make_client() -> AsyncMock:
     client.disconnect = AsyncMock()
     client.set_model = AsyncMock()
     client.query = AsyncMock()
+    client.get_context_usage = AsyncMock(return_value={"rawMaxTokens": 1_000_000})
     client.receive_response = MagicMock()
     return client
 
@@ -42,7 +44,11 @@ def _make_options() -> ClaudeAgentOptions:
 
 
 def _make_session(client: AsyncMock | None = None) -> SDKExecutionSession:
-    return SDKExecutionSession(client=client or _make_client(), base_options=_make_options())
+    return SDKExecutionSession(
+        client=client or _make_client(),
+        base_options=_make_options(),
+        context_gauge=ContextGauge(),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -96,6 +102,7 @@ async def test_set_model_skips_call_when_model_matches() -> None:
         client=client,
         base_options=_make_options(),
         current_model="claude-haiku-4-5-20251001",
+        context_gauge=ContextGauge(),
     )
     await session.set_model("claude-haiku-4-5-20251001")
     client.set_model.assert_not_called()
@@ -108,6 +115,7 @@ async def test_set_model_updates_current_model() -> None:
         client=client,
         base_options=_make_options(),
         current_model="claude-haiku-4-5-20251001",
+        context_gauge=ContextGauge(),
     )
     await session.set_model("claude-sonnet-4-6")
     assert session.current_model == "claude-sonnet-4-6"
@@ -614,6 +622,26 @@ class TestCompactSessionRotate:
         assert session.current_model == "sonnet-id"
 
     @pytest.mark.asyncio
+    async def test_a_failed_restore_after_the_reconnect_carries_the_captures_spend(self) -> None:
+        from squadron.providers.errors import ProviderError
+
+        old = _make_client()
+        old.receive_response.return_value = _result_message_gen("SUMMARY")
+        session = _make_session(old)
+
+        async def refuse_restore(model_id: str) -> None:
+            raise ProviderError(f"could not switch to model {model_id}")
+
+        with (
+            patch(f"{_MOD}.ClaudeSDKClient", return_value=_make_client()),
+            patch.object(session, "set_model", side_effect=refuse_restore),
+            pytest.raises(ProviderError, match="sonnet-id") as raised,
+        ):
+            await session.compact(instructions="Keep X", restore_model="sonnet-id")
+
+        assert raised.value.telemetry is not None  # the capture was real spend (D10)
+
+    @pytest.mark.asyncio
     async def test_compact_captures_on_old_client_and_seeds_new_one(self) -> None:
         old = _make_client()
         old.receive_response.return_value = _result_message_gen("SUMMARY TEXT")
@@ -740,6 +768,7 @@ class TestCaptureSummary:
             client=client,
             base_options=_make_options(),
             current_model="sonnet-id",
+            context_gauge=ContextGauge(),
         )
 
         await session.capture_summary("instr", summary_model="haiku-id", restore_model="sonnet-id")
@@ -844,6 +873,30 @@ async def test_open_pipeline_session_seeds_client_options_and_connects() -> None
     assert "append" not in session.base_options.system_prompt
     client.connect.assert_called_once()
     client.query.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_open_pipeline_session_applies_effort_to_every_client() -> None:
+    from squadron.core.models import Effort
+    from squadron.pipeline.sdk_session import open_pipeline_session
+
+    with patch(f"{_MOD}.ClaudeSDKClient", return_value=_make_client()) as client_ctor:
+        session = await open_pipeline_session(effort=Effort.high)
+
+    assert client_ctor.call_args.kwargs["options"].effort == "high"
+    assert session.base_options.effort == "high"
+    assert session.effort is Effort.high
+
+
+@pytest.mark.asyncio
+async def test_open_pipeline_session_without_effort_sends_none() -> None:
+    from squadron.pipeline.sdk_session import open_pipeline_session
+
+    with patch(f"{_MOD}.ClaudeSDKClient", return_value=_make_client()) as client_ctor:
+        session = await open_pipeline_session()
+
+    assert client_ctor.call_args.kwargs["options"].effort is None
+    assert session.effort is None
 
 
 # ---------------------------------------------------------------------------
@@ -1139,7 +1192,13 @@ class TestPipelineSessionSettings:
         with (
             patch(
                 f"{_MOD}.get_typed_config",
-                typed_config({"pipeline.auto_memory": auto_memory, "pipeline.user_settings": False}),
+                typed_config(
+                    {
+                        "pipeline.auto_memory": auto_memory,
+                        "pipeline.user_settings": False,
+                        "pipeline.claude_settings": "",
+                    }
+                ),
             ),
             patch(f"{_MOD}.ClaudeSDKClient", return_value=_make_client()) as ctor,
         ):
@@ -1150,6 +1209,28 @@ class TestPipelineSessionSettings:
         assert ("CLAUDE_CODE_DISABLE_AUTO_MEMORY" in options.env) is (not auto_memory)
         assert session.setting_sources == ["project"]
         assert session.auto_memory is auto_memory
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("configured", "expected"), [('{"sandbox":{}}', '{"sandbox":{}}'), ("", None)]
+    )
+    async def test_claude_settings_reach_the_session_only_when_set(
+        self, configured: str, expected: str | None
+    ) -> None:
+        from squadron.pipeline.sdk_session import open_pipeline_session
+
+        values: dict[str, object] = {
+            "pipeline.auto_memory": False,
+            "pipeline.user_settings": False,
+            "pipeline.claude_settings": configured,
+        }
+        with (
+            patch(f"{_MOD}.get_typed_config", typed_config(values)),
+            patch(f"{_MOD}.ClaudeSDKClient", return_value=_make_client()) as ctor,
+        ):
+            await open_pipeline_session()
+
+        assert ctor.call_args.kwargs["options"].settings == expected
 
     @pytest.mark.asyncio
     async def test_settings_survive_rotation(self) -> None:
@@ -1488,3 +1569,27 @@ async def test_an_error_result_after_a_rejection_is_a_usage_limit() -> None:
 
     with patch(f"{_MOD}.asyncio.sleep", new=AsyncMock()), pytest.raises(UsageLimitReached):
         await session.dispatch("test")
+
+
+@pytest.mark.asyncio
+async def test_open_pipeline_session_raises_sdk_buffer_limit() -> None:
+    """An Edit of a >1 MiB file returns the whole file in one message (DEVLOG)."""
+    from squadron.pipeline.sdk_session import open_pipeline_session
+    from squadron.providers.sdk.settings import SDK_MAX_BUFFER_BYTES
+
+    with patch(f"{_MOD}.ClaudeSDKClient", return_value=_make_client()) as client_ctor:
+        await open_pipeline_session()
+
+    assert client_ctor.call_args.kwargs["options"].max_buffer_size == SDK_MAX_BUFFER_BYTES
+
+
+@pytest.mark.asyncio
+async def test_open_pipeline_session_blocks_the_timer_tools() -> None:
+    """A timer set in one step fires in a later one, whose dispatch takes its turn as the reply."""
+    from squadron.pipeline.sdk_session import open_pipeline_session
+
+    with patch(f"{_MOD}.ClaudeSDKClient", return_value=_make_client()) as client_ctor:
+        await open_pipeline_session()
+
+    blocked = client_ctor.call_args.kwargs["options"].disallowed_tools
+    assert {"ScheduleWakeup", "CronCreate"} <= set(blocked)

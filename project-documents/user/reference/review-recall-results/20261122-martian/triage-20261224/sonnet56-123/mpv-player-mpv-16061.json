@@ -1,0 +1,25 @@
+{
+ "case": "mpv-player-mpv-16061",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "True and introduced here: `loadfile.c:920` overwrites the container value copied at `loadfile.c:416`, so any external file with a container forced flag (e.g. `.mks`/`.mkv` via `sub-add`, `--sub-file` or autoload) loses it unless `TRACK_FORCED` is passed. This changes subtitle auto-selection on an ordinary path; OR the flag into the existing value (the HI/VI overwrite on lines 918-919 predates this change)."
+  ],
+  "1": [
+   "FIX",
+   "On `sub-reload`/`audio-reload` of a track with no language, the guess at `command.c:6323-6324` writes `forced_track = false` unless the filename has a `.forced` tag, discarding a `sub-add ... forced` or container flag. Only the reload path is affected; guess into locals and OR them in (the same overwrite of `hearing_impaired_track` is older)."
+  ],
+  "2": [
+   "FIX",
+   "True: `checked_tag` allows only one tag, so `movie.en.{hi,sdh,cc}.forced.srt` now yields language `hi`/`sdh`/`cc` instead of none, and `movie.en.forced.sdh.srt` yields no language and no forced flag. Only external files with stacked tags hit this, but it can mislead language-based selection."
+  ]
+ },
+ "cost_usd": 0.099938,
+ "raw_output": "F1: BLOCK \u2014 True and introduced here: `loadfile.c:920` overwrites the container value copied at `loadfile.c:416`, so any external file with a container forced flag (e.g. `.mks`/`.mkv` via `sub-add`, `--sub-file` or autoload) loses it unless `TRACK_FORCED` is passed. This changes subtitle auto-selection on an ordinary path; OR the flag into the existing value (the HI/VI overwrite on lines 918-919 predates this change).\nF2: FIX \u2014 On `sub-reload`/`audio-reload` of a track with no language, the guess at `command.c:6323-6324` writes `forced_track = false` unless the filename has a `.forced` tag, discarding a `sub-add ... forced` or container flag. Only the reload path is affected; guess into locals and OR them in (the same overwrite of `hearing_impaired_track` is older).\nF3: FIX \u2014 True: `checked_tag` allows only one tag, so `movie.en.{hi,sdh,cc}.forced.srt` now yields language `hi`/`sdh`/`cc` instead of none, and `movie.en.forced.sdh.srt` yields no language and no forced flag. Only external files with stacked tags hit this, but it can mislead language-based selection."
+}

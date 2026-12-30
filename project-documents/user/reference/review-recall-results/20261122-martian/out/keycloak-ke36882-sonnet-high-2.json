@@ -1,0 +1,182 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Docs claim the Operator \"will fail\" without `rolling-updates`, but the operator code has no such check",
+      "description": "The new CAUTION says the Operator fails if `rolling-updates` isn't enabled. I found no operator code that checks the feature or runs `kc.sh update-compatibility`. `UpgradeLogicFactory#create` picks `AlwaysRecreateUpgradeLogic` or `RecreateOnImageChangeUpgradeLogic` from the `update.strategy` field alone. `RecreateOnImageChangeUpgradeLogic` also decides the upgrade type without invoking the server. `Recreate` therefore works whether or not the feature is enabled, so the warning overstates the behavior. The same text then adds `rolling-updates` to the `Recreate` example. Either add the feature gate in the operator, or reword the docs to say what actually happens.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "docs/guides/operator/advanced-configuration.adoc:446-450",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Feature-disabled test covers only one of the two gated commands and doesn't check the exit code",
+      "description": "`testFeatureNotEnabled` launches only `update-compatibility metadata`. The identical gate in `UpdateCompatibilityCheck#run` (lines 46-50) is never tested. The new exit code `FEATURE_DISABLED = 4` is also never asserted, although the docs table now documents it. The change also renumbers `RECREATE_UPGRADE_EXIT_CODE` from 4 to 3. Add a `check` variant and assert exit code 4. Also assert that the recreate case returns 3, if no test covers that already.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "quarkus/tests/integration/src/test/java/org/keycloak/it/cli/dist/UpdateCommandDistTest.java:44-50",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Exit-code change is behavior-breaking and the two gate blocks are duplicated",
+      "description": "The recreate code moves from 4 to 3, and 4 now means \"feature disabled\". Any automation written against the old value will silently misread results. The updated docs table now says 3 is \"not possible\", so the docs and code now agree. The feature is preview, so this is acceptable, but it is a contract change. Separately, the four-line gate (check feature, print, exit, return) is copy-pasted in `UpdateCompatibilityCheck` and `UpdateCompatibilityMetadata`. It would fit better in `AbstractUpdatesCommand`, for example as a shared helper that returns a boolean. That would also put the feature name in one place. Right now `'rolling-updates'` is a string literal in `printFeatureDisabled` and not derived from `Profile.Feature.ROLLING_UPDATES.getKey()`. The constant `FEATURE_DISABLED` also doesn't follow the `*_EXIT_CODE` naming of its neighbours.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/compatibility/CompatibilityResult.java:30-35",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test fixture enables the feature only when a strategy is set",
+      "description": "`createInitialDeployment` returns early when `updateStrategy == null`, so the feature is not enabled for the \"not set\" parameterization. That matches the old `unsupported` handling and is harmless today, because the operator doesn't depend on the feature. If the operator gains a feature gate, the null-strategy cases will need the same setup. The change also drops the now-unneeded `UnsupportedSpec` setup, which is a good cleanup.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "operator/src/test/java/org/keycloak/operator/testsuite/integration/UpgradeTest.java:105-116",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Docs/template and Dockerfile updates are consistent",
+      "description": "The `updatecompatibility` macro now appends `--features=rolling-updates`, and the Dockerfile build and integration tests pass the same flag. The new enum entry `ROLLING_UPDATES(..., Type.PREVIEW)` compiles, because a trailing comma before `;` is valid in a Java enum. The previously TODO'd discussion-link comment was replaced with the CAUTION block.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "docs/guides/templates/kc.adoc:53",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Docs claim the Operator \"will fail\" without `rolling-updates`, but the operator code has no such check",
+      "location": "docs/guides/operator/advanced-configuration.adoc:446-450",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Feature-disabled test covers only one of the two gated commands and doesn't check the exit code",
+      "location": "quarkus/tests/integration/src/test/java/org/keycloak/it/cli/dist/UpdateCommandDistTest.java:44-50",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Exit-code change is behavior-breaking and the two gate blocks are duplicated",
+      "location": "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/compatibility/CompatibilityResult.java:30-35",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Test fixture enables the feature only when a strategy is set",
+      "location": "operator/src/test/java/org/keycloak/operator/testsuite/integration/UpgradeTest.java:105-116",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Docs/template and Dockerfile updates are consistent",
+      "location": "docs/guides/templates/kc.adoc:53",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882",
+    "diff": "aee8d895746547ca415ef2333e95018c9627bd71...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:24:36.791590",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 13,
+  "injected": [],
+  "files_read": [
+    "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/cli/command/UpdateCompatibilityCheck.java",
+    "docs/guides/server/update-compatibility.adoc",
+    "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/cli/Picocli.java",
+    "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/cli/command/AbstractUpdatesCommand.java",
+    "operator/src/main/java/org/keycloak/operator/upgrade/UpgradeLogicFactory.java",
+    "operator/src/test/java/org/keycloak/operator/testsuite/integration/UpgradeTest.java"
+  ],
+  "searches": [
+    "grep RECREATE_UPGRADE_EXIT_CODE|ROLLING_UPGRADE_EXIT_CODE|FEATURE_DISABLED|exit\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882",
+    "grep update-compatibility|UpdateCompatibility|ROLLING_UPDATES|rolling-updates in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882",
+    "grep update-compatibility|UpdateCompatibility|exit code|exitCode|ROLLING_UPDATES|rolling-updates|\\b(3|4)\\b.*recreate in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882",
+    "grep UpdateStrategy|getUpdateSpec|getFeatureSpec|isFeatureEnabled|Profile in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882/operator/src/main",
+    "grep update-compatibility|compatibility in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882/operator/src/main",
+    "grep kc\\.sh|\\.exec\\(|update-compat|Rolling in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882/operator/src/main/java/org/keycloak/operator/upgrade",
+    "grep Dockerfile-custom-image|update-compatibility|exit code|=4|== 4 in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 15161,
+  "diff_chars_injected": 15161,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 14,
+  "prompt_tokens": 143715,
+  "cached_tokens": 125675,
+  "cache_write_tokens": 18028,
+  "completion_tokens": 5125,
+  "reasoning_tokens": null,
+  "duration_seconds": 40.173367583949585,
+  "cost_usd": 0.13684780000000002,
+  "cost_basis": "provider"
+}

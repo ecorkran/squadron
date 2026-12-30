@@ -1,0 +1,51 @@
+{
+ "case": "ollama-ollama-9746",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "With `OLLAMA_EXPERIMENT=client2`, a multi-chunk pull where the final-offset chunk lands but another fails leaves a full-length file with holes at the final blob path. The next pull's size-only check treats it as cached and links a corrupt model."
+  ],
+  "1": [
+   "BLOCK",
+   "With `client2`, a failed chunksums request, bad response line or `Chunked` open error only reaches the trace callback. `g.Wait()` returns nil, so the manifest is linked and success is reported with layers missing or partial."
+  ],
+  "2": [
+   "BLOCK",
+   "With `client2`, chunks are never checked against `l.Size` or `l.Digest`. A truncated list, or a faulty or hostile registry, can store missing, oversized or wrong content under a trusted digest in the shared blob cache and link it, where the old `c.Put` verified the whole blob."
+  ],
+  "3": [
+   "FIX",
+   "`registry.go:499` drops `Authorization` and `User-Agent`, including on registry-host blob URLs for layers under the threshold. Pulls from a registry that requires auth for blobs would fail; this only affects `client2`."
+  ],
+  "4": [
+   "FIX",
+   "With `client2`, streaming pulls no longer end in `success`, and `digest` carries the model name. Clients that wait for `success` misjudge the result, and older CLIs that slice `Digest[7:19]` can panic on short names."
+  ],
+  "5": [
+   "SKIP",
+   "This is about missing and skipped tests only, with no behavior effect of its own. The defects those tests would cover are reported in F1\u2013F3."
+  ],
+  "6": [
+   "FIX",
+   "On the default (legacy server) path, every `ollama pull` now labels bars with the full 64-character digest. Starting bars at 0 can also inflate the displayed rate on resumed downloads; the effect is cosmetic."
+  ],
+  "7": [
+   "FIX",
+   "With `client2`, `Chunked` never truncates an existing oversized blob, so it stays the wrong size and is re-downloaded on every pull. It takes an already-bad file to trigger, for example one produced by the out-of-range writes in F3."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.23693149999999996,
+ "raw_output": "F1: BLOCK \u2014 With `OLLAMA_EXPERIMENT=client2`, a multi-chunk pull where the final-offset chunk lands but another fails leaves a full-length file with holes at the final blob path. The next pull's size-only check treats it as cached and links a corrupt model.\nF2: BLOCK \u2014 With `client2`, a failed chunksums request, bad response line or `Chunked` open error only reaches the trace callback. `g.Wait()` returns nil, so the manifest is linked and success is reported with layers missing or partial.\nF3: BLOCK \u2014 With `client2`, chunks are never checked against `l.Size` or `l.Digest`. A truncated list, or a faulty or hostile registry, can store missing, oversized or wrong content under a trusted digest in the shared blob cache and link it, where the old `c.Put` verified the whole blob.\nF4: FIX \u2014 `registry.go:499` drops `Authorization` and `User-Agent`, including on registry-host blob URLs for layers under the threshold. Pulls from a registry that requires auth for blobs would fail; this only affects `client2`.\nF5: FIX \u2014 With `client2`, streaming pulls no longer end in `success`, and `digest` carries the model name. Clients that wait for `success` misjudge the result, and older CLIs that slice `Digest[7:19]` can panic on short names.\nF6: SKIP \u2014 This is about missing and skipped tests only, with no behavior effect of its own. The defects those tests would cover are reported in F1\u2013F3.\nF7: FIX \u2014 On the default (legacy server) path, every `ollama pull` now labels bars with the full 64-character digest. Starting bars at 0 can also inflate the displayed rate on resumed downloads; the effect is cosmetic.\nF8: FIX \u2014 With `client2`, `Chunked` never truncates an existing oversized blob, so it stays the wrong size and is re-downloaded on every pull. It takes an already-bad file to trigger, for example one produced by the out-of-range writes in F3."
+}

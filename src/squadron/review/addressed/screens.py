@@ -27,6 +27,7 @@ from squadron.review.addressed.models import (
     FindingStatus,
     SettlingScreen,
 )
+from squadron.review.cited_paths import UNVERIFIED_LOCATION
 from squadron.review.git_utils import run_git
 from squadron.review.models import Verdict
 
@@ -148,12 +149,9 @@ class ScreenResult:
     deciding_screen: SettlingScreen | None = None
 
 
-#: What an empty diff means, said in the caller's own terms. The gate loop
-#: measures a round; the resolve path measures everything since a review was
-#: authored. The screen is the same; only the sentence a reader sees differs,
-#: so it is passed in rather than branched on inside.
+#: What an empty diff means for the gate loop, which measures a round. Passed
+#: in to the screen rather than written inside it.
 EMPTY_ROUND_NOTE = "round produced no changes"
-EMPTY_SINCE_REVIEW_NOTE = "nothing changed since the review was authored"
 
 
 def screen_byte_identical(prior_findings: list[FindingRecord], *, note: str) -> ScreenResult:
@@ -194,3 +192,20 @@ def screen_git_failure(diff: RoundDiff) -> ScreenResult:
         diff.failed_command,
     )
     return ScreenResult(outcomes=[], residue=[], leg_verdict=Verdict.UNKNOWN)
+
+
+def match_key(record: FindingRecord) -> tuple[str, str] | None:
+    """The (location, category) key a finding matches on, or None if unmatchable.
+
+    A finding located ``unverified`` has no key. 904 normalizes every unknown
+    location to that one token, so two unrelated findings sharing a category
+    would exact-match on it — a false ``unaddressed`` that traps the loop until
+    exhaustion. Those findings route to the judge instead.
+    """
+    if record.malformed:
+        return None
+    if not record.location or record.location == UNVERIFIED_LOCATION:
+        return None
+    if not record.category:
+        return None
+    return (record.location, record.category)

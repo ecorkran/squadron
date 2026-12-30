@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 
-from squadron.pipeline.state import RUNNING_STATUS, RunState
+from squadron.pipeline.owned_record import RUNNING_STATUS, OwnedRecord
 
 _logger = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ def process_alive(pid: int) -> bool | None:
 
 
 def assess_liveness(
-    state: RunState,
+    state: OwnedRecord,
     *,
     now: datetime,
     hostname: str,
@@ -97,7 +97,7 @@ def assess_liveness(
 
 
 def is_live(
-    state: RunState,
+    state: OwnedRecord,
     *,
     now: datetime,
     hostname: str,

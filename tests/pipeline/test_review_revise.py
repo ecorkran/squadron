@@ -5,17 +5,23 @@ from __future__ import annotations
 import copy
 from functools import partial
 from pathlib import Path
+from typing import cast
 
 import pytest
 
 import squadron.pipeline.review_revise as review_revise
 from squadron.pipeline.loader import load_pipeline
+from squadron.pipeline.loop_config import (
+    NOT_CONVERGING_KEY,
+    PARENT_CONFLICT_KEY,
+    LoopPauseBehavior,
+)
 from squadron.pipeline.models import PipelineDefinition, StepConfig
 from squadron.pipeline.review_revise import (
     REVISE_PIPELINE_BY_KIND,
     build_review_revise_definition,
 )
-from squadron.pipeline.steps import StepTypeName
+from squadron.pipeline.steps import StepTypeName, unpack_inner_steps
 from squadron.review.templates import BuiltinReviewTemplate
 
 _NONEXISTENT = Path("/nonexistent-941")
@@ -98,6 +104,17 @@ def test_loaded_pipeline_is_unchanged_after_building(monkeypatch: pytest.MonkeyP
     assert _loop(before).config["on_exhaust"] == "checkpoint"
 
 
+@pytest.mark.parametrize("key", [PARENT_CONFLICT_KEY, NOT_CONVERGING_KEY])
+def test_the_composed_loop_never_pauses_for_a_person(key: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    loaded = _p4()
+    _serve(monkeypatch, loaded)
+
+    definition = build_review_revise_definition(BuiltinReviewTemplate.SLICE)
+
+    assert key not in _loop(definition).config
+    assert _loop(loaded).config[key] == LoopPauseBehavior.CHECKPOINT
+
+
 def test_project_override_of_the_pipeline_is_picked_up(monkeypatch: pytest.MonkeyPatch) -> None:
     override = _p4()
     _loop(override).config["accept_if"] = "review.pass"
@@ -178,3 +195,12 @@ def test_loop_without_commit_each_iteration_raises(monkeypatch: pytest.MonkeyPat
 
     with pytest.raises(ValueError, match=r"'P4'.*commit_each_iteration"):
         build_review_revise_definition(BuiltinReviewTemplate.SLICE)
+
+
+def test_code_kind_carries_round_scope_on_the_standalone_and_the_loop_review() -> None:
+    """954 D4: ``--max`` runs the first review with change 1 and the loop's as a later round."""
+    review, loop = build_review_revise_definition(BuiltinReviewTemplate.CODE).steps
+    assert review.config["round_scope"] == "changes"
+    body = unpack_inner_steps(cast(list[dict[str, object]], loop.config["steps"]))
+    loop_review = next(step for step in body if step.step_type == StepTypeName.REVIEW)
+    assert loop_review.config["round_scope"] == "changes"

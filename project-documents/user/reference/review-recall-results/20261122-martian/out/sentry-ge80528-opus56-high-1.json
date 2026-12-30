@@ -1,0 +1,222 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Humanized `schedule_type` is computed and then discarded",
+      "description": "`get_monitor_environment_context` copies the monitor config and replaces `schedule_type` with its display name (lines 160-162). It then returns `monitor_environment.monitor.config`, the original, at line 168. The local `config` is never used, so the event context carries the raw integer instead of the intended display value.\n\nThe existing test hides this by asserting the raw value `\"schedule_type\": 2` at `tests/sentry/monitors/logic/test_mark_failed.py:119`. Return `\"config\": config` and update that assertion. If the raw integer is what consumers need, delete the copy and override instead.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:168",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Incident can open before the failure threshold is reached",
+      "description": "The threshold check only asks whether any of the last N check-ins is `OK`. It never confirms that there are N check-ins, or that they are all failures. This causes two wrong results:\n\n- **Short history:** a new monitor environment with `failure_issue_threshold=8` whose first check-in is an error gets a one-element list with no `OK`. The code moves on to set `MonitorStatus.ERROR` and create an incident after one failure.\n- **Overlapping runs:** an earlier check-in that is still `IN_PROGRESS` counts towards the threshold. With a threshold of 2, one running job plus one error opens an incident.\n\nBoth contradict the documented meaning in `src/sentry/monitors/validators.py:146`: \"How many consecutive missed or failed check-ins in a row before creating a new issue.\"\n\nReturn `False` when `len(previous_checkins) < failure_issue_threshold`, and decide explicitly how `IN_PROGRESS` should count. The threshold tests with unmuted monitors create an `OK` check-in first. The muted one (`test_mark_failed_issue_threshold_disabled`) only checks state after all 8 failures. Neither would catch the short-history case, so add a test for it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:48-53",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Repeated queries for each check-in when creating occurrences",
+      "description": "The `checkins` queryset has no `select_related`, so each iteration lazily loads `checkin.monitor_environment` and then its `monitor`. Each call also reruns `get_last_successful_checkin()` (`src/sentry/monitors/logic/incident_occurrence.py:46`) for the same environment. That is about three extra queries per check-in, multiplied by the threshold when an incident opens.\n\nUsing `select_related(\"monitor_environment__monitor\")` and looking up the last successful check-in once would remove most of this.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:93-100",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Docstrings and comments are missing or inaccurate in the new modules",
+      "description": "- **Wrong examples:** the `get_failure_reason` docstring shows output the function cannot produce. \"A failed check-in was detected\" is not in `SINGULAR_HUMAN_FAILURE_MAP`, and the real multi-status form is \"3 timeout, 3 missed and 2 error check-ins detected\". It also misspells \"human readable\" as \"humam readible\".\n- **Missing docstrings:** the new cross-module entry points have none, at `src/sentry/monitors/logic/incidents.py:14` and `src/sentry/monitors/logic/incident_occurrence.py:28`. The boolean return value of `try_incident_threshold` especially needs explaining.\n- **Stale comments:** `src/sentry/monitors/logic/incidents.py:51` says \"commits\" instead of \"check-ins\". Line 55 mentions updating a fingerprint timestamp, which the code does not do.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:131-137",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unused loggers in the new modules",
+      "description": "`logger` is defined but never used here or at `src/sentry/monitors/logic/incident_occurrence.py:25`. The one left at `src/sentry/monitors/logic/mark_failed.py:11` is also unused. Remove them along with the `logging` imports.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Helper functions lack return types",
+      "description": "`get_failure_reason` and `get_monitor_environment_context` (`src/sentry/monitors/logic/incident_occurrence.py:159`) have no return annotations, although the other functions in the new modules do.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:130",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Extraction preserves behavior and leaves no dangling references",
+      "description": "`mark_failed` now delegates to `try_incident_threshold` with the same arguments and return value. The module dependencies run one way: `mark_failed` \u2192 `incidents` \u2192 `incident_occurrence`. Moving `SimpleCheckIn` to `src/sentry/monitors/types.py:105` avoids an import cycle.\n\nA search found no remaining uses of `mark_failed_threshold`. The remaining `create_issue_platform_occurrence` references belong to the separate uptime module. The existing tests patch `sentry.issues.producer.produce_occurrence_to_kafka`, which still works because the import happens inside the function, so they continue to exercise the moved code through `mark_failed`.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/mark_failed.py:79",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Humanized `schedule_type` is computed and then discarded",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:168",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Incident can open before the failure threshold is reached",
+      "location": "src/sentry/monitors/logic/incidents.py:48-53",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Repeated queries for each check-in when creating occurrences",
+      "location": "src/sentry/monitors/logic/incidents.py:93-100",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Docstrings and comments are missing or inaccurate in the new modules",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:131-137",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unused loggers in the new modules",
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Helper functions lack return types",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:130",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Extraction preserves behavior and leaves no dangling references",
+      "location": "src/sentry/monitors/logic/mark_failed.py:79",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528",
+    "diff": "b695d416e601becddb96a381968cc3b5c8f1bd40...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:13:42.009491",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 12,
+  "injected": [],
+  "files_read": [
+    "src/sentry/monitors/logic/mark_failed.py",
+    "src/sentry/monitors/types.py",
+    "src/sentry/monitors/logic/incident_occurrence.py",
+    "src/sentry/monitors/logic/incidents.py",
+    "tests/sentry/monitors/logic/test_mark_failed.py"
+  ],
+  "searches": [
+    "grep mark_failed_threshold|create_issue_platform_occurrence|SimpleCheckIn|get_failure_reason|get_monitor_environment_context|HUMAN_FAILURE_STATUS_MAP|logic\\.mark_failed|incident_occurrence|logic\\.incidents|try_incident_threshold in .",
+    "grep def get_last_successful_checkin|def active_incident|def get_schedule_type_display|def get_environment|def owner_actor|class MonitorCheckIn|class MonitorIncident|class MonitorEnvironment|Index\\(|\"date_added\"|is_muted in src/sentry/monitors/models.py",
+    "list_files tests/sentry/monitors/**/*.py in .",
+    "grep class CheckInStatus in src/sentry/monitors/models.py",
+    "grep mark_failed\\(|failure_issue_threshold in src/sentry/monitors",
+    "grep schedule_type|contexts\\.monitor|monitor.*config in static/app/components/events/contexts",
+    "grep \"schedule_type\"|check-ins? detected|check-in was detected in tests/sentry/monitors"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 21046,
+  "diff_chars_injected": 21046,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 13,
+  "prompt_tokens": 96373,
+  "cached_tokens": 53435,
+  "cache_write_tokens": 42932,
+  "completion_tokens": 4976,
+  "reasoning_tokens": null,
+  "duration_seconds": 38.774856832809746,
+  "cost_usd": 0.45460599999999995,
+  "cost_basis": "provider"
+}

@@ -1,6 +1,6 @@
 ---
 name: sq-auth
-description: Shows squadron's credential and profile status for each provider. Use when the user asks whether their API keys or provider credentials are configured, or asks about auth status.
+description: Shows which providers, tools and commands squadron can use on this machine. Shows credential and profile status for each provider. Use when the user asks whether their API keys or provider credentials are configured, or asks about auth status.
 ---
 
 # sq auth

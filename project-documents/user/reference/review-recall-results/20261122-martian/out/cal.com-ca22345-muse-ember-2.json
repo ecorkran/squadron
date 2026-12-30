@@ -1,0 +1,210 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Raw-SQL execution paths and caching lost test coverage",
+      "description": "The only executed raw query is the user-scope happy path at lines 480-491. Team and org expressions using `= ANY(${array})` at `packages/lib/server/service/insightsBooking.ts:164`, `:168`, and `:201` are asserted only by reconstructing the same `Prisma.sql` template in the test at lines 296-302 and 333-343, never embedded in a query against the database, so an array-binding or SQL-semantics regression would not be caught. The same applies to the `NOTHING` and `memberUserId` paths, which are structural comparisons only. Separately, the two caching tests were deleted while the cache itself remains at `insightsBooking.ts:83-95`; restore adapted caching assertions and execute each scope/filter/`NOTHING` fragment via `$queryRaw`, asserting returned row ids.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:480",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Public options type loosens and duplicates the discriminated union",
+      "description": "`InsightsBookingServicePublicOptions` at lines 29-34 makes `teamId` optional for every scope, so `{scope: \"team\"}` without `teamId` compiles and only fails via runtime `safeParse` at line 62, silently becoming `null` and then `NOTHING_CONDITION` at line 127. This is fail-closed, but it hides caller bugs and creates a third source of truth alongside the zod schema at lines 10-27 and the inferred type at line 36, which can drift. The sibling `InsightsRoutingService` constructor at `packages/lib/server/service/insightsRouting.ts:52` still takes the strict inferred union. Prefer a derived discriminated type (team scope requiring `teamId`) while keeping runtime validation for untrusted input.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:29",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "getBaseConditions returns inconsistently parenthesized fragments with dead branches",
+      "description": "When both conditions exist the fragment is wrapped at line 73, but the auth-only path returns the bare fragment at line 75. For org/team scope that fragment is an `OR` expression built at lines 170-173 and 203-206, so embedding it as `WHERE x AND ${baseConditions}` or `WHERE ${baseConditions} AND x` lets SQL precedence (`AND` binds tighter than `OR`) apply `x` to only part of the authorization expression, returning wrong rows. There is also no documented contract that the fragment assumes `BookingTimeStatusDenormalized` columns and must be embedded as a complete `WHERE` predicate. Always return a parenthesized top-level fragment and document that contract. The `else if (filterConditions)` and final `else` branches at lines 77-79 are unreachable because `buildAuthorizationConditions` always returns a `Prisma.Sql` (lines 125-142), so they should be removed.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:68-80",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Repeated reduce-join reinvents Prisma.join",
+      "description": "The same index-based reduce composition is duplicated at lines 119-122 (`AND`), 170-173 (`OR`), and 203-206 (`OR`). Each site is currently guarded against an empty array, so this works, but `Prisma.join(conditions, \" AND \")` / `\" OR \"` expresses the intent directly and removes three copies of the pattern.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:119-122",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Public findMany API removed",
+      "description": "`findMany` was removed and replaced by `getBaseConditions()`. Grep of `packages/lib` and `apps/web` found no in-repo production caller, only the updated tests, so no internal breakage was identified; any external or enterprise consumer is unverified and would need a migration note.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:68",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Parameterization, column names, and fail-closed authorization verified",
+      "description": "All values are interpolated as bound `Prisma.sql` parameters (also lines 135, 164, 168, 201); there is no string-built SQL with user input. The hardcoded identifiers (`userId`, `teamId`, `isTeamBooking`, `eventTypeId`, `eventParentId`) match the `BookingTimeStatusDenormalized` view at `packages/prisma/schema.prisma:1682`. Invalid options become `null` at lines 62-64 and authorization failures return `NOTHING_CONDITION` (`1=0`) at lines 127-132, so invalid or unauthorized requests fail closed rather than returning unfiltered rows.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:106-111",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Raw-SQL execution paths and caching lost test coverage",
+      "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:480",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Public options type loosens and duplicates the discriminated union",
+      "location": "packages/lib/server/service/insightsBooking.ts:29",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "getBaseConditions returns inconsistently parenthesized fragments with dead branches",
+      "location": "packages/lib/server/service/insightsBooking.ts:68-80",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Repeated reduce-join reinvents Prisma.join",
+      "location": "packages/lib/server/service/insightsBooking.ts:119-122",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Public findMany API removed",
+      "location": "packages/lib/server/service/insightsBooking.ts:68",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Parameterization, column names, and fail-closed authorization verified",
+      "location": "packages/lib/server/service/insightsBooking.ts:106-111",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345",
+    "diff": "ef0d5fb0fd4d6be99f3fc203a367d6f9957c1489...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T15:17:19.774572",
+  "model": "meta/muse-ember-1.1",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 20,
+  "injected": [],
+  "files_read": [
+    "packages/lib/server/service/insightsBooking.ts",
+    "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts",
+    "packages/prisma/schema.prisma",
+    "packages/lib/server/service/insightsRouting.ts",
+    "packages/lib/server/queries/booking/index.ts"
+  ],
+  "searches": [
+    "grep InsightsBookingService|insightsBooking|getBaseConditions|findMany.*BookingTimeStatusDenormalized|NOTHING_CONDITION in .",
+    "grep InsightsBookingService in packages/lib",
+    "grep insightsBooking in packages",
+    "grep getBaseConditions in packages",
+    "grep InsightsBookingService in apps",
+    "grep BookingTimeStatusDenormalized in packages/prisma",
+    "grep Prisma\\.sql.*ANY|=\\s*ANY\\( in packages/lib",
+    "grep \\.findMany\\(|getAuthorizationConditions|getFilterConditions|buildAuthorizationConditions in packages/lib/server",
+    "grep Prisma\\.join in packages/lib/server",
+    "grep InsightsBookingService in apps/web",
+    "grep ANY\\( in packages/lib",
+    "grep \\$queryRaw in packages/lib",
+    "grep Prisma\\.sql in packages/lib",
+    "grep Prisma\\.join in packages/lib/server/queries",
+    "grep ANY in apps/web/lib"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 1,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 17894,
+  "diff_chars_injected": 17894,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "meta/muse-ember-1.1",
+  "answering_models": [
+    "meta/muse-ember-1.1"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 9,
+  "prompt_tokens": 276785,
+  "cached_tokens": 231956,
+  "cache_write_tokens": null,
+  "completion_tokens": 15325,
+  "reasoning_tokens": 12771,
+  "duration_seconds": 58.06552895903587,
+  "cost_usd": 0.008965692,
+  "cost_basis": "alias_pricing"
+}

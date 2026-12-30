@@ -13,34 +13,37 @@ from typer.testing import CliRunner
 from squadron.cli.app import app
 from squadron.cli.commands import install as install_module
 from squadron.cli.commands.install import get_commands_source
-from squadron.skills.targets import DELIVERIES, CommandTarget
+from squadron.pipeline.pause_kind import CheckpointKind
+from squadron.skills.pack_layouts import read_skill_frontmatter
+from squadron.skills.targets import DELIVERIES, CommandTarget, agents_twin_name
 
 runner = CliRunner()
 
 EXPECTED_FILES = {
     "analysis.md",
     "auth.md",
-    "list.md",
+    "benchmark.md",
+    "monitor.md",
+    "onboard.md",
     "pr.md",
     "replay.md",
     "review.md",
     "run.md",
-    "shutdown.md",
-    "spawn.md",
     "stats.md",
     "summary.md",
-    "task.md",
 }
 
 
 def _receipts_dir(target: Path) -> Path:
-    """Receipts location for a test, always under the test's own tmp_path.
+    """Receipts location for a test, beside *target* and named after it.
+
+    Named after it because *target* may be ``tmp_path`` itself, whose parent all tests share.
 
     Never the real ``~/.config/squadron/receipts``: these tests install and uninstall
     for real, and a receipt written to the user's actual directory would make the next
     real ``sq uninstall-commands`` delete files this test invented.
     """
-    return target.parent / "receipts"
+    return target.parent / f"{target.name}-receipts"
 
 
 def _install(runner_: CliRunner, target: Path) -> object:
@@ -93,14 +96,14 @@ def test_install_overwrites_existing(tmp_path: Path) -> None:
     """Install overwrites existing files."""
     sq_dir = tmp_path / "sq"
     sq_dir.mkdir(parents=True)
-    (sq_dir / "spawn.md").write_text("old content")
+    (sq_dir / "review.md").write_text("old content")
 
     result = _install(runner, tmp_path)
     assert result.exit_code == 0  # type: ignore[attr-defined]
 
-    content = (sq_dir / "spawn.md").read_text()
+    content = (sq_dir / "review.md").read_text()
     assert content != "old content"
-    assert "sq spawn" in content
+    assert "sq review" in content
 
 
 def test_uninstall_removes_sq_directory(tmp_path: Path) -> None:
@@ -160,10 +163,6 @@ def test_get_commands_source_returns_valid_dir() -> None:
 
 EXPECTED_COMMANDS = {
     "analysis.md": "/sq:analysis",
-    "spawn.md": "sq spawn",
-    "task.md": "sq task",
-    "list.md": "sq agents list",
-    "shutdown.md": "sq shutdown",
     "review.md": "sq review",
     "auth.md": "sq auth",
     "run.md": "/sq:run",
@@ -171,11 +170,12 @@ EXPECTED_COMMANDS = {
     "pr.md": "sq pr",
     "stats.md": "sq stats",
     "replay.md": "sq replay",
+    "benchmark.md": "sq benchmark",
 }
 
 
 def test_all_command_files_exist_in_source() -> None:
-    """All 11 expected command files exist in commands/sq/."""
+    """Every expected command file exists in commands/sq/."""
     source = get_commands_source()
     sq_dir = source / "sq"
     for filename in EXPECTED_COMMANDS:
@@ -283,7 +283,7 @@ def test_uninstall_removes_every_subdirectory_squadron_installed(tmp_path: Path)
 
 def test_squadron_files_are_refreshed_on_reinstall(tmp_path: Path) -> None:
     _install(runner, tmp_path)
-    stale = tmp_path / "sq" / "spawn.md"
+    stale = tmp_path / "sq" / "review.md"
     stale.write_text("edited by hand")
 
     result = _install(runner, tmp_path)
@@ -504,31 +504,13 @@ def _agents_skill(skill_name: str) -> Path:
     return _agents_roots()[0] / skill_name
 
 
-def _skill_frontmatter(skill_md: Path) -> dict[str, object]:
-    """Parse the YAML frontmatter of a SKILL.md.
-
-    Tolerates a leading HTML comment: the forked analysis skills carry an attribution
-    line above the frontmatter, and a parser requiring the fence on line 1 would report
-    those two skills as having no frontmatter at all.
-    """
-    text = skill_md.read_text()
-    fence_start = text.find("---\n")
-    assert fence_start != -1, f"{skill_md} has no frontmatter"
-    body = text[fence_start + 4 :]
-    fence_end = body.find("\n---")
-    assert fence_end != -1, f"{skill_md} has an unterminated frontmatter block"
-    parsed = yaml.safe_load(body[:fence_end])
-    assert isinstance(parsed, dict), f"{skill_md} frontmatter is not a mapping"
-    return parsed  # type: ignore[return-value]
-
-
 def _claude_twins() -> list[tuple[str, Path]]:
     """Every Claude command file, paired with the agents skill name it requires."""
     source = install_module.get_commands_source()  # type: ignore[attr-defined]
     pairs: list[tuple[str, Path]] = []
     for sub in DELIVERIES[CommandTarget.CLAUDE].bundle_subdirs:
         for md_file in sorted((source / sub).glob("*.md")):
-            pairs.append((f"{sub}-{md_file.stem}", md_file))
+            pairs.append((agents_twin_name(sub, md_file.stem), md_file))
     return pairs
 
 
@@ -552,7 +534,7 @@ def test_every_agents_skill_has_a_claude_twin() -> None:
 
 def test_agents_skill_name_matches_its_directory() -> None:
     for skill_dir in _agents_skill_dirs():
-        frontmatter = _skill_frontmatter(skill_dir / "SKILL.md")
+        frontmatter = read_skill_frontmatter(skill_dir / "SKILL.md")
         name = frontmatter.get("name")
         # Codex requires only non-empty and <=64 chars, but the agentskills.io spec
         # requires the directory and the name to agree (D4).
@@ -565,7 +547,7 @@ def test_agents_skill_name_matches_its_directory() -> None:
 
 def test_agents_skill_has_a_nonempty_description() -> None:
     for skill_dir in _agents_skill_dirs():
-        frontmatter = _skill_frontmatter(skill_dir / "SKILL.md")
+        frontmatter = read_skill_frontmatter(skill_dir / "SKILL.md")
         description = frontmatter.get("description")
         # Codex selects skills on the description, so an empty one is unreachable.
         assert isinstance(description, str) and description.strip(), (
@@ -604,7 +586,7 @@ def test_no_agents_skill_uses_claude_argument_substitution() -> None:
 
 #: Skills whose commands can run for minutes. Under Codex a still-running command returns a
 #: session the model polls, and every poll is a billed turn (#126).
-_LONG_COMMAND_SKILLS = ("sq-review", "sq-run", "sq-task", "sq-pr")
+_LONG_COMMAND_SKILLS = ("sq-review", "sq-run", "sq-pr")
 _WAITING_HEADING = "## Waiting on the command"
 
 
@@ -636,8 +618,6 @@ def test_network_skills_carry_the_sandbox_hint() -> None:
         text = (_agents_skill(skill_name) / "SKILL.md").read_text()
         assert _SANDBOX_HINT_HEADING in text, f"{skill_name} has no sandbox hint (#127)"
         assert _SANDBOX_README_SECTION in text, f"{skill_name} hint does not name the README section"
-    # D12 names exactly three skills; sq-task is out of scope.
-    assert _SANDBOX_HINT_HEADING not in (_agents_skill("sq-task") / "SKILL.md").read_text()
 
 
 def test_readme_has_the_section_the_sandbox_hint_names() -> None:
@@ -864,9 +844,8 @@ def test_target_disagreeing_with_the_receipt_exits_one_and_removes_nothing(
     )
     assert result.exit_code == 1  # type: ignore[attr-defined]
 
-    # Rich wraps long paths across lines, so match on the distinguishing final
-    # component rather than the whole path.
-    output = result.output  # type: ignore[attr-defined]
+    # Rich wraps long paths across lines, also inside the final component.
+    output = result.output.replace("\n", "")  # type: ignore[attr-defined]
     assert elsewhere.name in output
     assert installed_at.name in output
 
@@ -1173,3 +1152,73 @@ def test_reinstalling_to_the_same_destination_still_removes_stale_files(
     assert result.exit_code == 0  # type: ignore[attr-defined]
     assert not (target / "sq" / "retired.md").exists()
     assert "Removed 1 stale command(s)" in result.output  # type: ignore[attr-defined]
+
+
+# ---------------------------------------------------------------------------
+# Monitor skill: no session summary when the run stopped short
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("relative", ["sq/monitor.md", "agents/sq-monitor/SKILL.md"])
+def test_monitor_skips_summary_for_paused_or_failed_runs(relative: str) -> None:
+    """A paused or failed run is not finished; summarizing it spends tokens for nothing."""
+    content = (get_commands_source() / relative).read_text()
+    step3 = content.split("## Step 3", 1)[1].split("## Step 4", 1)[0]
+    assert "Step 6" not in step3, f"{relative}: Step 3 routes a stopped run to the summary step"
+
+
+@pytest.mark.parametrize("relative", ["sq/monitor.md", "agents/sq-monitor/SKILL.md"])
+def test_monitor_waits_in_chunks_under_the_prompt_cache_ttl(relative: str) -> None:
+    """One blocking wait outlives the 1-hour prompt cache; chunked waits keep it warm (#412)."""
+    content = (get_commands_source() / relative).read_text()
+    step2 = content.split("## Step 2", 1)[1].split("## Step 3", 1)[0]
+    assert "sq runs wait <run-id> --json --timeout 3000" in step2, relative
+    assert "Exit 4" in step2, f"{relative}: Step 2 does not say what a timed-out wait means"
+    assert "re-run the wait" not in step2, f"{relative}: Step 2 still forbids waiting again"
+
+
+@pytest.mark.parametrize("relative", ["sq/monitor.md", "agents/sq-monitor/SKILL.md"])
+def test_monitor_accepts_a_not_converging_pause_unless_a_split_is_advised(relative: str) -> None:
+    """The generic review branch runs one more paid round, so this branch must come first."""
+    content = (get_commands_source() / relative).read_text()
+    step3 = content.split("## Step 3", 1)[1].split("## Step 4", 1)[0]
+    before, _, rest = step3.partition(f"`kind` is `{CheckpointKind.NOT_CONVERGING}`")
+    assert rest, f"{relative}: Step 3 has no not_converging branch"
+    assert "`review_file` is set" not in before, f"{relative}: the branch comes too late"
+
+    branch = rest.split("\n", 1)[0]
+    assert "Never resume this pause without `--decision accept`" in branch, relative
+    held, _, accepted = branch.partition("Otherwise")
+    assert "split_advised" in held and "Step 7" in held, relative
+    assert "sq run --resume" not in held, f"{relative}: a split-advised pause is resumed"
+    assert "`sq run --resume <run-id> --decision accept`" in accepted, relative
+    assert "`sq run --resume <run-id>`" not in branch, f"{relative}: the branch offers a paid round"
+
+
+@pytest.mark.parametrize("relative", ["sq/monitor.md", "agents/sq-monitor/SKILL.md"])
+def test_monitor_leaves_a_pause_to_the_pause_command(relative: str) -> None:
+    """Both would answer it (#451). The run is still watched; other pauses are the monitor's."""
+    content = (get_commands_source() / relative).read_text()
+    step3 = content.split("## Step 3", 1)[1].split("## Step 4", 1)[0]
+    paused = step3.split("- **3, paused:**", 1)[1].split("- **1, failed:**", 1)[0]
+    intro, handled, *own = paused.split("\n  - ")
+    assert "first item that fits" in intro, relative
+    assert handled.startswith("`has_pause_command` is true, whatever the `kind`"), relative
+    assert "Do not answer it and do not resume" in handled and "--after" in handled, relative
+    assert "Step 7" not in handled, f"{relative}: the monitor stops watching"
+    # A wait also times out while the resumed run works on.
+    assert "`status` is `running`: the pause was cleared" in handled, relative
+    assert not any("has_pause_command" in item for item in own), relative
+    (question,) = [i for i in own if i.startswith(f"`kind` is `{CheckpointKind.AGENT_QUESTION}`")]
+    assert '`sq run --resume <run-id> --instructions "<answer>"`' in question, relative
+
+
+@pytest.mark.parametrize("relative", ["sq/monitor.md", "agents/sq-monitor/SKILL.md"])
+def test_monitor_records_finding_outcomes(relative: str) -> None:
+    """Slice 955 D5: the findings no reviser answered get their outcome from the monitor."""
+    content = (get_commands_source() / relative).read_text()
+    step4 = content.split("## Step 4", 1)[1].split("## Step 5", 1)[0]
+    step5 = content.split("## Step 5", 1)[1].split("## Step 6", 1)[0]
+    assert "sq review outcome show" in step4, relative
+    assert "sq review outcome set" in step5, relative
+    assert "reviser" in step5, f"{relative}: Step 5 does not say a reviser's answer is kept"

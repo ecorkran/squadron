@@ -1,0 +1,30 @@
+{
+ "case": "cal.com-ca22345",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "With org or team scope and no filters, `getBaseConditions()` returns a bare `(A) OR (B)`, so a caller writing `WHERE <own predicate> AND ${base}` lets the non-team-booking branch bypass that predicate and can leak or over-count bookings; no current caller does this, but it is a latent scope hole. Parenthesize the returned fragments, including the lone `eventTypeId` OR filter, and update the expected strings in the tests."
+  ],
+  "1": [
+   "MENTION",
+   "True that raw column names lose compile-time checking, but this comes with the intended move to raw SQL, and the reviewer reports that the names currently match the view."
+  ],
+  "2": [
+   "MENTION",
+   "The looser public type does allow team scope without `teamId`, but zod validation then fails closed to `1=0`, and there are no in-repo callers to trigger it."
+  ],
+  "3": [
+   "MENTION",
+   "This is an API design and consistency point; the removed `findMany` had no in-repo callers and returning SQL fragments is evidently what the change intends."
+  ]
+ },
+ "cost_usd": 0.07713110000000001,
+ "raw_output": "F1: FIX \u2014 With org or team scope and no filters, `getBaseConditions()` returns a bare `(A) OR (B)`, so a caller writing `WHERE <own predicate> AND ${base}` lets the non-team-booking branch bypass that predicate and can leak or over-count bookings; no current caller does this, but it is a latent scope hole. Parenthesize the returned fragments, including the lone `eventTypeId` OR filter, and update the expected strings in the tests.\nF2: MENTION \u2014 True that raw column names lose compile-time checking, but this comes with the intended move to raw SQL, and the reviewer reports that the names currently match the view.\nF3: MENTION \u2014 The looser public type does allow team scope without `teamId`, but zod validation then fails closed to `1=0`, and there are no in-repo callers to trigger it.\nF4: MENTION \u2014 This is an API design and consistency point; the removed `findMany` had no in-repo callers and returning SQL fragments is evidently what the change intends."
+}

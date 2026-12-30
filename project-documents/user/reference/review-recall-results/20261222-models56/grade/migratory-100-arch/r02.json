@@ -1,0 +1,124 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Agent state and \"forces, not decisions\" cannot express the promised archetypes",
+   "description": "Agent state is given only as positions, velocities and profile indices (L39). All behavioral variation must come from shared profiles (L29), and the engine keeps nothing between ticks (L70). Several listed archetypes need mutable or individual data that fits none of these:\n\n- **Territorial (L76, L113):** a home-range center belongs to an individual. If it lives in the profile, every territorial agent needs its own profile.\n- **Herding (L74, L109):** leadership by experienced individuals needs a per-agent attribute, and the corridors need a source.\n- **Pack hunting (L75, L111):** target selection is a discrete choice that must persist. Recomputing the argmax each tick makes agents flip between equidistant prey. This is also the kind of decision logic L41 rules out.\n\nThe document does not say where this state lives, who allocates or initializes it, or whether the engine may write it. `AgentState` in `src/migratory/engine/state.py` has no slot for it, and the server's `EntityManager` concatenates a fixed set of arrays. Slices 102, 103 and 104 all hit this gap.\n\n**Fix:** define a per-agent attribute and memory extension to the state contract, including ownership and initialization. Then restate L29 and L41 to match.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:39-43"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "The per-agent neighbor query contradicts the vectorization goal and is not fixed by swapping strategies",
+   "description": "The document requires array-level computation with no object-by-object iteration (L33), and no per-agent Python branching or callbacks in the hot loop (L99). It then describes the step as \"for each active agent, queries nearby neighbors\" (L65) and never defines the query's result format. L45 and L87 claim any strategy, including GPU, can be swapped in without touching the engine or force code.\n\nThe interface built from this is `query_radius(position, radius)`, called once per agent. It produces `list[NDArray]`, which every force then loops over in Python (`src/migratory/engine/tick.py:47-52`, `src/migratory/engine/flocking.py:30`).\n\n- **Cost:** at 10K agents, that is 10K Python-level queries plus 30K force iterations per tick. At roughly 5\u201320 \u00b5s each, this takes about 200\u2013800 ms against the 50 ms budget at 20 Hz.\n- **Slice 105 does not fix it:** a spatial hash behind the same interface leaves the Python loops in place.\n- **GPU:** ragged Python lists cannot be dispatched to a GPU.\n\n**Fix:** specify a bulk query over all active agents that returns flat pair arrays or CSR offsets and indices. Have forces consume that format, and settle it before more forces are written against the list form.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:45"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Tens of thousands of agents at full fidelity has no supporting evidence or budget",
+   "description": "L58 and L121 say the prototypes validated \"the agent counts we're targeting\". The cited evidence is 2000+ agents in a Three.js renderer (L56), which is 5\u201325 times below the target and measures rendering, not Python simulation.\n\nThe document gives no tick rate, neighbor count or time budget. `300-arch` assumes about 100 neighbors per entity at 20 ticks per second. At 50K agents that is 5M neighbor pairs per 50 ms tick, before force evaluation. Single-process NumPy is unlikely to meet that without compiled kernels, and `pyproject.toml` lists only NumPy and PyYAML.\n\n**Fix:** state the budget (agents, neighbors, Hz, ms), add a benchmark, and name the fallback, such as Numba, SciPy `cKDTree` or a neighbor cap.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:33"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Agent lifecycle and state ownership are contradictory",
+   "description": "L70 says the engine is stateless and all state lives in arrays passed to it. L81 says its interface includes \"query agent state, register/remove agents\", which implies it owns a population. `300-arch` assigns entity IDs, allocation and removal to the server and says the engine does not manage the lifecycle.\n\nThe ambiguity has already produced split ownership. `AgentState` has `add_agent` and `remove_agent`, while `EntityManager` wraps them with ID maps and also concatenates the arrays directly.\n\n**Fix:** remove register, remove and query from the engine interface. State that the caller owns the arrays and that row indices are not stable across removals.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:81"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The tick contract is incomplete and wrong about mutation",
+   "description": "The inputs listed at L64 omit the timestep, profile table, spatial query and force set. L68 and L70 describe a function that returns an updated state array. The implemented `tick()` mutates its input and returns `None`.\n\nThis matters beyond wording. `300-arch` treats a tick as a transaction: read, compute, commit. With in-place mutation, an exception partway through integration leaves the canonical state partly updated, with nothing to roll back to.\n\n**Fix:** choose in-place, double-buffered or returned-copy semantics. Document the full signature and what the caller may assume after a failure.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:62-70"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Subset evaluation does not by itself support variable-rate ticking",
+   "description": "L49 calls the active subset the foundation for running agents at 1/4 or 1/16 rate, but it leaves the time semantics undefined:\n\n- **Elapsed time:** an agent evaluated every fourth tick with the normal timestep moves at a quarter of its speed. The interface needs a per-agent timestep, or one call per rate group.\n- **Stability:** a timestep 16 times larger also changes integration stability, which L93 discusses only for a fixed step.\n- **Stale neighbors:** inactive agents stay frozen between evaluations while neighbors react to them. `300-arch` expects interpolated positions, but neither document says whether neighbor queries see them.\n\n**Fix:** define how elapsed time is passed and which positions neighbors observe, or stop claiming that the interface already supports variable rates.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:49"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The environment interface is named but never defined",
+   "description": "L47 and L64 make environmental context a tick input. No section defines its shape, no anticipated slice builds it, and neither `tick()` nor `BulkForce` has a parameter for it. Adding it later changes the signature of every force. Per-agent lookups through a query object would also break the no-callback rule at L99.\n\n**Fix:** define a bulk sampling contract, such as positions in and field values out. State which initiative owns it and how forces receive it.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:47"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Swarm behavior needs an environment write path the design forbids",
+   "description": "Stigmergy means agents reinforce paths as they move. The environment is read-only to the engine (L47), and the tick returns only agent state (L68), so there is no channel for deposits. The claim that \"the same force-accumulation loop handles all archetypes\" (L79) is therefore untrue for swarms.\n\nSwarm intelligence is also one of the five archetypes in the goals (L27) and the initial parameter set (L89), yet no anticipated slice covers it. The slice plan defers it until the environment layer exists.\n\n**Fix:** mark swarm as deferred here. Also state whether the server derives deposits from agent positions or the engine emits them.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:77"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Profile-to-profile interactions have no representation",
+   "description": "L91 notes that heterogeneous neighborhoods add a combinatorial dimension, then stops. A profile is defined as a set of named weights, ranges and thresholds (L43), which cannot say how an elk reacts to a wolf as opposed to another elk.\n\nThe choice of representation decides whether L29 holds. With a pairwise matrix, adding a species means filling in entries against every existing species. With tags or trophic roles, it stays one new profile. The current flocking forces ignore neighbor profiles entirely, so an elk would cohere and align with a nearby wolf.\n\n**Fix:** choose the representation here, before slice 103, and define the default interaction between unrelated profiles.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:91"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Determinism is promised more broadly than the design can deliver",
+   "description": "L31 extends determinism to replay and cross-region agreement without defining its scope. Several parts of the design work against bit-identical results:\n\n- **Summation order:** floating-point sums depend on neighbor order. A spatial hash returns neighbors in a different order from brute force, so results diverge unless order is canonical. Slice 105 requires identical output after that swap.\n- **GPU offload (L99):** results will generally not match the CPU bit for bit.\n- **Precision (L95):** float32 snapshots of float64 state cannot resume a run exactly.\n\n**Fix:** define the guarantee, for example bit-identical for the same build, backend and neighbor order, and tolerance-based otherwise. Require sorted neighbor output and full-precision replay checkpoints.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:31"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "No handling for singular forces or non-finite state",
+   "description": "The document has no failure behavior for the tick. L93 mentions instability at high force but sets no force limit and no policy for invalid values.\n\nThe gap is real in the current code. `SeparationForce` divides by squared distance with no guard (`src/migratory/engine/flocking.py:88-89`), so two agents at the same position produce NaN. The speed clamp does not catch it, because a comparison with NaN is false. The NaN then enters the positions and spreads to neighbors through mean velocity. `AgentState.create` places every agent at the origin, so coincident agents are easy to produce.\n\n**Fix:** specify a softening distance or a deterministic rule for coincident agents, a maximum force, and an explicit error on non-finite output.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:93"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Spatial dimension and world-edge behavior are never decided",
+   "description": "The document never says whether the simulation is 2D or 3D, although it covers starlings, jellyfish and terrain elevation. The code uses `DIMS = 2`, and slice 100 calls 3D a single-point change. The flocking forces already hard-code `(n, 2)`, so it is not.\n\nEdge behavior is also missing. `300-arch` says world bounds affect the engine's spatial indexing, but nothing here says whether agents reflect, wrap, are steered back or leave. Wrapping would change distance calculations in every query and force.\n\n**Fix:** record both decisions and who enforces the bounds.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:39"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Aggregates do not fit through the neighbor query interface",
+   "description": "L97 says the server would present aggregates \"through the same neighbor query interface\". That interface returns row indices into the agent arrays. An aggregate has a count, dispersion and radius, and no row in those arrays.\n\n- Forces would treat one as a single agent, so a flock of 5,000 would weigh the same as one bird in cohesion and alignment.\n- A radius query on its center would miss an aggregate whose edge is in range.\n\n**Fix:** treat aggregates as a separate source with its own arrays and force terms, or drop the claim that the existing interface covers them.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:97"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Aggregation and million-agent GPU scope is too early for this document",
+   "description": "The initiative plan gives aggregation and GPU force accumulation to initiative 620, says it is \"deliberately deferred\", and adds that it \"need not be designed proactively\". The slice plan lists aggregation support as future work that depends on a server feature that does not exist. This document still lists it as an anticipated slice (L115) and spends two of its longest considerations on it, while core contracts remain undefined.\n\n**Cut:** remove the aggregation slice at L115 and reduce L97 and L99 to one constraint: bulk array inputs and outputs, with the full population visible to queries. Keep subset evaluation, which the plan assigns to this initiative.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:97-115"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "Integration options are framed around the wrong problem",
+   "description": "L93 weighs Euler against Verlet in terms of energy drift. This system is not energy-conserving: alignment and drag depend on velocity, and speed is clamped. Basic Verlet assumes forces that depend only on position, so it fits poorly here.\n\nThe real risk is stiffness, meaning steep separation forces combined with a large timestep. The document gives no bound relating timestep, maximum force and separation radius. Slice 100 has already chosen semi-implicit Euler.\n\n**Fix:** record that choice, drop Verlet, and state the timestep and force limit that keep separation stable.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:93"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "World server reference is broken and inconsistent",
+   "description": "L122 links to `200-arch.world-server-foundation.md`, which does not exist. The file is `300-arch.worldserver-foundation.md`, and L21 correctly says 300-arch. The slice plan has the same dead link.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:122"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "Current state and slice list are out of date",
+   "description": "L53 says \"No engine exists\", but slices 100 and 101 are complete and the server already calls `tick()`. Decisions still shown as open have been made in slice 100, including array layout, float64 precision and the integrator. The spatial query interface is listed as a slice after flocking (L107), although it was delivered in slice 100.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:53"
+  }
+ ]
+}

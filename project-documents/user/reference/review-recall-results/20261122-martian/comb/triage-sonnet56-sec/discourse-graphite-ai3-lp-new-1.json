@@ -1,0 +1,30 @@
+{
+ "case": "discourse-graphite-ai3",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "MENTION",
+   "A blocked signup is counted once, not twice: the second increment happens inside `user.save`'s transaction and is rolled back when validation fails (assuming standard ActiveRecord transaction behaviour). Only a successful signup matching a `do_nothing` entry is counted twice, which skews a statistic and nothing else."
+  ],
+  "1": [
+   "FIX",
+   "`should_block?` does an exact-match lookup and signup never normalizes the address, so anyone blocked as `bad@spamclub.com` can register with `Bad@spamclub.com` or `bad@SpamClub.com` and bypass the blocklist. Normalize case both when storing and when looking up."
+  ],
+  "2": [
+   "MENTION",
+   "A taken or disallowed address does show the generic \"invalid email\" text inline until reload, but the server's real reason is flashed and resubmitting that address would normally fail anyway. The shared array is harmless with a singleton controller, and duplicates are unlikely because a rejected email disables submit."
+  ],
+  "3": [
+   "DROP",
+   "`be_within_one_second_of` is a custom matcher defined in `spec/support/time_matcher.rb` and already used by other specs."
+  ]
+ },
+ "cost_usd": 0.0636137,
+ "raw_output": "F1: MENTION \u2014 A blocked signup is counted once, not twice: the second increment happens inside `user.save`'s transaction and is rolled back when validation fails (assuming standard ActiveRecord transaction behaviour). Only a successful signup matching a `do_nothing` entry is counted twice, which skews a statistic and nothing else.\nF2: FIX \u2014 `should_block?` does an exact-match lookup and signup never normalizes the address, so anyone blocked as `bad@spamclub.com` can register with `Bad@spamclub.com` or `bad@SpamClub.com` and bypass the blocklist. Normalize case both when storing and when looking up.\nF3: MENTION \u2014 A taken or disallowed address does show the generic \"invalid email\" text inline until reload, but the server's real reason is flashed and resubmitting that address would normally fail anyway. The shared array is harmless with a singleton controller, and duplicates are unlikely because a rejected email disables submit.\nF4: DROP \u2014 `be_within_one_second_of` is a custom matcher defined in `spec/support/time_matcher.rb` and already used by other specs."
+}

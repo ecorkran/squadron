@@ -1,0 +1,35 @@
+{
+ "case": "microsoft-typescript-go-831",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`tryParseImportClause` returns nil for `@import` or `@import \"./a\"`, and `reparser.go:120` calls `Clone` on it without a check, which dereferences nil. Any `.js`/`.jsx` file with such a comment before a statement crashes the parser, including while the tag is still being typed in an editor."
+  ],
+  "1": [
+   "FIX",
+   "Valid `@import Foo, { I }` in a JS file now reports a false TS1363, because the reparsed clause is forced type-only and hits `checkGrammarImportClause`; the earlier baseline shows the reference compiler reports nothing. Only the combined default-plus-named form triggers it."
+  ],
+  "2": [
+   "FIX",
+   "An `@import` on a statement inside a function, block or class body lands in that inner list, so `collectModuleReferences` never adds its specifier to `file.Imports`, and checking it reports a top-level-only import error on the comment. Nested tags are uncommon; the trailing end-of-file part is not a regression, since no JSDoc was attached to that token for the old scan to find either."
+  ],
+  "3": [
+   "SKIP",
+   "The `AsImportDeclaration()` assertion on an `ExportDeclaration` parent would panic, but that condition already did so before this change, and adding `KindJSImportDeclaration` does not make it worse."
+  ],
+  "4": [
+   "SKIP",
+   "This only asks for more tests and has no behavior effect; the underlying defects are covered by F1 and F3."
+  ]
+ },
+ "cost_usd": 0.37352430000000003,
+ "raw_output": "F1: BLOCK \u2014 `tryParseImportClause` returns nil for `@import` or `@import \"./a\"`, and `reparser.go:120` calls `Clone` on it without a check, which dereferences nil. Any `.js`/`.jsx` file with such a comment before a statement crashes the parser, including while the tag is still being typed in an editor.\nF2: FIX \u2014 Valid `@import Foo, { I }` in a JS file now reports a false TS1363, because the reparsed clause is forced type-only and hits `checkGrammarImportClause`; the earlier baseline shows the reference compiler reports nothing. Only the combined default-plus-named form triggers it.\nF3: FIX \u2014 An `@import` on a statement inside a function, block or class body lands in that inner list, so `collectModuleReferences` never adds its specifier to `file.Imports`, and checking it reports a top-level-only import error on the comment. Nested tags are uncommon; the trailing end-of-file part is not a regression, since no JSDoc was attached to that token for the old scan to find either.\nF4: SKIP \u2014 The `AsImportDeclaration()` assertion on an `ExportDeclaration` parent would panic, but that condition already did so before this change, and adding `KindJSImportDeclaration` does not make it worse.\nF5: SKIP \u2014 This only asks for more tests and has no behavior effect; the underlying defects are covered by F1 and F3."
+}

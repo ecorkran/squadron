@@ -1,0 +1,188 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Monitor context `schedule_type` substitution is computed and then discarded",
+      "description": "`get_monitor_environment_context` copies `monitor.config`, replaces `schedule_type` with its display name (lines 160-162), and then returns `monitor_environment.monitor.config` on line 168 instead of the local `config`. The substitution never reaches the occurrence payload. The sibling `serializers.py:240-251` runs the same prologue and returns `config`, so the issue-platform event and the API report this field differently. `tests/sentry/monitors/logic/test_mark_failed.py:119` pins the raw integer (`\"schedule_type\": 2`), so the test locks in the dead branch.\n\nThis code is carried over unchanged from `mark_failed.py`, so the refactor does not introduce the bug. Moving it into a new module is a reasonable point to fix it. Either return `config` and update the test to expect `\"interval\"`, or delete the dead lines if the raw value is intended. Either choice changes the emitted payload, so confirm which one you want.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"`get_monitor_environment_context` returns the original config instead of the modified copy\" (src/sentry/monitors/logic/incident_occurrence.py:160-168)\n\nAt line 160 the function copies the config (`config = monitor_environment.monitor.config.copy()`) and at line 162 it overwrites `config[\"schedule_type\"]` with the display value. The returned dict at line 168 then uses `monitor_environment.monitor.config`, not `config`, so the schedule-type rewrite is discarded and the function always returns the raw config. Either return `config` or drop the dead copy and rewrite. This code was moved from `mark_failed.py` unchanged, but it is a new file in this diff, so the defect is in the changed lines.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:160-168",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unused module-level loggers",
+      "description": "`incidents.py:11` and `incident_occurrence.py:25` both define `logger = logging.getLogger(__name__)` and never call it. `mark_failed.py:11` also still has a logger with no remaining calls. Drop the unused ones, or add logging on the failure paths if that was the intent.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Typo in moved docstring",
+      "description": "\"Builds a humam readible string\" should read \"human readable\". The docstring was copied verbatim from `mark_failed.py`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:132",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "New module entry points have no direct unit tests",
+      "description": "No test imports `try_incident_threshold`, `create_incident_occurrence`, `get_failure_reason`, or `get_monitor_environment_context` directly. Coverage comes through `tests/sentry/monitors/logic/test_mark_failed.py`, which covers the default, muted, env-muted, threshold, timeout, and disabled cases. That is adequate for a pure move. `get_failure_reason` has a docstring with four example outputs that would make a small parametrized unit test. This is not blocking.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py#try_incident_threshold",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Refactor integrity verified",
+      "description": "I checked the following on disk:\n- The moved symbols are gone from `mark_failed.py`.\n- Nothing in `src/` or `tests/` imports `mark_failed_threshold`, `create_issue_platform_occurrence`, or `SimpleCheckIn` from `mark_failed`. The remaining `create_issue_platform_occurrence` hits are the unrelated uptime function in `src/sentry/uptime/issue_platform.py`.\n- Every import in `mark_failed.py`, `incidents.py`, `incident_occurrence.py`, and the `types.py` addition is used.\n- `incidents.py` always binds `incident` before use on every branch.\n- The `produce_occurrence_to_kafka` patch target in the tests still resolves, because the producer import is lazy inside the function.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/mark_failed.py:1-79",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Removed symbols from `mark_failed.py` may still be imported elsewhere",
+      "description": "The diff removes `SimpleCheckIn`, `mark_failed_threshold`, `create_issue_platform_occurrence`, `get_failure_reason`, and `get_monitor_environment_context` from `mark_failed.py`, and `mark_failed` now calls `try_incident_threshold`. Any remaining import of the old names from `sentry.monitors.logic.mark_failed` would fail at import time. I could not verify this because no search was available in this session, so the check needs to be run against the repository.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/mark_failed.py",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Monitor context `schedule_type` substitution is computed and then discarded",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:160-168",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unused module-level loggers",
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Typo in moved docstring",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:132",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "New module entry points have no direct unit tests",
+      "location": "src/sentry/monitors/logic/incidents.py#try_incident_threshold",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Refactor integrity verified",
+      "location": "src/sentry/monitors/logic/mark_failed.py:1-79",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Removed symbols from `mark_failed.py` may still be imported elsewhere",
+      "location": "src/sentry/monitors/logic/mark_failed.py",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "b695d416e601becddb96a381968cc3b5c8f1bd40...HEAD"
+  },
+  "timestamp": "2026-12-15T09:17:13.238049",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 12,
+  "injected": [],
+  "files_read": [
+    "src/sentry/monitors/logic/mark_failed.py",
+    "src/sentry/monitors/types.py",
+    "src/sentry/monitors/logic/incidents.py",
+    "src/sentry/monitors/logic/incident_occurrence.py",
+    "tests/sentry/monitors/logic/test_mark_failed.py",
+    "src/sentry/monitors/serializers.py"
+  ],
+  "searches": [
+    "grep mark_failed_threshold|create_issue_platform_occurrence|get_failure_reason|get_monitor_environment_context|HUMAN_FAILURE_STATUS_MAP|SINGULAR_HUMAN_FAILURE_MAP|SimpleCheckIn|logic\\.mark_failed|logic\\.incidents|logic\\.incident_occurrence|try_incident_threshold|create_incident_occurrence in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528",
+    "grep monitors\\.logic|monitors/logic|sentry\\.monitors\\.types in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528",
+    "grep mock\\.patch\\(.*monitors|patch\\(.*sentry\\.monitors|produce_occurrence_to_kafka|Failure reason|check-ins detected|monitor_environment_failed|IssueOccurrence in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/tests/sentry/monitors",
+    "grep schedule_type in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/src/sentry/monitors",
+    "grep \"config\": config in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/src/sentry/monitors/serializers.py"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 15,
+  "prompt_tokens": 231241,
+  "cached_tokens": 179100,
+  "cache_write_tokens": 52125,
+  "completion_tokens": 21253,
+  "reasoning_tokens": null,
+  "duration_seconds": 92.15419795829803,
+  "cost_usd": 0.0248689,
+  "cost_basis": null
+}

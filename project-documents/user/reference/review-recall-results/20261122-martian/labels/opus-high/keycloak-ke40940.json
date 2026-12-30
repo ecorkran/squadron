@@ -1,0 +1,4 @@
+{
+ "reply": "```json\n{\"findings\": {\"1\": {\"effect\": \"maintainability\", \"trigger\": \"rare\", \"certainty\": \"certain\", \"introduced\": \"yes\"}, \"2\": {\"effect\": \"crash\", \"trigger\": \"rare\", \"certainty\": \"likely\", \"introduced\": \"no\"}}}\n```",
+ "cost_usd": 0.0416478
+}

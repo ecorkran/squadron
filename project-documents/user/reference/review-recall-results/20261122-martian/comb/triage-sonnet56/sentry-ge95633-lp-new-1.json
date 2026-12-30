@@ -1,0 +1,40 @@
+{
+ "case": "sentry-ge95633",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "On any rebalance the strategy's `close()` shuts down the factory-owned pool, and the next `create_with_partitions` reuses it. `put()` then raises `queue.ShutDown`, the broad except in `submit` marks the offset complete, and every later message is committed without being processed."
+  ],
+  "1": [
+   "FIX",
+   "On shutdown or rebalance, `worker.shutdown = True` makes each worker exit after its current item instead of draining, so queued results are skipped. Their offsets stay `outstanding` in the factory-scoped tracker, which breaks the graceful-drain contract and can stall commits if the partition returns to this process."
+  ],
+  "2": [
+   "DROP",
+   "A gap stalls commits for only one tick: after `mark_committed`, `start = max(last_committed + 1, min_offset)` jumps to the first remaining offset past the gap. With 100, 102 and 103 it commits 100 and then 103, so there is no permanent stall or unbounded growth."
+  ],
+  "3": [
+   "MENTION",
+   "The path does complete the offset and emits no metric, but it logs the exception, and skipping bad messages matches how decode and processor errors are handled. The serious trigger, a dead pool, is F1; otherwise it takes a `grouping_fn` or similar bug."
+  ],
+  "4": [
+   "MENTION",
+   "Commits do run on a background thread, but no concrete race is shown. Only this thread commits through the strategy while it is running, and `close()` joins it (with a timeout) before shutting down the pool."
+  ],
+  "5": [
+   "FIX",
+   "Both offsets complete even though the first call raises, so the commit loop will commit 102, while the test asserts nothing is committed. It passes only if the assertion runs before the first one-second tick, so it flakes on a slow run and checks the opposite of its docstring."
+  ]
+ },
+ "cost_usd": 0.19363760000000002,
+ "raw_output": "F1: FIX \u2014 On any rebalance the strategy's `close()` shuts down the factory-owned pool, and the next `create_with_partitions` reuses it. `put()` then raises `queue.ShutDown`, the broad except in `submit` marks the offset complete, and every later message is committed without being processed.\nF2: FIX \u2014 On shutdown or rebalance, `worker.shutdown = True` makes each worker exit after its current item instead of draining, so queued results are skipped. Their offsets stay `outstanding` in the factory-scoped tracker, which breaks the graceful-drain contract and can stall commits if the partition returns to this process.\nF3: DROP \u2014 A gap stalls commits for only one tick: after `mark_committed`, `start = max(last_committed + 1, min_offset)` jumps to the first remaining offset past the gap. With 100, 102 and 103 it commits 100 and then 103, so there is no permanent stall or unbounded growth.\nF4: MENTION \u2014 The path does complete the offset and emits no metric, but it logs the exception, and skipping bad messages matches how decode and processor errors are handled. The serious trigger, a dead pool, is F1; otherwise it takes a `grouping_fn` or similar bug.\nF5: MENTION \u2014 Commits do run on a background thread, but no concrete race is shown. Only this thread commits through the strategy while it is running, and `close()` joins it (with a timeout) before shutting down the pool.\nF6: FIX \u2014 Both offsets complete even though the first call raises, so the commit loop will commit 102, while the test asserts nothing is committed. It passes only if the assertion runs before the first one-second tick, so it flakes on a slow run and checks the opposite of its docstring."
+}

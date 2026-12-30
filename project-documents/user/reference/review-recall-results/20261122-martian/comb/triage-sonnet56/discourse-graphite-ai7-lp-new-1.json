@@ -1,0 +1,15 @@
+{
+ "case": "discourse-graphite-ai7",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed in the code and diff: five rules changed their light-theme `$primary` lightness, so every default light-theme user sees altered colors. The mobile `.custom-message-length` hint goes 70%\u219230% (desktop stays 70%), the desktop `.topic-meta-data h5 a` link goes 30%\u219270% (much fainter), both `.group-member-info .name` rules go 30%\u219250% (same as `.title`) and the mobile `h3` goes 20%\u219250%; restore 70/30, 30/70, 30/70, 30/70 and 20/80 (light/dark) respectively."
+  ]
+ },
+ "cost_usd": 0.1173478,
+ "raw_output": "F1: FIX \u2014 Confirmed in the code and diff: five rules changed their light-theme `$primary` lightness, so every default light-theme user sees altered colors. The mobile `.custom-message-length` hint goes 70%\u219230% (desktop stays 70%), the desktop `.topic-meta-data h5 a` link goes 30%\u219270% (much fainter), both `.group-member-info .name` rules go 30%\u219250% (same as `.title`) and the mobile `h3` goes 20%\u219250%; restore 70/30, 30/70, 30/70, 30/70 and 20/80 (light/dark) respectively."
+}

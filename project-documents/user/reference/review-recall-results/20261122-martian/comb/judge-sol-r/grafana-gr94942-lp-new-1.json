@@ -1,0 +1,33 @@
+{
+ "case": "grafana-gr94942",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "`enableSqlExpressions` returns `false` regardless of the flag, so the reader rejects every SQL query."
+  ],
+  "F2": [
+   "KEEP",
+   "The database stubs make every nonempty SQL query fail command creation, including through the legacy path, and make execution fail if called directly."
+  ],
+  "F3": [
+   "DROP",
+   "`sql_command.go` already imports `github.com/grafana/grafana/pkg/expr/sql` without a naming conflict."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  3,
+  4
+ ],
+ "cost_usd": 0.0173952
+}

@@ -1,0 +1,40 @@
+{
+ "case": "sentry-ge95633",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "On a rebalance, `close()` or `join()` shuts down the factory-owned pool, and the next strategy reuses it. `put()` then raises `queue.ShutDown`, and the `except` path marks the offset complete and commits it, so results are silently lost in `thread-queue-parallel` mode (opt-in via `--mode`; arroyo's close-then-recreate lifecycle is from library knowledge, as its source wasn't available here)."
+  ],
+  "1": [
+   "FIX",
+   "On shutdown or strategy close in `thread-queue-parallel` mode, each worker exits after its current item and leaves queued items unprocessed, despite the intended drain. Their offsets aren't committed, so this mostly means delayed redelivery, but stale outstanding offsets in a reused tracker can block later commits."
+  ],
+  "2": [
+   "FIX",
+   "A gap in delivered offsets (compaction or transaction markers, or possibly stale state after a reassignment) stops commits for that partition and lets `all_offsets` grow. The tests show blocking at gaps is deliberate, but Kafka never fills such a gap; it's uncommon for this topic and only affects the opt-in mode."
+  ],
+  "3": [
+   "SKIP",
+   "Committing after a logged failure matches how the other modes swallow decode and processing errors, and `logger.exception` still surfaces it. The harmful dead-pool case is covered by F1, leaving only a missing metric."
+  ],
+  "4": [
+   "SKIP",
+   "No defect is shown: in normal operation the background thread is the only committer, and the finding itself could not confirm any unsafety in arroyo's `Commit`."
+  ],
+  "5": [
+   "FIX",
+   "The test asserts nothing was committed, but both offsets complete and the commit loop will commit 102 on its one-second tick. It passes only if it finishes before that tick, so it is flaky in CI and contradicts its own docstring."
+  ]
+ },
+ "cost_usd": 0.2054604,
+ "raw_output": "F1: BLOCK \u2014 On a rebalance, `close()` or `join()` shuts down the factory-owned pool, and the next strategy reuses it. `put()` then raises `queue.ShutDown`, and the `except` path marks the offset complete and commits it, so results are silently lost in `thread-queue-parallel` mode (opt-in via `--mode`; arroyo's close-then-recreate lifecycle is from library knowledge, as its source wasn't available here).\nF2: FIX \u2014 On shutdown or strategy close in `thread-queue-parallel` mode, each worker exits after its current item and leaves queued items unprocessed, despite the intended drain. Their offsets aren't committed, so this mostly means delayed redelivery, but stale outstanding offsets in a reused tracker can block later commits.\nF3: FIX \u2014 A gap in delivered offsets (compaction or transaction markers, or possibly stale state after a reassignment) stops commits for that partition and lets `all_offsets` grow. The tests show blocking at gaps is deliberate, but Kafka never fills such a gap; it's uncommon for this topic and only affects the opt-in mode.\nF4: SKIP \u2014 Committing after a logged failure matches how the other modes swallow decode and processing errors, and `logger.exception` still surfaces it. The harmful dead-pool case is covered by F1, leaving only a missing metric.\nF5: SKIP \u2014 No defect is shown: in normal operation the background thread is the only committer, and the finding itself could not confirm any unsafety in arroyo's `Commit`.\nF6: FIX \u2014 The test asserts nothing was committed, but both offsets complete and the commit loop will commit 102 on its one-second tick. It passes only if it finishes before that tick, so it is flaky in CI and contradicts its own docstring."
+}

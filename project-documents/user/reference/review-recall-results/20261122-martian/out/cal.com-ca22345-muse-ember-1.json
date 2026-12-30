@@ -1,0 +1,257 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Caching tests deleted while caching behaviour is retained",
+      "description": "The diff removes the entire \"Caching\" describe block (the second-call reuse tests for `getAuthorizationConditions` and `getFilterConditions`), but the caching code itself is unchanged at `packages/lib/server/service/insightsBooking.ts:83-95`, including the subtle `=== undefined` sentinel that distinguishes \"not yet built\" from a cached `null` filter result. Those assertions (`conditions2` toEqual `conditions1`) would still pass with `Prisma.Sql`, so the coverage loss is unjustified and leaves the sentinel logic unprotected against regressions.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:437",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Org/team `= ANY(...)` fragments are never executed against the database",
+      "description": "The new fragments at `insightsBooking.ts:164` (org teamIds), `insightsBooking.ts:168` (org userIds), and `insightsBooking.ts:201` (team userIds) are only ever compared as `Prisma.Sql` objects in tests (`insightsBooking.integration-test.ts:296`, `insightsBooking.integration-test.ts:333-343`), which passes regardless of whether Prisma encodes a JS array correctly for Postgres `ANY` or the generated SQL is valid. The only executed raw query is the user-scope happy path at `insightsBooking.integration-test.ts:480-484`. Add execution coverage for at least one `ANY` path (e.g. extend the `getBaseConditions` test to team/org scope via `$queryRaw`) so the tests assert behaviour rather than exact SQL text.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:164",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "SQL-join reduce idiom triplicated instead of extracted",
+      "description": "The same reduce-with-index join pattern appears three times: AND-join at `insightsBooking.ts:119-122`, OR-join at `insightsBooking.ts:171-174`, and OR-join at `insightsBooking.ts:204-207`. Extract a small helper or use `Prisma.join(conditions, \" AND \")` / `\" OR \"` (precedent: `packages/features/insights/server/routing-events.ts:830` uses `Prisma.join`). The `index === 0` branch in each copy is dead complexity.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:119-122",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "PublicOptions is a loose hand-duplicated copy of the Zod schema",
+      "description": "`InsightsBookingServicePublicOptions` duplicates `insightsBookingServiceOptionsSchema` (`insightsBooking.ts:10-27`) but makes `teamId` optional for every scope, so `{ scope: \"team\" }` without `teamId` type-checks and is only caught at runtime by `safeParse` failing closed to `null` (`insightsBooking.ts:62-63`). Two sources of truth for the same contract will drift; derive the constructor parameter type from the schema (e.g. `z.input<typeof insightsBookingServiceOptionsSchema>`) so compile-time and runtime contracts stay in sync. The runtime fail-closed behaviour itself is correct.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:29-34",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Dead fallback branches in getBaseConditions",
+      "description": "`getAuthorizationConditions()` (`insightsBooking.ts:83-88`) always returns a `Prisma.Sql` object (`NOTHING_CONDITION` at minimum), never null or falsy, so the `else if (filterConditions)` branch and the final `NOTHING_CONDITION` fallback in `getBaseConditions` are unreachable, and the `authConditions &&` check is misleading. The logic can be simplified to combining auth with the filter when present. Fail-closed behaviour is unaffected.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:72-80",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Raw fragments have an undocumented single-table, precedence-sensitive composition contract",
+      "description": "`getBaseConditions()` returns fragments with unqualified column names (`\"userId\"`, `\"teamId\"`, `\"isTeamBooking\"`, `\"eventTypeId\"`, `\"eventParentId\"` at `insightsBooking.ts:106`, `insightsBooking.ts:111`, `insightsBooking.ts:135`, `insightsBooking.ts:164`, `insightsBooking.ts:168`, `insightsBooking.ts:197`, `insightsBooking.ts:201`) and top-level ORs that are not parenthesized as a whole. This is safe when embedded alone against `\"BookingTimeStatusDenormalized\"` (as in `insightsBooking.integration-test.ts:482-484`) or via `getBaseConditions`' wrapping, but a caller AND-ing extra predicates around `getFilterConditions()` directly, or joining a table that also has `userId`/`teamId`, would hit wrong-precedence or ambiguous-column errors. Document the target table and composition contract on `getBaseConditions`, and consider qualifying identifiers and parenthesizing whole fragments.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:68",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "All values parameterized; fail-closed authorization preserved",
+      "description": "Every dynamic value is interpolated as a `Prisma.sql` parameter; only hardcoded identifiers and boolean literals appear in the SQL text, so there is no injection surface. Invalid options, non-owner/admin users, and non-child teams all correctly degrade to `NOTHING_CONDITION` (`1=0`) at `insightsBooking.ts:126-141` and `insightsBooking.ts:186-188`, replacing the old `{ id: -1 }` sentinel. All referenced column names exist on the `BookingTimeStatusDenormalized` view (`packages/prisma/schema.prisma:1682`).",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:43",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Conversion preserves semantics and removed findMany has no in-repo callers",
+      "description": "Each fragment matches the previous typed condition: user scope (`\"userId\" = X AND \"teamId\" IS NULL`), org scope (team `ANY` plus deduplicated user `ANY` at `insightsBooking.ts:167`), team scope (omitting the user clause when empty is equivalent to the old `in: []` matching nothing), and the eventType/memberUserId filters. Grepping `packages/lib`, `packages/features`, and `apps` found no production callers of `InsightsBookingService` outside its own test, so removing `findMany` breaks no in-repo code; the sole test caller was migrated to `getBaseConditions()` plus `$queryRaw` at `insightsBooking.integration-test.ts:480-484`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:68",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Caching tests deleted while caching behaviour is retained",
+      "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:437",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Org/team `= ANY(...)` fragments are never executed against the database",
+      "location": "packages/lib/server/service/insightsBooking.ts:164",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "SQL-join reduce idiom triplicated instead of extracted",
+      "location": "packages/lib/server/service/insightsBooking.ts:119-122",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "PublicOptions is a loose hand-duplicated copy of the Zod schema",
+      "location": "packages/lib/server/service/insightsBooking.ts:29-34",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Dead fallback branches in getBaseConditions",
+      "location": "packages/lib/server/service/insightsBooking.ts:72-80",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Raw fragments have an undocumented single-table, precedence-sensitive composition contract",
+      "location": "packages/lib/server/service/insightsBooking.ts:68",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "pass",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "All values parameterized; fail-closed authorization preserved",
+      "location": "packages/lib/server/service/insightsBooking.ts:43",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Conversion preserves semantics and removed findMany has no in-repo callers",
+      "location": "packages/lib/server/service/insightsBooking.ts:68",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345",
+    "diff": "ef0d5fb0fd4d6be99f3fc203a367d6f9957c1489...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T13:12:53.633423",
+  "model": "meta/muse-ember-1.1",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 28,
+  "injected": [],
+  "files_read": [
+    "packages/lib/server/service/insightsBooking.ts",
+    "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts",
+    "packages/features/insights/server/trpc-router.ts",
+    "packages/prisma/schema.prisma",
+    "packages/lib/server/service/insightsRouting.ts",
+    "packages/features/insights/server/events.ts",
+    "packages/lib/server/repository/membership.ts",
+    "packages/prisma/migrations/20250505135207_create_booking_time_status_denormalized/migration.sql",
+    "packages/features/pbac/infrastructure/repositories/PermissionRepository.ts"
+  ],
+  "searches": [
+    "grep InsightsBookingService|getBaseConditions|\\.findMany\\(|insightsBooking in .",
+    "grep BookingTimeStatusDenormalized in .",
+    "grep InsightsBookingService in packages",
+    "grep InsightsBookingService|\\.findMany|getBaseConditions|getAuthorizationConditions|getFilterConditions in packages/features",
+    "grep InsightsBookingService|\\.findMany|getBaseConditions|getAuthorizationConditions|getFilterConditions in packages/lib",
+    "grep InsightsBookingService in apps",
+    "grep = ANY\\( in packages/lib",
+    "grep  ANY\\( in packages/features/insights",
+    "grep Prisma\\.join|ANY.*Prisma|Prisma\\.sql.*ANY in packages/lib",
+    "grep \\$queryRaw in packages/lib/server/service",
+    "grep InsightsBookingService in packages/features",
+    "grep InsightsBookingService in apps/web",
+    "grep = ANY\\(|Prisma\\.join in packages/features/insights",
+    "grep findAllByTeamIds in packages/lib/server/repository/membership.ts",
+    "grep BookingTimeStatusDenormalized in packages/prisma/migrations/20250505135207_create_booking_time_status_denormalized",
+    "grep ANY\\(\\$\\{ in packages",
+    "grep ANY\\(ARRAY|ANY\\( in packages/features/insights",
+    "grep Prisma\\.join\\( in packages/lib"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 1,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 17894,
+  "diff_chars_injected": 17894,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "meta/muse-ember-1.1",
+  "answering_models": [
+    "meta/muse-ember-1.1"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 8,
+    "in_fences": 0,
+    "in_section": 8,
+    "surviving": 8
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 14,
+  "prompt_tokens": 904464,
+  "cached_tokens": 713700,
+  "cache_write_tokens": null,
+  "completion_tokens": 23252,
+  "reasoning_tokens": 19785,
+  "duration_seconds": 94.89280733303167,
+  "cost_usd": 0.02291908,
+  "cost_basis": "alias_pricing"
+}

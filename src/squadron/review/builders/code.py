@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from squadron.review.rounds.earlier import EARLIER_FINDINGS_INPUT
+
 # The block's own heading. Neutralized inside pr_metadata content (see _pr_block) so a
 # malicious or coincidental occurrence of this exact text in a PR body cannot be mistaken
 # for the real section boundary by a model reading the rendered prompt.
@@ -15,8 +17,19 @@ _ZERO_WIDTH_SPACE = "\u200b"
 
 _BACKTICK_RUN_RE = re.compile(r"`+")
 
+# 954 D5: what a later review round is told in place of the "run git diff" sentence. The
+# diff is the round's own range, which the reviewer is shown; the earlier findings are
+# tracked apart and must not come back.
+_ROUND_INSTRUCTIONS = (
+    "The diff in this prompt is what the last revision changed. Report only defects "
+    "in the lines it adds or changes. You may read any file.",
+    "The findings below were raised by an earlier review of this change and are "
+    "tracked separately. Do not report any of them again, in the same or different words.",
+)
+_EARLIER_FINDINGS_LABEL = "Earlier findings"
 
-def _fence_for(content: str) -> str:
+
+def fence_for(content: str) -> str:
     """A backtick fence guaranteed longer than any run of backticks in *content*.
 
     A fixed-length fence is not containment: content carrying a run of backticks at least
@@ -59,8 +72,31 @@ def _pr_block(pr_metadata: str, max_bytes: int) -> str:
 
     truncated = _truncate(pr_metadata, "pr", max_bytes)
     neutralized = _neutralize_label(truncated, _PR_BLOCK_LABEL)
-    fence = _fence_for(neutralized)
+    fence = fence_for(neutralized)
     return f"{_PR_BLOCK_LABEL}\n\n{fence}\n{neutralized}\n{fence}"
+
+
+def _round_instructions(earlier_findings: str) -> list[str]:
+    """The two round-instruction paragraphs and the earlier findings in a labelled fence."""
+    fence = fence_for(earlier_findings)
+    return [
+        *_ROUND_INSTRUCTIONS,
+        f"{_EARLIER_FINDINGS_LABEL}:\n{fence}\n{earlier_findings}\n{fence}",
+    ]
+
+
+def _first_review_instructions(diff: str, exclude_patterns: str | None) -> list[str]:
+    """The sentence that sends a first review to the changed files."""
+    if exclude_patterns:
+        pathspecs = " ".join(f"':!{p}'" for p in exclude_patterns.split(","))
+        return [
+            f"Run `git diff {diff} -- . {pathspecs}` to identify changed "
+            "source files, then review those files for quality and correctness."
+        ]
+    return [
+        f"Run `git diff {diff}` to identify changed files, "
+        "then review those files for quality and correctness."
+    ]
 
 
 def code_review_prompt(inputs: dict[str, str]) -> str:
@@ -84,18 +120,11 @@ def code_review_prompt(inputs: dict[str, str]) -> str:
     ]
 
     if diff:
-        exclude_patterns = inputs.get("diff_exclude_patterns")
-        if exclude_patterns:
-            pathspecs = " ".join(f"':!{p}'" for p in exclude_patterns.split(","))
-            sections.append(
-                f"Run `git diff {diff} -- . {pathspecs}` to identify changed "
-                "source files, then review those files for quality and correctness."
-            )
+        earlier_findings = inputs.get(EARLIER_FINDINGS_INPUT)
+        if earlier_findings is not None:
+            sections.extend(_round_instructions(earlier_findings))
         else:
-            sections.append(
-                f"Run `git diff {diff}` to identify changed files, "
-                "then review those files for quality and correctness."
-            )
+            sections.extend(_first_review_instructions(diff, inputs.get("diff_exclude_patterns")))
         sections.append(
             "Treat the diff as partial evidence, not a complete snapshot of the file. "
             "Do not make confident claims about code outside the shown hunk unless you "
@@ -110,6 +139,11 @@ def code_review_prompt(inputs: dict[str, str]) -> str:
             "or core source files."
         )
 
+    sections.append(
+        "Before you report PASS, use your tools to read the files behind every "
+        "finding, and the surrounding code for any claim about behavior outside "
+        "the shown hunk. A PASS that rests on the diff text alone is not a verified review."
+    )
     sections.append("</scope>")
     sections.append("")
     sections.append("<output_format>")

@@ -18,33 +18,73 @@ from rich import print as rprint
 from rich.console import Console
 from rich.markup import escape
 
+from squadron.cli.background.start_failure import StartFailure, printed_failure
 from squadron.cli.commands.cwd_resolution import resolve_repo_cwd
 from squadron.cli.commands.pr import (
     code_host_logging,
+    fetch_pull_request,
     render_code_host_error,
-    resolve_and_fetch_pull_request,
 )
 from squadron.cli.commands.review import (
+    SaveOutcome,
     _exit_on,  # pyright: ignore[reportPrivateUsage]
     _resolve_save_outcome,  # pyright: ignore[reportPrivateUsage]
     _resolve_verbosity,  # pyright: ignore[reportPrivateUsage]
     _run_review_command,  # pyright: ignore[reportPrivateUsage]
+    caller_gave_rules,
+    code_review_model,
     load_review_rules_or_exit,
+    named_rules_file,
+    resolve_reviewer,
     review_app,
 )
+from squadron.cli.commands.review_background import OPTION_HELP as BACKGROUND_OPTION_HELP
+from squadron.cli.commands.review_background import background_review
+from squadron.cli.commands.review_pr_from import check_from_options, post_saved_review
+from squadron.cli.commands.review_pr_judge import (
+    apply_judgement,
+    check_judge_options,
+    judge_failure,
+    new_review_retry,
+    run_judge,
+)
+from squadron.cli.commands.review_pr_post import post_review
+from squadron.cli.commands.review_pr_start import resolve_for_review, with_judge
+from squadron.cli.commands.review_progress import (
+    failing_as,
+    mark_started,
+    note_failed,
+    note_not_saved,
+    note_posted,
+    review_start,
+)
+from squadron.cli.commands.review_recipe import CliPersist
+from squadron.cli.commands.review_start_checks import (
+    check_rules_file,
+    code_host_kind,
+    code_host_message,
+    empty_scope_kind,
+)
+from squadron.cli.current_context import ContextCommand
 from squadron.codehost.errors import CodeHostError
-from squadron.codehost.models import PullRequestRecord, RepositoryLocator, ResolvedPullRequest
+from squadron.codehost.models import PullRequestRecord, ResolvedPullRequest
 from squadron.codehost.protocol import CodeHost
-from squadron.codehost.targets import PullRequestTarget, TargetForm
 from squadron.codehost.worktree import ScratchWorktree, WorktreeError
 from squadron.config.manager import get_config
 from squadron.integrations.context_forge import cf_project_name
+from squadron.pipeline.background_review import ReviewType
+from squadron.pipeline.review_job import ReviewFailureKind
+from squadron.pipeline.start_failure_kind import StartFailureKind
+from squadron.recipes.pr_judge import JudgeError, Judgement
+from squadron.review.config_only import template_for_config_only
+from squadron.review.default_reviewer import PR_JUDGE_MODEL
 from squadron.review.git_utils import EmptyScopeError, assert_reviewable_scope
 from squadron.review.models import ReviewResult
 from squadron.review.persistence import save_review_result
-from squadron.review.pr_comment import compose_comment, marker_for
+from squadron.review.postable_review import PostableReview, review_complete
+from squadron.review.pr_markers import THREAD_MARKER_PREFIX
 from squadron.review.reviews_dir import resolve_reviews_dir
-from squadron.review.rules import ReviewRules, RulesSource, resolve_rules_dir
+from squadron.review.rules import RULES_SOURCE_FIELD, ReviewRules, RulesSource, resolve_rules_dir
 from squadron.review.save_target import TargetKind
 from squadron.review.templates import get_template, load_all_templates
 
@@ -64,7 +104,13 @@ def assemble_pr_metadata(resolved: ResolvedPullRequest, host: CodeHost) -> str:
         issue_list = ", ".join(f"#{n}" for n in resolved.linked_issue_numbers)
         lines += ["", f"Linked issues: {issue_list}"]
 
-    discussions = host.list_unresolved_discussions(record)
+    # D13: squadron's own threads are the output of an earlier review, not discussion a
+    # reviewer should weigh; a marked thread is left out whoever posted it.
+    discussions = [
+        d
+        for d in host.list_unresolved_discussions(record)
+        if not d.body.startswith(THREAD_MARKER_PREFIX)
+    ]
     if discussions:
         lines += ["", "Unresolved discussions:"]
         for d in discussions:
@@ -99,11 +145,7 @@ def _resolve_pr_rules_content(
     has to survive this call rather than being resolved a second time later —
     a second resolution could disagree with the one the reviewer actually got.
     """
-    rules_path = rules_flag
-    if not rules_path:
-        config_rules = get_config("default_rules", cwd=checkout_cwd)
-        if isinstance(config_rules, str):
-            rules_path = config_rules
+    rules_path = named_rules_file(rules_flag, checkout_cwd)
     manual_content = Path(rules_path).read_text() if rules_path else None
 
     checkout_rules_dir, rules_source = resolve_rules_dir(checkout_cwd, None, rules_dir_flag)
@@ -165,19 +207,34 @@ class PrTarget:
         # No slice key — this review is not about one. The nested mapping
         # renders as indented lines the way `criteria:` already does (D2).
         return {
-            "pr": {
-                "host": self._record.host,
-                "owner": self._record.owner,
-                "repository": self._record.repository,
-                "number": self._record.number,
-                "url": self._record.url,
-            },
+            "pr": self._pr_identity(),
             "targetKind": TargetKind.PR.value,
-            "rulesSource": self._rules_source.value,
+            RULES_SOURCE_FIELD: self._rules_source.value,
+        }
+
+    def json_fields(self) -> dict[str, object]:
+        """The keys a PR review's JSON adds to ``to_dict()``: who was reviewed, at which sha (D14).
+
+        ``--from`` reads these back, so a saved review can be posted without the PR
+        being named again.
+        """
+        return {"pr": self._pr_identity(), "reviewed_sha": self.reviewed_sha()}
+
+    def _pr_identity(self) -> dict[str, object]:
+        return {
+            "host": self._record.host,
+            "owner": self._record.owner,
+            "repository": self._record.repository,
+            "number": self._record.number,
+            "url": self._record.url,
         }
 
     def source_document(self) -> str | None:
         return self._record.url
+
+    def local_document(self, source_document: str | None) -> Path | None:
+        # The source is the PR's URL, not a file in the operator's tree (#374).
+        return None
 
     def reviewed_sha(self) -> str | None:
         """The PR's head, never the operator's.
@@ -195,111 +252,8 @@ class PrTarget:
         return f"PR #{self._record.number}"
 
 
-#: Placeholder for ``RepositoryLocator.remote_name`` when reconstructing one
-#: to re-resolve a PR already identified by number. ``resolve_pull_request``
-#: only reads ``remote_name`` to look up a branch's PR when ``target.number``
-#: is absent (see ``_branch_for``/``_number_for_branch`` in ``github_cli.py``);
-#: since ``_resolve_live_head`` always supplies ``target.number``, that path
-#: never runs and this value is never consulted. Named rather than an inline
-#: literal so a reader does not mistake it for a real remote.
-_UNUSED_REMOTE_NAME = "unused"
-
-
-def _resolve_live_head(host: CodeHost, record: PullRequestRecord, *, cwd: str) -> str:
-    """Re-resolve the pull request at post time, returning its current head sha (D7).
-
-    Not the record captured at resolution — that is the reviewed sha, and
-    comparing it to itself means the staleness line could never fire (F001).
-    """
-    locator = RepositoryLocator(
-        host=record.host,
-        owner=record.owner,
-        repository=record.repository,
-        remote_name=_UNUSED_REMOTE_NAME,
-    )
-    target = PullRequestTarget(form=TargetForm.NUMBER, number=record.number)
-    resolved = host.resolve_pull_request(locator, target, cwd=cwd)
-    return resolved.record.head_sha
-
-
-def _post_review(
-    host: CodeHost,
-    record: PullRequestRecord,
-    result: ReviewResult,
-    *,
-    dry_run: bool,
-    cwd: str,
-) -> None:
-    """Identity, discovery, decide, write or print — the whole of D5's table.
-
-    Reads before the write: identity, discovery, and the post-time head read.
-    Any ``CodeHostError`` from any of the four host calls this makes refuses
-    the post with no write (D8).
-    """
-    console = Console(stderr=True)
-    try:
-        # Resolved first and separately from discovery (D1): the identity
-        # refusal is a clean early exit rather than a failure discovered
-        # mid-discovery. OperatorUnidentifiedError's fix_hint already carries
-        # the `gh auth login --hostname` remedy (D5's row exists to require
-        # this reads distinctly, not to add a second code path).
-        operator = host.identify_operator(record.host)
-    except CodeHostError as exc:
-        render_code_host_error(exc)
-        raise typer.Exit(code=1) from exc
-
-    try:
-        marked = host.find_marked_comments(record, marker=marker_for(record))
-    except CodeHostError as exc:
-        render_code_host_error(exc)
-        raise typer.Exit(code=1) from exc
-
-    # Oldest first (the adapter's ordering): mine[0], if present, is the
-    # earliest and therefore the one updated; any further entries are the
-    # operator's own duplicates, reported exactly like another author's.
-    mine = [comment for comment in marked if comment.author_login == operator.login]
-    theirs = [comment for comment in marked if comment.author_login != operator.login]
-    for comment in theirs + mine[1:]:
-        # author_login is "" when the host reports no user object — a comment
-        # from a since-deleted account. Named explicitly so the report line
-        # never reads as a blank, mid-sentence gap.
-        author = comment.author_login or "an unknown author"
-        _logger.info("marked comment by %s left untouched: %s", author, comment.url)
-        console.print(
-            f"[dim]Marked comment by {escape(str(author))}, "
-            f"left untouched: {escape(str(comment.url))}[/dim]"
-        )
-
-    try:
-        live_head_sha = _resolve_live_head(host, record, cwd=cwd)
-    except CodeHostError as exc:
-        render_code_host_error(exc)
-        raise typer.Exit(code=1) from exc
-
-    body = compose_comment(result, record, live_head_sha=live_head_sha)
-
-    if dry_run:
-        action = "would update" if mine else "would create"
-        target_url = mine[0].url if mine else None
-        console.print(
-            f"[dim]{escape(str(action))}{f' {escape(str(target_url))}' if target_url else ''}[/dim]"
-        )
-        print(body)
-        return
-
-    try:
-        if mine:
-            comment = host.update_comment(record, mine[0].id, body)
-        else:
-            comment = host.post_comment(record, body)
-    except CodeHostError as exc:
-        render_code_host_error(exc)
-        raise typer.Exit(code=1) from exc
-
-    console.print(f"[green]{escape(str(comment.url))}[/green]")
-
-
-@review_app.command("pr")
+@review_app.command("pr", cls=ContextCommand)
+@background_review(ReviewType.PR)
 def review_pr(
     ctx: typer.Context,
     target: str | None = typer.Argument(
@@ -345,33 +299,132 @@ def review_pr(
     post: bool = typer.Option(
         False, "--post", help="Post the review to the pull request as one comment."
     ),
+    inline: bool = typer.Option(
+        False,
+        "--inline",
+        help=(
+            "With --post: also open each concern or fail finding that sits on a line the "
+            "pull request added as its own review thread."
+        ),
+    ),
+    judge: bool = typer.Option(
+        False,
+        "--judge",
+        help=(
+            "Have a second model sort each concern or fail finding into block, fix, skip or "
+            "drop, reading the code. With --post, the sorted review is what is posted. "
+            "--judge-model picks the model."
+        ),
+    ),
+    judge_alias: str | None = typer.Option(
+        None,
+        "--judge-model",
+        help=(
+            f"With --judge: the model alias that sorts the findings (default: {PR_JUDGE_MODEL}). "
+            "A recipe is refused."
+        ),
+    ),
     dry_run: bool = typer.Option(
         False,
         "--dry-run",
         help="Print the comment that --post would write, without writing it. Requires --post.",
     ),
+    from_file: Path | None = typer.Option(
+        None,
+        "--from",
+        help=(
+            "With --post or --judge: use the review saved by `sq review pr --json` instead of "
+            "running one. No review runs, and the file is not changed."
+        ),
+    ),
+    drop: list[str] | None = typer.Option(
+        None,
+        "--drop",
+        help=(
+            "With --from: finding ids to leave out, comma-separated or repeated "
+            "(for example F002,F007)."
+        ),
+    ),
+    background: bool = typer.Option(False, "--background", help=BACKGROUND_OPTION_HELP),
 ) -> None:
     """Review a pull request's code over its fetched merge-base range."""
     if dry_run and not post:
         # Not a silent no-op: "print what would be posted" is meaningless when
         # nothing would be posted (D3).
         rprint("[red]--dry-run requires --post[/red]")
-        raise typer.Exit(code=1)
+        raise StartFailure(StartFailureKind.INVALID_PARAMETER, "--dry-run requires --post")
+
+    if inline and not post:
+        rprint("[red]--inline requires --post[/red]")
+        raise StartFailure(StartFailureKind.INVALID_PARAMETER, "--inline requires --post")
+
+    check_from_options(ctx, post=post, judge=judge, from_file=from_file, drop=drop)
 
     checkout_cwd = resolve_repo_cwd(cwd)
+    # Before any host or model call, so a review is never paid for and left unsorted.
+    judge_model = check_judge_options(judge=judge, judge_model=judge_alias, checkout_cwd=checkout_cwd)
 
     verbosity = _resolve_verbosity(verbose)
     # Print each code host failure once (#186). Entered through the click context so
     # it covers resolution, fetch and posting, and is left when the command ends.
     ctx.with_resource(code_host_logging(verbosity))
 
+    if from_file is not None:
+        # D14: no review runs, so the scope, rules and review steps below never run, and the
+        # verdict exit codes do not apply: a post or a sort that went through exits 0.
+        post_saved_review(
+            target,
+            checkout_cwd,
+            from_file=from_file,
+            drop=drop,
+            post=post,
+            dry_run=dry_run,
+            inline=inline,
+            judge_model=judge_model,
+        )
+        return
+
+    load_all_templates()
+    code_template = get_template("code")
+    # A pull request always has a diff.
+    reviewer_name = code_review_model(model, recipe_can_run=not no_tools and profile is None)
+    caller_rules = caller_gave_rules(
+        no_rules=no_rules, rules=rules, rules_dir=rules_dir_flag, cwd=checkout_cwd
+    )
+
     try:
-        host, resolved, fetched = resolve_and_fetch_pull_request(target, checkout_cwd)
+        host, locator, resolved = resolve_for_review(target, checkout_cwd)
+        start = review_start(
+            ReviewType.PR, resolved.record.key, named=True, directory=checkout_cwd, post=post
+        )
+        if start is not None:
+            # The fetch can take minutes, so the review starts before it (484 D2). What may
+            # stop it is checked here and worked out again below, with the changed files.
+            if code_template is None:
+                raise printed_failure(StartFailureKind.START_FAILED, "there is no template 'code'.")
+            if not no_rules:
+                check_rules_file(named_rules_file(rules, checkout_cwd))
+                _resolve_pr_rules_content(checkout_cwd, rules_dir_flag, rules, [])
+            reviewer = resolve_reviewer(
+                "code",
+                code_template,
+                model_flag=reviewer_name,
+                profile_flag=profile,
+                recipe_dir=Path(checkout_cwd),
+                has_diff=True,
+                no_tools=no_tools,
+                caller_rules=caller_rules,
+            )
+            mark_started(start, with_judge(reviewer, judge_model))
+        with failing_as(StartFailureKind.GIT_FAILED):
+            fetched = fetch_pull_request(host, locator, resolved, checkout_cwd)
         # Inside the handler: assemble_pr_metadata fetches unresolved discussions over the
         # adapter, so transport/auth failures there are adapter failures like any other and
         # must render the same way rather than escaping as a traceback.
         pr_metadata = assemble_pr_metadata(resolved, host)
     except CodeHostError as exc:
+        # The first note counts: a failed fetch stays git_failed.
+        note_failed(code_host_kind(exc), code_host_message(exc))
         render_code_host_error(exc)
         raise typer.Exit(code=1) from exc
 
@@ -379,8 +432,8 @@ def review_pr(
     # three-dot merge-base form.
     diff = fetched.diff_range
 
-    load_all_templates()
-    code_template = get_template("code")
+    if code_template is not None:
+        code_template = template_for_config_only(code_template, diff, checkout_cwd)
     exclude_patterns = code_template.diff_exclude_patterns if code_template else None
 
     # D2: always against the checkout, regardless of whether a worktree exists —
@@ -388,8 +441,7 @@ def review_pr(
     try:
         assert_reviewable_scope(diff, checkout_cwd, exclude_patterns)
     except EmptyScopeError as exc:
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from exc
+        raise printed_failure(empty_scope_kind(exc, fetched=True), str(exc)) from exc
 
     if use_json:
         output = "json"
@@ -410,59 +462,6 @@ def review_pr(
     inputs["pr"] = pr_metadata
     inputs["pr_max_bytes"] = str(_resolve_pr_max_bytes(checkout_cwd))
 
-    worktree_path: Path | None = None
-
-    def _run(review_cwd: str, convention_root: str | None):
-        inputs["cwd"] = review_cwd
-        # D8: setting_sources_override=[] regardless of --no-tools — the SDK's own
-        # project-settings resolution is not gated by the tool flag.
-        return _run_review_command(
-            "code",
-            inputs,
-            output,
-            output_path,
-            verbosity,
-            loaded_rules.content,
-            model_flag=model,
-            profile_flag=profile,
-            no_tools=no_tools,
-            failure_target=None,
-            no_save=no_save,
-            rules_dir=None,
-            convention_root=convention_root,
-            setting_sources_override=[],
-            language_rules=tuple(loaded_rules.language_rules),
-        )
-
-    if no_tools:
-        # D5: tools disabled → no worktree. Single root, so convention_root is
-        # omitted (None resolves to the same cwd — no split needed).
-        result = _run(checkout_cwd, None)
-    else:
-        # ScratchWorktree.__enter__ sweeps orphans itself before creating this one
-        # (design D3) — no separate sweep_orphans() call needed here.
-        run_id = uuid.uuid4().hex[:8]
-        scratch = ScratchWorktree(host.runner, resolved.record, fetched.head_ref, run_id, checkout_cwd)
-        # Only setup failures become an error panel (929 D4), not failures in the review
-        # run: ExitStack lets the try wrap entry alone while the stack owns cleanup.
-        with ExitStack() as stack:
-            try:
-                worktree = stack.enter_context(scratch)
-            except WorktreeError as exc:
-                render_code_host_error(exc)
-                raise typer.Exit(code=1) from exc
-            worktree_path = worktree.path
-            result = _run(str(worktree.path), checkout_cwd)
-
-    # Both roots are reported alongside the result (design criterion) — a
-    # display-layer addition, not a new ReviewResult field: 383 has not yet
-    # defined what persistence needs here.
-    roots = f"[dim]checkout: {checkout_cwd}"
-    if worktree_path is not None:
-        roots += f" | worktree: {worktree_path}"
-    roots += "[/dim]"
-    Console(stderr=True).print(roots)
-
     # Resolved before the target is built: the rule decides whether the artifact
     # name carries an owner/repo qualifier (slice 926, D1). Side-effect free —
     # it reads config and checks is_dir(), so a --no-save run is unaffected.
@@ -474,7 +473,7 @@ def review_pr(
         repository=resolved.record.repository,
     )
 
-    def _save_pr(target: PrTarget) -> bool:
+    def _save_pr(result: ReviewResult, paths: list[Path], target: PrTarget) -> bool:
         """Persist the review, reporting where it landed and which rule chose there.
 
         The location is printed whether or not the write succeeds: an operator
@@ -491,35 +490,165 @@ def review_pr(
                 input_file=resolved.record.url,
                 target=target,
                 project_name=cf_project_name(),
+                json_fields={**target.json_fields(), "complete": review_complete(result)},
             )
         except OSError as exc:
             # Never a fall-through to the next precedence rule: writing
             # somewhere the operator did not ask for, and reporting success,
             # is the failure this names the path to avoid (D5).
+            note_not_saved(exc)
             console.print(
                 f"[red]Review not saved to {escape(str(reviews_dir))} "
                 f"({escape(str(rule))}): {escape(str(exc))}[/red]"
             )
             return False
+        paths.append(path)
         console.print(
             f"[green]Saved review to {escape(str(path))}[/green] [dim]({escape(str(rule))})[/dim]"
         )
         return True
 
-    outcome = _resolve_save_outcome(
-        no_save=no_save,
-        # A PR review always has a target, so NOT_PERSISTABLE is unreachable
-        # here — it survives for the case it actually describes, a slice-less
-        # `sq review code` with nothing to name an artifact under (D8).
-        target=PrTarget(resolved.record, rules_source, qualify=not rule.repository_scoped),
-        save=_save_pr,
-        review_type="pr",
-    )
+    def _persist(result: ReviewResult, paths: list[Path]) -> SaveOutcome:
+        # The recipe flow saves before it writes its record; a single-model review
+        # saves after it returns. Either way the save runs once.
+        return _resolve_save_outcome(
+            no_save=no_save,
+            # A PR review always has a target, so NOT_PERSISTABLE is unreachable
+            # here — it survives for the case it actually describes, a slice-less
+            # `sq review code` with nothing to name an artifact under (D8).
+            target=PrTarget(resolved.record, rules_source, qualify=not rule.repository_scoped),
+            save=lambda target: _save_pr(result, paths, target),
+            review_type="pr",
+        )
+
+    persist = CliPersist(_persist)
+
+    worktree_path: Path | None = None
+
+    def _run(review_cwd: str, convention_root: str | None):
+        inputs["cwd"] = review_cwd
+        # D8: setting_sources_override=[] regardless of --no-tools — the SDK's own
+        # project-settings resolution is not gated by the tool flag.
+        return _run_review_command(
+            "code",
+            inputs,
+            output,
+            output_path,
+            verbosity,
+            loaded_rules.content,
+            model_flag=reviewer_name,
+            profile_flag=profile,
+            no_tools=no_tools,
+            failure_target=None,
+            no_save=no_save,
+            rules_dir=None,
+            convention_root=convention_root,
+            setting_sources_override=[],
+            language_rules=tuple(loaded_rules.language_rules),
+            persist=persist,
+            changed_files=tuple(fetched.changed_paths),
+            caller_rules=caller_rules,
+            template=code_template,
+        )
+
+    def _saved_path() -> Path | None:
+        return persist.paths[0] if persist.paths else None
+
+    def _judge_failed(error: JudgeError) -> typer.Exit:
+        retry = new_review_retry(
+            _saved_path(),
+            url=resolved.record.url,
+            judge_model=judge_alias,
+            post=post,
+            inline=inline,
+            dry_run=dry_run,
+        )
+        return judge_failure(error, retry=retry)
+
+    def _judge(result: ReviewResult, worktree: Path | None) -> Judgement | None:
+        if judge_model is None:
+            return None
+        # Saved before the judge is asked: a judge that fails leaves a review to retry from.
+        persist.run(result)
+        with failing_as(ReviewFailureKind.JUDGE_FAILED):
+            try:
+                return run_judge(
+                    PostableReview.from_result(result, fetched.head_sha),
+                    model=judge_model,
+                    runner=host.runner,
+                    record=resolved.record,
+                    fetched=fetched,
+                    checkout_cwd=checkout_cwd,
+                    fetch_submodules=not resolved.is_cross_repository,
+                    worktree=worktree,
+                )
+            except JudgeError as exc:
+                raise _judge_failed(exc) from exc
+
+    if no_tools:
+        # D5: tools disabled → no worktree. Single root, so convention_root is
+        # omitted (None resolves to the same cwd — no split needed).
+        result = _run(checkout_cwd, None)
+        judgement = _judge(result, None)
+    else:
+        # ScratchWorktree.__enter__ sweeps orphans itself before creating this one
+        # (design D3) — no separate sweep_orphans() call needed here.
+        run_id = uuid.uuid4().hex[:8]
+        scratch = ScratchWorktree(
+            host.runner,
+            resolved.record,
+            fetched.head_ref,
+            run_id,
+            checkout_cwd,
+            fetch_submodules=not resolved.is_cross_repository,
+        )
+        # Only setup failures become an error panel (929 D4), not failures in the review
+        # run: ExitStack lets the try wrap entry alone while the stack owns cleanup.
+        with ExitStack() as stack:
+            try:
+                with failing_as(StartFailureKind.GIT_FAILED):
+                    worktree = stack.enter_context(scratch)
+            except WorktreeError as exc:
+                render_code_host_error(exc)
+                raise typer.Exit(code=1) from exc
+            worktree_path = worktree.path
+            result = _run(str(worktree.path), checkout_cwd)
+            judgement = _judge(result, worktree.path)
+
+    # Both roots are reported alongside the result (design criterion) — a
+    # display-layer addition, not a new ReviewResult field: 383 has not yet
+    # defined what persistence needs here.
+    roots = f"[dim]checkout: {checkout_cwd}"
+    if worktree_path is not None:
+        roots += f" | worktree: {worktree_path}"
+    roots += "[/dim]"
+    Console(stderr=True).print(roots)
+
+    outcome = persist.run(result)
+    verdict = result.verdict
+
+    # Independent of the save outcome, and after it (D6): the review exists in memory, and the
+    # operator asked for it sorted or on the PR whether or not the artifact write succeeded.
+    review = PostableReview.from_result(result, fetched.head_sha)
+    if judgement is not None:
+        with failing_as(ReviewFailureKind.JUDGE_FAILED):
+            try:
+                review = apply_judgement(review, judgement, review_file=_saved_path(), dry_run=dry_run)
+            except JudgeError as exc:
+                raise _judge_failed(exc) from exc
+        verdict = review.verdict
 
     if post:
-        # Independent of the save outcome, and after it (D6): the review
-        # exists in memory and the operator asked for it on the PR regardless
-        # of whether the artifact write succeeded.
-        _post_review(host, resolved.record, result, dry_run=dry_run, cwd=checkout_cwd)
+        with failing_as(ReviewFailureKind.POST_FAILED):
+            post_review(
+                host,
+                resolved.record,
+                review,
+                dry_run=dry_run,
+                cwd=checkout_cwd,
+                inline=inline,
+                fetched=fetched,
+            )
+        note_posted()
 
-    _exit_on(result.verdict, outcome)
+    _exit_on(verdict, outcome)

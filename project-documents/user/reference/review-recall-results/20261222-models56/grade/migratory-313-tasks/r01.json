@@ -1,0 +1,75 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "No task makes `config_to_yaml` serialize the new enum field",
+   "description": "Tasks 1.1\u20131.3 (task file lines 44\u201376) add a `StrEnum` field and a loader, but never change `config_to_yaml`.\n\n- **Why it breaks:** `config_to_yaml` passes `dataclasses.asdict(config)` to `yaml.dump`. The full PyYAML dumper does not treat a `str` subclass as a plain string. It writes a `!!python/object/apply:migratory_server.config.BoundsPolicy` tag, which `yaml.safe_load` in `load()` rejects.\n- **Scope:** This affects every config, including the default `OPEN`.\n- **Existing tests that fail after Task 1.2:** the `TestConfigToYaml` round-trip tests (`tests/test_config.py:773-817`) and the log replay paths. `logging_sim.py:69` writes this YAML into log headers, and `logging_sim.py:225` reloads it with `config.load()`.\n- **Effect on the plan:** Task 1.4's \"Full `test_config.py` still passes\" and Task 3.5's full-suite check cannot be met by following the steps.\n- **Source of the error:** the slice design (lines 224\u2013227) wrongly says serialization is automatic, and the plan inherited that.\n\nThe current code had to add `_serialize_for_yaml` (`config.py:657-669`) for this. Add a step to Task 1.3 that converts `StrEnum` values to `.value` before dumping.",
+   "location": "src/migratory_server/config.py:672-681"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "One-step reflect test cannot pass with the setup the plan implies",
+   "description": "`test_reflect_policy_flips_velocities_at_edges` (task line 231) places an agent at `(99, 50)` with velocity `(10, 0)`, steps once and expects `vx < 0`. It does not give `dt` or `max_speed`.\n\n- The existing fixtures in `tests/test_simulation.py` use `max_speed=5.0`, and the tests use `dt=0.05`.\n- The integrator clamps the velocity to 5, so the agent reaches `x = 99.25`. It never crosses the edge and nothing flips.\n- With `max_speed=5.0`, `dt` must exceed 0.2.\n\nThe shared setup (line 226) should state `dt` and `max_speed`. It should also say that velocities are written into `state.velocities` after spawning, because spawned entities start at zero velocity.",
+   "location": "src/migratory/engine/integration.py:42-44"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Task 5.2 is a manual viewer walkthrough",
+   "description": "Task 5.2 (lines 295\u2013308) asks someone to watch a viewer and judge wrap, bounce and drift by eye. It needs no credentials, spend or irreversible action.\n\nThe agent can do it instead:\n- Run `python -m migratory_server --config <temp copy of config/test.yaml>` in the background.\n- Connect a short Python `websockets` client that decodes frames with `migratory_server.protocol.deserialize_message`.\n- Assert positions stay in bounds under `wrap` and `reflect`, and leave them under `open`.\n\nUsing temp copies also replaces Steps 6\u20138, which edit the tracked `config/test.yaml` and rely on restoring it afterwards. A run killed partway would leave it set to `reflect` or `open`.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Commit markers are checkboxes, some in standalone tasks",
+   "description": "Lines 96, 179, 249, 286 and 325 write `- [ ] **Commit:**`. Commit markers should be plain lines, never checkboxes. Tasks 1.5, 2.4, 3.6, 4.3 and 5.5 are also too small to stand alone. Fold each into the preceding task as a plain `**Commit**:` line.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Round-trip test checks only the policy, not config equality",
+   "description": "Success criterion 5 requires that reloading the emitted YAML produces an equal `ServerConfig`. Task 1.4 (line 88) only asserts that the policy matches. It should assert `reloaded == original`.",
+   "location": "tests/test_config.py:207-219"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "No edge-exact test for `REFLECT`",
+   "description": "The slice design (lines 62\u201365) requires coverage of edge-exact positions for each policy. Task 2.3 tests only wrap's upper edge (line 159). Add a reflect case with positions exactly at `0` and `width`, asserting that position and velocity are unchanged.",
+   "location": "tests/test_bounds_enforcement.py"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "`np.mod` can return exactly `width`",
+   "description": "Task 2.2 (line 134) says the result is always in `[0, width)`. A tiny negative input such as `-1e-17` rounds to exactly `100.0` for width 100. This is very unlikely in normal use, and the next tick wraps it to 0.",
+   "location": "src/migratory_server/bounds_enforcement.py:59-60"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "Overhead wording contradicts the import step",
+   "description": "Line 209 asks the implementer to confirm zero import-time overhead for `OPEN`, but line 195 adds a top-level import. Line 329 (\"No import of `apply_bounds_policy` is avoided\") is also garbled. Only the per-tick claim can be checked.",
+   "location": "src/migratory_server/simulation.py:10"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Verification runs are repeated, and the config commit precedes them",
+   "description": "The full suite runs in Task 3.5, Task 5.1 and again in walkthrough Step 2. Meanwhile Task 4.3 commits the config changes after only a load check, although tests load `config/default.yaml`. Running `pytest` once before that commit would cover both.",
+   "location": "tests/test_config.py:43-47"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Status and code differ from the task text",
+   "description": "The task file says `status: complete`, but its boxes are all unchecked. Task 3.1 requires `world_bounds` as a required argument, while the code makes it optional and falls back to `entity_manager.world_bounds`.",
+   "location": "src/migratory_server/simulation.py:64-76"
+  }
+ ]
+}

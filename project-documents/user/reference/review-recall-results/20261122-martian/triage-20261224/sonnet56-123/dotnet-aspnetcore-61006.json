@@ -1,0 +1,20 @@
+{
+ "case": "dotnet-aspnetcore-61006",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed at `SocketAddress.cs:40` and `:62`: the signed `short` sign-extends to `int`, so any port of 32768 or above comes back negative, where the old code returned 0\u201365535. It hits `RemotePort`/`LocalPort` in both HttpSys and IIS in-process on ordinary requests, since client ephemeral ports are usually in that range; cast to `ushort` in both places."
+  ],
+  "1": [
+   "SKIP",
+   "It's true that no test calls `CopyOutAddress`, but missing tests have no behavior effect of their own. The actual defect is covered by F1."
+  ]
+ },
+ "cost_usd": 0.0653976,
+ "raw_output": "F1: BLOCK \u2014 Confirmed at `SocketAddress.cs:40` and `:62`: the signed `short` sign-extends to `int`, so any port of 32768 or above comes back negative, where the old code returned 0\u201365535. It hits `RemotePort`/`LocalPort` in both HttpSys and IIS in-process on ordinary requests, since client ephemeral ports are usually in that range; cast to `ushort` in both places.\nF2: SKIP \u2014 It's true that no test calls `CopyOutAddress`, but missing tests have no behavior effect of their own. The actual defect is covered by F1."
+}

@@ -6,14 +6,24 @@ Pydantic enters the pipeline in slice 148 for YAML loading.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from squadron.metrology.review_outcome_models import OutcomeStore
     from squadron.pipeline.resolver import ModelResolver
     from squadron.pipeline.sdk_session import SDKExecutionSession
     from squadron.pipeline.usage_capture import UsageCapture
+    from squadron.recipes.recipe_record import RecipeRecordSink
     from squadron.review.persistence import CfClientProtocol
+
+#: The value of a pipeline param that has no default: the caller must give one.
+REQUIRED_PARAM = "required"
+
+#: The ``outputs`` key of an action that succeeded without doing its work. Its value is
+#: truthy: the reason, or ``True``.
+SKIPPED_KEY = "skipped"
 
 
 @dataclass
@@ -45,6 +55,10 @@ class ActionResult:
     provenance: str | None = None
 
 
+# The metadata key a dispatch result carries the model it sent its prompt to under.
+DISPATCH_MODEL_KEY = "model"
+
+
 def prior_output_key(step_name: str, action_type: str, index: int) -> str:
     """The ``prior_outputs`` key for a step's *index*-th action result.
 
@@ -52,6 +66,49 @@ def prior_output_key(step_name: str, action_type: str, index: int) -> str:
     place, which would put it out of execution order (#170).
     """
     return f"{step_name}:{action_type}-{index}"
+
+
+def local_output_key(action_type: str, index: int) -> str:
+    """The key an action's result has in ``prior_outputs`` while its own step still runs.
+
+    The executor re-keys a step's results with :func:`prior_output_key` once the step
+    completes; until then an action sees the step's earlier results under these keys.
+    """
+    return f"{action_type}-{index}"
+
+
+def results_in_current_step(prior_outputs: Mapping[str, ActionResult]) -> list[ActionResult]:
+    """The results the running step's earlier actions left, in action order.
+
+    The inverse of :func:`local_output_key`: a key counts only when it is exactly the
+    local key of its own result. Keys of earlier steps (``step:type-n``) and of earlier
+    inner steps of a loop or ``each`` body (``i-type-n``) have another prefix and are
+    skipped, so a result from another step is never taken for this step's own.
+    """
+    indexed: list[tuple[int, ActionResult]] = []
+    for key, result in prior_outputs.items():
+        prefix, _, index = key.rpartition("-")
+        if index.isdecimal() and prefix == result.action_type:
+            indexed.append((int(index), result))
+    return [result for _, result in sorted(indexed, key=lambda pair: pair[0])]
+
+
+def results_for_step(prior_outputs: Mapping[str, ActionResult], step_name: str) -> list[ActionResult]:
+    """The results *step_name* left in *prior_outputs*, in action order.
+
+    The inverse of :func:`prior_output_key`, kept beside it so the key format is defined in
+    one module. A step name is a prefix of another step's keys only when that name itself
+    contains ``:``, which an action type never does, so the match is exact.
+    """
+    prefix = f"{step_name}:"
+    indexed: list[tuple[int, ActionResult]] = []
+    for key, result in prior_outputs.items():
+        if not key.startswith(prefix):
+            continue
+        action_type, _, index = key.removeprefix(prefix).rpartition("-")
+        if action_type and ":" not in action_type and index.isdecimal():
+            indexed.append((int(index), result))
+    return [result for _, result in sorted(indexed, key=lambda pair: pair[0])]
 
 
 @dataclass
@@ -86,6 +143,12 @@ class ActionContext:
     # None means a context with no LLM run (standalone branch_run / commit_run); an LLM
     # action that finds None raises rather than skipping capture.
     usage_capture: UsageCapture | None = None
+    # Where a recipe review writes its record (slice 434 D8), set by the executor. None
+    # means a context with no review (standalone branch_run / commit_run).
+    recipe_sink: RecipeRecordSink | None = None
+    # Where review outcomes are recorded (slice 955 D1), set by the executor. None records
+    # nothing.
+    outcome_store: OutcomeStore | None = None
 
 
 @dataclass
@@ -107,3 +170,5 @@ class PipelineDefinition:
     steps: list[StepConfig]
     model: str | None = None
     auth_policy: str | None = None
+    # Per-pipeline dollar cap (#241); ``sq run --max-cost`` overrides it.
+    max_cost_usd: float | None = None

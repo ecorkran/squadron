@@ -1,0 +1,96 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Only one of the three slice-level gates has a design; `pre-tasks` and `pre-implementation` have no status, insertion point or semantics",
+   "description": "The config schema (lines 81-86) exposes `pre-tasks`, `pre-implementation` and `pre-advance`. Line 141 says \"V1 implements only the four slice-level transitions.\" But only the `pre-advance` gate is actually designed:\n\n- **Status definition.** `pending-review` is defined as \"tasks complete, review gate configured, no review artifact present\" (line 106). That can only describe `pre-advance`.\n- **Insertion point.** Only one insertion point is given, \"between current Priority 5 and Priority 6\" (line 115). A `pre-tasks` gate would have to sit between Priority 3 and Priority 4: the design exists, a `slice` review is needed before the `needs-tasks` recommendation. A `pre-implementation` gate would have to come before Priority 5.\n- **When `pre-implementation` fires.** `deriveSliceStatus()` (`WorkflowNavigator.ts:489-493`) maps a task file with zero checked boxes to `in-implementation`, the same as a half-done one. Nothing says whether this gate fires only before the first checkbox or keeps blocking once implementation is underway.\n- **Status ambiguity.** `SliceStatus.status` can't express \"needs-tasks but pending slice review\" separately from \"complete but pending code review\". Both would be `pending-review`, so the single branch at line 115 can't tell which recommendation to emit.\n- **Count.** Line 141's \"four slice-level transitions\" is wrong. Excluding `pre-slice-plan`, there are three.\n\nFix one of two ways. Either define per-transition status values and insertion points, with an explicit rule for when `pre-implementation` stops applying. Or cut v1 to `pre-advance` only (see the proportionality finding).",
+   "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:102-141"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "`recommendation` is free-form text today; the \"stable vocabulary\" that Amoeba is promised doesn't exist",
+   "description": "`NextAction.recommendation` (`types.ts:281`) is human-readable text: `'Advance to slice ${n}: ${name}'`, `'Continue implementation \u2014 3 tasks remaining'`, and so on (`WorkflowNavigator.ts:87-296`). The design adds the bare tokens `\"review\"` and `\"blocked\"` to the same field (lines 118, 124). Line 173 says Amoeba \"depends on CF returning structured `recommendation` values with a stable vocabulary.\" It isn't structured: Amoeba would match two magic strings and have to parse prose for every other state, which is exactly what line 32 says should be avoided.\n\nThe doc also names these values differently in different places:\n- Lines 20 and 42 say the gate returns \"a `pending-review` or `review-failed` recommendation\".\n- Lines 118 and 124 say `\"review\"` and `\"blocked\"`.\n\nAdd an optional discriminant field to `NextAction` (e.g. `gate?: { state: 'pending-review' | 'review-failed'; transition; reviewType; verdict? }`). Adding an optional field doesn't break the \"must not change the return type\" constraint at line 173. Keep `recommendation` as prose, like every other branch.",
+   "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:115-127"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The fail-fast principle has no enforcement point: `validate` only runs on `set()`, and unknown gate names are never seen",
+   "description": "Line 48 says the `validate` hook in `ConfigKeyDefinition` is where invalid `review_threshold` values and \"unrecognized per-gate config\" are caught. In `ConfigManager.ts`, `validateValue()` is only called from `set()` (line 145). `get()` (lines 91-130) returns the raw TOML value cast to `string | boolean | number` with no validation. Users hand-edit `.context-forge.toml`, which is the doc's own example at lines 78-86, so `threshold = \"pas\"` would flow straight into the gate.\n\nThere are two more gaps:\n- **Unknown gate names.** `ConfigManager` only resolves keys listed in `CONFIG_KEYS`. A typo like `[workflow.review_gates] pre-advnce = \u2026` is never read, so nothing can report it. That is the \"silent pass\" line 48 forbids.\n- **Nested values.** If `get()` is pointed at `workflow.review_gates.pre-advance`, it would return an inline-table object while claiming it is a scalar.\n\nThe design needs a gate-config loader that validates on read. It should list every key under `workflow.review_gates` and reject unknown transitions or fields.",
+   "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md#architectural-principles"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "How `WorkflowNavigator` reads config is undecided, and either option contradicts \"no per-surface work\"",
+   "description": "`WorkflowNavigator` is described as stateless (`WorkflowNavigator.ts:44-48`). `getNext(project)` takes only `ProjectData` and has no config access. Today config is read by the surfaces: `cli/src/commands/check.ts:141` and `mcp-server/src/tools/workflowTools.ts:262` each build their own `ConfigManager`. That leaves two options, and neither is chosen:\n\n- **Navigator builds a `ConfigManager` itself.** This adds an introspection\u2192config dependency. It also reads the user config from the storage path inside a component that is currently pure, which affects every existing navigator test.\n- **`getNext` and `check` take a config argument.** Both CLI and MCP then have to change, which breaks line 34's \"without per-surface work.\"\n\nThere is also a cost. Each `ConfigManager.get()` re-reads and re-parses both TOML files. Three global keys plus up to eight per-gate keys means around 22 file reads per `getNext()`. Decide on one config snapshot, loaded once and passed into both the navigator and the checker.",
+   "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:34"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Worktree-scoped config resolution doesn't exist",
+   "description": "Line 171 says the `workflow.review_*` keys should resolve at worktree scope \"using the resolution chain 180 introduced.\" 180 introduced no such chain:\n- `180-arch.initiative-context-worktree.md:38` and `:232` list configuration as shared project-level state.\n- `ConfigManager` has only `project | user | default` sources (`ConfigManager.ts:10`).\n\nPer-initiative review policy would need new infrastructure: a worktree config file, or config fields on the worktree overlay. Either drop the claim or add it as scoped work.",
+   "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:171"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Review state is read with a line-based string parser that can't handle nested `criteria` and swallows the errors line 149 says must be reported",
+   "description": "The available tool is `parseFrontmatter()` (`frontmatterParser.ts`). It isn't a YAML parser. It trims every line up to the closing `---` and splits on the first colon into a flat `Record<string, string>`. That causes four problems:\n\n- **Nested keys overwrite `verdict`.** If Squadron 300's `criteria` is a list or map whose items have their own `verdict:` or `score:` keys, those indented lines become top-level keys. Last one wins, so the top-level `verdict` can be silently replaced by a nested one. That makes the gate's result depend on criterion order.\n- **Errors look like \"no frontmatter\".** The parser \"never throws \u2014 returns `{ found: false }` on any error.\" Permission errors, encoding errors and missing frontmatter can't be told apart, so line 149's promise that \"the rationale names the parse failure explicitly\" can't be kept with this parser. There is also no \"malformed YAML\" condition, because nothing parses YAML.\n- **No numeric scores.** `score` arrives as a string, so \"float 0\u2013100\" (line 100) needs explicit parsing and validation.\n- **Thrown errors become \"no active slice\".** If gate evaluation runs inside `deriveSliceStatus()` (line 159), its catch-all (`WorkflowNavigator.ts:494-496`) turns any thrown error into `status: 'no-active-slice'`, not `UNKNOWN`. A broken review file would then send users back to \"pick your first slice.\"\n\nSpecify a dedicated review-frontmatter reader that uses a real YAML parser, handles only top-level keys, reports typed errors, and normalizes case (the vocabulary is uppercase, config values are lowercase).",
+   "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:143-149"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "\"Lexicographically last\" isn't \"most recent\", and a FAIL verdict can't be reconciled",
+   "description": "Filenames follow `NNN-review.{type}.{slug}.md` (line 131) and contain no date or sequence number. Two reviews of the same slice and type differ only by slug or an ad-hoc suffix, so sort order says nothing about which is newer: `\u2026-10.md` sorts before `\u2026-2.md`. Calling the last file \"most recent\" (line 133) is wrong. It is deterministic but arbitrary.\n\nThis matters because line 109 leaves reconciliation of a `review-failed` slice (\"rerunning the review, a bounded judge dismissing findings, human decision\") to layers above CF. The only way those layers can clear the gate is to write a new artifact that wins selection, and the selection rule doesn't reliably let a newer artifact win. A human who decides to proceed over a FAIL has no artifact-level route except editing Squadron's verdict by hand, which line 46 forbids.\n\nSpecify the ordering from frontmatter (a contract date or timestamp field, falling back to filename). Also specify, or explicitly defer, a CF-owned way to record a dismissal.",
+   "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:129-133"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "No link between a review and the state it reviewed, so stale PASS reviews clear the gate permanently",
+   "description": "\"Artifact-first truth\" (line 40) checks whether a review exists and what its verdict is, but never what was reviewed. Two examples:\n- A `code` review passes. Tasks are then reopened or added, and the slice completes again. The old PASS still clears `pre-advance`.\n- A `slice` review passes. The design is then rewritten. `pre-tasks` stays cleared.\n\nA deterministic freshness check is cheap: compare the review's date against the reviewed artifact's `dateUpdated`, or against the task file's mtime. Either include it, or say that staleness is out of scope and the consumer's responsibility.",
+   "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md#architectural-principles"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "ConsistencyChecker rule: flood of retroactive findings and a different definition of \"complete\"",
+   "description": "`workflow_check` defaults to all-slices mode (`workflowTools.ts:223`). If a mature project turns on `review_enabled`, every previously completed slice immediately produces up to one finding per configured transition, with no way to clear them except writing reviews after the fact. Any slice with a historical FAIL becomes a permanent `error`, because there's no reconciliation path (see the previous finding).\n\nThe definitions of \"complete\" also differ:\n- The rule keys on \"marked complete in the slice plan\" (line 137).\n- The navigator gate keys on task-checkbox completion (`inferredStatus === 'complete'`).\n\nSo a slice with all tasks checked but an unchecked plan entry shows `pending-review` in `cf next` and nothing in `cf check`. Fix both:\n- Scope the rule, e.g. only slices completed after gating was enabled (a cutoff index or date), or report historical gaps as `info`.\n- Use the same completion definition as the navigator.",
+   "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md#consistencychecker-rule"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The `review_unknown_as` and `review_threshold` vocabularies are never defined, and the documented values contradict each other",
+   "description": "- **`review_unknown_as`.** Line 75 shows `\"fail\"`. Line 147 uses `\"concern\"` (singular, while the threshold uses `\"concerns\"`). Line 106 implies a third value that \"treats it as pending.\" No enum is ever stated. The \"pending\" value matters because it decides whether an unparseable review gives `pending-review` (route to review) or `review-failed` (blocked).\n- **`review_threshold`.** Line 95 says CONCERNS clears \"if `review_threshold = \"concerns\"` or lower,\" but no ordering is defined. Line 96 says FAIL always blocks, so `\"fail\"` is apparently not a legal threshold. In practice the threshold enum is `[\"pass\", \"concerns\"]`. State that, along with the full `review_unknown_as` enum and the `SliceStatus` each value produces.",
+   "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:90-111"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Over-scoped for the problem statement; cut v1 to the `pre-advance` gate",
+   "description": "The motivation (lines 18, 24, 58) is a single gap: \"no node between tasks complete and advance.\" The design builds much more than that:\n- a four-entry per-transition gate table, which forces the unresolved nested-config decision at line 145\n- a separate `review_unknown_as` policy key\n- score parsing and storage \"not enforced in v1\" (line 100), with no field in `SliceStatus` or `NextAction` to store it in\n- `criteria` and `provenance` \"carried as opaque fields with no v1 consumer\" (line 46)\n- an initiative-level gate\n\nWhat to cut:\n- **Scope.** Implement only `pre-advance` in v1, using flat keys `workflow.review_enabled`, `workflow.review_threshold` and `workflow.review_type` (default `code`). This removes the line-145 decision and the FAIL finding above.\n- **UNKNOWN policy.** Drop `review_unknown_as`. Treat UNKNOWN as blocking, which matches \"conservative by default\" at line 36. Add the key back if someone needs it.\n- **Unconsumed fields.** Drop the plan to read or store `score`, `criteria` and `provenance` until Squadron 301 lands and a consumer exists.\n\nIf the gate table is kept, keep it as flat dotted keys (`workflow.review_gates.<transition>.<field>`). The transition set is closed, so that's eight literal `CONFIG_KEYS` entries and needs no change to `ConfigKeyDefinition`.",
+   "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md#envisioned-state"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "\"No 160 interfaces change\" isn't accurate, and `SliceStatus` isn't an enum",
+   "description": "The initiative widens the `SliceStatus.status` union (`types.ts:257`) and `DocumentDetectionResult` (`types.ts:68-73`). It probably also changes the `detectDocuments(projectPath, sliceIndex)` signature to take a `reviewType`, and possibly `ConfigKeyDefinition`. These are additive but they are interface changes; any downstream code with an exhaustive switch over `status` will notice.\n\nLines 52, 104 and 159 call `SliceStatus` an \"enum\". It's an interface with a string-literal `status` field.",
+   "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:167"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Two minor factual issues in Technical Considerations",
+   "description": "- **Priorities.** Line 151 says renumbering avoids fractional priorities, but the cascade already has \"Priority 2.5\" (`WorkflowNavigator.ts:187`). Renumbering is cosmetic. It belongs in the gate-logic slice, not the discovery/config slice where line 157 puts it.\n- **`auto_advance`.** Line 153 analyses the `auto_advance` interaction, but nothing in `packages/` reads `workflow.auto_advance`; only its definition exists (`ConfigKeys.ts:26`). The analysis is about a consumer that doesn't exist yet.",
+   "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:151-153"
+  }
+ ]
+}

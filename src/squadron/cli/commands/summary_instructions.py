@@ -13,13 +13,22 @@ from pathlib import Path
 import typer
 
 from squadron.config.manager import get_config
+from squadron.pipeline.emit import clipboard_enabled
 from squadron.pipeline.summary_render import (
+    configured_instructions,
     gather_cf_params,
     resolve_template_instructions,
     resolve_template_suffix,
 )
 
 _logger = logging.getLogger(__name__)
+
+# Key of the summary `/sq:summary` saves from a session (`{project}-interactive.md`);
+# every other key names a pipeline's summary file.
+INTERACTIVE_KEY = "interactive"
+#: What ``--clipboard`` prints; ``commands/sq/summary.md`` tests for these words.
+CLIPBOARD_ON = "on"
+CLIPBOARD_OFF = "off"
 
 
 # Conventional directory where pipeline summary files are stored.
@@ -42,8 +51,14 @@ def summary_instructions(
         help="Restore the summary saved under this key instead of the most recent.",
     ),
     project: bool = typer.Option(False, "--project", hidden=True),
+    clipboard: bool = typer.Option(False, "--clipboard", hidden=True),
 ) -> None:
     """[hidden] Print rendered compaction template instructions (or suffix)."""
+    if clipboard:
+        # One word for /sq:summary to test: whether summary.clipboard is on (#380).
+        print(CLIPBOARD_ON if clipboard_enabled(cwd) else CLIPBOARD_OFF)
+        return
+
     if project:
         _handle_project(cwd)
         return
@@ -51,6 +66,14 @@ def summary_instructions(
     if restore:
         _handle_restore(cwd, key=key)
         return
+
+    # Literal instructions from config stand in for the template's, unless one was named
+    # here. The suffix is the template's either way.
+    if not template and not suffix:
+        literal = configured_instructions(cwd=cwd)
+        if literal is not None:
+            print(literal)
+            return
 
     # Template name resolution: explicit arg > config > "minimal"
     if not template:
@@ -145,8 +168,9 @@ def _handle_restore(cwd: str, key: str | None = None) -> None:
     """Find and print a saved summary file for the current project.
 
     Resolves the project name via CF and globs the summaries directory. Without
-    ``key``, prints the most recently modified match that is *not* owned by a
-    sibling project whose name extends this one (#103). With ``key``, prints the
+    ``key``, prints the interactive summary, or else the most recently modified
+    match, that is *not* owned by a sibling project whose name extends this one
+    (#103, #282). With ``key``, prints the
     summary saved under that key — sibling-owned files included — matched
     case-insensitively so the same argument resolves identically on
     case-sensitive and case-insensitive filesystems. If multiple summaries
@@ -218,16 +242,19 @@ def _handle_restore(cwd: str, key: str | None = None) -> None:
 
 
 def _select_summary(matches: list[Path], clean: list[Path], project: str, key: str | None) -> Path:
-    """Pick the summary to restore: the keyed one, else the most recent clean one.
+    """Pick the summary to restore: the keyed one, else the best clean one.
 
     Both lists are ordered most-recent-first. The no-key default selects from
-    ``clean`` (sibling-owned files excluded, #103); ``--key`` searches the full
-    ``matches`` list so an excluded file remains reachable by its exact key.
-    Key comparison is case-insensitive; when several files differ only by case,
-    the most recent wins, consistent with the no-key default.
+    ``clean`` (sibling-owned files excluded, #103) and prefers the interactive
+    summary, so a pipeline run's newer summary does not displace the one written
+    from a session (#282); with no interactive summary it takes the most recent.
+    ``--key`` searches the full ``matches`` list so any file is reachable by its
+    exact key. Key comparison is case-insensitive; when several files differ only
+    by case, the most recent wins.
     """
     if not key:
-        return clean[0]
+        interactive = [m for m in clean if _summary_key(m, project).casefold() == INTERACTIVE_KEY]
+        return (interactive or clean)[0]
 
     wanted = key.casefold()
     for match in matches:

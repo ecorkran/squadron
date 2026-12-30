@@ -1,0 +1,48 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "The new concurrency test can pass even when a read fails, because it never joins the reader thread. It asserts `caughtExceptions` right after setting `deletedAll`, while the last request may still be in flight.",
+   "description": "The reader's `groups(...)` call overlaps the final `remove()` and returns a 500 after line 157 has run. The test passes, the exception is lost, and the thread is still calling the realm while the next test or teardown runs. (severity: important)",
+   "category": null,
+   "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:157"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "If any delete fails, the reader thread never stops. `deletedAll.set(true)` at line 155 is reached only when every `remove()` succeeds, and the loop at line 140 has no other exit.",
+   "description": "`remove()` throws for one of the 100 groups, so the test fails but the non-daemon thread keeps listing groups for the rest of the test JVM. It adds server load, grows `caughtExceptions` once the server or client is shut down, and can disturb later tests. (severity: important)",
+   "category": null,
+   "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:152"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Group search can still fail with a server error when a parent group is deleted while the request runs. In `populateGroupHierarchyFromSubGroups`, `getGroupById` can return null for `parentModel`, which is passed unchecked to `canView`, `toRepresentation` (line 57) and `populateSubGroupCount` (line 60). This change does not fix it.",
+   "description": "`GET /groups?search=child` matches a subgroup while another admin deletes its parent. `session.groups().getGroupById` returns null and `toRepresentation(groupEvaluator, null, full)` throws a NullPointerException. The new test only creates top-level groups, so it does not cover this. (severity: pre_existing)",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/utils/GroupUtils.java:47"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Listing the subgroups of a group that is being deleted can still throw a NullPointerException. The null guard was added only to `getSubGroupsCount`; the three paginated or search `getSubGroupsStream` overloads (lines 256, 262, 268) still dereference `modelSupplier.get()` directly.",
+   "description": "A request resolves a cached group, another transaction deletes it, and the request then calls `getSubGroupsStream(search, exact, first, max)`. `modelSupplier.get()` returns null and the call throws. (severity: pre_existing)",
+   "category": null,
+   "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:256"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A group deleted during a listing can now appear in the response with no `subGroupCount`. `getSubGroupsCount()` returns null when the backing model is gone, although `GroupModel` documents that it never returns null, and `populateSubGroupCount` copies the null into the representation.",
+   "description": "A caller that trusts the contract and does `long n = group.getSubGroupsCount()` gets a NullPointerException on unboxing. In the admin UI, `subGroupCount !== 0` is true for a missing value, so the group picker can offer to browse into a group that no longer exists. (severity: nit)",
+   "category": null,
+   "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:275"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new test may not exercise the race it is meant to cover. Nothing waits for the reader thread to complete a first request or confirms that any read overlaps the deletions.",
+   "description": "On a slow or loaded CI machine the reader is scheduled late, or its first request takes most of the deletion window. The test then passes without reading during a delete, so a regression of the NullPointerException goes unnoticed. (severity: nit)",
+   "category": null,
+   "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:139"
+  }
+ ],
+ "cost_usd": 0.30401469999999997,
+ "duration_seconds": 63.98226714134216
+}

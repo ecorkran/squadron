@@ -34,7 +34,13 @@ def _cf(
 ) -> MagicMock:
     client = MagicMock()
     client.list_slices.return_value = [
-        SliceEntry(index=SLICE, name="Batch Foo", design_file=design_file, status="in_progress")
+        SliceEntry(
+            index=SLICE,
+            name="Batch Foo",
+            design_file=design_file,
+            status="in_progress",
+            retroactive=False,
+        )
     ]
     client.list_tasks.return_value = [TaskEntry(index=SLICE, files=[])]
     client.get_project.return_value = ProjectInfo(
@@ -415,6 +421,7 @@ def test_restore_target_failure_raises_state_unknown_and_logs_error(
 
     with (
         patch("squadron.pipeline.branch_ops.run_git", side_effect=fake_run_git),
+        patch("squadron.pipeline.branch_ops.run_git_write", side_effect=fake_run_git),
         caplog.at_level(logging.ERROR),
     ):
         with pytest.raises(GitStateUnknownError):

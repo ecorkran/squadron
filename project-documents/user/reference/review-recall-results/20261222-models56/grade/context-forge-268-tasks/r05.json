@@ -1,0 +1,75 @@
+{
+ "review": "r05",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "3.2a cannot pass: brownfield tests still assert the removed output",
+   "description": "3.2a requires `pnpm --filter @context-forge/core test` to pass after 3.1 and 3.2 stop rendering `Comprehension:` and Adoption Facts. Existing tests still assert that output:\n\n- `pipeline-integration.test.ts:154-173` expects the probe JSON, warnings and squadron line, which appear only in the facts section.\n- `pipeline-integration.test.ts:177-185` expects `Comprehension: \u2026`.\n- `adoption/adoptionBuild.integration.test.ts:99-103` (`expectBrownfield`) requires `### Adoption Facts`.\n\nThe plan deletes these in 3.3 and 4.1. The section intro's \"everything compiles\" is true, but the tests fail. `mcp-server/tests/integration/adoptionParity.test.ts:116-118` would also fail at that commit, and it is not deleted until 3.6.\n\nFix: delete those tests in 3.1/3.2, or drop the 3.2a commit and fold the render removal into the seam commit with the deletions.",
+   "location": "packages/core/tests/pipeline-integration.test.ts:154-185"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "3.7 cannot pass: `adoptionBuild.integration.test.ts` is not deleted until 4.1",
+   "description": "This file builds through `createContextPipeline(dir, { adoptionStateWrites, squadronProbe })` and asserts brownfield prompts, facts, state writes and `AdoptionError`. After 3.3 the factory ignores the second argument and no adoption runs, so cases such as 3, 8, 11, 12 and 13 fail.\n\n3.7 requires `pnpm -r test` to pass and commits, but the file is only deleted in 4.1. The 3.3 test filter does not include it, so the failure first shows at 3.7. Move its deletion into 3.3.",
+   "location": "packages/core/tests/adoption/adoptionBuild.integration.test.ts:63-74"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "3.3 wording can remove unrelated resolver tests in `ContextIntegrator.test.ts`",
+   "description": "3.3 says to \"delete the resolver, swap and rethrow cases\". The same file has non-adoption \"resolver\" and \"rethrow\" cases. For example, lines 341-362 test that `PermissivenessFragmentError` is rethrown, that other resolver errors become an error stub, and the no-resolver case. A junior could delete these and every gate would still pass.\n\nName the exact block instead: `describe('adoption data flow (slice 261)')` at lines 365-436, plus the two adoption imports at lines 4-5.",
+   "location": "packages/core/tests/services/ContextIntegrator.test.ts:341-436"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "4.3 \"delete the write cases\" drops read coverage of the kept function",
+   "description": "The only test that reads each valid stored state is `it.each(ADOPTION_STATES)('round-trips %j')`, and it uses `writeAdoptionState`. It reads as a write case, so it would be deleted. That leaves `readAdoptionState`, which navigation still uses, with no test here for `in_progress`, `complete` or `declined`.\n\n4.3 should say to rewrite this case to seed the TOML with `writeFile` and keep the read assertion.",
+   "location": "packages/core/tests/adoption/adoptionState.test.ts:38-41"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Typecheck does not cover tests, so leftover test references go undetected",
+   "description": "`typecheck` runs `tsc --noEmit` on `tsconfig.json`, which includes only `src/**/*`, and lint ignores `**/tests/**`. 3.4's sub-item \"remove any remaining references in core tests and helpers\" is therefore not verified by its success line.\n\nOne concrete leftover is `ContextTemplateEngine.test.ts:236-245` (`adds nothing for %s` with `adoptionFacts`). 3.2 only deletes cases that assert rendering or placement, so this one survives and passes without testing anything. The 6.2 greps search only `src`.\n\nAdd a grep over `packages/*/tests` for `adoptionFacts|fileComprehension|adoptionStateWrites`.",
+   "location": "packages/core/tsconfig.json:20"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "6.3 walkthrough commands capture no build output",
+   "description": "6.3 runs the design's steps, which use `cf build > /tmp/out.md`. Without `--json`, `cf build` writes only a summary to stderr and nothing to stdout. `packages/cli/tests/integration/build.integration.test.ts:94` says the same.\n\nSo `/tmp/out.md` is empty. \"Adoption Facts appears 0 times\" passes vacuously, and \"the output is the concept prompt\" cannot be met. Step 2 has the same problem. 6.3 should say to use `cf build --json` and check for the concept prompt text before counting.\n\nAlso set a temporary `CONTEXT_FORGE_DATA_DIR`, so `cf init` does not leave the scratch project in the real project store.",
+   "location": "packages/cli/src/commands/build.ts:99-114"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "6.2 export audit would flag `measureSourceVolume`, which should stay",
+   "description": "The design lists `discoverDocs` as the production consumer of `sourceVolume`. In fact `discoverDocs.ts:9` imports only `EXCLUDED_DIRS`. The only production caller of `measureSourceVolume` is the resolver being deleted (`adoptionResolver.ts:61`).\n\n6.2 audits per symbol and says to remove any export that only deleted code used. `sourceVolume` is not among the three retained modules, so a junior would remove `measureSourceVolume` and `SourceVolume`. The 269/271 report needs them, as `decideOutcome` takes a `SourceVolume`.\n\nState in 6.2 that these two are retained for 269/271.",
+   "location": "packages/core/src/detection/index.ts:3"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Commit steps are written as checkboxes",
+   "description": "Commit markers should be plain `**Commit**:` lines. Here they are checkbox items: the tasks 2.3 and 3.2a, and the \"Commit:\" sub-items in 3.7, 4.1\u20134.4, 5.1 and 6.3. Convert them to plain lines.",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Some described edits have nothing to edit",
+   "description": "- **3.6 server setup:** \"Update its caller in the server setup\" is unnecessary, because `registerContextTools(server)` already passes no options.\n- **3.3 factory tests:** `CoreServiceFactory.test.ts` has no options or adoption-wiring cases, only two-argument calls.\n- **3.6 MCP tests:** `contextTools.test.ts` has no probe cases, only the two state-write argument cases at lines 176 and 371.",
+   "location": "packages/mcp-server/src/index.ts:40"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "5.1 leaves two setup details implicit",
+   "description": "The fixture project is stored at `implementation` / Phase 6, so every purity run must override `instruction` with `CONCEPT_PHASE`. 5.1 does not say so, although `adoptionParity.test.ts` shows it.\n\nThe \"marker does not exist\" assertion also passes if the fake `sq` is broken. Running the fake once in `beforeAll`, checking the marker appears and then deleting it would rule that out.",
+   "location": "packages/mcp-server/tests/fixtures/integration-project/projects.json:8-9"
+  }
+ ]
+}

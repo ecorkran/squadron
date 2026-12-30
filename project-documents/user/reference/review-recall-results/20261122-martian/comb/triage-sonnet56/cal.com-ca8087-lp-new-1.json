@@ -1,0 +1,25 @@
+{
+ "case": "cal.com-ca8087",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A `CalendarService` constructor can throw on a bad or undecryptable key, and inside the async `forEach` callbacks in the three reschedule paths that is now an unhandled rejection. It used to reach the `try/catch` or fail the mutation, so the reschedule now carries on and sends the email; the recurring-cancel loop (`handleCancelBooking.ts:460`) is also un-awaited (that part predates the change), so use awaited `Promise.all` or `for...of` in all four places."
+  ],
+  "1": [
+   "FIX",
+   "A `closecom` or `sendgrid` credential with a bad or undecryptable key has a non-`calendar` variant, so its rejecting `getCalendar` promise is created at `CalendarManager.ts:28` and then discarded. This is an unhandled rejection where the synchronous throw used to fail the request; check the variant before calling `getCalendar`."
+  ],
+  "2": [
+   "DROP",
+   "A repo search shows every `appStore[...]` access (`getCalendar`, `videoClient`, both payment helpers, cancel booking, the bookings router) already awaits. The type is inferred from the `import()` expressions, so it describes the values accurately."
+  ]
+ },
+ "cost_usd": 0.18963830000000004,
+ "raw_output": "F1: FIX \u2014 A `CalendarService` constructor can throw on a bad or undecryptable key, and inside the async `forEach` callbacks in the three reschedule paths that is now an unhandled rejection. It used to reach the `try/catch` or fail the mutation, so the reschedule now carries on and sends the email; the recurring-cancel loop (`handleCancelBooking.ts:460`) is also un-awaited (that part predates the change), so use awaited `Promise.all` or `for...of` in all four places.\nF2: FIX \u2014 A `closecom` or `sendgrid` credential with a bad or undecryptable key has a non-`calendar` variant, so its rejecting `getCalendar` promise is created at `CalendarManager.ts:28` and then discarded. This is an unhandled rejection where the synchronous throw used to fail the request; check the variant before calling `getCalendar`.\nF3: DROP \u2014 A repo search shows every `appStore[...]` access (`getCalendar`, `videoClient`, both payment helpers, cancel booking, the bookings router) already awaits. The type is inferred from the `import()` expressions, so it describes the values accurately."
+}

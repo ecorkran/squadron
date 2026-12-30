@@ -1,0 +1,55 @@
+{
+ "case": "wavetermdev-waveterm-1998",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "A cross-host `wsh file mv` of a directory without `-r` now copies it and then recursively deletes the source (`fileshare.go:132-136`), where it used to be refused. Same-connection wave and S3 moves also delete based on the source type and ignore `Recursive`, so the guard users rely on before a destructive operation is gone."
+  ],
+  "1": [
+   "FIX",
+   "Recursively deleting or moving an S3 prefix with more than 1000 objects now sends them all in one `DeleteObjects` call, which S3 rejects, so nothing is deleted. It fails loudly without losing data (before, it silently deleted only the first 1000), and only S3 users with large prefixes reach it."
+  ],
+  "2": [
+   "SKIP",
+   "True, but `DeleteObjects` output was already discarded before this change, which doesn't make per-key failures meaningfully more likely."
+  ],
+  "3": [
+   "FIX",
+   "A mistyped source with `--force` to an S3 or wave destination deletes the existing target before the copy fails or copies nothing. The gap mostly predates the change, but an S3 single-file target is now actually deleted, where the old recursive prefix delete missed it."
+  ],
+  "4": [
+   "SKIP",
+   "The unguarded `destInfo.IsDir` is real, but the current wave, S3 and wsh clients don't return a nil info with an error matching `fs.ErrNotExist`, so no present path panics."
+  ],
+  "5": [
+   "FIX",
+   "On wave or S3, copying or moving a file to a nonexistent `newdir/` writes it as `newdir`, and a directory source without a trailing slash going to `newname` lands under `newname/src/`. The results are misplaced but not lost, and similar misplacement existed before."
+  ],
+  "6": [
+   "FIX",
+   "`srcPath` is no longer cleaned, so copying a whole S3 bucket or wave zone to the same connection lists prefix `/`, copies nothing and reports success. Writing a directory's contents to a root can also produce keys with a leading `/`."
+  ],
+  "7": [
+   "FIX",
+   "Listing an S3 bucket root no longer emits the `..` entry, because `GetParentPathString` now returns `\"\"` (`s3fs.go:456-457`). S3 browsers lose the way back up to the bucket list."
+  ],
+  "8": [
+   "SKIP",
+   "This only asks for missing tests and has no behaviour effect of its own."
+  ]
+ },
+ "cost_usd": 0.3980999,
+ "raw_output": "F1: BLOCK \u2014 A cross-host `wsh file mv` of a directory without `-r` now copies it and then recursively deletes the source (`fileshare.go:132-136`), where it used to be refused. Same-connection wave and S3 moves also delete based on the source type and ignore `Recursive`, so the guard users rely on before a destructive operation is gone.\nF2: FIX \u2014 Recursively deleting or moving an S3 prefix with more than 1000 objects now sends them all in one `DeleteObjects` call, which S3 rejects, so nothing is deleted. It fails loudly without losing data (before, it silently deleted only the first 1000), and only S3 users with large prefixes reach it.\nF3: SKIP \u2014 True, but `DeleteObjects` output was already discarded before this change, which doesn't make per-key failures meaningfully more likely.\nF4: FIX \u2014 A mistyped source with `--force` to an S3 or wave destination deletes the existing target before the copy fails or copies nothing. The gap mostly predates the change, but an S3 single-file target is now actually deleted, where the old recursive prefix delete missed it.\nF5: SKIP \u2014 The unguarded `destInfo.IsDir` is real, but the current wave, S3 and wsh clients don't return a nil info with an error matching `fs.ErrNotExist`, so no present path panics.\nF6: FIX \u2014 On wave or S3, copying or moving a file to a nonexistent `newdir/` writes it as `newdir`, and a directory source without a trailing slash going to `newname` lands under `newname/src/`. The results are misplaced but not lost, and similar misplacement existed before.\nF7: FIX \u2014 `srcPath` is no longer cleaned, so copying a whole S3 bucket or wave zone to the same connection lists prefix `/`, copies nothing and reports success. Writing a directory's contents to a root can also produce keys with a leading `/`.\nF8: FIX \u2014 Listing an S3 bucket root no longer emits the `..` entry, because `GetParentPathString` now returns `\"\"` (`s3fs.go:456-457`). S3 browsers lose the way back up to the bucket list.\nF9: SKIP \u2014 This only asks for missing tests and has no behaviour effect of its own."
+}

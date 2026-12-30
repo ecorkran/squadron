@@ -1,0 +1,35 @@
+{
+ "case": "cline-cline-1808",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "An Azure OpenAI URL with \"deepseek\" in its resource or deployment name now gets a plain `OpenAI` client, losing `api-version` and `api-key` auth, so requests would likely fail; this is a regression with an uncommon trigger. An Azure DeepSeek endpoint without \"deepseek\" in its URL also still gets `AzureOpenAI`; this applies only to the OpenAI Compatible provider."
+  ],
+  "1": [
+   "FIX",
+   "A user who enters `DeepSeek-R1` (Azure's catalog spelling) as the OpenAI Compatible model ID misses the case-sensitive check, so R1 formatting is skipped: a `system` message is sent and same-role messages are not merged. This undercuts the change's Azure DeepSeek support."
+  ],
+  "2": [
+   "SKIP",
+   "`together.ts` and `requesty.ts` already checked only `deepseek-reasoner` before this change, which does not make them worse; consolidating the checks is a structural cleanup outside its Azure scope."
+  ],
+  "3": [
+   "SKIP",
+   "True, since `getModel()` can only return `deepseek-chat` or `deepseek-reasoner`, but the extra condition is dead code with no effect on behavior."
+  ],
+  "4": [
+   "SKIP",
+   "This asks only for missing tests, with no behavior effect of its own."
+  ]
+ },
+ "cost_usd": 0.0544182,
+ "raw_output": "F1: FIX \u2014 An Azure OpenAI URL with \"deepseek\" in its resource or deployment name now gets a plain `OpenAI` client, losing `api-version` and `api-key` auth, so requests would likely fail; this is a regression with an uncommon trigger. An Azure DeepSeek endpoint without \"deepseek\" in its URL also still gets `AzureOpenAI`; this applies only to the OpenAI Compatible provider.\nF2: FIX \u2014 A user who enters `DeepSeek-R1` (Azure's catalog spelling) as the OpenAI Compatible model ID misses the case-sensitive check, so R1 formatting is skipped: a `system` message is sent and same-role messages are not merged. This undercuts the change's Azure DeepSeek support.\nF3: SKIP \u2014 `together.ts` and `requesty.ts` already checked only `deepseek-reasoner` before this change, which does not make them worse; consolidating the checks is a structural cleanup outside its Azure scope.\nF4: SKIP \u2014 True, since `getModel()` can only return `deepseek-chat` or `deepseek-reasoner`, but the extra condition is dead code with no effect on behavior.\nF5: SKIP \u2014 This asks only for missing tests, with no behavior effect of its own."
+}

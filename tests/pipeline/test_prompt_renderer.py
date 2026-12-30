@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import asdict
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from squadron.core.models import Effort
 from squadron.pipeline.actions import ActionType
+from squadron.pipeline.dispatch_keys import DISPATCH_IO_KEYS
 from squadron.pipeline.loop_commit import CommitScopeUnknownError
 from squadron.pipeline.models import StepConfig
 from squadron.pipeline.prompt_renderer import (
     ActionInstruction,
     CompletionResult,
+    PromptOnlyUnsupportedError,
     StepInstructions,
     _render_branch,
     _render_cf_op,
@@ -28,6 +32,8 @@ from squadron.pipeline.prompt_renderer import (
     render_step_instructions,
 )
 from squadron.pipeline.resolver import ResolvedModel
+from squadron.pr.tasks import block_reasons_sentence
+from tests.conftest import run_test_git
 
 # ---------------------------------------------------------------------------
 # T2: Data model tests
@@ -182,6 +188,17 @@ class TestRenderDispatch:
         assert result.model is None
         assert result.model_switch is None
 
+    @pytest.mark.parametrize("key", DISPATCH_IO_KEYS)
+    def test_file_and_reply_keys_are_refused_in_prompt_only_mode(self, key: str) -> None:
+        resolver = _make_resolver("claude-opus-4-20250514")
+        with pytest.raises(PromptOnlyUnsupportedError, match=rf"{key}.*sq run"):
+            _render_dispatch({"model": "opus", key: "x"}, {}, resolver)
+
+    def test_empty_allowed_tools_still_renders(self) -> None:
+        resolver = _make_resolver("claude-opus-4-20250514")
+        result = _render_dispatch({"model": "opus", "allowed_tools": []}, {}, resolver)
+        assert result.action_type == ActionType.DISPATCH
+
 
 class TestRenderReview:
     def test_includes_template_and_model(self) -> None:
@@ -199,6 +216,19 @@ class TestRenderReview:
         assert "--model glm5-resolved" not in result.command
         assert "152" in result.command
         assert result.command == "sq review slice 152 --model glm5"
+
+    def test_recipe_model_renders_by_name_without_resolving(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        resolver = MagicMock()
+        with caplog.at_level(logging.DEBUG, logger="squadron.pipeline.prompt_renderer"):
+            result = _render_review(
+                {"template": "code", "model": "haiku-sol-luna"}, {"slice": "434"}, resolver
+            )
+        assert result.command == "sq review code 434 --model haiku-sol-luna"
+        assert result.model == "haiku-sol-luna"
+        resolver.resolve.assert_not_called()
+        assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
 
 
 class TestRenderReviewVerbosity:
@@ -237,27 +267,32 @@ class TestRenderCheckpoint:
 
     def test_on_concerns_instruction_content(self) -> None:
         result = _render_checkpoint({"trigger": "on-concerns"}, {"run_id": "run-abc"})
-        assert "CONCERNS or FAIL" in result.instruction
-        assert "[a] Accept" in result.instruction
-        assert "[o] Override" in result.instruction
-        assert "[x] Exit" in result.instruction
-        assert "run-abc" in result.instruction
+        assert "Checkpoint (on-concerns)" in result.instruction
+        assert "If the review verdict is CONCERNS or FAIL, take Accept" in result.instruction
+        assert "sq run --resume run-abc" in result.instruction
 
     def test_on_fail_instruction_content(self) -> None:
         result = _render_checkpoint({"trigger": "on-fail"}, {"run_id": "run-abc"})
-        assert "FAIL" in result.instruction
+        assert "If the review verdict is FAIL, take Accept" in result.instruction
         assert "CONCERNS" not in result.instruction
-        assert "[a] Accept" in result.instruction
-        assert "[o] Override" in result.instruction
-        assert "[x] Exit" in result.instruction
 
     def test_always_instruction_content(self) -> None:
         result = _render_checkpoint({"trigger": "always"}, {"run_id": "run-abc"})
-        assert "[a] Accept" in result.instruction
-        assert "[o] Override" in result.instruction
-        assert "[x] Exit" in result.instruction
-        # No conditional clause
+        # The author asked for a person: it stops, with no verdict condition.
+        assert "stop, present the review findings" in result.instruction
+        assert "sq run --resume run-abc" in result.instruction
         assert "verdict" not in result.instruction
+        assert "do not stop to ask" not in result.instruction
+
+    @pytest.mark.parametrize("trigger", ["on-concerns", "on-fail"])
+    def test_a_checkpoint_tells_the_executor_to_accept_not_to_ask(self, trigger: str) -> None:
+        """Audit 2026-12-22 F06: the text said both "always pause" and "choose"."""
+        instruction = _render_checkpoint({"trigger": trigger}, {"run_id": "r1"}).instruction
+
+        assert "pause for user decision" not in instruction
+        assert "Override" not in instruction
+        assert "You are the executor; do not stop to ask." in instruction
+        assert f"Exit only when going on needs {block_reasons_sentence()}" in instruction
 
     def test_never_instruction_unchanged(self) -> None:
         result = _render_checkpoint({"trigger": "never"}, {})
@@ -309,11 +344,11 @@ class TestRenderCommit:
 class TestRenderBranch:
     def test_enter_and_merge_render_sq_branch(self) -> None:
         enter = _render_branch({"op": "enter", "slice": "105"}, {})
-        merge = _render_branch({"op": "merge", "slice": "105"}, {})
+        merge = _render_branch({"op": "merge", "slice": "105", "accept": "review.pass"}, {})
 
         assert enter.action_type == ActionType.BRANCH
         assert enter.command == "sq _branch enter --slice 105"
-        assert merge.command == "sq _branch merge --slice 105"
+        assert merge.command == "sq _branch merge --slice 105 --accept review.pass"
 
     def test_slice_falls_back_to_the_pipeline_param(self) -> None:
         result = _render_branch({"op": "enter"}, {"slice": "152"})
@@ -324,18 +359,22 @@ class TestRenderBranch:
             _render_branch({"op": "enter"}, {})
 
     def test_branch_step_renders_through_the_step_pipeline(self) -> None:
-        step = StepConfig(step_type="branch", name="branch-0", config={"op": "merge"})
+        config: dict[str, object] = {"op": "merge", "accept": "{accept-threshold}"}
+        step = StepConfig(step_type="branch", name="branch-0", config=config)
 
         result = render_step_instructions(
             step,
             step_index=0,
             total_steps=1,
-            params={"slice": "152"},
+            params={"slice": "152", "accept-threshold": "review.pass"},
             resolver=_make_resolver(),
             run_id="run-test",
+            cwd=".",
         )
 
-        assert [a.command for a in result.actions] == ["sq _branch merge --slice 152"]
+        assert [a.command for a in result.actions] == [
+            "sq _branch merge --slice 152 --accept review.pass"
+        ]
 
 
 class TestRenderLoopRoundCommit:
@@ -383,7 +422,7 @@ class TestRenderSummary:
         result = _render_summary(
             {
                 "template": "minimal-sdk",
-                "model": "minimax",
+                "model": "minimax31-flash",
                 "emit": ["stdout", "clipboard"],
             },
             {"slice": "165"},
@@ -393,7 +432,7 @@ class TestRenderSummary:
         assert result.action_type == ActionType.SUMMARY
         assert result.template == "minimal-sdk"
         assert result.model == "minimax-resolved"
-        assert result.model_switch == "/model minimax"
+        assert result.model_switch == "/model minimax31-flash"
         assert result.resolved_instructions == "Summarize recent work"
         assert result.emit == ["stdout", "clipboard"]
         assert result.command is None  # no shell command
@@ -463,7 +502,7 @@ class TestRenderSummary:
         mock_render.return_value = "instructions"
         resolver = _make_resolver("minimax-01", "openrouter")
 
-        result = _render_summary({"model": "minimax", "template": "minimal-sdk"}, {}, resolver)
+        result = _render_summary({"model": "minimax31-flash", "template": "minimal-sdk"}, {}, resolver)
 
         assert result.model_switch is None
         assert result.command is not None
@@ -483,7 +522,7 @@ class TestRenderSummary:
         resolver = _make_resolver("minimax-01", "openrouter")
 
         result = _render_summary(
-            {"model": "minimax"},
+            {"model": "minimax31-flash"},
             {"slice": "a slice with spaces"},
             resolver,
         )
@@ -525,6 +564,9 @@ class TestRenderStepInstructions:
             return ("default-model", None)
 
         resolver.resolve.side_effect = _resolve
+        resolver.resolve_full.side_effect = lambda action_model=None, step_model=None: ResolvedModel(
+            *_resolve(action_model, step_model)
+        )
 
         step = StepConfig(
             step_type="design",
@@ -544,6 +586,7 @@ class TestRenderStepInstructions:
             params={"slice": "152"},
             resolver=resolver,
             run_id="run-test",
+            cwd=".",
         )
 
         assert result.run_id == "run-test"
@@ -601,6 +644,7 @@ class TestRenderStepInstructions:
             params={"slice": "152"},
             resolver=resolver,
             run_id="run-test",
+            cwd=".",
         )
 
         assert len(result.actions) == 1
@@ -619,12 +663,7 @@ class TestRenderStepInstructions:
         )
 
         result = render_step_instructions(
-            step,
-            step_index=2,
-            total_steps=6,
-            params={},
-            resolver=resolver,
-            run_id="run-test",
+            step, step_index=2, total_steps=6, params={}, resolver=resolver, run_id="run-test", cwd="."
         )
 
         assert len(result.actions) == 1
@@ -650,6 +689,7 @@ class TestRenderStepInstructions:
             params={"slice": "152"},
             resolver=resolver,
             run_id="run-test",
+            cwd=".",
         )
 
         assert len(result.actions) == 1
@@ -676,6 +716,7 @@ class TestRenderStepInstructions:
             params={"slice": "152"},
             resolver=resolver,
             run_id="run-test",
+            cwd=".",
         )
 
         assert [a.action_type for a in result.actions] == ["devlog", "commit"]
@@ -693,12 +734,7 @@ class TestRenderStepInstructions:
         )
 
         result = render_step_instructions(
-            step,
-            step_index=0,
-            total_steps=1,
-            params={},
-            resolver=resolver,
-            run_id="run-test",
+            step, step_index=0, total_steps=1, params={}, resolver=resolver, run_id="run-test", cwd="."
         )
 
         types = [a.action_type for a in result.actions]
@@ -718,12 +754,7 @@ class TestRenderStepInstructions:
         )
 
         result = render_step_instructions(
-            step,
-            step_index=0,
-            total_steps=1,
-            params={},
-            resolver=resolver,
-            run_id="run-test",
+            step, step_index=0, total_steps=1, params={}, resolver=resolver, run_id="run-test", cwd="."
         )
 
         raw = result.to_json()
@@ -782,12 +813,7 @@ def test_executor_only_step_warns_that_prompt_only_skips_it(
         caplog.at_level(logging.WARNING, logger="squadron.pipeline.prompt_renderer"),
     ):
         instructions = render_step_instructions(
-            step,
-            step_index=0,
-            total_steps=1,
-            params={},
-            resolver=MagicMock(),
-            run_id="r1",
+            step, step_index=0, total_steps=1, params={}, resolver=MagicMock(), run_id="r1", cwd="."
         )
 
     assert instructions.actions == []
@@ -808,7 +834,177 @@ def test_other_empty_step_does_not_warn(caplog: pytest.LogCaptureFixture) -> Non
         caplog.at_level(logging.WARNING, logger="squadron.pipeline.prompt_renderer"),
     ):
         render_step_instructions(
-            step, step_index=0, total_steps=1, params={}, resolver=MagicMock(), run_id="r1"
+            step, step_index=0, total_steps=1, params={}, resolver=MagicMock(), run_id="r1", cwd="."
         )
 
     assert not caplog.records
+
+
+# ---------------------------------------------------------------------------
+# Fix step (slice 423 D9)
+# ---------------------------------------------------------------------------
+
+
+def _render_fix(
+    cwd: str | None,
+    *,
+    issue_file: str = "",
+    commit_to: str = "target",
+    outside_text: str = "refuse",
+) -> list[ActionInstruction]:
+    step = StepConfig(
+        step_type="fix",
+        name="fix-0",
+        config={
+            "issue": "{issue}",
+            "model": "{model}",
+            "issue-file": "{issue-file}",
+            "commit-to": "{commit-to}",
+            "outside-text": "{outside-text}",
+        },
+    )
+    return render_step_instructions(
+        step,
+        step_index=0,
+        total_steps=1,
+        params={
+            "issue": "#301",
+            "model": "sonnet",
+            "issue-file": issue_file,
+            "commit-to": commit_to,
+            "outside-text": outside_text,
+        },
+        resolver=_make_resolver(),
+        run_id="run-test",
+        cwd=cwd,
+    ).actions
+
+
+class TestRenderFix:
+    def test_the_three_actions_render_the_exact_commands(self, temp_git_repo: Path) -> None:
+        head = run_test_git(temp_git_repo, "rev-parse", "HEAD").strip()
+
+        context, dispatch, commit = _render_fix(str(temp_git_repo))
+
+        assert [a.action_type for a in (context, dispatch, commit)] == [
+            ActionType.FIX_CONTEXT,
+            ActionType.DISPATCH,
+            ActionType.COMMIT,
+        ]
+        assert context.command == "sq _fix-prompt --issue '#301' --commit-to target"
+        assert dispatch.command is None
+        assert commit.command == (
+            "sq _commit --subject fix --issue '#301' --commit-to target "
+            f"--start-head {head} --start-branch main --report-file '{{tmp_path}}'"
+        )
+
+    def test_issue_file_is_passed_and_io_dir_never_is(self, temp_git_repo: Path) -> None:
+        context, _, _ = _render_fix(str(temp_git_repo), issue_file="issue.md", commit_to="current")
+
+        assert context.command == (
+            "sq _fix-prompt --issue '#301' --issue-file issue.md --commit-to current"
+        )
+        assert "--io-dir" not in (context.command or "")
+
+    def test_outside_text_is_passed_when_it_is_not_the_default(self, temp_git_repo: Path) -> None:
+        context, _, _ = _render_fix(str(temp_git_repo), outside_text="use")
+
+        assert context.command == (
+            "sq _fix-prompt --issue '#301' --outside-text use --commit-to target"
+        )
+
+    def test_head_and_branch_are_the_repos_at_render_time(self, temp_git_repo: Path) -> None:
+        run_test_git(temp_git_repo, "checkout", "-q", "-b", "work")
+        run_test_git(temp_git_repo, "commit", "-q", "--allow-empty", "-m", "second")
+        head = run_test_git(temp_git_repo, "rev-parse", "HEAD").strip()
+
+        *_, commit = _render_fix(str(temp_git_repo))
+
+        assert f"--start-head {head} --start-branch work " in (commit.command or "")
+
+    def test_missing_cwd_is_unsupported(self) -> None:
+        with pytest.raises(PromptOnlyUnsupportedError, match="working directory"):
+            _render_fix(None)
+
+    def test_detached_head_is_unsupported(self, temp_git_repo: Path) -> None:
+        run_test_git(temp_git_repo, "checkout", "-q", "--detach")
+        with pytest.raises(PromptOnlyUnsupportedError, match="detached"):
+            _render_fix(str(temp_git_repo))
+
+    def test_unreadable_head_is_unsupported(self, tmp_path: Path) -> None:
+        run_test_git(tmp_path, "init", "-q", "-b", "main")  # no commits: HEAD cannot be read
+        with pytest.raises(PromptOnlyUnsupportedError, match="cannot read HEAD"):
+            _render_fix(str(tmp_path))
+
+
+class TestMergeLoop:
+    """A merge loop is one attempt in prompt-only mode (slice 204 D9)."""
+
+    def _render(self, params: dict[str, object], **config: object) -> StepInstructions:
+        body: list[dict[str, object]] = [
+            {"dispatch": {"name": "fix", "model": "sonnet", "feedback": "merge"}},
+            {"branch": {"op": "update"}},
+            {"checks": None},
+            {"review": {"template": "code", "round_scope": "unreviewed"}},
+            {"branch": {"op": "merge", "accept": "{accept-threshold}"}},
+        ]
+        loop: dict[str, object] = {
+            "when": "{merge}",
+            "max": 3,
+            "until": "action.success",
+            "steps": body,
+            **config,
+        }
+        return render_step_instructions(
+            StepConfig(step_type="loop", name="merge", config=loop),
+            step_index=0,
+            total_steps=1,
+            params={"slice": "152", "accept-threshold": "review.pass", **params},
+            resolver=_make_resolver(),
+            run_id="run-test",
+            cwd=".",
+        )
+
+    def test_it_renders_the_three_commands_once_in_order(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.INFO, logger="squadron.pipeline"):
+            result = self._render({"merge": "true"})
+
+        assert [action.command for action in result.actions] == [
+            "sq _branch update --slice 152",
+            "sq _checks",
+            "sq _branch merge --slice 152 --accept review.pass",
+        ]
+        assert "show what failed and stop" in result.actions[1].instruction
+        [record] = caplog.records
+        assert record.levelno == logging.INFO
+        assert "without: fix, review-3" in record.getMessage()
+
+    def test_when_false_renders_nothing_without_a_warning(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        result = self._render({"merge": "false"})
+
+        assert result.actions == []
+        assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
+
+    def test_an_unusable_when_is_a_named_refusal(self) -> None:
+        with pytest.raises(PromptOnlyUnsupportedError, match="'when' must be true or false"):
+            self._render({"merge": "maybe"})
+
+    @pytest.mark.parametrize(
+        "config",
+        [
+            {"until": "review.pass"},
+            {"steps": [{"checks": None}, {"branch": {"op": "update"}}]},
+        ],
+    )
+    def test_any_other_loop_is_still_not_rendered(
+        self, config: dict[str, object], caplog: pytest.LogCaptureFixture
+    ) -> None:
+        result = self._render({"merge": "true"}, **config)
+
+        assert result.actions == []
+        [record] = [r for r in caplog.records if r.levelno == logging.WARNING]
+        assert "is not rendered in prompt-only mode" in record.getMessage()

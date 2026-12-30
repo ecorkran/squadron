@@ -1,0 +1,35 @@
+{
+ "case": "discourse-graphite-ai2",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A logged-in user with no `TopicUser` row who opens the URL (a shared link, or a different account from the email recipient) gets nil from `find_by`, and `tu.notification_level` raises a 500."
+  ],
+  "1": [
+   "FIX",
+   "`tu.save!` leaves `notifications_reason_id` null, so for a user whose read time is past the auto-track threshold, the next `update_last_read` moves them back to tracking. It also publishes no MessageBus update; use `TopicUser.change`."
+  ],
+  "2": [
+   "FIX",
+   "A cross-site `<img>` or prefetch using a logged-in user's session can lower or mute their topic notifications through this GET, with no CSRF check, and each repeat steps the level down again. Keep the emailed GET link as a read-only page and do the change by POST."
+  ],
+  "3": [
+   "FIX",
+   "A watching or tracking user who clicks the link is only moved to regular, yet the page says they will stop receiving notifications, and they still get mentions and replies. Make the message match the resulting level, or mute."
+  ],
+  "4": [
+   "DROP",
+   "The custom resolver's `findTemplate` decamelizes `topicUnsubscribe` to `topic_unsubscribe` and replaces the first `_` with `/` (resolver.js.es6:158), so it finds `topic/unsubscribe`."
+  ]
+ },
+ "cost_usd": 0.1236011,
+ "raw_output": "F1: FIX \u2014 A logged-in user with no `TopicUser` row who opens the URL (a shared link, or a different account from the email recipient) gets nil from `find_by`, and `tu.notification_level` raises a 500.\nF2: FIX \u2014 `tu.save!` leaves `notifications_reason_id` null, so for a user whose read time is past the auto-track threshold, the next `update_last_read` moves them back to tracking. It also publishes no MessageBus update; use `TopicUser.change`.\nF3: FIX \u2014 A cross-site `<img>` or prefetch using a logged-in user's session can lower or mute their topic notifications through this GET, with no CSRF check, and each repeat steps the level down again. Keep the emailed GET link as a read-only page and do the change by POST.\nF4: FIX \u2014 A watching or tracking user who clicks the link is only moved to regular, yet the page says they will stop receiving notifications, and they still get mentions and replies. Make the message match the resulting level, or mute.\nF5: DROP \u2014 The custom resolver's `findTemplate` decamelizes `topicUnsubscribe` to `topic_unsubscribe` and replaces the first `_` with `/` (resolver.js.es6:158), so it finds `topic/unsubscribe`."
+}

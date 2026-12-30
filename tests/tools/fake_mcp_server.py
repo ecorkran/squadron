@@ -3,8 +3,8 @@
 Run as ``python tests/tools/fake_mcp_server.py [--pid-file PATH]``. It exists only to give
 :mod:`squadron.tools.mcp_bridge` a genuine subprocess to talk to, so the round-trip and
 failure-mode tests exercise the transport rather than a mock. The low-level ``Server`` API is
-used instead of ``FastMCP`` because these tools must return hand-built ``CallToolResult``
-values (``isError``, zero content blocks, non-text blocks) that the high-level API hides.
+used instead of ``MCPServer`` because these tools must return hand-built ``CallToolResult``
+values (``is_error``, zero content blocks, non-text blocks) that the high-level API hides.
 """
 
 from __future__ import annotations
@@ -13,10 +13,10 @@ import argparse
 import asyncio
 import os
 from pathlib import Path
-from typing import Any
 
 import mcp.types as types
-from mcp.server.lowlevel import Server
+from mcp import MCPError
+from mcp.server import Server, ServerRequestContext
 from mcp.server.stdio import stdio_server
 
 # A 1x1 transparent PNG, the smallest realistic non-text block payload.
@@ -28,7 +28,7 @@ _TOOLS = [
     types.Tool(
         name="echo",
         description="Return the supplied text.",
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {"text": {"type": "string"}},
             "required": ["text"],
@@ -36,13 +36,13 @@ _TOOLS = [
     ),
     types.Tool(
         name="fail",
-        description="Return a result flagged isError.",
-        inputSchema={"type": "object", "properties": {}},
+        description="Return a result flagged is_error.",
+        input_schema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="sleep",
         description="Sleep before responding.",
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {"seconds": {"type": "number"}},
             "required": ["seconds"],
@@ -51,25 +51,26 @@ _TOOLS = [
     types.Tool(
         name="empty",
         description="Return a result with zero content blocks.",
-        inputSchema={"type": "object", "properties": {}},
+        input_schema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="nontext",
         description="Return a result containing a non-text block.",
-        inputSchema={"type": "object", "properties": {}},
+        input_schema={"type": "object", "properties": {}},
     ),
 ]
 
-server: Server[Any, Any] = Server("fake-mcp-server")
+
+async def list_tools(
+    ctx: ServerRequestContext, params: types.PaginatedRequestParams | None
+) -> types.ListToolsResult:
+    return types.ListToolsResult(tools=_TOOLS)
 
 
-@server.list_tools()
-async def list_tools() -> list[types.Tool]:
-    return _TOOLS
-
-
-@server.call_tool()
-async def call_tool(name: str, arguments: dict[str, Any]) -> types.CallToolResult:
+async def call_tool(
+    ctx: ServerRequestContext, params: types.CallToolRequestParams
+) -> types.CallToolResult:
+    name, arguments = params.name, params.arguments or {}
     if name == "echo":
         return types.CallToolResult(
             content=[types.TextContent(type="text", text=str(arguments["text"]))]
@@ -77,7 +78,7 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> types.CallToolResul
     if name == "fail":
         return types.CallToolResult(
             content=[types.TextContent(type="text", text="fake server refused the call")],
-            isError=True,
+            is_error=True,
         )
     if name == "sleep":
         await asyncio.sleep(float(arguments["seconds"]))
@@ -88,10 +89,13 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> types.CallToolResul
         return types.CallToolResult(
             content=[
                 types.TextContent(type="text", text="see attachment"),
-                types.ImageContent(type="image", data=_TINY_PNG_B64, mimeType="image/png"),
+                types.ImageContent(type="image", data=_TINY_PNG_B64, mime_type="image/png"),
             ]
         )
-    raise ValueError(f"fake server has no tool '{name}'")
+    raise MCPError(types.INVALID_PARAMS, f"fake server has no tool '{name}'")
+
+
+server = Server("fake-mcp-server", on_list_tools=list_tools, on_call_tool=call_tool)
 
 
 async def serve() -> None:

@@ -1,0 +1,253 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Duplicate `downsize` definition breaks the emoji resize job",
+      "description": "The diff adds `def self.downsize(from, to, dimensions, opts={})` at lines 149-151, but the old `def self.downsize(from, to, max_width, max_height, opts={})` at lines 145-147 is still there. Ruby keeps the later definition, so the 5-argument method is dead code. The surviving 4-argument method rejects the 5-argument call at `app/jobs/regular/resize_emoji.rb:14` (`OptimizedImage.downsize(path, path, 100, 100, opts)`) with an ArgumentError. `app/models/emoji.rb:73` enqueues that job for every emoji upload, so emoji resizing fails on every run. Fix: delete the 5-argument method and pass `\"100x100\"` at `resize_emoji.rb:14`. The 4-argument call at `app/controllers/uploads_controller.rb:67` is fine. Verified by reading only.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"Second `self.downsize` definition silently overrides the first, making the `max_width, max_height` version unreachable\" (app/models/optimized_image.rb:145-151)\n\nThe diff keeps the original `def self.downsize(from, to, max_width, max_height, opts={})` (line 145) and adds a second `def self.downsize(from, to, dimensions, opts={})` (line 149). In Ruby, the later definition replaces the earlier one, so the first is dead code. Its body, which now builds `\"#{max_width}x#{max_height}\"`, never runs. Any existing caller that passes separate width and height arguments (five positional arguments) will now raise `ArgumentError` because the surviving method takes four. The controller call at `app/controllers/uploads_controller.rb:67` (`downsize(path, path, \"80%\", allow_animation: ...)`) matches the surviving signature, so it works. Other callers of `downsize` with width and height were not in the diff, so I could not check them. Keep one definition and make the arity match every caller.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/models/optimized_image.rb:149",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Hard-coded 10 MB ceiling ignores admin size settings and is repeated in three places",
+      "description": "The removed lookup `Discourse.SiteSettings['max_' + type + '_size_kb']` leaves `type` unused for size checks. The same constant appears at `utilities.js:246` (413 case) and `app/controllers/uploads_controller.rb:55`, where `10.megabytes` replaces `SiteSetting.max_image_size_kb.kilobytes` for API URL downloads. This creates three problems:\n- The server still enforces per-type limits in `lib/validators/upload_validator.rb:81-82`. The client now accepts up to 10 MB, so an attachment over `max_attachment_size_kb` is only rejected after upload.\n- The 413 message at `utilities.js:246-247` claims a 10240 KB limit. That 413 comes from the web server's `client_max_body_size`, which the setting descriptions in `config/locales/server.en.yml:1037-1038` say must match the site setting.\n- `app/assets/javascripts/discourse/controllers/upload-selector.js.es6:17` still reads `max_attachment_size_kb`, so the UI now applies two different limits.\n\nPick one authoritative limit and name it as a single constant or setting.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"Hardcoded 10 MB limit makes the `type` parameter unused in the client-side size check\" (app/assets/javascripts/discourse/lib/utilities.js:182)\n\n`maxSizeKB` was changed from the per-type site setting (`max_' + type + '_size_kb'`) to a constant `10 * 1024`. The `type` argument is no longer used in this check, and the site setting no longer controls the limit. The client now rejects any file over 10 MB before upload, even though the server-side change in `uploads_controller.rb:63-71` is meant to shrink large images automatically. Those two behaviors contradict each other, so large images can never reach the auto-reduce path from the UI.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/lib/utilities.js:182",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Downsize loop stops after five passes regardless of the target size",
+      "description": "`attempt = 5` with `\"80%\"` per pass. The percentage scales both dimensions, so pixel count, and roughly file size, falls to about 0.64\u00d7 per pass. After five passes the file is about 0.11\u00d7 its original size. With the default `max_image_size_kb` of 3072, a 10 MB input needs about three passes. With a 1024 KB limit it needs about six, so the loop stops with the file still over the limit. `Upload.create_for` then rejects it through `upload.rb:20` and `upload_validator.rb:84`. The cap is not derived from the target. Loop on the measured size with a bound based on the size ratio, or check the target after each pass.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/uploads_controller.rb:65-69",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Failed downsizing is silently ignored and retried",
+      "description": "`OptimizedImage.downsize` returns `false` when the conversion fails. `convert_with` (`optimized_image.rb:160-169`) rescues and logs in that case. The controller discards the return value, so a failing command runs up to five times on the same input with no controller-level log. The user then sees the generic \"too large\" error, which hides the real cause. Check the return value, log it, and break out of the loop.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "app/controllers/uploads_controller.rb:67",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Animated GIF handling depends on the wrong setting and on the tempfile path",
+      "description": "- The call passes `allow_animation: SiteSetting.allow_animated_thumbnails`, a thumbnail setting, to decide how the uploaded original is shrunk.\n- `optimize` (`optimized_image.rb:155`) takes the animated path only when `from =~ /\\.GIF$/i`. Here `from` is `tempfile.path`, which need not end in `.GIF`. `Upload.create_for` (`upload.rb:69`) checks the original filename instead, so the two code paths disagree. When the check fails, `downsize_instructions` (`optimized_image.rb:126-135`) runs `convert file[0]`, which keeps only the first frame.\n- When the animated path is taken, the string `\"80%\"` goes to `resize_instructions_animated` as `--resize-fit 80%` (`optimized_image.rb:115-124`). gifsicle's `--resize-fit` takes a WxH box, not a percentage, so this would probably fail. I could not check this against an installed gifsicle.\n\nPass the animation decision based on the original filename, and use a size form the animated path accepts.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/uploads_controller.rb:67",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Public `downsize` accepts a free-form string that reaches a shell command",
+      "description": "The new `downsize(from, to, dimensions, opts)` passes `dimensions` through `optimize`, `downsize_instructions`, and `convert_with` (`optimized_image.rb:160-161`). `convert_with` runs `` `#{instructions.join(\" \")} &> /dev/null` `` through the shell. Before this change, width and height were integers formatted by the helper. Now any caller can pass arbitrary text. Current callers pass integers or the literal `\"80%\"` (`uploads_controller.rb:67`, `resize_emoji.rb:14`), so nothing is exploitable today, but the API now invites it. Validate with a pattern such as `/\\A\\d+%?(x\\d+)?\\z/`, or move to a process spawn with an argument array. The unescaped file paths in the same backtick call predate this diff.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/models/optimized_image.rb:149",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`optimize` signature change and removal of `dimensions` may break callers outside the diff",
+      "description": "The `optimize` parameters changed from `(width, height)` to `(dimensions)`, and `self.dimensions` was deleted. Any caller of `OptimizedImage.dimensions` or of `optimize` with five positional arguments will now fail. The diff does not show the rest of the codebase, so I could not verify this. Search for remaining references before merging.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/models/optimized_image.rb:153",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Public `OptimizedImage.dimensions` removed and `optimize` signature changed",
+      "description": "No callers remain in this repository. Out-of-tree plugins that call `OptimizedImage.dimensions` or `OptimizedImage.optimize` with width and height will break without a warning. Worth a line in the changelog or a deprecation shim if plugins are a concern.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "app/models/optimized_image.rb:153",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Inconsistent comment text for the same 10 MB constant",
+      "description": "The comment reads `// 10MB` here and `// 10 MB` at the 413 branch (around line 246). The value is the same in both places, so the comments should match. The hardcoded value also duplicates the limit in `uploads_controller.rb:55`, so the constant is repeated across three files.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/lib/utilities.js:182",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Duplicate `downsize` definition breaks the emoji resize job",
+      "location": "app/models/optimized_image.rb:149",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Hard-coded 10 MB ceiling ignores admin size settings and is repeated in three places",
+      "location": "app/assets/javascripts/discourse/lib/utilities.js:182",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Downsize loop stops after five passes regardless of the target size",
+      "location": "app/controllers/uploads_controller.rb:65-69",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Failed downsizing is silently ignored and retried",
+      "location": "app/controllers/uploads_controller.rb:67",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Animated GIF handling depends on the wrong setting and on the tempfile path",
+      "location": "app/controllers/uploads_controller.rb:67",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Public `downsize` accepts a free-form string that reaches a shell command",
+      "location": "app/models/optimized_image.rb:149",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`optimize` signature change and removal of `dimensions` may break callers outside the diff",
+      "location": "app/models/optimized_image.rb:153",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Public `OptimizedImage.dimensions` removed and `optimize` signature changed",
+      "location": "app/models/optimized_image.rb:153",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Inconsistent comment text for the same 10 MB constant",
+      "location": "app/assets/javascripts/discourse/lib/utilities.js:182",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "c3290c1d85eabd86f9f839931bdf2a043474f844...HEAD"
+  },
+  "timestamp": "2026-12-15T09:27:06.810170",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 17,
+  "injected": [],
+  "files_read": [
+    "app/models/optimized_image.rb",
+    "app/controllers/uploads_controller.rb",
+    "app/jobs/regular/resize_emoji.rb",
+    "app/assets/javascripts/discourse/lib/utilities.js",
+    "test/javascripts/lib/utilities-test.js.es6",
+    "lib/validators/upload_validator.rb",
+    "spec/controllers/uploads_controller_spec.rb",
+    "spec/models/optimized_image_spec.rb",
+    "app/assets/javascripts/discourse/controllers/upload-selector.js.es6",
+    "app/models/upload.rb",
+    "spec/models/upload_spec.rb",
+    "config/site_settings.yml"
+  ],
+  "searches": [
+    "grep optimize\\(|\\.downsize\\(|\\.resize\\(|dimensions\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai1",
+    "grep max_image_size_kb|max_attachment_size_kb|max_\\S*_size_kb in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai1",
+    "grep OptimizedImage|uploads_controller|UploadsController|validateUploadedFile|allow_animated_thumbnails in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai1",
+    "grep ResizeEmoji|resize_emoji|file_too_large|allow_animated_avatars in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai1"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 20,
+  "prompt_tokens": 245392,
+  "cached_tokens": 179314,
+  "cache_write_tokens": 66062,
+  "completion_tokens": 38027,
+  "reasoning_tokens": null,
+  "duration_seconds": 165.64903854276054,
+  "cost_usd": 0.03529504000000001,
+  "cost_basis": null
+}

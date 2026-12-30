@@ -1,0 +1,25 @@
+{
+ "case": "sentry-ge77754",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "True: the default is evaluated once when the class is defined, so `queued` holds the module import time. Nothing in `src/sentry` reads it and the task serializer is pickle, so it has no behavior effect today."
+  ],
+  "1": [
+   "SKIP",
+   "True that nothing passes or reads `assignment_source` for status sync, but no caller supplies it, so `ExampleIntegration` cannot raise `TypeError`. It is an unused parameter, and status sync behaves as it did before the change."
+  ],
+  "2": [
+   "SKIP",
+   "The coverage gaps and test naming nits have no behavior effect. The inbound assign and deassign paths do pass the source (`utils/sync.py:96-116`), and the guard blocks only a matching integration ID."
+  ]
+ },
+ "cost_usd": 0.0936255,
+ "raw_output": "F1: SKIP \u2014 True: the default is evaluated once when the class is defined, so `queued` holds the module import time. Nothing in `src/sentry` reads it and the task serializer is pickle, so it has no behavior effect today.\nF2: SKIP \u2014 True that nothing passes or reads `assignment_source` for status sync, but no caller supplies it, so `ExampleIntegration` cannot raise `TypeError`. It is an unused parameter, and status sync behaves as it did before the change.\nF3: SKIP \u2014 The coverage gaps and test naming nits have no behavior effect. The inbound assign and deassign paths do pass the source (`utils/sync.py:96-116`), and the guard blocks only a matching integration ID."
+}

@@ -1,0 +1,75 @@
+{
+ "case": "discourse-graphite-ai4",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`cook` returns `raw` unchanged for `raw_html` posts, so feed content, the unescaped source URL and later edits by the `embed_by_username` account or staff reach the forum and embed view as live HTML. This is stored XSS once embedding or polling is configured; the fix must sanitize on import and on edit, and escape the URL."
+  ],
+  "1": [
+   "BLOCK",
+   "`import_remote` passes Disqus `<link>` values to `Kernel#open` before any scheme check, so a `|cmd` link runs a shell command when an admin runs the import. The admin-set `feed_polling_url` does the same in the hourly job; the embed path's host parse already rejects a leading `|`."
+  ],
+  "2": [
+   "BLOCK",
+   "With polling enabled, an ordinary RSS item that has only `<description>` makes `i.content.scrub` raise on nil. The whole poll aborts, and because `perform_retrieve` runs the poll first, the HTTP fallback for new embeds is blocked too."
+  ],
+  "3": [
+   "BLOCK",
+   "Production has `assets.compile = false` and neither `embed.css` nor `embed.js` is in the precompile list. Embedding sites therefore get no loader script and the iframe gets no stylesheet."
+  ],
+  "4": [
+   "FIX",
+   "If an imported post has been deleted and its feed content then changes, `PostRevisor.new(nil)` raises. The hourly poll then aborts at that item on every run while it stays in the feed."
+  ],
+  "5": [
+   "FIX",
+   "`PostCreator` enqueues jobs inside the outer `Topic.transaction`, so workers can run before the new post is committed and skip its processing. The unsaved-post/`create!` claim is wrong here: the `Rollback` propagates out of the joined transaction, so import silently returns nil."
+  ],
+  "6": [
+   "FIX",
+   "With `embeddable_host` set, a spoofed Referer plus query-string variants of a real page bypasses the per-URL throttle, letting an anonymous client trigger repeated fetches and create duplicate topics without limit. The non-atomic `setnx`/`expire` can also leave a URL permanently throttled."
+  ],
+  "7": [
+   "SKIP",
+   "The substring origin check is real, but it needs a contrived origin that can also message the page, and the only effect is changing the iframe's height."
+  ],
+  "8": [
+   "FIX",
+   "Imported articles with protocol-relative `//cdn...` links or images are rewritten onto the article's host, and path-relative ones resolve against the forum. Both produce broken images and links."
+  ],
+  "9": [
+   "FIX",
+   "In the admin-run Disqus import, topics now get the import date and can no longer be assigned a category. One dead thread link raises and stops the whole run."
+  ],
+  "10": [
+   "FIX",
+   "`Gemfile.lock`, used when booting with `RAILS3`, lacks the two new gems, so a deployment-mode `bundle install` in that mode fails. The default Rails 4 boot is unaffected."
+  ],
+  "11": [
+   "SKIP",
+   "Each migration runs once, `topic_embeds` is new in this change, and `force: true` on `top_topics` evidently tolerates a leftover table of derived data."
+  ],
+  "12": [
+   "SKIP",
+   "These are test coverage gaps with no behavior effect of their own."
+  ]
+ },
+ "cost_usd": 0.20366810000000002,
+ "raw_output": "F1: BLOCK \u2014 `cook` returns `raw` unchanged for `raw_html` posts, so feed content, the unescaped source URL and later edits by the `embed_by_username` account or staff reach the forum and embed view as live HTML. This is stored XSS once embedding or polling is configured; the fix must sanitize on import and on edit, and escape the URL.\nF2: BLOCK \u2014 `import_remote` passes Disqus `<link>` values to `Kernel#open` before any scheme check, so a `|cmd` link runs a shell command when an admin runs the import. The admin-set `feed_polling_url` does the same in the hourly job; the embed path's host parse already rejects a leading `|`.\nF3: BLOCK \u2014 With polling enabled, an ordinary RSS item that has only `<description>` makes `i.content.scrub` raise on nil. The whole poll aborts, and because `perform_retrieve` runs the poll first, the HTTP fallback for new embeds is blocked too.\nF4: BLOCK \u2014 Production has `assets.compile = false` and neither `embed.css` nor `embed.js` is in the precompile list. Embedding sites therefore get no loader script and the iframe gets no stylesheet.\nF5: FIX \u2014 If an imported post has been deleted and its feed content then changes, `PostRevisor.new(nil)` raises. The hourly poll then aborts at that item on every run while it stays in the feed.\nF6: FIX \u2014 `PostCreator` enqueues jobs inside the outer `Topic.transaction`, so workers can run before the new post is committed and skip its processing. The unsaved-post/`create!` claim is wrong here: the `Rollback` propagates out of the joined transaction, so import silently returns nil.\nF7: FIX \u2014 With `embeddable_host` set, a spoofed Referer plus query-string variants of a real page bypasses the per-URL throttle, letting an anonymous client trigger repeated fetches and create duplicate topics without limit. The non-atomic `setnx`/`expire` can also leave a URL permanently throttled.\nF8: SKIP \u2014 The substring origin check is real, but it needs a contrived origin that can also message the page, and the only effect is changing the iframe's height.\nF9: FIX \u2014 Imported articles with protocol-relative `//cdn...` links or images are rewritten onto the article's host, and path-relative ones resolve against the forum. Both produce broken images and links.\nF10: FIX \u2014 In the admin-run Disqus import, topics now get the import date and can no longer be assigned a category. One dead thread link raises and stops the whole run.\nF11: FIX \u2014 `Gemfile.lock`, used when booting with `RAILS3`, lacks the two new gems, so a deployment-mode `bundle install` in that mode fails. The default Rails 4 boot is unaffected.\nF12: SKIP \u2014 Each migration runs once, `topic_embeds` is new in this change, and `force: true` on `top_topics` evidently tolerates a leftover table of derived data.\nF13: SKIP \u2014 These are test coverage gaps with no behavior effect of their own."
+}

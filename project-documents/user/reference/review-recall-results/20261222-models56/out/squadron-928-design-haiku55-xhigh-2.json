@@ -1,0 +1,602 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Uninstalling an agents prefix pack can delete `~/.agents/skills` itself",
+      "description": "The Uninstall paragraph says a Claude prefix pack's empty prefix directory \"is still removed, as today\". The code doing that is `skills.py:118-122`: `if receipt.surface == SurfaceType.PREFIX and destination.is_dir(): if not any(destination.iterdir()): destination.rmdir()`. It does not check the target. An agents prefix pack records `surface = prefix` (`installer.py:50` takes it from the entry, and the design does not change `_write_install_receipt`). Once `remove_receipt_files` prunes the emptied skill directories, the root is empty and this branch removes it. Criterion 2 (line 222) says \"never `~/.agents/skills` itself\". Walkthrough step 5 keeps `mine.txt` in the directory, so it never reaches the empty case. The design also never says what `InstallResult.destination` an agents receipt records. If it is the root (as line 96 suggests), the rmdir applies. If it is `root/<prefix>`, as `installer.py:83` does for Claude, the containment check rejects every entry and uninstall silently removes nothing. Fix: state that the agents destination is the root, restrict the directory removal to the Claude prefix layout, and add a Test Cases line for uninstalling an agents pack from an otherwise empty root.",
+      "file_ref": null,
+      "category": "destructive-operation",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:102",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "An interrupted agents install leaves files with no receipt, and nothing can remove them",
+      "description": "The data flow writes skill directories (line 96) and writes the receipt last (line 97). If the process is killed between those steps, or a copy fails, skill directories exist with no receipt. `skills uninstall` then exits 1 (\"not installed (no receipt found)\", `skills.py:103-108`), while the status check (line 104) reports Installed because `root/p-*/SKILL.md` matches. `installer.py:57-66` already swallows receipt-write errors with a WARNING, so an install can succeed with files and no receipt. A re-run recovers, but the design says nothing about this state, and the only other exit is deleting files by hand. Fix: compute the file list from the source tree before copying and write the receipt first. `uninstall_commands` already skips missing files (`install.py:284`), so a receipt listing files that never got written is harmless. Add a Test Cases line: kill during `write_skill_dirs`, then uninstall.",
+      "file_ref": null,
+      "category": "state-recovery",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:85-98",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Reinstalling after a source change orphans the skills the new source dropped",
+      "description": "`write_receipt` overwrites the receipt (`receipts.py:22-41`), and `install_pack` never reads the previous one. `install-commands` avoids this with stale removal (`install.py:145-175`), which the agents install does not reuse. If an upstream pack renames `demo-hello` to `demo-greet` and the user reinstalls, `demo-hello/` stays on disk and no receipt records it, so uninstall cannot remove it. This is normal use for github-sourced packs. Fix: read the previous receipt for the same name, remove entries the new bundle no longer contains, and add a Test Cases line.",
+      "file_ref": null,
+      "category": "state-recovery",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:85-98",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Agents status is a filesystem glob over a directory the design itself calls shared",
+      "description": "Line 176 says receipts \"remain the only authority for what squadron owns in a shared directory\". `targets.py:148-150` says the agents root \"is shared with every other agent-skill source\" and that \"is squadron installed\" cannot be answered by counting what is there. The agents `installed_path` (`first root/p-*/SKILL.md`) does exactly that. A pack `demo` reports Installed when another tool installed `demo-anything`. A user who ran only `sq install-commands --ide codex` sees `analysis` as Installed in `skills list`, but `skills uninstall analysis --ide codex` says it was never installed. Fix: answer status from the receipt (`read_receipt(receipt_name(...))`), and use the glob only as a secondary check if it is needed at all.",
+      "file_ref": null,
+      "category": "architecture-boundary",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:104-110",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The doctor \"no Codex content\" WARN needs source resolution that the module contract forbids",
+      "description": "D8 needs to know whether the source has an `agents/` directory, to produce \"pack ships no Codex content\". Today `check_skill_packs` reads only the manifest and install paths. The module header says \"no network, no subprocesses\" (`doctor_checks.py:1`), and the function says \"Pure: reads the manifest and the filesystem only\" (`doctor_checks.py:434`). For a `github:` pack, resolving the source means `clone_github` (`resolver.py:40-70`): a network call and a `git` subprocess on every `sq doctor`. The design says nothing about that, nor about a missing or unreachable source. Fix: resolve only local and bundled sources in doctor and report \"source not checked\" for github packs, or move the no-content check into `skills list` or `skills install`. Also say whether a Claude-only pack should show a permanent WARN on every Codex machine, which D8 as written implies.",
+      "file_ref": null,
+      "category": "architecture-boundary",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:140",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The analysis pack is written into the agents root by two receipts",
+      "description": "D4 makes `install-commands --ide codex` write `analysis-*` (`bundle_subdirs` gains `analysis/agents`), and D2 lets `skills install analysis --ide codex` write the same directories under `analysis-agents.toml`. Both receipts then claim the same files. Walkthrough steps 1 and 6 run exactly this sequence. Running `sq skills uninstall analysis --ide codex` removes files that `squadron-commands-agents.toml` still records, and a later `uninstall-commands --ide codex` finds them missing. The Claude path already has this overlap (`analysis.toml` and `squadron-commands.toml` both write `~/.claude/commands/analysis/`), but the design adds it to the agents path, and the exclusion at line 52 does not cover it. Fix: pick one owner for the bundled set, or state the shared-ownership behavior and add a Test Cases line covering install-commands, then skills install, then each uninstall.",
+      "file_ref": null,
+      "category": "state-ownership",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:132",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The bundled analysis skill has its frontmatter below an HTML comment, and D3 does not say whether that is allowed",
+      "description": "Line 1 is `<!-- Forked from \u2026 -->`, and the frontmatter opens on line 2. D3 (line 127) requires \"YAML frontmatter\" without saying where it must start. D2 and D4 (line 132) say the bundled pack goes through the same validator unchanged, and criterion 1 (line 221) requires `sq skills install analysis --ide codex` to succeed. A validator requiring `---` on line 1 would reject this pack, so the first install would fail. The existing helper `_skill_frontmatter` (`tests/cli/test_install_commands.py:484-499`) tolerates the comment on purpose. Fix: state that tolerance in D3, or move the attribution into the body, and add a Test Cases line.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "commands/agents/analysis-tech-debt-audit/SKILL.md:1-3",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Existing tests break in ways the design does not list",
+      "description": "Line 184 says existing tests pass \"without edits other than the moved fixture paths\". That is not true:\n- `tests/skills/test_targets.py:58` reads `receipt_base`, which D5 renames. Lines 63 and 74 call `receipt_name(target, local=\u2026)`, which D5 changes to take the base as its first argument.\n- `tests/skills/test_installer.py:25` onward calls `install_pack(name, entry, dir)` with three positional arguments. Adding `target` without a default breaks all of them. The design does not say the default is CLAUDE.\n- `tests/cli/test_install_commands.py:478-481` defines `_agents_root()` as the single `commands/agents` directory. After the move, `test_every_claude_command_has_an_agents_twin` (512-518) fails for analysis, and `test_agents_aliases_produce_identical_results` (674-676) fails because the target holds analysis files the expected tree lacks. The name, description, and `$ARGUMENTS` tests (532-585) silently stop covering the analysis skills.\nFix: list these edits. Make `_agents_root()` the union of both bundle subdirectories, and give `install_pack` a default `target=CLAUDE`.",
+      "file_ref": null,
+      "category": "test-impact",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:184",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Once status depends on Codex detection, the existing doctor tests read the host PATH",
+      "description": "`_command_targets_to_check(None)` calls `check_codex_cli()` (`doctor_checks.py:587`), which calls `shutil.which(\"codex\")` (`doctor_checks.py:318`). The existing `check_skill_packs` tests (`tests/cli/test_doctor_checks.py:406-439`) do not stub `which`. The no-manifest test asserts `len(results) == 1` (line 435), which fails on a machine with Codex if agent rows are added before the manifest check. The autouse fixture in `tests/conftest.py:25-44` isolates HOME, not PATH. Slice 923's host-probe list does not name `test_doctor_checks.py`. Also, `check_skill_packs(commands_dir, cwd)` has no way to point the agents row at a test root. Fix: stub `which` in these tests and add a parameter for the agents root, or say how the test injects it.",
+      "file_ref": null,
+      "category": "test-isolation",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:233",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "D12's hint can break the long-command waiting-section test",
+      "description": "`_waiting_section` (`tests/cli/test_install_commands.py:594-598`) takes text from `## Waiting on the command` up to the next `\\n---\\n` or end of file, and requires the three long-command skills to match word for word. In `commands/agents/sq-pr/SKILL.md` that section runs to end of file (line 81 is its last heading). In `sq-review` and `sq-run` it ends at a `---` (lines 43 and 39). A hint placed after the waiting section without a `---` divider is absorbed into it, and the test fails. Fix: place the hint before the waiting heading, or after a `---` divider, and say where in D12.",
+      "file_ref": null,
+      "category": "test-impact",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:170",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "D12 adds skill behavior changes that the plan does not assign to this slice",
+      "description": "The plan's 928 entry asks Part B to document the approval rule in README and QUICKSTART and to enumerate the commands. It does not ask for in-skill hints in `sq-review`, `sq-run`, and `sq-pr`. The design's Overview (line 22) says Part B \"puts a hint at the point of failure\", which the plan does not say. The hint is a text change to three agent skills, which must be kept in sync and is subject to the drift test above. It is reasonable, but it is scope the PM should confirm, and it could wait until the D10 probe confirms what the failure looks like.",
+      "file_ref": null,
+      "category": "scope",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:170",
+      "conflicts_with": "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The rule's contents are undecided at design time, so success criterion 8 cannot be checked",
+      "description": "Six of the twelve probe rows are \"confirm by probe\", \"probe\", or \"unprobed\" (lines 161-164). The D9 snippet has a placeholder (line 146). Criterion 8 (line 228) requires `codex execpolicy check` to allow each listed subcommand, but the list is not in the design, and line 166 defers the results to the DEVLOG during implementation. The plan requires the enumeration in this slice's design. The probe is agent work (`codex sandbox -- sq <cmd>` from a shell), so the table can be filled now. Also, each pattern alternative is a top-level token, so `\"skills\"` and `\"auth\"` authorize whole groups, including `sq skills uninstall` and `sq auth status`. That contradicts the claim that the alternatives are \"exactly the yes rows\" (line 166). Fix: fill the table, and either state that the rule covers whole groups or use multi-token patterns for `sq skills install`.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:155-166",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The pack-format documentation has no home",
+      "description": "Line 196 says the pack source layout is \"documented in the skills section of README\". README has no skills section. The only nearby heading is `### Codex and other agent-skill runtimes` (`README.md:62`), and the file never mentions `skills install` or `skills.toml`. The Component Structure table (line 81) lists README and QUICKSTART only for the approval rule. The Value section (line 29) promises \"one documented format\". Fix: add a component row naming where the pack-format doc lands and what it covers.",
+      "file_ref": null,
+      "category": "missing-deliverable",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:196",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Overweight: a second target table, and `--local` on skills, which the plan does not ask for",
+      "description": "D6 adds `PACK_LAYOUTS`, a second dict keyed on `CommandTarget` with its own exhaustiveness assert. `DELIVERIES` (`targets.py:158-186`) already holds the per-target roots, layout, `check_subdir`, and receipt base for the same two targets. Adding `install` and `installed_path` to `TargetDelivery` gives one table and one place a new target lands, which is what D6 wants. The `--local` flag on `skills install/uninstall/list` is also beyond the plan's `--ide` ask (plan Part A). It brings Claude `-local` pack receipts and cwd-relative installs that #125 does not require. Cut it, or defer it. Keep the `-local` suffix in `receipt_name`, which costs nothing.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:136",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`remove_receipt_files` returns a count and cannot report skipped entries",
+      "description": "`install.py:279-281` prints \"Skipping receipt entry outside the install destination\" for each rejected entry. A `remove_receipt_files(receipt) -> int` in `skills/receipts.py` has nowhere to put that message, and printing from `skills/` would break the layering. Line 184 promises unchanged printed output. State how the skip is reported: a returned list, or a callback.",
+      "file_ref": null,
+      "category": "output-contract",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:75",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`--commands-dir` on `skills uninstall` is described two ways",
+      "description": "D1 says `--commands-dir` \"wins\" the way `--target` does. The API section (line 194) says uninstall's `--commands-dir` is a check that must match the receipt, as `uninstall-commands` does. Today `skills uninstall` accepts `--commands-dir` and never reads it (`skills.py:95` assigns it, and the destination comes from the receipt at line 110). Say which semantics apply and that omitting the flag does not trigger the mismatch check.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:119",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`bundled_skill_names` changes meaning, and the Consumes section says it does not",
+      "description": "Line 215 says 925's `bundled_skill_names` is \"unchanged in meaning\". D4 (line 132) makes it include `analysis/agents`. `doctor_checks.py:158-185` uses it for the `codex skills` row, so that count rises from the sq-* set to sq-* plus analysis-*. The change is correct but unlisted. Update the Consumes line.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:215",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Receipt names for user packs can now collide with each other",
+      "description": "D5 makes the four squadron receipt names distinct. But a pack `foo` installed for agents writes `foo-agents.toml`, and a Claude pack named `foo-agents` writes the same file. The exclusion at line 52 covers collisions with squadron's own names, not with other packs. It is unlikely, but a collision silently replaces the other pack's receipt. Note it, or reject a Claude pack name ending in `-agents`.",
+      "file_ref": null,
+      "category": "edge-case",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:134",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The `sq model list` fix is outside the plan entry",
+      "description": "The fix is six lines across two files (`commands/sq/review.md:60,112,158` and `commands/agents/sq-review/SKILL.md:82,134,180`), and `sq models list` exists (`cli/commands/models.py:193`). The plan entry does not mention it. It is small and correct; keep it, and note that it is an addition.",
+      "file_ref": null,
+      "category": "scope",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:24",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "No Test Cases section; edge cases sit in prose",
+      "description": "Technical Requirements names test categories, not cases. Edge cases the design already decides, such as stray files in `agents/`, a missing skill directory at uninstall, copilot spelling, and `--commands-dir` with `--local`, are scattered in prose or not stated. Add a Test Cases section with one line per case and its expected result.",
+      "file_ref": null,
+      "category": "test-coverage",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:233",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`default.rules` is replaced by `squadron.rules`, a departure from the plan",
+      "description": "The plan's Part B names `~/.codex/rules/default.rules`. D9 moves the rule to `squadron.rules` and gives reasons: Codex appends its own approvals to `default.rules`. The reasons hold. The departure is recorded here so the PM sees it.",
+      "file_ref": null,
+      "category": "decision-record",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:142",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Codex execpolicy and sandbox behavior cannot be verified from this repository",
+      "description": "Rule loading, `match` validation at load time, the `on_request` behavior, and `codex execpolicy check --rules` rest on Codex sources outside this repository. I could not check them. D9, D10, and criterion 8 depend on them.",
+      "file_ref": null,
+      "category": "unverified",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:63",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "D3's skill-name pattern is looser than the repository's own test",
+      "description": "D3 uses `^[a-z0-9-]+$`. The bundle test uses `^[a-z0-9]+(-[a-z0-9]+)*$` (`tests/cli/test_install_commands.py:475`), which rejects leading, trailing, and doubled hyphens. A pack can pass D3 with `demo--x`, which the bundle test would reject. Use one pattern.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:125",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "The analysis move and the D5 receipt names match the code",
+      "description": "`resolve_source(\"bundled\")` already returns `commands/<pack>` (`resolver.py:73-94`), so `commands/analysis` is the right root. The Claude writers glob `*.md` without recursion (`targets.py:75`, `installer.py:87`). `metrology/audit.py` reads a fixed filename rather than a glob, which reaches the same conclusion. The wheel force-include (`pyproject.toml:68-69`) ships the whole `commands/` tree, so the move does not break packaging. The four receipt names that `receipt_name` produces today match D5.",
+      "file_ref": null,
+      "category": "verified",
+      "raw_category": null,
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:132",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "destructive-operation",
+      "raw_category": null,
+      "summary": "Uninstalling an agents prefix pack can delete `~/.agents/skills` itself",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:102",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "state-recovery",
+      "raw_category": null,
+      "summary": "An interrupted agents install leaves files with no receipt, and nothing can remove them",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:85-98",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "state-recovery",
+      "raw_category": null,
+      "summary": "Reinstalling after a source change orphans the skills the new source dropped",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:85-98",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "architecture-boundary",
+      "raw_category": null,
+      "summary": "Agents status is a filesystem glob over a directory the design itself calls shared",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:104-110",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "architecture-boundary",
+      "raw_category": null,
+      "summary": "The doctor \"no Codex content\" WARN needs source resolution that the module contract forbids",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:140",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "state-ownership",
+      "raw_category": null,
+      "summary": "The analysis pack is written into the agents root by two receipts",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:132",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "The bundled analysis skill has its frontmatter below an HTML comment, and D3 does not say whether that is allowed",
+      "location": "commands/agents/analysis-tech-debt-audit/SKILL.md:1-3",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "test-impact",
+      "raw_category": null,
+      "summary": "Existing tests break in ways the design does not list",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:184",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "test-isolation",
+      "raw_category": null,
+      "summary": "Once status depends on Codex detection, the existing doctor tests read the host PATH",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:233",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "test-impact",
+      "raw_category": null,
+      "summary": "D12's hint can break the long-command waiting-section test",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:170",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "scope",
+      "raw_category": null,
+      "summary": "D12 adds skill behavior changes that the plan does not assign to this slice",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:170",
+      "location_verified": true,
+      "conflicts_with": "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "The rule's contents are undecided at design time, so success criterion 8 cannot be checked",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:155-166",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "missing-deliverable",
+      "raw_category": null,
+      "summary": "The pack-format documentation has no home",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:196",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "Overweight: a second target table, and `--local` on skills, which the plan does not ask for",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:136",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "note",
+      "category": "output-contract",
+      "raw_category": null,
+      "summary": "`remove_receipt_files` returns a count and cannot report skipped entries",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:75",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "note",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "`--commands-dir` on `skills uninstall` is described two ways",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:119",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "note",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "`bundled_skill_names` changes meaning, and the Consumes section says it does not",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:215",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "note",
+      "category": "edge-case",
+      "raw_category": null,
+      "summary": "Receipt names for user packs can now collide with each other",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:134",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F019",
+      "severity": "note",
+      "category": "scope",
+      "raw_category": null,
+      "summary": "The `sq model list` fix is outside the plan entry",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:24",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F020",
+      "severity": "note",
+      "category": "test-coverage",
+      "raw_category": null,
+      "summary": "No Test Cases section; edge cases sit in prose",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:233",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F021",
+      "severity": "note",
+      "category": "decision-record",
+      "raw_category": null,
+      "summary": "`default.rules` is replaced by `squadron.rules`, a departure from the plan",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:142",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F022",
+      "severity": "note",
+      "category": "unverified",
+      "raw_category": null,
+      "summary": "Codex execpolicy and sandbox behavior cannot be verified from this repository",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:63",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F023",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "D3's skill-name pattern is looser than the repository's own test",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:125",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F024",
+      "severity": "pass",
+      "category": "verified",
+      "raw_category": null,
+      "summary": "The analysis move and the D5 receipt names match the code",
+      "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:132",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "slice",
+  "input_files": {
+    "input": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md",
+    "against": "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design"
+  },
+  "timestamp": "2026-12-23T00:27:18.298894",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 41,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md",
+      "chars": 24788,
+      "sha256": "9f9384c6449c442f866a1ebd4faaa617714f42d4732dca27d0da29f173f7af02",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md",
+      "chars": 117309,
+      "sha256": "f4952b3f13ecfa019757f893671127c949bffa9006f40639f0911f92220075c6",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/squadron/cli/commands/skills.py",
+    "src/squadron/skills/targets.py",
+    "src/squadron/skills/installer.py",
+    "src/squadron/cli/commands/install.py",
+    "src/squadron/skills/receipts.py",
+    "src/squadron/skills/resolver.py",
+    "src/squadron/cli/commands/doctor_checks.py",
+    "tests/skills/test_installer.py",
+    "tests/cli/test_doctor_checks.py",
+    "tests/cli/test_install_commands.py",
+    "tests/skills/test_targets.py",
+    "commands/agents/analysis-understand/SKILL.md",
+    "commands/agents/analysis-tech-debt-audit/SKILL.md",
+    "README.md",
+    "src/squadron/skills/manifest.py"
+  ],
+  "searches": [
+    "grep _command_targets_to_check|check_skill_packs|bundled_skill_names|receipt_name|receipt_base|bundle_subdirs|install_pack\\b|rglob|installed_path in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design",
+    "grep _command_targets_to_check|check_skill_packs|bundled_skill_names|receipt_name|receipt_base|bundle_subdirs|install_pack\\b|rglob|installed_path|remove_receipt_files|PACK_LAYOUTS in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design/src",
+    "grep _command_targets_to_check|check_skill_packs|bundled_skill_names|receipt_name|receipt_base|bundle_subdirs|install_pack\\b|rglob|installed_path|mock\\.patch\\(.*(installer|skills|doctor_checks)|\\.skills\\.installer in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design/tests",
+    "grep sq model list|sq model\\b|default\\.rules|sq-spawn|fine to invoke|prefix_rule|squadron\\.rules in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design",
+    "list_files commands/**/* in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design",
+    "grep def check_codex_cli|shutil\\.which in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design/src/squadron/cli/commands/doctor_checks.py",
+    "grep def _agents_root|def _receipts_dir|installer_mod\\.|monkeypatch\\.setattr\\(.*which|shutil\\.which|force-include|\\[tool\\.hatch|commands/ in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design",
+    "grep packs|prefix|dispatch_file|source|model_validator|exactly one in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design/src/squadron/skills/models.py",
+    "grep packs|skills\\.toml in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design/src/squadron/skills/manifest.py",
+    "grep \"models\"|add_typer.*models|models_app|name=\"models\" in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design/src/squadron/cli",
+    "grep commands|glob\\(|analysis in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design/src/squadron/metrology",
+    "grep [Cc]odex|skills install|skills\\.toml|Skill Pack|skill pack in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design/docs/QUICKSTART.md",
+    "grep _AUDIT_PACK|\\.claude|commands_dir|installed in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design/src/squadron/metrology",
+    "grep ^---|startswith\\([\"']---|\\\\A---|frontmatter in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design/src/squadron",
+    "grep packs\\.|source|prefix|dispatch_file in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design/src/squadron/data/skills.toml",
+    "grep skill pack|Skill Pack|check_skill_packs|codex skills in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design/src/squadron",
+    "grep ^---$|^## |^#  in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design/commands/agents",
+    "grep autouse|setenv\\(\"HOME\"|monkeypatch\\.setenv\\(\\\"HOME|which in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design/tests/conftest.py",
+    "grep ^#+ .*([Ss]kill|[Pp]ack)|skills\\.toml|skills install in /Users/manta/.config/squadron/reading-20261122/wt/squadron-928-design/README.md"
+  ],
+  "sections_in_document": 26,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 24,
+    "in_fences": 0,
+    "in_section": 24,
+    "surviving": 24
+  },
+  "effort": "xhigh",
+  "profile": "sdk",
+  "turns": 42,
+  "prompt_tokens": 1728152,
+  "cached_tokens": 1534629,
+  "cache_write_tokens": 193499,
+  "completion_tokens": 131958,
+  "reasoning_tokens": null,
+  "duration_seconds": 539.3971583750099,
+  "cost_usd": 0.50174851,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,206 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Async `forEach` callbacks leave calendar and video deletions unawaited, with errors uncaught",
+      "description": "`forEach` discards the promises its callback returns, so the surrounding code continues before the external events are deleted. If a deletion or a `CalendarService` constructor rejects, the result is an unhandled promise rejection. In a serverless runtime, the request can also finish before the deletion completes, leaving orphaned calendar events or meetings.\n\nThe deletion promises were already dropped before this change. The change makes it worse in two ways: `getCalendar` failures used to throw synchronously and now reject unobserved, and calendar deletion no longer starts before the loop returns.\n\nThe same defect occurs at:\n- `packages/trpc/server/routers/viewer/bookings.tsx:553`: the reschedule request goes on to send emails and webhooks without waiting for the deletions.\n- `packages/app-store/vital/lib/reschedule.ts:125`: the surrounding `try/catch` (lines 124-139) can no longer catch anything thrown in the callback, so its `logger.error` never runs for these failures.\n- `packages/app-store/wipemycalother/lib/reschedule.ts:125`: same ineffective `try/catch`.\n- `packages/features/bookings/lib/handleCancelBooking.ts:460-461`: the callback was already async, and the change adds another `await` before any deletion starts. `apiDeletes.push(...)` runs only after each deletion resolves. `Promise.all(prismaPromises.concat(apiDeletes))` at line 652 copies the array, so it can miss these recurring-event deletions entirely.\n\nUse `await Promise.all(refs.map(async (ref) => { ... }))`, or `Promise.allSettled` with logging where one failed integration should not block the rest. In `handleCancelBooking.ts`, use a `for...of` loop and push the unresolved `deleteEvent` promises, as the legacy branch at lines 480-483 now does.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/bookings.tsx:553",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Dynamic imports run eagerly, so nothing is lazy-loaded",
+      "description": "Each `import(\"./...\")` is a property value in a module-level object literal, so all 28 app imports start as soon as `packages/app-store/index.ts` is evaluated. Looking up one app still loads every integration. Callers take on the async API without getting on-demand loading.\n\nThere is also a failure risk. If one app module fails to load, its promise rejects at startup with no handler attached, even if that app is never used.\n\nStore loader functions instead, such as `applecalendar: () => import(\"./applecalendar\")`, and call the selected loader at each lookup. The lookups to update are:\n- `packages/app-store/_utils/getCalendar.ts:15`\n- `packages/core/videoClient.ts:26`\n- `packages/features/bookings/lib/handleCancelBooking.ts:589`\n- `packages/lib/payment/deletePayment.ts:16`\n- `packages/lib/payment/handlePayment.ts:26`\n- `packages/trpc/server/routers/viewer/bookings.tsx:967`\n\nLookups must handle a missing key, for example with `await appStore[key]?.()`, because unknown apps currently fall through to the \"not implemented\" branch.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "packages/app-store/index.ts:1-31",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests cover the new async contract",
+      "description": "The change makes `getCalendar`, `getVideoAdapters` and the app registry asynchronous across booking, cancellation, rescheduling and payment, but adds no tests. A search of the existing test files found no unit tests that import `getCalendar`, `videoClient` or `handleCancelBooking`. The only related unit test, `apps/web/test/lib/getSchedule.test.ts`, mocks `CalendarManager`.\n\nUseful tests would check that:\n- `getCalendar` resolves a known type and returns `null` for an unknown one.\n- Cancelling a recurring booking waits for every `deleteEvent` call.\n- A rejected `deleteEvent` during rescheduling is handled rather than left unhandled.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/app-store/_utils/getCalendar.ts:9",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`getCalendarCredentials` can drop a pending calendar promise",
+      "description": "`getCalendar(credential)` is called before the `app.variant === \"calendar\"` check on line 29. It now returns a promise, so for any other variant that promise is discarded and a rejection would go unhandled. Moving the call inside the variant check avoids this and skips building an unused service. The `calendar` field is also now a promise, so a name such as `calendarPromise` would be clearer.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/core/CalendarManager.ts:28",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Paid-booking cancellation awaits an array instead of its promises",
+      "description": "`await apiDeletes` awaits the array itself, so it returns without waiting for the deletions inside it. This line predates the change, but it affects the same deletion flow. It should be `await Promise.all(apiDeletes)`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/bookings/lib/handleCancelBooking.ts:617",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Remaining call sites await the new async APIs correctly",
+      "description": "All `getVideoAdapters` callers in `videoClient.ts` await the result, and adapter order is preserved. In `CalendarManager.ts`, `getCachedResults` resolves calendars with `Promise.all`, which keeps the index matching it relies on. `getConnectedCalendars` awaits `item.calendar` inside its `try` block, so a failing calendar constructor now produces an error for that item instead of failing the whole request. The lookups in `EventManager.ts`, `handleNewBooking.ts`, `deletePayment.ts` and `handlePayment.ts` are also awaited correctly.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/core/videoClient.ts:21-36",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Async `forEach` callbacks leave calendar and video deletions unawaited, with errors uncaught",
+      "location": "packages/trpc/server/routers/viewer/bookings.tsx:553",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Dynamic imports run eagerly, so nothing is lazy-loaded",
+      "location": "packages/app-store/index.ts:1-31",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests cover the new async contract",
+      "location": "packages/app-store/_utils/getCalendar.ts:9",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "`getCalendarCredentials` can drop a pending calendar promise",
+      "location": "packages/core/CalendarManager.ts:28",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Paid-booking cancellation awaits an array instead of its promises",
+      "location": "packages/features/bookings/lib/handleCancelBooking.ts:617",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Remaining call sites await the new async APIs correctly",
+      "location": "packages/core/videoClient.ts:21-36",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8087",
+    "diff": "9246bad445bbd2085138c9b707f0c54eededc4d9...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:27:57.717305",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 16,
+  "injected": [],
+  "files_read": [
+    "packages/features/bookings/lib/handleCancelBooking.ts",
+    "packages/core/CalendarManager.ts",
+    "packages/app-store/vital/lib/reschedule.ts",
+    "packages/trpc/server/routers/viewer/bookings.tsx",
+    "packages/core/videoClient.ts",
+    "packages/features/bookings/lib/handleNewBooking.ts",
+    "packages/app-store/wipemycalother/lib/reschedule.ts",
+    "packages/app-store/index.ts",
+    "packages/app-store/_utils/getCalendar.ts",
+    "packages/core/EventManager.ts"
+  ],
+  "searches": [
+    "grep getCalendar\\(|getVideoAdapters\\(|deleteMeeting\\(|appStore\\[|from \"@calcom/app-store\"|getCalendarCredentials\\(|app-store/_utils/getCalendar in .",
+    "grep app-store\"|app-store/index|from \"\\.\\./?\"|from \"\\.\\./\\.\\./?\" in .",
+    "grep calendarCredentials in .",
+    "grep CalendarManager|videoClient|getCalendar\\b|app-store[\"/]|handleCancelBooking|requestReschedule in .",
+    "grep Reschedule\\(|reschedule\" in packages/app-store",
+    "grep constructor\\(credential|throw new Error|JSON\\.parse\\(symmetricDecrypt in packages/app-store"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 20721,
+  "diff_chars_injected": 20721,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 17,
+  "prompt_tokens": 115044,
+  "cached_tokens": 68730,
+  "cache_write_tokens": 46308,
+  "completion_tokens": 5897,
+  "reasoning_tokens": null,
+  "duration_seconds": 46.17455312493257,
+  "cost_usd": 0.5031553,
+  "cost_basis": "provider"
+}

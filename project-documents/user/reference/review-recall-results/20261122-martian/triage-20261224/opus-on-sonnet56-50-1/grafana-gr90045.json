@@ -1,0 +1,50 @@
+{
+ "case": "grafana-gr90045",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "The request context is cancelled as soon as the handler returns, and all four goroutines derive from it with only a timeout. On ordinary Mode 3 create, update and delete calls, the legacy write can therefore fail with `context canceled` while the client sees success, so the stores diverge; the old code wrote synchronously. Mode 3 is only reached when the KV store already holds \"3\", but dual writing is that mode's whole purpose."
+  ],
+  "1": [
+   "FIX",
+   "Legacy writes now run in unordered goroutines, so a quick create-then-delete or two rapid updates can reach legacy out of order and leave an orphan or stale row. They also share `obj` and `objInfo` with the request path. This only affects Mode 3 (KV store must hold \"3\") and needs closely spaced writes to the same object."
+  ],
+  "2": [
+   "FIX",
+   "The raw `objInfo` is passed to legacy, whose `Update` calls `UpdatedObject` on its own old object. A PATCH is therefore re-applied to a possibly different base, and legacy can end up with different content from what unified storage saved. The old code passed the saved object via `updateWrapper`; Mode 3 only."
+  ],
+  "3": [
+   "FIX",
+   "When unified storage returns NotFound, `Delete` now returns before touching legacy, whereas the old code still deleted there. Legacy-only rows, such as unmigrated objects or leftovers from a failed legacy delete, can no longer be removed through this path. Mode 3 only."
+  ],
+  "4": [
+   "FIX",
+   "Any legacy write failure in Mode 3 now only sets the `is_error` metric label, so nothing records which object diverged or why, although the old code logged it. `Delete` also puts `d.Log` in the context instead of `log`, so downstream logs lose the name, kind and method."
+  ],
+  "5": [
+   "FIX",
+   "Every successful Mode 3 delete records the object name as the `kind` label, creating a new metric series per object. Failed unified creates and updates go to the legacy histogram, and legacy DeleteCollection durations go to the storage histogram, so the metrics mislead."
+  ],
+  "6": [
+   "SKIP",
+   "True: `SetDualWritingMode` has no transition to Mode 3, so on a fresh KV store these subtests run Mode 1. This is only a test coverage gap with no effect on production behavior."
+  ],
+  "7": [
+   "SKIP",
+   "True: the shared `mock.Mock` and the lack of any wait or assertion mean the legacy writes are not verified. This is a test quality gap with no runtime effect."
+  ]
+ },
+ "cost_usd": 0.4690203,
+ "raw_output": "F1: BLOCK \u2014 The request context is cancelled as soon as the handler returns, and all four goroutines derive from it with only a timeout. On ordinary Mode 3 create, update and delete calls, the legacy write can therefore fail with `context canceled` while the client sees success, so the stores diverge; the old code wrote synchronously. Mode 3 is only reached when the KV store already holds \"3\", but dual writing is that mode's whole purpose.\nF2: FIX \u2014 Legacy writes now run in unordered goroutines, so a quick create-then-delete or two rapid updates can reach legacy out of order and leave an orphan or stale row. They also share `obj` and `objInfo` with the request path. This only affects Mode 3 (KV store must hold \"3\") and needs closely spaced writes to the same object.\nF3: FIX \u2014 The raw `objInfo` is passed to legacy, whose `Update` calls `UpdatedObject` on its own old object. A PATCH is therefore re-applied to a possibly different base, and legacy can end up with different content from what unified storage saved. The old code passed the saved object via `updateWrapper`; Mode 3 only.\nF4: FIX \u2014 When unified storage returns NotFound, `Delete` now returns before touching legacy, whereas the old code still deleted there. Legacy-only rows, such as unmigrated objects or leftovers from a failed legacy delete, can no longer be removed through this path. Mode 3 only.\nF5: FIX \u2014 Any legacy write failure in Mode 3 now only sets the `is_error` metric label, so nothing records which object diverged or why, although the old code logged it. `Delete` also puts `d.Log` in the context instead of `log`, so downstream logs lose the name, kind and method.\nF6: FIX \u2014 Every successful Mode 3 delete records the object name as the `kind` label, creating a new metric series per object. Failed unified creates and updates go to the legacy histogram, and legacy DeleteCollection durations go to the storage histogram, so the metrics mislead.\nF7: SKIP \u2014 True: `SetDualWritingMode` has no transition to Mode 3, so on a fresh KV store these subtests run Mode 1. This is only a test coverage gap with no effect on production behavior.\nF8: SKIP \u2014 True: the shared `mock.Mock` and the lack of any wait or assertion mean the legacy writes are not verified. This is a test quality gap with no runtime effect."
+}

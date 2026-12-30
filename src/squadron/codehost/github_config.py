@@ -30,6 +30,15 @@ def _default_gh_config_dir() -> Path:
 _HOSTS_FILENAME = "hosts.yml"
 
 
+#: The variables ``gh`` takes a token from for github.com and ``ghe.com`` subdomains.
+_TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN")
+
+
+def gh_token_in_environment() -> bool:
+    """Whether ``gh`` is signed in through the environment, with no hosts file needed."""
+    return any(os.environ.get(name) for name in _TOKEN_VARIABLES)
+
+
 def gh_hosts_file_path() -> Path:
     """Return the path to ``gh``'s hosts file.
 

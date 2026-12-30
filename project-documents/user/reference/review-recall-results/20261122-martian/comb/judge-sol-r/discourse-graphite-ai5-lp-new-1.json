@@ -1,0 +1,37 @@
+{
+ "case": "discourse-graphite-ai5",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The fallback `.panel` is nested inside `.row`, so it is not a flex item and the login link loses its right alignment."
+  ],
+  "F2": [
+   "KEEP",
+   "The unchanged `-40px` mobile margin pulls custom messages into the avatar column now that the left padding is gone."
+  ],
+  "F3": [
+   "DROP",
+   "`-ms-align-items` is ignored, but `-ms-flex-align` already provides the IE10 fallback, so the extra declaration causes no behavior defect."
+  ],
+  "F4": [
+   "DROP",
+   "`-webkit-order` is a valid prefixed property used by older WebKit browsers that support `display: -webkit-flex`."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  4
+ ],
+ "cost_usd": 0.0559701
+}

@@ -30,7 +30,7 @@ If you installed via `pipx`/`uv` instead, you have Squadron but not Context Forg
 sq setup
 ```
 
-It installs `cf`, both sets of slash commands (`/sq:` and `/cf:`), and then checks your providers. Finally, run `cf init` inside each project you work on to install that repo's guides and IDE config. The guides land as plain files and are committed for you (Context Forge 0.16+; see the README for older versions and for switching an existing submodule install).
+It installs `cf`, both sets of slash commands (`/sq:` and `/cf:`), and then checks your providers. Finally, set up each project you work on: open it in Claude Code and run `/sq:onboard` (Codex: `$sq-onboard`). It works for a new project and for one that already has code, and it runs `cf init` for you, which installs that repo's guides and IDE config. The guides land as plain files and are committed for you (Context Forge 0.16+; see the README for older versions and for switching an existing submodule install).
 
 ### Codex
 
@@ -161,7 +161,7 @@ The `sdk` profile (and the `haiku`/`sonnet`/`opus` aliases that route through it
 
 ## Your first review
 
-See [README.md § Reviews](../README.md#reviews) for running your first `sq review slice`, `sq review tasks`, and `sq review code`, and closing the loop with `sq review resolve` once you've fixed what a review found.
+See [README.md § Reviews](../README.md#reviews) for running your first `sq review slice`, `sq review tasks`, and `sq review code`.
 
 ## Your first pipeline run
 

@@ -1,0 +1,41 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "The services module does not compile. `UsernameForm.authenticate` calls `isConditionalPasskeysEnabled()` with no arguments, but the only method of that name is `isConditionalPasskeysEnabled(UserModel)` in `UsernamePasswordForm`.",
+   "description": "Building `services` fails with a javac \"method cannot be applied to given types\" error, so neither the server nor the new tests can be built. Severity: important.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernameForm.java:47"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Passkeys disappear from the normal login page because `isConditionalPasskeysEnabled` requires `user != null`, the reverse of the old `context.getUser() == null` condition. This affects the first render in `authenticate` (line 115) and the error re-render in `challenge` (line 137).",
+   "description": "With passkeys enabled, an anonymous user opens the username or username/password form. `context.getUser()` is null, so `fillContextForm` is skipped and there is no `webauth` form, passkey button or autofill. It is also missing after a wrong password, since the user is not yet set in the context when `badPasswordHandler` renders the page. Severity: important.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java:161"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "During re-authentication, users who have no passkey are still shown the passkey button. The helper checks only that the realm has passkeys enabled and a user is set, not that this user has a passwordless credential.",
+   "description": "A password-only user is sent through `prompt=login` in a realm with passkeys enabled. The page offers passkey sign-in, which either fails or, if the browser holds another account's passkey, ends in a \"different user\" error. The new test `reauthenticationOfUserWithoutPasskey` turns passkeys off for the realm, so it does not cover this. Severity: important.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java:161"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Once the compile error is fixed, enabling passkeys in a realm makes every already-identified user see an extra username page that used to be skipped. The new condition depends only on the realm setting, not on whether this user has a passkey or already proved identity some other way.",
+   "description": "A user with only a password re-authenticates in an identity-first flow (UsernameForm, then PasswordForm). Instead of going straight to the password page, they get a page with the username hidden and must click Sign In first. The same applies when an earlier step, such as the organization identity-first step, has already set the user. Severity: important.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernameForm.java:47"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Re-authentication with a passkey is not limited to the current user's credentials. `shouldShowWebAuthnAuthenticators` always returns false, so no allowed-credentials list is sent even when the user is known.",
+   "description": "User A is re-authenticating on a device that also holds user B's passkey. The browser can offer B's passkey, which is rejected with a \"different user\" error. A non-discoverable passwordless credential belonging to A cannot be selected at all. Severity: nit.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnConditionalUIAuthenticator.java:65"
+  }
+ ],
+ "cost_usd": 0.3175462,
+ "duration_seconds": 75.00441122055054
+}

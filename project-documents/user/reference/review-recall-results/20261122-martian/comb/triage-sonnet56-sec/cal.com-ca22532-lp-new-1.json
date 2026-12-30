@@ -1,0 +1,40 @@
+{
+ "case": "cal.com-ca22532",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "In the event-type tab, `EventAdvancedTab.tsx:372` passes no `onChanged` and the delete mutation invalidates nothing. After a successful delete, the old \"Last updated\" time and the \"Delete cached data\" action stay on screen until the data is refetched."
+  ],
+  "1": [
+   "MENTION",
+   "`DEFAULT NOW()` does stamp legacy rows with the migration time. The effect is only a misleading display timestamp on old rows, which goes away as they are rewritten or expire."
+  ],
+  "2": [
+   "FIX",
+   "Running the script from the repo root, the natural way to call `scripts/test-gcal-webhooks.sh`, writes `GOOGLE_WEBHOOK_URL` to a `.env` outside the repo. It still reports success, so the app never gets the tunnel URL."
+  ],
+  "3": [
+   "MENTION",
+   "The handler does skip the feature gate, but this matters only if rows remain after `calendar-cache` is turned off. The result is then just a cache status and a delete action for unused rows."
+  ],
+  "4": [
+   "FIX",
+   "Users of non-English or day-first locales see the cache timestamp in US month/day format, so a date such as 7/8 can be read as the wrong day."
+  ],
+  "5": [
+   "MENTION",
+   "The parameter type is looser than what `updateMany` accepts, but the only caller passes `{}`, so nothing fails today. This is a typing cleanup."
+  ]
+ },
+ "cost_usd": 0.11237749999999999,
+ "raw_output": "F1: FIX \u2014 In the event-type tab, `EventAdvancedTab.tsx:372` passes no `onChanged` and the delete mutation invalidates nothing. After a successful delete, the old \"Last updated\" time and the \"Delete cached data\" action stay on screen until the data is refetched.\nF2: MENTION \u2014 `DEFAULT NOW()` does stamp legacy rows with the migration time. The effect is only a misleading display timestamp on old rows, which goes away as they are rewritten or expire.\nF3: FIX \u2014 Running the script from the repo root, the natural way to call `scripts/test-gcal-webhooks.sh`, writes `GOOGLE_WEBHOOK_URL` to a `.env` outside the repo. It still reports success, so the app never gets the tunnel URL.\nF4: MENTION \u2014 The handler does skip the feature gate, but this matters only if rows remain after `calendar-cache` is turned off. The result is then just a cache status and a delete action for unused rows.\nF5: FIX \u2014 Users of non-English or day-first locales see the cache timestamp in US month/day format, so a date such as 7/8 can be read as the wrong day.\nF6: MENTION \u2014 The parameter type is looser than what `updateMany` accepts, but the only caller passes `{}`, so nothing fails today. This is a typing cleanup."
+}

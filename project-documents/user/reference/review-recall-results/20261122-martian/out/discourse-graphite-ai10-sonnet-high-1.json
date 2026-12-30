@@ -1,0 +1,259 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Data migration crashes on databases without the legacy site settings",
+      "description": "The migration reads `execute(\"SELECT c.id ... WHERE s.name = 'embed_category'\")[0]['id']`. On a fresh install, or any site that never overrode `embed_category`, the query returns no rows. `[0]` is then `nil`, and `nil['id']` raises `NoMethodError`, which aborts the migration. The fallback query for `uncategorized_category_id` has the same flaw. Settings still at their default value usually have no row in `site_settings`. Both lookups should handle empty results, for example with `.first.try(:[], 'id')`, and fall back to `Category.find_by(id: SiteSetting.uncategorized_category_id)`.\n\nHosts from the old setting are also interpolated straight into the INSERT: `VALUES ('#{h}', ...)`. A host containing a quote breaks the migration. Hosts that still have a scheme or path (`https://example.com/1234`) or `\\r` line endings are inserted raw, because the model's `before_validation` trimming is skipped. Use `ActiveRecord::Base.sanitize` / `connection.quote`, and strip blank lines and whitespace.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:7-15",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Fabricator files have swapped contents",
+      "description": "`category_fabricator.rb` now holds `Fabricator(:embeddable_host)`. The new `embeddable_host_fabricator.rb` holds the `:category`, `:diff_category`, `:happy_category` and `:private_category` fabricators. Fabrication loads every file, so the specs still run. The file names no longer match their contents, though, and the git history is misleading. Swap the contents back.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "spec/fabricators/category_fabricator.rb:1",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`EmbeddableHost` crashes on nil host, and the host match is case-sensitive",
+      "description": "- `before_validation` calls `self.host.sub!` with no nil guard. `EmbeddableHost.new.valid?`, or a request with a missing `host` param, raises `NoMethodError` instead of failing validation. The bang `sub!` also mutates the attribute in place, which Rails dirty tracking can miss. Use `self.host = host.to_s.sub(...)`, or guard on `host.present?`.\n- `record_for_host` compares `lower(host) = ?` against `uri.host`, which isn't downcased. Mixed-case referers or URLs won't match. Use `host.downcase`.\n- The validation regex allows `:port`, but `uri.host` never includes the port. A host saved with a port can therefore never match.\n- The method returns `false` for \"no match\" in some branches and `nil` from `.first` in others. Return `nil` consistently.\n- The validation regex also accepts a path (`(\\/.*)?`) that `before_validation` has already removed. This is dead logic.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/models/embeddable_host.rb:5-18",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Admin controllers don't handle a missing record or missing params",
+      "description": "`update` and `destroy` use `EmbeddableHost.where(id: ...).first`. For an unknown id, `host` is `nil`, so `save_host(nil)` and `host.destroy` raise `NoMethodError` and return a 500. Use `find`, or raise `Discourse::NotFound`. `save_host` also reads `params[:embeddable_host][:host]` directly. A request without that key raises on nil. Use `params.require(:embeddable_host)` with permitted keys. The `before_filter :ensure_logged_in, :ensure_staff` line repeats the filters already in `Admin::AdminController`, and `Admin::EmbeddingController` does the same.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "app/controllers/admin/embeddable_hosts_controller.rb:9-17",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tests don't cover the new endpoints and behavior",
+      "description": "Both new controller specs only assert that the class is an `AdminController` subclass. Nothing tests create, update, destroy, validation errors, or the default-category fallback. Nothing tests `EmbeddingController#show`. The changed `_hydrateEmbedded` and `basePath` logic gets a store test for `*_ids`, but `EmbeddableHost.record_for_host` has no test for nil or invalid input.\n\nIn `spec/models/topic_spec.rb`, the test \"is false if embeddable_host is blank\" no longer checks anything about embeddable hosts. `has_topic_embed?` isn't stubbed in that context, so the test passes only because the topic has no embed. The spec is misleading, and the `describe 'with an emeddable host'` description has a typo. The production check on `expandable_first_post?` was dropped, so this spec should be removed or rewritten.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "spec/controllers/admin/embeddable_hosts_controller_spec.rb:1-9",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Store hydration of `*_ids` can produce undefined entries",
+      "description": "For `*_ids` keys, `_lookupSubType` returns `undefined` for any id missing from the root collection. That puts `undefined` entries in the resulting array. `hydrated || []` is dead code, because `map` always returns an array. The plural branch always deletes the `*_ids` key, while the singular branch keeps it when nothing resolves. Filter out the undefined entries and remove the dead fallback. The regex `/(.+)\\_id(s?)$/` also now matches any property ending in `_ids` on any serialized model. That is a wider change than the diff's single use case suggests, and `obj[k].map` throws if the value isn't an array.\n\nIn `rest.js.es6`, `type.replace('_', '-')` replaces only the first underscore, so it's fragile for types with several underscores. `type.replace(/_/g, '-')` is safer.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/models/store.js.es6:196-201",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Embedding `update` is a no-op, and the host/category UI has rough spots",
+      "description": "`update` just re-renders the serialized stub. The JS `saveChanges` action calls `update({})` and isn't wired to any template. Both are unused scaffolding. `EmbeddableHostSerializer` redefines `id`, `host` and `category_id` as methods that only return `object.<attr>`, which `attributes` already does. The `embeddable-host` component's delete action has no error handling on `destroyRecord()`.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "app/controllers/admin/embedding_controller.rb:10-12",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Removal of the `embeddable_hosts` check in `Topic#expandable_first_post?`",
+      "description": "The host check was removed, so `expandable_first_post?` now depends only on `embed_truncate?` and `has_topic_embed?`. That is reasonable once hosts leave site settings. When a topic embed exists, truncation applies even if its host has since been removed from the allowed list. This behavior change is intentional but not documented.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "app/models/topic.rb:869",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Embed access and category assignment moved to the new model",
+      "description": "`EmbedController`, `TopicRetriever` and `TopicEmbed.import` consistently use `EmbeddableHost`. `PostCreator`/`TopicCreator` accept an integer category id, so `category: eh.try(:category_id)` is valid. The client i18n keys exist in `client.en.yml`.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "app/controllers/embed_controller.rb:61",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Data migration crashes on databases without the legacy site settings",
+      "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:7-15",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Fabricator files have swapped contents",
+      "location": "spec/fabricators/category_fabricator.rb:1",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`EmbeddableHost` crashes on nil host, and the host match is case-sensitive",
+      "location": "app/models/embeddable_host.rb:5-18",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Admin controllers don't handle a missing record or missing params",
+      "location": "app/controllers/admin/embeddable_hosts_controller.rb:9-17",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Tests don't cover the new endpoints and behavior",
+      "location": "spec/controllers/admin/embeddable_hosts_controller_spec.rb:1-9",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Store hydration of `*_ids` can produce undefined entries",
+      "location": "app/assets/javascripts/discourse/models/store.js.es6:196-201",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Embedding `update` is a no-op, and the host/category UI has rough spots",
+      "location": "app/controllers/admin/embedding_controller.rb:10-12",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Removal of the `embeddable_hosts` check in `Topic#expandable_first_post?`",
+      "location": "app/models/topic.rb:869",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Embed access and category assignment moved to the new model",
+      "location": "app/controllers/embed_controller.rb:61",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai10",
+    "diff": "8c335067dc7685d91f2a4fa1cfae3895c2ce2371...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:19:29.690670",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 10,
+  "injected": [],
+  "files_read": [
+    "spec/fabricators/category_fabricator.rb",
+    "app/models/embeddable_host.rb",
+    "app/assets/javascripts/discourse/models/store.js.es6",
+    "app/controllers/admin/admin_controller.rb",
+    "config/locales/client.en.yml"
+  ],
+  "searches": [
+    "grep embeddable_hosts|embed_category|allows_embeddable_host in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai10",
+    "grep embedding:|embed_category|embeddable_host in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai10/config",
+    "grep category in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai10/lib/post_creator.rb",
+    "grep embed in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai10/config/site_settings.yml",
+    "grep category in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai10/lib/topic_creator.rb"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 32611,
+  "diff_chars_injected": 32611,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 11,
+  "prompt_tokens": 107985,
+  "cached_tokens": 83834,
+  "cache_write_tokens": 24143,
+  "completion_tokens": 5406,
+  "reasoning_tokens": null,
+  "duration_seconds": 39.45772762497654,
+  "cost_usd": 0.1606959,
+  "cost_basis": "provider"
+}

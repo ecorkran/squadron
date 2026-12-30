@@ -1,0 +1,40 @@
+{
+ "case": "sentry-ge95633",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `close()`/`terminate()` shut down the factory-owned pool, and the next strategy from the same factory reuses it. On `thread-queue-parallel` (opt-in; the default is `serial`), after a rebalance `put` raises `queue.ShutDown` (Python 3.13), the blanket `except` marks the offset complete, and it gets committed, so uptime results are silently lost."
+  ],
+  "1": [
+   "FIX",
+   "On shutdown or rebalance in the opt-in mode, workers exit after their current item, the commit thread stops before they finish so there is no final commit, and `join(timeout)` ignores its timeout. Abandoned or uncommitted results are redelivered and may be reprocessed, and shutdown can stall for up to 5s per worker."
+  ],
+  "2": [
+   "FIX",
+   "The queues are unbounded and `submit` never raises `MessageRejected`, so a backlog or slow database in the opt-in mode grows memory without limit. Unprocessed offsets aren't committed, so the usual cost is memory pressure or an OOM with redelivery rather than loss."
+  ],
+  "3": [
+   "FIX",
+   "`_commit_loop` calls arroyo's `commit` from a second thread, which can race with the main thread's commit and rebalance handling in the opt-in mode, causing commit errors or stale offsets. I did not check arroyo's source for thread safety; committing from `poll()`/`join()` avoids the question."
+  ],
+  "4": [
+   "FIX",
+   "Confirmed: `finally` completes failed items, and the `min_offset` jump commits past a gap on the next pass, so the error and gap tests assert guarantees the code doesn't give and pass only by checking before the next one-second tick. They can flake on slow CI; correct the tests and docstrings rather than the gap-skipping behavior."
+  ],
+  "5": [
+   "FIX",
+   "The `total_items > 0` assertion races the workers, and the 3-queue coverage assertion depends on randomized string hashing (fails about 1 run in 1,000), so both can cause intermittent CI failures. The weak shutdown and fixed-offset points are only test-coverage gaps."
+  ]
+ },
+ "cost_usd": 0.1954585,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `close()`/`terminate()` shut down the factory-owned pool, and the next strategy from the same factory reuses it. On `thread-queue-parallel` (opt-in; the default is `serial`), after a rebalance `put` raises `queue.ShutDown` (Python 3.13), the blanket `except` marks the offset complete, and it gets committed, so uptime results are silently lost.\nF2: FIX \u2014 On shutdown or rebalance in the opt-in mode, workers exit after their current item, the commit thread stops before they finish so there is no final commit, and `join(timeout)` ignores its timeout. Abandoned or uncommitted results are redelivered and may be reprocessed, and shutdown can stall for up to 5s per worker.\nF3: FIX \u2014 The queues are unbounded and `submit` never raises `MessageRejected`, so a backlog or slow database in the opt-in mode grows memory without limit. Unprocessed offsets aren't committed, so the usual cost is memory pressure or an OOM with redelivery rather than loss.\nF4: FIX \u2014 `_commit_loop` calls arroyo's `commit` from a second thread, which can race with the main thread's commit and rebalance handling in the opt-in mode, causing commit errors or stale offsets. I did not check arroyo's source for thread safety; committing from `poll()`/`join()` avoids the question.\nF5: FIX \u2014 Confirmed: `finally` completes failed items, and the `min_offset` jump commits past a gap on the next pass, so the error and gap tests assert guarantees the code doesn't give and pass only by checking before the next one-second tick. They can flake on slow CI; correct the tests and docstrings rather than the gap-skipping behavior.\nF6: FIX \u2014 The `total_items > 0` assertion races the workers, and the 3-queue coverage assertion depends on randomized string hashing (fails about 1 run in 1,000), so both can cause intermittent CI failures. The weak shutdown and fixed-offset points are only test-coverage gaps."
+}

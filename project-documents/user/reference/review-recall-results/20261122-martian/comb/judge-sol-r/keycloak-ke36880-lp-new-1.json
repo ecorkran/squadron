@@ -1,0 +1,56 @@
+{
+ "case": "keycloak-ke36880",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6
+ },
+ "decisions": {
+  "F1": [
+   "DROP",
+   "Profile configuration treats V1 and V2 as versions of the same feature and rejects enabling both."
+  ],
+  "F2": [
+   "DROP",
+   "The guard skips those branches, but they clean up legacy role and group permission records that the V2 schema does not create."
+  ],
+  "F3": [
+   "KEEP",
+   "With V2 admin permissions enabled, a cross-client exchange that reaches `canExchangeTo` throws instead of returning the expected 403 denial."
+  ],
+  "F4": [
+   "KEEP",
+   "The V2 lookup omits untyped per-client resources and can return `Clients` as a client ID, although the claimed REST crash requires a flag combination that profile configuration rejects."
+  ],
+  "F5": [
+   "KEEP",
+   "An existing admin-permissions client is not backfilled, so a missing `Clients` resource reaches JPA\u2019s `resource.getId()` call and throws."
+  ],
+  "F6": [
+   "DROP",
+   "JUnit 4 is available transitively on the test classpath, so mixing assertion libraries does not cause a compile or behavior defect."
+  ],
+  "F7": [
+   "DROP",
+   "`AdminPermissions.java` already imports `org.keycloak.common.Profile`."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  2,
+  3,
+  4,
+  7,
+  8,
+  9,
+  10
+ ],
+ "cost_usd": 0.2570311
+}

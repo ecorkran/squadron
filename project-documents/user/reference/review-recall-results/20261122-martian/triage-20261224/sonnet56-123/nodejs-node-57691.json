@@ -1,0 +1,20 @@
+{
+ "case": "nodejs-node-57691",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed: with `TERM=dumb` (`utils.js:143`) or a `--without-inspector` build (`utils.js:365`), no preview is produced, so the `preview: true` test fails and the default-off test passes without testing anything. Only test runs in those setups are affected, not REPL behaviour."
+  ],
+  "1": [
+   "FIX",
+   "Confirmed: `getReplOutput` leaves `useColors` unset, so with `FORCE_COLOR=1` `shouldColorize` turns colours on and the escape codes should break the result and preview regexes. This only affects test runs with that variable set; passing `useColors: false` fixes it."
+  ]
+ },
+ "cost_usd": 0.04434829999999999,
+ "raw_output": "F1: FIX \u2014 Confirmed: with `TERM=dumb` (`utils.js:143`) or a `--without-inspector` build (`utils.js:365`), no preview is produced, so the `preview: true` test fails and the default-off test passes without testing anything. Only test runs in those setups are affected, not REPL behaviour.\nF2: FIX \u2014 Confirmed: `getReplOutput` leaves `useColors` unset, so with `FORCE_COLOR=1` `shouldColorize` turns colours on and the escape codes should break the result and preview regexes. This only affects test runs with that variable set; passing `useColors: false` fixes it."
+}

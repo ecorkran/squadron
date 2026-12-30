@@ -16,6 +16,7 @@ from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.loop_config import LoopCondition
 from squadron.pipeline.state import RunState, StepState
 from squadron.pipeline.steps import StepTypeName
+from squadron.pipeline.usage_capture import action_effort_sent
 from squadron.stats.usage_report import (
     LLM_ACTION_TYPES,
     action_usage_row,
@@ -61,6 +62,7 @@ class ExcludedCounts:
     partial_loop_runs: int = 0  # runs stopped or resumed inside a loop (D3)
     without_dispatch: int = 0  # phase steps that ran no dispatch (artifact kept, skipped)
     paused: int = 0  # phase steps paused at a checkpoint: the outcome is not decided yet
+    replay_runs: int = 0  # `sq replay` experiments: reported by `sq replay`, not as observed (#229)
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,9 @@ def extract_units(states: list[RunState]) -> UnitExtraction:
         steps = state.completed_steps
         if not any(step.step_type in PHASE_TYPES for step in steps):
             continue  # not a producer run: its loops and each steps are someone else's
+        if state.replay:
+            excluded.replay_runs += 1
+            continue
         excluded.each_steps += sum(step.step_type == StepTypeName.EACH for step in steps)
         excluded.orphan_loops += _orphan_loops(steps)
         if is_partial_loop(state):
@@ -105,16 +110,16 @@ def _orphan_loops(steps: list[StepState]) -> int:
 
 def _unit(state: RunState, steps: list[StepState], position: int) -> ProducerUnit | None:
     step = steps[position]
-    dispatch = _first_action(step, ActionType.DISPATCH)
+    dispatch = first_action(step, ActionType.DISPATCH)
     if dispatch is None:
         return None
     usage = action_usage_row(state.run_id, step.step_name, dispatch).record
-    review = _first_action(step, ActionType.REVIEW)
-    metadata = _metadata(dispatch)
+    review = first_action(step, ActionType.REVIEW)
+    metadata = action_metadata(dispatch)
     key = ProducerKey(
         model=_text(metadata.get("model")) or _text(metadata.get("requested_model")),
         profile=_text(metadata.get("profile")),
-        effort=None if usage is None else usage.effort,
+        effort=effort_sent_value(metadata, usage),
         reviewer=None if review is None else _reviewer(review),
     )
     return ProducerUnit(
@@ -130,27 +135,49 @@ def _unit(state: RunState, steps: list[StepState], position: int) -> ProducerUni
 
 
 def _loop_after(steps: list[StepState], position: int) -> StepState | None:
-    """The loop directly after the phase step; a resumed run's last record of it wins."""
+    """The loop directly after the phase step; a resumed run's last record of it wins.
+
+    A ``--decision accept`` record ran no round, so it is returned with the rounds of
+    the record it accepted.
+    """
     if position + 1 >= len(steps) or steps[position + 1].step_type != StepTypeName.LOOP:
         return None
     name = steps[position + 1].step_name
-    return next(step for step in reversed(steps[position + 1 :]) if step.step_name == name)
+    records = [step for step in steps[position + 1 :] if step.step_name == name]
+    last = records[-1]
+    if len(records) > 1 and last.accepted and _ran_no_rounds(last):
+        return records[-2].model_copy(update={"status": last.status, "accepted": True})
+    return last
 
 
 def _reviewer(review: Mapping[str, object]) -> str | None:
     """The configured reviewer model. The mechanical task gate reports itself as ``model``;
     ``requested_model`` is the reviewer the run asked for, which also drives the loop."""
-    metadata = _metadata(review)
+    metadata = action_metadata(review)
     return _text(metadata.get("requested_model")) or _text(metadata.get("model"))
 
 
-def _first_action(step: StepState, action_type: ActionType) -> Mapping[str, object] | None:
+def first_action(step: StepState | None, action_type: ActionType) -> Mapping[str, object] | None:
+    """The step's first action of *action_type*, ``None`` when there is none (or no step)."""
+    if step is None:
+        return None
     return next((a for a in step.action_results if a.get("action_type") == action_type), None)
 
 
-def _metadata(action: Mapping[str, object]) -> Mapping[str, object]:
-    raw = action.get("metadata")
+def action_metadata(action: Mapping[str, object] | None) -> Mapping[str, object]:
+    """The action's ``metadata`` mapping, empty when it has none (or there is no action)."""
+    raw = None if action is None else action.get("metadata")
     return cast("Mapping[str, object]", raw) if isinstance(raw, Mapping) else {}
+
+
+def effort_sent_value(metadata: Mapping[str, object], usage: UsageRecord | None) -> str | None:
+    """The effort a dispatch sent, as stored text: its stamp, else its usage record (420 D5).
+
+    Reading the stamp first keeps a run that failed before telemetry in the config row
+    that sent it, instead of the "not sent" row.
+    """
+    effort = action_effort_sent(metadata, usage)
+    return None if effort is None else effort.value
 
 
 def _text(value: object) -> str | None:
@@ -158,10 +185,16 @@ def _text(value: object) -> str | None:
 
 
 def loop_rounds(loop: StepState | None) -> int:
-    """Loop rounds run: from the persisted rounds (176 D3), else the loop's own iteration."""
+    """Loop rounds run, from the loop's own iteration.
+
+    A record with no final round paused (or failed) before the round it names, as a
+    parent-conflict or not-converging pause does, so that round is not counted. The
+    persisted rounds are not counted: after a resume they hold only the rounds that
+    process ran.
+    """
     if loop is None:
         return 0
-    return len(loop.prior_round_results) + 1 if loop.prior_round_results else loop.iteration
+    return loop.iteration if loop.action_results else max(loop.iteration - 1, 0)
 
 
 def phase_accepted(phase_step: StepState, loop_step: StepState | None) -> bool:
@@ -188,7 +221,10 @@ def phase_accepted(phase_step: StepState, loop_step: StepState | None) -> bool:
 
 
 def _ran_no_rounds(loop: StepState) -> bool:
-    return not loop.action_results and not loop.prior_round_results and loop.iteration == 0
+    """A skipped loop still holds actions when it completed by answering the review's concerns."""
+    if loop.iteration != 0 or loop.prior_round_results:
+        return False
+    return not loop.action_results or loop.status == ExecutionStatus.COMPLETED
 
 
 @dataclass(frozen=True)

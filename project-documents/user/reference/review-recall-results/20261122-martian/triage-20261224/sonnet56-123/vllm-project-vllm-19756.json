@@ -1,0 +1,25 @@
+{
+ "case": "vllm-project-vllm-19756",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`Qwen2_5OmniThinkerProcessingInfo` resolves to the new Qwen2-VL method through its MRO and reports no audio. With audio only (image and video limits set to 0), V1 gets `{}` and builds no encoder cache, so enabled audio breaks; with all modalities, V0 profiling also leaves audio out of its token total."
+  ],
+  "1": [
+   "BLOCK",
+   "The constants ignore `max_pixels`, `max_model_len` and disabled modalities, so ordinary setups such as a 32k context (real video maximum 16,384, reported 98,304) or a reduced `max_pixels` get inflated values. This can wrongly reject startup when chunked MM input is disabled, and can make V1 profile far fewer tokens than the encoder budget allows (risking OOM at runtime); larger `max_pixels` or images disabled give values that are too low."
+  ],
+  "2": [
+   "SKIP",
+   "Missing tests have no behaviour effect of their own; the defects they would catch are covered by F1 and F2."
+  ]
+ },
+ "cost_usd": 0.10888040000000002,
+ "raw_output": "F1: BLOCK \u2014 `Qwen2_5OmniThinkerProcessingInfo` resolves to the new Qwen2-VL method through its MRO and reports no audio. With audio only (image and video limits set to 0), V1 gets `{}` and builds no encoder cache, so enabled audio breaks; with all modalities, V0 profiling also leaves audio out of its token total.\nF2: BLOCK \u2014 The constants ignore `max_pixels`, `max_model_len` and disabled modalities, so ordinary setups such as a 32k context (real video maximum 16,384, reported 98,304) or a reduced `max_pixels` get inflated values. This can wrongly reject startup when chunked MM input is disabled, and can make V1 profile far fewer tokens than the encoder budget allows (risking OOM at runtime); larger `max_pixels` or images disabled give values that are too low.\nF3: SKIP \u2014 Missing tests have no behaviour effect of their own; the defects they would catch are covered by F1 and F2."
+}

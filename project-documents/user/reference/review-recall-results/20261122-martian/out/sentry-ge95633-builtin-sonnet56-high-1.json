@@ -1,0 +1,62 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "After a Kafka rebalance, thread-queue-parallel mode silently discards every new result and still commits its offset. close() shuts down the factory-owned FixedQueuePool, and create_with_partitions reuses that dead pool, so put() raises queue.ShutDown and the broad except in submit() (line 317) marks the offset complete.",
+   "description": "Partitions are revoked and reassigned: close() calls queue_pool.shutdown(), then a new SimpleQueueProcessingStrategy gets the same pool. Each submit() does add_offset, put() raises ShutDown, and the except block calls complete_offset. The commit thread commits past results that were never processed.",
+   "category": null,
+   "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:338"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Offset commits can stop or go wrong after partitions move, because the OffsetTracker lives on the shared pool and is never cleared on revocation. Old all_offsets, outstanding and last_committed entries carry into the next strategy.",
+   "description": "Partition 1 is revoked while the tracker still holds completed or queued offsets for it. The next commit loop includes it (arroyo should reject staging an unassigned partition), so the whole commit_function call raises every second and healthy partitions are not committed. If the partition returns, a stale outstanding offset stays at min(all_offsets) and blocks its commits for good.",
+   "category": null,
+   "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:180"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Deploys and rebalances drop queued work and replay finished work. close() stops the commit thread before the pool drains and never does a final commit, and shutdown() sets worker.shutdown = True, so workers exit after their current item despite shutdown(immediate=False).",
+   "description": "close() is called with items queued. The commit thread exits first, each worker finishes one item and leaves the loop, and the rest are never processed. Offsets completed during this time, or since the last 1s tick, are never committed and are redelivered to the next owner.",
+   "category": null,
+   "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:336"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The consumer can run out of memory during a backlog, because each queue is an unbounded queue.Queue() and submit() never raises MessageRejected. The promised 'natural backpressure when queues fill up' does not exist.",
+   "description": "Kafka delivers results faster than the DB and Redis bound handlers process them, for example after an outage. submit() always succeeds, so the whole lag is buffered in process memory until the pod is OOM-killed, and the uncommitted work is replayed.",
+   "category": null,
+   "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:185"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Commits run on a background thread and can race with the main consumer loop. _commit_loop calls arroyo's commit callback directly, which mutates consumer offset state and commit-policy state that arroyo expects only the processing thread to touch.",
+   "description": "The commit thread calls commit() while the main thread is in poll() or handling revocation. Staging can hit a partition that was just unassigned, or commit state can be mutated concurrently, giving errors or lost or incorrect commits.",
+   "category": null,
+   "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:287"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Offset gaps delay commits one segment per second and do not actually block them as the tests claim. The loop stops at any missing offset, but the next tick starts at min(all_offsets), which is past the gap.",
+   "description": "With offsets 100, 102, 103 done, the first tick commits 100 and the next commits 103. On a topic with many gaps (compaction or transaction markers), each tick advances only to the next gap, so commit lag and all_offsets keep growing. The tests pass only because they check before the second tick.",
+   "category": null,
+   "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:89"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Shutdown can block far longer than the caller allows. join() ignores its timeout and calls close(), which waits up to 5s for the commit thread and then up to 5s for each worker in turn.",
+   "description": "With 20 workers stuck on a slow database, a rebalance with a short join_timeout can block for about 105s, delaying partition reassignment or shutdown.",
+   "category": null,
+   "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:344"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The error-handling test asserts that nothing is committed, although its docstring and the worker's finally block say failed items are completed and committed. It passes only because it checks before the 1s commit tick. test_stats_reporting (test_queue_consumer.py:200) is also timing dependent.",
+   "description": "On a slow CI host the commit thread ticks before the assertion, committed_offsets contains the partition, and the test fails. A real regression that stopped commits after errors would still pass.",
+   "category": null,
+   "location": "tests/sentry/uptime/consumers/test_results_consumer.py:1922"
+  }
+ ],
+ "cost_usd": 0.32112080000000004,
+ "duration_seconds": 75.74574208259583
+}

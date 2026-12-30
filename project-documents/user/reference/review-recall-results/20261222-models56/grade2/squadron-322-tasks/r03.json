@@ -1,0 +1,201 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "T7 precedence list makes TIGHTEN unreachable below the floor",
+   "description": "Lines 116-120 put `n < floor \u2192 INSUFFICIENT_EVIDENCE` first and say to implement \"exactly, in this precedence order\". Under that order a cell with n below the floor and a low match rate returns INSUFFICIENT_EVIDENCE and never reaches the TIGHTEN check at step 4. Line 119, the success criterion at line 123, and T8's tightening test at line 134 all require the opposite. The design's band table (design lines 183-189) has no precedence either. The plan also leaves undecided what an unversioned cell with a low match rate returns: step 2 says INSUFFICIENT_EVIDENCE, while the design says tightening is not gated. Fix: state the order as TIGHTEN (unfloored) first, then GRADUATE (requires n \u2265 floor and versioned), then HOLD, then INSUFFICIENT_EVIDENCE. Record the unversioned-low-match decision explicitly.",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:116-121"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "`sq metrology` never loads templates, so no cell can reach GRADUATE",
+   "description": "`get_template` reads the process-global `_TEMPLATES` dict (lines 155-165). Only `load_all_templates()` fills it, and every call site is inside a function (`cli/commands/review.py`, `pipeline/actions/review.py:111`, `pipeline/loader.py:174`, `pipeline/classification.py:67`). The main callback in `src/squadron/cli/app.py:71-81` does not load templates, and neither does `cli/commands/metrology.py`. In a fresh `sq metrology` process, `get_template` returns None for every name. Then:\n- `identity._template_content_hash` returns None (identity.py:311-313). So `record_sample` (capture.py:226-227) writes every sample as unversioned, unless some other entry point loaded templates first. I found none.\n- T7's `read_current_thresholds` always returns None.\n- Every cell is unversioned and so INSUFFICIENT_EVIDENCE, and `graduate` always refuses.\n\nWalkthrough step 2 passes for the wrong reason, and step 3 can never pass. No task (T7, T15, T17) loads templates. The tests don't catch this because they register templates in-process. Fix: add a task before T7 and T15 that calls `load_all_templates()` at the start of `recommend`, `graduate`, `offers`, and in the capture path that computes the hash. Add a test that runs a command with an empty registry.",
+   "location": "src/squadron/review/templates/__init__.py:163"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "T13 has no unsampled-result source, and its fallback defeats the guarantee",
+   "description": "T13 says to reuse \"320's existing result-discovery surface\", and if none exists, to \"scope this task to the store-recorded samples only\" and ask the Project Manager. No such surface exists. `resolve_target` (capture.py:93-95) globs one index at a time. `review/persistence.py:17` defines `_REVIEWS_DIR` and writes results but has no listing function. Stored samples always carry a `result_ref` (models.py:86), so they are sampled by definition. The fallback therefore yields zero unsampled results for every graduation, which breaks T13's guarantee (line 204) and design success criterion line 269.\n\nThe PM handoff is not a valid reason to wait: the work is an enumeration of `project-documents/user/reviews/*-review.*` (the dir in capture.py:37) using `read_review_frontmatter` and `derive_judge_config_id`, all of which exist. Fix: replace the fallback with a named enumerator in `graduation.py`. It should keep judge-typed reviews, derive identity, and subtract the `result_ref`s of stored samples. Add a test for it.",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:201"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "T1 splits pre-existing evidence into an orphaned cell instead of re-keying it",
+   "description": "`agreement_report` groups on the stored `sample.judge_config` (report.py:226). Nothing recomputes it, and `record_sample` stores the hash at capture (capture.py:226-227). After T1, existing samples keep the old hash, which includes `judge`. New captures get the narrowed hash. The same pairing then shows two cells: the old one stops growing and the new one starts at n=0.\n\nThe design says this is a \"one-time \u2026 re-key \u2026 made visible by 321's unversioned segregation\" (design lines 163, 330). Neither holds. The old cell's hash is non-None, so 321 does not flag it, and no task reports or migrates it. Operators near the floor lose their evidence from the active cell. Fix: correct the design claim. Add a T17 check that `report agreement` shows the orphaned cell and its n, and state this as the accepted outcome.",
+   "location": "src/squadron/metrology/report.py:226"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Walkthrough steps 5 and 7 expect re-keying that `report agreement` cannot show",
+   "description": "Step 5 says that after a `pass_floor` edit, `report agreement` shows the same n, and that after a `system_prompt` edit the cell \"re-keys \u2026 evidence separated\". `report agreement` reads stored hashes (report.py:226), so neither re-run changes the cells. The prompt-edit expectation fails on correct code. The `pass_floor` check passes on unfixed code too, so it proves nothing. The regression is observable only after a new capture under each edit, because `derive_judge_config_id` runs at capture (capture.py:227). Fix: rewrite steps 5 and 7 to capture a new sample after each edit and compare its stored `JudgeConfigId` (`sq metrology list` or the store). Keep T2's derive-level test as the regression guard.",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:265"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "`graduate` doesn't say which cell to use when a pairing has several keyed cells",
+   "description": "`graduate --template --model --level` should \"look up the pairing's current recommendation \u2026 filtered to this template/model/level\". After a prompt or model edit, two keyed cells match: the old hash with its evidence and the new hash with little. An unversioned cell can match too (report.py:222-227 keeps unversioned cells). Walkthrough step 7 creates exactly this state. The plan does not say which cell to use. The right rule is the cell whose `template_content_hash` equals the hash `_template_content_hash(template)` returns now. Without that rule, `graduate` can record the stale identity or refuse on the wrong cell. Fix: state the rule and the refusal for zero matches.",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:230"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Idempotent re-graduate has no store primitive",
+   "description": "`_record_path` names files by `sample_id` (store.py:100-101). `write_sample` writes once (131-142). T11 says `write_graduation` returns \"a generated record id\" (task line 176), and `find_graduation` returns a `GraduatedConfig` with no id or path (line 177). So \"update its evidence snapshot in place\" (task line 230) can't address the existing file, and no task adds an update path. Fix: derive a deterministic record id from the identity and level, and have `write_graduation` overwrite that path through `_write_atomic`. Alternatively, have `find_graduation` return the id. Add the chosen design to T11, and check in T16 that one file exists after two runs.",
+   "location": "src/squadron/metrology/store.py:100"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "`GraduatedConfig` in `calibration_models` and `MetrologyRecord` in `models.py` form an import cycle",
+   "description": "T3 places `GraduatedConfig` in `calibration_models.py`, which imports `JudgeConfigId` from `models.py` (task line 64). `report_models.py:13` also imports `models`. T11 adds `graduated_config: GraduatedConfig | None` to `MetrologyRecord` in `models.py` (task line 175). Each module needs the other at import time, so one of them fails to load. The task says this matches the `sample: SampleVerdict | None` pattern, but `SampleVerdict` lives in the same module, so the pattern doesn't carry over. Fix: define `GraduatedConfig` and `EvidenceSnapshot` in `models.py`, or keep `calibration_models` from importing `models`. State the choice in T3.",
+   "location": "src/squadron/metrology/models.py:100"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Malformed judge block crashes `recommend` instead of being flagged",
+   "description": "The design's failure row (design line 242) says a malformed `judge:` block is flagged with a WARNING, and the design says this is \"fall back to `resolve_thresholds`' documented merge\". The code has no such fallback. `resolve_thresholds` calls `float()` on the raw value (judge.py:55-56), so a non-numeric floor raises ValueError and a null floor raises TypeError. T7 calls it without try/except, and T8 has no malformed case. The Coverage Check (task line 287) says this is \"exercised in T8\", which is false. Normal template editing can produce this, and the walkthrough edits `judge.pass_floor`. Fix: T7 catches `(TypeError, ValueError)`, logs a WARNING naming the template, and marks the target unresolvable. T8 adds the case. Correct line 287.",
+   "location": "src/squadron/pipeline/actions/judge.py:55"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "`sq config set` cannot write the three `float` keys",
+   "description": "`_coerce_value` handles only `int` and `str` and raises `ValueError(\"Unsupported config type\")` for anything else (lines 57-61). T5 declares three `float` keys but doesn't extend the coercion. `sq config set metrology.graduate_match_rate 0.8` raises. T5's `sq config list` check and T6's reads from `.squadron.toml` pass anyway, so the gap stays hidden. Fix: T5 adds a `float` branch with a finite-value check. Add a `sq config set` test in T6, and consider rejecting rates outside [0, 1].",
+   "location": "src/squadron/config/manager.py:54"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "T9 omits the runtime-drawn-model note that the design requires in output",
+   "description": "Design line 201 and success criterion line 270 require that the note say a step drawing its model at runtime cannot vary its threshold, and that this appears in `--json`. T9 (line 147) describes only the (template, model) wording. T10 checks only non-emptiness. The store cannot tell whether a step draws from a pool, so the sentence must appear unconditionally on every cell. Fix: add it to T9's note text and assert it in T10 on the `--json` output.",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:147"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Residual drains are blocked by the default sample budget",
+   "description": "`record_sample` refuses once a project has `metrology.sample_budget` captures (capture.py:216-224). The default is 20 (keys.py:125-134), and the count covers all samples for the project. `sq metrology sample` then exits 0 with \"Nothing recorded\" (metrology.py:155-160). Residual offers drain through `sample` (task line 232; walkthrough step 6). After 20 captures, `offers` keeps listing targets that can't be drained, which defeats \"agreement data keeps accumulating\" (design line 133). T13, T15, and T17 don't mention the budget. Fix: decide whether residual offers share the budget. If they do, `offers` reports \"budget reached\". If not, say so and test it. Set a budget in the scratch repo.",
+   "location": "src/squadron/metrology/capture.py:216"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Offer identity is recomputed from the current template, so pre-edit reviews take the new identity",
+   "description": "`derive_judge_config_id` takes template and model from the review frontmatter, and computes the hash from the template as registered now (identity.py:339). Review files store no hash. T13 derives identity for unsampled reviews at offer time (task line 201). After a prompt edit, every older review hashes to the new identity, so a graduation recorded under the new identity offers judgments made under the old prompt. That violates design line 89 (\"results whose config identity differs \u2026 are not offered under that graduation\"), and the design doesn't acknowledge it. Fix: pick a rule in T13 and test it. One option: offer only reviews whose `dateUpdated` (identity.py:40) is after the template's last change, which needs the change recorded. Or document the limit.",
+   "location": "src/squadron/metrology/identity.py:339"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Rate rounding can produce zero offers, breaking the non-empty guarantee",
+   "description": "T13 says to select \"a `rate` fraction\" of unsampled matches. With floor rounding, `rate \u00d7 k < 1` gives zero offers for a config with k \u2265 1 unsampled results. Example: rate 0.1, 3 unsampled. That breaks the guarantee at line 204 and design line 207. The only test (line 206) uses rate=1.0, which hides the problem. The selection rule is also unstated. The architecture (320-slices line 69) says \"random-sampling\", and a fixed first-k order would keep offering the same files. Fix: specify `max(1, ceil(rate \u00d7 k))` for k \u2265 1, specify random selection with a seed for tests, and add a small-rate test.",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:202"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "T13's return type can't carry the lapse or pruned-file signals, and T14 leaves its assertion undefined",
+   "description": "`select_residual_offers` returns `list[OfferTarget]`. A lapse (task line 203) and a skipped, counted pruned target (line 218) need a count or reason that a plain list can't hold. T13 offers two options (\"return enough information (or have the CLI re-derive it\u2026)\") and gives no signature. T14 line 217 then says \"assert on whatever signal T13 produces\", so the test can't be written as specified. The pruned case also has no source. Enumeration over files on disk never sees a deleted file, and `GraduatedConfig` (task line 64) stores no review path for the design's \"referenced review file\" (design line 246). Fix: define a result type (for example `offers`, `lapsed`, `skipped_missing`). Either drop the pruned case or store referenced paths in the graduation.",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:200"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "Walkthrough uses a template name that doesn't exist",
+   "description": "The walkthrough runs `sq metrology graduate --template judge-tasks-vs-slice`. The registered name is `judge.tasks-vs-slice` (`src/squadron/data/templates/judge-tasks-vs-slice.yaml:1`), and `reviewType` uses the same name (test fixtures use `judge.slice-vs-arch`, tests/metrology/test_result_ref.py:109). The lookup will find no cell and refuse. T17 step 6 (task line 266) runs this command. Fix: correct the name in the design, and use the registered name in T16.",
+   "location": "project-documents/user/slices/322-slice.calibration-to-threshold-feedback.md:312"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "The \"scratch repo\" walkthrough can't isolate templates or the store",
+   "description": "T17 runs the walkthrough \"in a scratch repo\" and edits the template's `judge.pass_floor` and `system_prompt`. Templates don't come from the repo. Built-ins come from package data, and the only user dir is `~/.config/squadron/templates/` (review/templates/__init__.py:178). Editing either changes the operator's global state. The store defaults to `~/.config/squadron/metrology/` (store.py:35, 46-55) unless `metrology.store_dir` is set. A repo with no git remote also needs `metrology.project_id` (identity.py:150-154). None of this is stated. Fix: run the walkthrough with `HOME` pointed at a temp dir, which also redirects the user template and store paths, and set `metrology.project_id` in the scratch `.squadron.toml`. Name the template-override path for the edits.",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:260"
+  },
+  {
+   "i": 17,
+   "severity": "CONCERN",
+   "title": "Tests share a process-global template registry and can leak into existing tests",
+   "description": "The registry is a global dict (review/templates/__init__.py:155), and `tests/metrology` has no reset fixture. `test_result_ref.py:109-113` asserts that `judge.slice-vs-arch` yields `template_content_hash is None`. If T2, T8, or T10 register or load the built-in templates (`load_all_templates()` registers `judge.slice-vs-arch`) and don't clear them, that test fails depending on order. `test_calibration.py` and `test_identity.py` run before `test_result_ref.py`. T2's end-to-end assertion is also vacuous when the template is unregistered, because None == None passes. The plan says nothing about registration or cleanup, and `_template_content_hash` takes a name, not a template object. Fix: add an autouse fixture in `tests/metrology` that snapshots and restores `_TEMPLATES`, and state in T2 and T8 that fixtures use `register_template`.",
+   "location": "tests/metrology/test_result_ref.py:109"
+  },
+  {
+   "i": 18,
+   "severity": "CONCERN",
+   "title": "Unversioned cells render as \"INSUFFICIENT_EVIDENCE n=\u2026, floor=\u2026\" even when n \u2265 floor",
+   "description": "T15 says INSUFFICIENT_EVIDENCE cells state n and the floor. An unversioned cell with n \u2265 floor gets INSUFFICIENT_EVIDENCE for another reason. The design's observable signal (design line 240) is \"flagged unversioned\", and T15 and T16 don't address it. The output would read \"INSUFFICIENT_EVIDENCE (n=12, floor=5)\", which is contradictory. Fix: add the reason (`unversioned` or `below floor`) to the rationale in T9, render it in T15, and assert it in T16.",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:229"
+  },
+  {
+   "i": 19,
+   "severity": "CONCERN",
+   "title": "T15 bundles three commands and is too large",
+   "description": "T15 covers `recommend` rendering and `--json`, `graduate` refusal, write, and in-place update, `offers` lapse rendering, and error mapping for all three. Its success line (234) lists four separate behaviors. Split it into recommend and graduate+offers, each with its own test pair.",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:226"
+  },
+  {
+   "i": 20,
+   "severity": "CONCERN",
+   "title": "Commit markers sit after every implementation task, including before their tests",
+   "description": "Each implementation task has a commit marker (lines 39, 69, 97, 125, 153, 181, 208, 236). Several sit at untested points. T1's commit (line 39) precedes T2's tests, and T1's own success is not a test run. The same holds for T3 before T4, T5 before T6, T7 before T8, T9 before T10, T11 before T12, T13 before T14, and T15 before T16. The working, tested points are the test-task markers (lines 52, 82, 108, 139, 167, 194, 222, 252) and T17 (line 272). Fix: keep markers on the test tasks and T17, and fold T1 into T2.",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:39"
+  },
+  {
+   "i": 21,
+   "severity": "NOTE",
+   "title": "Commit marker format",
+   "description": "The markers use `**Commit:**`, which matches the 321 file (`project-documents/user/tasks/321-tasks.agreement-dispersion-reporting.md:44`). If tooling expects `**Commit**:`, change them all together.",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:39"
+  },
+  {
+   "i": 22,
+   "severity": "NOTE",
+   "title": "T4 and T6 are too granular to stand alone",
+   "description": "T4 (round-trip tests) and T6 (config-key tests) are two-bullet tasks with their own commits. Fold T4 into T3 and T6 into T5. The test-with order is unaffected.",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:73"
+  },
+  {
+   "i": 23,
+   "severity": "NOTE",
+   "title": "The walkthrough needs human verdicts, and the plan doesn't say how to supply them",
+   "description": "Walkthrough steps 1 and 6 need verdicts. `sq metrology sample` needs `--verdict` when stdin is not a TTY (metrology.py:173-188). An agent can supply scripted verdicts in a scratch repo, but the plan should say so, so the output isn't read as real calibration evidence.",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:260"
+  },
+  {
+   "i": 24,
+   "severity": "NOTE",
+   "title": "`write_graduation` is described as both a free function and a store method",
+   "description": "The bullet gives `write_graduation(store: MetrologyStore, graduated) -> str` as a free function, then says to \"extend MetrologyStore with this method\". `find_graduation` and `list_graduations` (lines 177-178) have the same ambiguity. Pick one form.",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:176"
+  },
+  {
+   "i": 25,
+   "severity": "NOTE",
+   "title": "The three rate keys have no stated defaults",
+   "description": "T6 asserts \"defaults\" but the plan gives none. The graduate threshold decides when GRADUATE can fire, so set the values in the design or the plan. `metrology.min_evidence_n` defaults to 5 (keys.py:144-153).",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:104"
+  },
+  {
+   "i": 26,
+   "severity": "NOTE",
+   "title": "Several design-listed CLI signals have no test",
+   "description": "The design requires an observable \"no evidence\" line on an empty store (design line 238) and a \"no offers due\" line (design line 245). T16 tests neither, nor `offers --json` (design line 230). Add these three assertions to T16.",
+   "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:242"
+  },
+  {
+   "i": 27,
+   "severity": "NOTE",
+   "title": "Offer paths are resolved against the process cwd, not `--cwd`",
+   "description": "`resolve_target` checks relative paths with `Path(target).is_file()` against the process cwd (capture.py:81-85), and `sample` passes `--cwd` only to the payload builder (metrology.py:118-119). A relative `OfferTarget.review_path` drains only when the operator runs from the repo root. Make offer paths absolute, or pass `--cwd` through.",
+   "location": "src/squadron/metrology/capture.py:81"
+  }
+ ]
+}

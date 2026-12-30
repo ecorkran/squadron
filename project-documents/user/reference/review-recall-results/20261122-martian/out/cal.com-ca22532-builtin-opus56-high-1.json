@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "SelectedCalendar.updatedAt is not refreshed after a cache refresh, although the comment says it is. `fetchAvailabilityAndSetCache` calls `updateManyByCredentialId(id, {})`, and Prisma (5.4.2 here) treats an empty `data` object as a no-op, so `@updatedAt` is not applied.",
+   "description": "[important] A Google webhook fires, the handler calls fetchAvailabilityAndSetCache, and the CalendarCache row is refreshed. updateMany with empty data writes no columns, so every SelectedCalendar under the credential keeps its old (or null) updatedAt. Anything reading that field sees a stale time.",
+   "category": null,
+   "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:1024"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "After deleting the cache from the event type Advanced tab, the menu still shows the old cache status and the delete action. `deleteCacheMutation` only calls the optional `onSuccess` prop and never invalidates `connectedCalendars`, and EventAdvancedTab renders the wrapper without `onChanged`.",
+   "description": "[important] The user opens an event type's Advanced tab, which has no onChanged and has refetchOnWindowFocus: false, and clicks Delete cached data. The success toast appears, but the dropdown still shows 'Last updated: ...' and still offers the delete until a reload.",
+   "category": null,
+   "location": "packages/features/apps/components/CredentialActionsDropdown.tsx:43"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A delegation credential can now be offered 'Remove App', which always fails. `canDisconnect` only checks `delegationCredentialId`, but `getConnectedCalendars` omits that field in its 'No primary calendar found' result. The replaced DisconnectIntegration also disabled the button through `isDelegationCredential({ credentialId })`.",
+   "description": "[important] A delegated Google account returns an empty calendar list, so getConnectedCalendars returns { credentialId: -1, error } with no delegationCredentialId. The alert row shows an enabled Remove App action. Confirming it calls credentials.delete with id -1, and the user gets 'Error removing app'.",
+   "category": null,
+   "location": "packages/features/apps/components/CredentialActionsDropdown.tsx:68"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Users on delegation credentials never see the cache status or the delete-cache action, even when cached data is being served to them. The handler looks up cache rows by `cal.credentialId`, which is the in-memory id -1 for delegation credentials, while cache rows are stored under the real DB credential id.",
+   "description": "[important] An organization has Google delegation and calendar-cache enabled. Cache rows exist under DB credential 123 and are served by userId and key. connectedCalendars queries credentialId in [-1], finds nothing, and returns cacheUpdatedAt null. The dropdown renders nothing, so the user cannot inspect or clear a stale cache.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/calendars/connectedCalendars.handler.ts:27"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "On Linux the script does not update GOOGLE_WEBHOOK_URL but still reports success. `sed -i '' -E ...` is BSD/macOS syntax. GNU sed takes the empty string as the script and the substitution as a filename, and the script has no error check.",
+   "description": "[important] A developer on Linux or WSL has GOOGLE_WEBHOOK_URL= in .env, copied from .env.example. sed errors with \"can't read s|^GOOGLE_WEBHOOK_URL...\", then the script prints 'Updated GOOGLE_WEBHOOK_URL'. The app keeps the old URL and webhooks never arrive.",
+   "category": null,
+   "location": "scripts/test-gcal-webhooks.sh:68"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Running the script from the repo root writes the webhook URL to a file outside the repository. `ENV_FILE=\"../.env\"` is resolved against the current directory, not the script's location, and a missing file is created silently.",
+   "description": "[important] A developer runs `./scripts/test-gcal-webhooks.sh` from the repo root. The script finds no ../.env in the parent directory, creates one there, writes GOOGLE_WEBHOOK_URL to it and reports success. The repo's .env is unchanged, so the app registers the wrong webhook address.",
+   "category": null,
+   "location": "scripts/test-gcal-webhooks.sh:6"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A broken calendar connection can no longer be removed from the event type Advanced tab. The error-alert branch previously showed the disconnect button for any non-delegation credential, but it now passes `disableConnectionModification`, which hides the action there.",
+   "description": "[nit] A calendar's token is revoked, so the Advanced tab shows the 'something went wrong' alert. EventAdvancedTab passes disableConnectionModification={true}, so canDisconnect is false and, with no cache, the dropdown returns null. The remove button that used to be there is gone.",
+   "category": null,
+   "location": "packages/platform/atoms/selected-calendars/wrappers/SelectedCalendarsSettingsWebWrapper.tsx:130"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Existing cache entries will show the deployment time as their 'Last updated' time. The migration backfills `updatedAt` on all current CalendarCache rows with `NOW()`, and the new menu displays that value.",
+   "description": "[nit] A cache row was last written three weeks before the migration. After deployment the dropdown says it was last updated at the migration time, so a user debugging stale availability believes the cache is fresh.",
+   "category": null,
+   "location": "packages/prisma/migrations/20250715160635_add_calendar_cache_updated_at/migration.sql:9"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Deleting the cache for a missing or unowned credential is reported as a server error instead of a client error. The handler throws a plain `Error`, which tRPC converts to INTERNAL_SERVER_ERROR (500).",
+   "description": "[nit] A user deletes the cache from a stale tab after the credential was removed elsewhere, or sends another user's credentialId. The API responds with a 500 and logs an internal error instead of returning a 404.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/calendars/deleteCache.handler.ts:25"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The cache timestamp is always shown in US date format, whatever language the user has chosen. The menu formats it with a hardcoded `Intl.DateTimeFormat(\"en-US\")`.",
+   "description": "[nit] A user with a German or British locale opens the menu for a cache updated on 7 August 2025. It shows '8/7/25, 3:00 PM', which they read as 8 July.",
+   "category": null,
+   "location": "packages/features/apps/components/CredentialActionsDropdown.tsx:89"
+  }
+ ],
+ "cost_usd": 0.7714981999999999,
+ "duration_seconds": 98.17191886901855
+}

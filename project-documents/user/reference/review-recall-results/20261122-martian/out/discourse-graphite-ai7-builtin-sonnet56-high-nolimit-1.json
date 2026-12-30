@@ -1,0 +1,27 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "On light themes, embedded-post usernames turn very faint, and the mobile character counter turns much darker. The percentages are swapped: `.topic-meta-data h5 a` went from 30% to 70%/30%, and `.custom-message-length` (app/assets/stylesheets/mobile/modal.scss:102) went from 70% to 30%/70%.",
+   "description": "With the default light theme (#222 on #fff), an expanded reply's bold username renders as pale grey on white and is hard to read. On mobile, the custom flag message counter renders as dark text, unlike the desktop counter (desktop/modal.scss:94, still 70%/30%). Dark themes also get the wrong contrast in both places.",
+   "category": null,
+   "location": "app/assets/stylesheets/desktop/topic-post.scss:291"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Some names and headings become lighter even on light themes, because their 30% or 20% primary value was replaced with 50% during conversion. This affects `.name` here and in app/assets/stylesheets/mobile/user.scss:497 (was 30%), and the topic-map `h3` in app/assets/stylesheets/mobile/topic-post.scss:182 (was 20%).",
+   "description": "On a light theme, `.name` now renders in the same grey as the `.title` beside it, so the visual hierarchy is lost. The mobile topic-map `h3` now matches the muted `h4`, while the desktop `h3` (desktop/topic-post.scss:321) keeps 20%/80%.",
+   "category": null,
+   "location": "app/assets/stylesheets/desktop/user.scss:522"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Pre-existing: the badge notification text in the category list keeps poor contrast on dark themes. `.topic-list.categories .category .badge-notification` still uses a bare `scale-color($primary, $lightness: 50%)` and was missed by this conversion.",
+   "description": "With a dark theme (light $primary, dark $secondary), the count next to a category on the categories page is lightened toward white. It does not render muted like the other secondary text this change fixes.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/base/_topic-list.scss:115"
+  }
+ ],
+ "cost_usd": 0.22350230000000001,
+ "duration_seconds": 38.844388008117676
+}

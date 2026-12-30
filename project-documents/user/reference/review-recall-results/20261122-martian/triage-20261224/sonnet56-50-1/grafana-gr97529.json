@@ -1,0 +1,35 @@
+{
+ "case": "grafana-gr97529",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A `Search` and a watch event (or two searches) hitting a key not built at startup can now build it twice for the whole build duration, and the later, older snapshot can drop an update from search; a file-backed duplicate build (threshold below 10) would error. This is limited to the experimental `unifiedStorageSearch` flag; deduplicate builds per key."
+  ],
+  "1": [
+   "FIX",
+   "`TotalDocs` ranges over `b.cache` unlocked, so a metrics scrape, or the new startup log, overlapping a lazy `BuildIndex` write can abort the process. The window is narrow and behind the experimental `unifiedStorageSearch` flag, and taking `RLock` in `TotalDocs` fixes it."
+  ],
+  "2": [
+   "SKIP",
+   "Handlers do stop checking `initErr` after `Stop`, but `Stop` is not part of the `ResourceServer` interface and I found no production caller of it on this server, so shutdown behaviour does not change in practice."
+  ],
+  "3": [
+   "FIX",
+   "With `unifiedStorageSearch` on (experimental), a restart over a persisted file index should now make `NewResourceServer` fail, stopping startup, because `bleve.New` rejects an existing path (from library knowledge; I did not check its source). The directory handling is older and already failed every request through the cached init error, but the failure now takes down startup, including the embedded server in `client.go`."
+  ],
+  "4": [
+   "SKIP",
+   "This is a Postgres test skip and missing tests, with no runtime behaviour effect; the concrete defects behind them are covered by F1, F2 and F4."
+  ]
+ },
+ "cost_usd": 0.2129949,
+ "raw_output": "F1: FIX \u2014 A `Search` and a watch event (or two searches) hitting a key not built at startup can now build it twice for the whole build duration, and the later, older snapshot can drop an update from search; a file-backed duplicate build (threshold below 10) would error. This is limited to the experimental `unifiedStorageSearch` flag; deduplicate builds per key.\n\nF2: FIX \u2014 `TotalDocs` ranges over `b.cache` unlocked, so a metrics scrape, or the new startup log, overlapping a lazy `BuildIndex` write can abort the process. The window is narrow and behind the experimental `unifiedStorageSearch` flag, and taking `RLock` in `TotalDocs` fixes it.\n\nF3: SKIP \u2014 Handlers do stop checking `initErr` after `Stop`, but `Stop` is not part of the `ResourceServer` interface and I found no production caller of it on this server, so shutdown behaviour does not change in practice.\n\nF4: FIX \u2014 With `unifiedStorageSearch` on (experimental), a restart over a persisted file index should now make `NewResourceServer` fail, stopping startup, because `bleve.New` rejects an existing path (from library knowledge; I did not check its source). The directory handling is older and already failed every request through the cached init error, but the failure now takes down startup, including the embedded server in `client.go`.\n\nF5: SKIP \u2014 This is a Postgres test skip and missing tests, with no runtime behaviour effect; the concrete defects behind them are covered by F1, F2 and F4."
+}

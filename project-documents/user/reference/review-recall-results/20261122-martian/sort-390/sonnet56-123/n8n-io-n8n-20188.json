@@ -1,0 +1,36 @@
+{
+ "case": "n8n-io-n8n-20188",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Any `user:list` caller, including a plain member, can still use `filter={\"mfaEnabled\":false}` or sort by `mfaEnabled`/`lastActiveAt` (`user.repository.ts:193`, `:254`) to infer values the response now hides, including which accounts lack MFA. Members could read these fields directly before this change, so it leaves the new restriction incomplete without making exposure worse."
+  ],
+  "1": [
+   "FIX",
+   "`isPending` is now stripped from other users for anyone without `user:create`, and `users.store.ts:35,137` derives `isPendingUser` from it. Members, for example in the project member picker, see invited users as active, and `ProjectNavigation.vue:31` counts them as active too."
+  ],
+  "2": [
+   "SKIP",
+   "This is only a removed test assertion with no behavior effect. The requester's own record still goes through `userAdminSchema`."
+  ],
+  "3": [
+   "SKIP",
+   "These are test coverage and assertion-strength gaps only, with no runtime effect."
+  ],
+  "4": [
+   "SKIP",
+   "`any` appears only in test callbacks, a style matter with no behavior effect."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.120912,
+ "raw_output": "F1: FIX \u2014 Any `user:list` caller, including a plain member, can still use `filter={\"mfaEnabled\":false}` or sort by `mfaEnabled`/`lastActiveAt` (`user.repository.ts:193`, `:254`) to infer values the response now hides, including which accounts lack MFA. Members could read these fields directly before this change, so it leaves the new restriction incomplete without making exposure worse.\nF2: FIX \u2014 `isPending` is now stripped from other users for anyone without `user:create`, and `users.store.ts:35,137` derives `isPendingUser` from it. Members, for example in the project member picker, see invited users as active, and `ProjectNavigation.vue:31` counts them as active too.\nF3: SKIP \u2014 This is only a removed test assertion with no behavior effect. The requester's own record still goes through `userAdminSchema`.\nF4: SKIP \u2014 These are test coverage and assertion-strength gaps only, with no runtime effect.\nF5: SKIP \u2014 `any` appears only in test callbacks, a style matter with no behavior effect."
+}

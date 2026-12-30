@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Imported posts can run arbitrary script in readers' browsers, because `raw_html` posts skip all sanitizing and `cooked` is just `raw`. PollFeed passes feed HTML straight through, Readability in `import_remote` keeps `javascript:` hrefs, and later edits by the post's owner are also stored unsanitized.",
+   "description": "A feed item, or a comment echoed into the feed, contains `&lt;img src=x onerror=...&gt;`. `CGI.unescapeHTML` turns it into live markup, which is stored as `cooked` and executes on the forum origin for every viewer, including admins.",
+   "category": null,
+   "location": "app/models/post.rb:133"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An anonymous visitor can inject script into a new topic through a crafted `embed_url`. The URL is interpolated unescaped into `<a href='#{url}'>` and the link text, then stored as raw HTML; `URI()` accepts `'`, and the Referer check can be forged by a non-browser client.",
+   "description": "Request `/embed/best?embed_url=http://<host>/page?'onmouseover='alert(document.cookie)` with `Referer: http://<host>/`. The page fetch succeeds, the quote closes the href, and the stored post carries an `onmouseover` handler.",
+   "category": null,
+   "location": "app/models/topic_embed.rb:13"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Imported topic titles are never sanitized, because `skip_validations: true` saves with `validate: false`, which also skips Topic's `before_validation` hook (`sanitize_title` and title cleaning). Titles come from the remote page `<title>` or the feed item.",
+   "description": "A page titled `&lt;img src=x onerror=alert(1)&gt;` yields a decoded tag as `doc.title`. It is stored verbatim and can execute where `fancy_title` is rendered unescaped. A missing title stores nil, and feed entities such as `&amp;` show literally.",
+   "category": null,
+   "location": "app/models/topic_embed.rb:22"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The embedded comments are unstyled in production because `embed.css` is not in `config.assets.precompile` (config/application.rb:61) and `assets.compile` is false. The new `embed.js`, which third-party sites must load, is missing from the list too.",
+   "description": "After `rake assets:precompile` in production, the iframe's stylesheet link returns 404. A host page that includes `<forum>/assets/embed.js` without a digest also gets 404, so no comments appear.",
+   "category": null,
+   "location": "app/views/layouts/embed.html.erb:4"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Feed polling crashes on ordinary RSS feeds whose items have only `description` or `content:encoded`, since `i.content` is nil. One such item aborts the whole run, and the job has `retry: false`. Because TopicRetriever calls this job first, the HTTP fallback is never reached either.",
+   "description": "With a standard RSS 2.0 feed, `nil.scrub` raises NoMethodError on the first item and no topics are imported. Visitors to an embed with no topic only ever see \"Loading Discussion...\".",
+   "category": null,
+   "location": "app/jobs/scheduled/poll_feed.rb:35"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Deleting an imported post or topic breaks both import and embed for that URL, since the `topic_embeds` row remains. `embed.post` returns nil for a trashed post, so a content change calls `PostRevisor.new(nil)`; `topic_id_for_embed` (line 79) still returns the deleted topic.",
+   "description": "A moderator deletes an imported post and the feed item later changes. `revise!` raises NoMethodError on `nil.raw` and every later feed item is skipped. If the topic is deleted, the embed iframe shows an error page to visitors permanently.",
+   "category": null,
+   "location": "app/models/topic_embed.rb:32"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Protocol-relative links and images in imported articles are broken, because `start_with?('/')` also matches `//host/path`. The leading slashes are stripped and the article's own host is prefixed, both for `a` and `img` (line 70).",
+   "description": "`<img src=\"//cdn.example.com/a.png\">` imported from `http://blog.com/post` becomes `http://blog.com/cdn.example.com/a.png` and returns 404.",
+   "category": null,
+   "location": "app/models/topic_embed.rb:64"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Imports crash when `embed_by_username` is not a staff or trusted user. PostCreator returns a non-nil but unsaved post when the host-spam check rolls back (the nested rollback is swallowed), so `post.present?` passes and `TopicEmbed.create!` gets `post_id: nil`; rate limits also still apply despite `skip_validations`.",
+   "description": "A new user configured as the embed author reaches the spam-host threshold through the repeated \"Imported from\" links, and the insert fails on the NOT NULL `post_id`. Or the second feed item raises `RateLimiter::LimitExceeded` and aborts the poll.",
+   "category": null,
+   "location": "app/models/topic_embed.rb:24"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Anonymous visitors can create unlimited duplicate topics, because the throttle and the `topic_embeds` lookup use the exact URL string and only the host is validated. Query strings, fragments, trailing slashes or http/https variants each import the same page again.",
+   "description": "Requests with `embed_url=http://<host>/post?x=1`, `?x=2` and so on, with a forged Referer, each fetch the page and create a new topic. Ordinary tracking parameters such as `utm_source` also split one article's discussion.",
+   "category": null,
+   "location": "lib/topic_retriever.rb:26"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The Disqus import now loses the original thread dates and the `--category` option, and depends on every thread link being fetchable. `import_remote` receives only the title, and an HTTP error from `open` is not rescued.",
+   "description": "One old article returns 404, so `OpenURI::HTTPError` aborts the import partway. Successful threads get a first post dated today with older replies beneath it, and scripts passing `-c` no longer categorize topics.",
+   "category": null,
+   "location": "lib/tasks/disqus.thor:148"
+  }
+ ],
+ "cost_usd": 0.4905635,
+ "duration_seconds": 136.01482391357422
+}

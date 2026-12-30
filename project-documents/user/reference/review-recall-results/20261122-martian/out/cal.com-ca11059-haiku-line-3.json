@@ -1,0 +1,245 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Schema computed keys use `toString()` on Zod schemas, so the expiry and passthrough rules never match real token fields",
+      "description": "In `minimumTokenResponseSchema`, the keys `[z.string().toString()]` and `[z.string().optional().toString()]` are evaluated as property names. Calling `toString()` on a Zod schema does not produce a wildcard pattern. It yields a fixed string such as `\"[object Object]\"` or a Zod class name. The comments say \"any property with a number is the expiry\" and \"allow other properties\", but neither rule does what it says. Zod's `z.object` does not treat these as index signatures, so `expiry_date`/`expires_in` are not validated and extra fields are stripped or rejected depending on the schema path. Use `z.object({...}).passthrough()` or `z.record(...)`/`catchall` instead.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts#minimumTokenResponseSchema",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Placeholder string written as the refresh token overwrites real credentials",
+      "description": "When the response lacks `refresh_token`, the code sets `refreshTokenResponse.data.refresh_token = \"refresh_token\"`. The literal string then flows into the spread merges and `prisma.credential.update` calls. For example, Office365 `o365AuthCredentials = { ...o365AuthCredentials, ...tokenResponse.data }` (`packages/app-store/office365calendar/lib/CalendarService.ts`) replaces the stored valid refresh token with `\"refresh_token\"`. The next refresh then fails. The fallback should keep the existing refresh token, not a fixed placeholder.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:24",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Sync-endpoint branch returns a raw `fetch` Response, but callers read SDK/axios-shaped results",
+      "description": "When `CALCOM_CREDENTIAL_SYNC_ENDPOINT` is set, `refreshOAuthTokens` returns a `fetch` `Response`. Callers still read the result as their original client's return type:\n- Google reads `res?.data` (`googlecalendar/lib/CalendarService.ts`), which is `undefined` on a fetch Response, so `token.access_token` throws.\n- Zoho CRM reads `zohoCrmTokenInfo.data.error` and `.data.expiryDate` (`zohocrm/lib/CalendarService.ts`), and Zoho Bigin reads `tokenInfo.data.error` (`zoho-bigin/lib/CalendarService.ts`). These throw the same way.\n- HubSpot expects a `HubspotToken` object, not a Response.\n\nThe sync branch also never parses the JSON body. The wrapper's contract needs to be normalized, either by returning the parsed body or by adapting each caller.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/_utils/oauth/refreshOAuthTokens.ts:14",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Zoho Bigin passes `credentialId` where the other callers pass `credential.userId`",
+      "description": "The new `refreshOAuthTokens(..., \"zoho-bigin\", credentialId)` call passes a credential identifier as the third argument, which is typed `userId: number | null`. Every other caller in this diff passes `credential.userId`. If `credentialId` is a credential row id, the sync endpoint receives the wrong `calcomUserId`. This could not be confirmed without opening the file, but the inconsistency is visible in the diff.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/zoho-bigin/lib/CalendarService.ts",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Salesforce success check uses `statusText` instead of `response.ok`",
+      "description": "`if (response.statusText !== \"OK\") throw ...` depends on a reason phrase. HTTP/2 responses commonly have an empty `statusText`, so a successful refresh would be treated as a failure. Use `if (!response.ok)`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/salesforce/lib/CalendarService.ts",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`.env.example` key-size guidance contradicts itself",
+      "description": "The comment says the key \"must be 32 bytes for AES256\" but tells the user to run `openssl rand -base64 24`. That command produces 24 random bytes, not 32, so following the instructions yields an invalid key. The generator should be `openssl rand -base64 32` (which produces 32 bytes), or the byte-length comment should be corrected to match the command.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": ".env.example:243",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`APP_CREDENTIAL_SHARING_ENABLED` is typed as `string | undefined`, not a boolean",
+      "description": "The constant is the result of `&&` over two env strings. It is therefore the secret or the key value itself, or `undefined`, not a boolean flag. Callers use it only for truthiness today, but its name and exported type suggest a boolean, and any future strict comparison (`=== true`) would silently fail. Wrap it in `Boolean(...)` or `!!(...)`.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/constants.ts:103",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Webhook authentication uses non-constant-time string comparison on the shared secret",
+      "description": "`req.headers[...] !== process.env.CALCOM_WEBHOOK_SECRET` compares the shared secret with `!==`, which can leak timing information. Use `crypto.timingSafeEqual` on equal-length buffers. The header lookup also uses an env-supplied name that is not lowercased, while Node lowercases incoming header names. A mixed-case `CALCOM_WEBHOOK_HEADER_NAME` would never match.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "apps/web/pages/api/webhook/app-credential.ts:30",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Office365 error logging removed and invalid tokens now throw before persistence",
+      "description": "The `console.error` that logged the Zod error and the Microsoft response was removed. `parseRefreshTokenResponse` now throws on invalid tokens, which changes the control flow before `prisma.credential.update`. Confirm this is intended and that a failure is still observable in logs.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/app-store/office365calendar/lib/CalendarService.ts",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Schema computed keys use `toString()` on Zod schemas, so the expiry and passthrough rules never match real token fields",
+      "location": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts#minimumTokenResponseSchema",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Placeholder string written as the refresh token overwrites real credentials",
+      "location": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:24",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Sync-endpoint branch returns a raw `fetch` Response, but callers read SDK/axios-shaped results",
+      "location": "packages/app-store/_utils/oauth/refreshOAuthTokens.ts:14",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Zoho Bigin passes `credentialId` where the other callers pass `credential.userId`",
+      "location": "packages/app-store/zoho-bigin/lib/CalendarService.ts",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Salesforce success check uses `statusText` instead of `response.ok`",
+      "location": "packages/app-store/salesforce/lib/CalendarService.ts",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "`.env.example` key-size guidance contradicts itself",
+      "location": ".env.example:243",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`APP_CREDENTIAL_SHARING_ENABLED` is typed as `string | undefined`, not a boolean",
+      "location": "packages/lib/constants.ts:103",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Webhook authentication uses non-constant-time string comparison on the shared secret",
+      "location": "apps/web/pages/api/webhook/app-credential.ts:30",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Office365 error logging removed and invalid tokens now throw before persistence",
+      "location": "packages/app-store/office365calendar/lib/CalendarService.ts",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca11059",
+    "diff": "9a840be7da9c94c1ca453cf0c63bebebe835ab53...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:49:19.672259",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": "CONCERNS",
+  "diff_chars": 45943,
+  "diff_chars_injected": 45943,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 23759,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 21672,
+  "completion_tokens": 7492,
+  "reasoning_tokens": null,
+  "duration_seconds": 32.586767041822895,
+  "cost_usd": 0.010338450000000002,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

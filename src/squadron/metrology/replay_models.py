@@ -62,20 +62,32 @@ class ModelRef(BaseModel):
 
 
 class ProducerConfigRef(BaseModel):
-    """A producer config (D1): an alias, its model and profile, and the effort sent."""
+    """A producer config (D1): an alias, its model and profile, and the effort sent.
+
+    ``tool_use`` and ``max_output_tokens`` are the alias's other wire settings, part of the
+    config's identity (slice 420 D6). ``None`` means the record predates them; for
+    ``max_output_tokens`` it also means no budget was sent.
+    """
 
     alias: str
     model: str
     profile: str | None
     effort_sent: str | None
+    tool_use: bool | None = None
+    max_output_tokens: int | None = None
 
 
 class JudgeRef(BaseModel):
-    """Judge identity: alias, model, and the hash of the packaged judge prompt."""
+    """Judge identity: alias, model, the packaged judge prompt's hash, and the effort sent.
+
+    ``effort_sent`` is ``None`` when none was sent, and for judgments recorded before
+    effort was tracked, so those are never pooled with judgments at a known effort.
+    """
 
     alias: str
     model: str
     prompt_hash: str
+    effort_sent: str | None = None
 
 
 class PromptIdentity(BaseModel):

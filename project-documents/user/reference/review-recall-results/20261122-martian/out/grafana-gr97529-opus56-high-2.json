@@ -1,0 +1,289 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`TotalDocs()` iterates the index cache without a lock while builds write to it",
+      "description": "The new log line calls `s.search.TotalDocs()`. That method ranges over `b.cache` (`pkg/storage/unified/search/bleve.go:146`) without taking `cacheMu`.\n\nThe call runs after the watch goroutine has started at `search.go:207-213`. That goroutine can reach `handleEvent` \u2192 `getOrCreateIndex` \u2192 `BuildIndex`, which writes the map at `bleve.go:138`. Go treats concurrent map iteration and write as an unrecoverable fatal error, so this can crash the process.\n\nThe same unlocked read is reached from the Prometheus collector at `pkg/storage/unified/resource/bleve_index_metrics.go:96`. The collector is registered before the server is built (`pkg/storage/unified/sql/server.go:71`), so a scrape during startup indexing can also hit it. That path existed before this change.\n\nFix: take `b.cacheMu.RLock()` in `TotalDocs()`, ideally copying the index list under the lock and counting afterwards.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/search.go:216",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Narrowed lock allows duplicate builds of the same index and lost index updates",
+      "description": "`BuildIndex` previously held `cacheMu` for the whole build. A concurrent `GetIndex` (`bleve.go:61`) therefore blocked until the build finished and then returned the finished index. Now `GetIndex` returns nil for the full duration of the build, so `getOrCreateIndex` (`pkg/storage/unified/resource/search.go:292-298`) starts another build for the same key. The last build to finish overwrites the cache entry.\n\n- **Lost updates:** A search starts build A and lists the documents. A watch event then arrives, starts build B, and writes or deletes its document in index B. If A finishes last, it replaces B in the cache and that event is missing from search until the index is rebuilt or the object changes again.\n- **Wrong metrics:** Each duplicate build adds the full document count to `IndexedKinds` (`search.go:368`) and increments `IndexTenants`.\n- **Wasted work:** Concurrent first searches on an uncached namespace each run a full list and index, and the replaced index is never closed.\n\nNot holding a global lock during builds is a good goal, but it needs per-key serialization. Use `singleflight` or a per-key mutex in `getOrCreateIndex`, with a second cache check inside it. The TODO at `search.go:288-290` already describes this requirement.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/search/bleve.go:137-139",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Failed initialization leaks the context, backend and goroutines",
+      "description": "When `s.Init(ctx)` fails, `NewResourceServer` returns nil without calling `cancel()` or `s.lifecycle.Stop()`. The caller has no server handle, so it cannot clean up either.\n\nBy that point `lifecycle.Init` may have opened the database. If `initWatcher` is the step that fails, `search.init` has already started a watch goroutine on `context.Background()` (`search.go:202-213`). It has also started a SQL poller that only exits when the backend is stopped (`pkg/storage/unified/sql/backend.go:577`).\n\nOn this error path, cancel the context and stop the lifecycle. The `newSearchSupport` error return at `server.go:253-255` also skips `cancel()`.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go:258-262",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "An existing on-disk index now blocks server startup",
+      "description": "Index building now runs inside the constructor, and any error aborts it. For resources above `FileThreshold`, `BuildIndex` calls `bleve.New(dir, mapper)` on a deterministic path (`pkg/storage/unified/search/bleve.go:97-98`). `bleve.New` requires that the path does not already exist, and nothing in the reviewed code removes or reopens an earlier index.\n\nWith a persistent `index_path` and the search feature flag enabled, a restart would therefore fail in `NewResourceServer`. That error propagates through `ProvideUnifiedStorageClient` (`pkg/storage/unified/client.go:101-104`) and the storage service's `start`. The `bleve.New` call is not new, but its failure previously surfaced on the first request rather than at startup.\n\nOpen the existing index or clear the directory before rebuilding. I based the `bleve.New` behavior on its documented contract, because the module source was not available to inspect.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go:258",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests cover the new initialization and concurrency behavior",
+      "description": "The change alters locking, initialization order and constructor failure behavior, but adds no tests. Existing coverage does not fill the gap:\n\n- `TestBleveBackend` is skipped unconditionally (`pkg/storage/unified/search/bleve_test.go:18`).\n- `TestSimpleServer` and the SQL integration test build servers without search options (`pkg/storage/unified/resource/server_test.go:49`, `pkg/storage/unified/sql/test/integration_test.go:54`).\n\nUseful additions would be a `-race` test that runs `BuildIndex`, `GetIndex` and `TotalDocs` concurrently, a test that concurrent `getOrCreateIndex` calls build once per key, and a test that `NewResourceServer` returns an error and cleans up when a lifecycle hook or search init fails.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/storage/unified/search/bleve.go:85-141",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Module server integration test disabled for Postgres without a diagnosis",
+      "description": "The new skip removes Postgres coverage for the storage server target, in the same change that moves database init and watcher startup into that target's startup path. SQLite is already skipped, so only MySQL still exercises it.\n\nThe skip message says the test works locally but not in Drone, and it links no issue or cause. `addStorageServerToConfig` hardcodes `db_host` to `localhost` for Postgres (`module_server_test.go:76`), while the MySQL branch parses the host from the connection string because localhost does not work in Drone (`module_server_test.go:81`). That is a likely cause, and applying the same parsing to Postgres may allow the skip to be removed.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/server/module_server_test.go:35-38",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Index workers share an unsynchronized `err` and counter",
+      "description": "Each errgroup worker assigns to the outer `err` and then returns it, so one worker can overwrite another's error with nil before it is returned. `totalBatchesIndexed++` is also unsynchronized. `index_workers` defaults to 10, so workers do run in parallel.\n\nThis predates the change, but builds now overlap fully and a build error is now meant to stop startup. Use a local `err` inside the closure and an atomic counter.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/search.go:187-192",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Requests are no longer rejected after `Stop`",
+      "description": "`Stop` sets `s.initErr` to \"service is stopping\" or \"service is stopped\". The per-request `s.Init(ctx)` calls were what returned that error to clients. With them removed, those assignments no longer affect request handling, and requests after `Stop` go straight to the backend. I found no caller of the server's `Stop` under `pkg/storage/unified`, so the current impact looks limited. Either remove the assignments or add an explicit stopped check.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go:320-342",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Initialization failures are logged twice",
+      "description": "`Init` already logs \"error initializing resource server\" at `server.go:314`, and the constructor logs the same message and error again before returning it. Remove one of the two.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go:260",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Span contexts are now propagated correctly",
+      "description": "`init`, `build` (`search.go:310`) and `GetResourceStats` (`pkg/storage/unified/sql/backend.go:126`) now keep the context returned by `tracer.Start`, so child spans nest properly. Replacing the `grafana-cli` logger with `s.log` at `search.go:280` also removes an inappropriate dependency from the storage package.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/search.go:173",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`TotalDocs()` iterates the index cache without a lock while builds write to it",
+      "location": "pkg/storage/unified/resource/search.go:216",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Narrowed lock allows duplicate builds of the same index and lost index updates",
+      "location": "pkg/storage/unified/search/bleve.go:137-139",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Failed initialization leaks the context, backend and goroutines",
+      "location": "pkg/storage/unified/resource/server.go:258-262",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "An existing on-disk index now blocks server startup",
+      "location": "pkg/storage/unified/resource/server.go:258",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests cover the new initialization and concurrency behavior",
+      "location": "pkg/storage/unified/search/bleve.go:85-141",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Module server integration test disabled for Postgres without a diagnosis",
+      "location": "pkg/server/module_server_test.go:35-38",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Index workers share an unsynchronized `err` and counter",
+      "location": "pkg/storage/unified/resource/search.go:187-192",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Requests are no longer rejected after `Stop`",
+      "location": "pkg/storage/unified/resource/server.go:320-342",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Initialization failures are logged twice",
+      "location": "pkg/storage/unified/resource/server.go:260",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "pass",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Span contexts are now propagated correctly",
+      "location": "pkg/storage/unified/resource/search.go:173",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr97529",
+    "diff": "d6b412dc9d6b98231d88be94ff5ae1f1dfa6877c...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:53:07.030827",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 19,
+  "injected": [],
+  "files_read": [
+    "pkg/storage/unified/resource/search.go",
+    "pkg/storage/unified/resource/server.go",
+    "pkg/storage/unified/search/bleve.go",
+    "pkg/storage/unified/sql/backend.go",
+    "pkg/server/module_server_test.go",
+    "pkg/storage/unified/sql/server.go",
+    "pkg/storage/unified/sql/service.go",
+    "pkg/storage/unified/resource/bleve_index_metrics.go",
+    "pkg/storage/unified/client.go",
+    "pkg/storage/unified/sql/test/integration_test.go",
+    "pkg/storage/unified/resource/server_test.go",
+    "pkg/storage/unified/search/bleve_test.go"
+  ],
+  "searches": [
+    "grep NewResourceServer\\(|IndexMetrics\\b|\\.Init\\(ctx\\)|BuildIndex\\(|TotalDocs\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr97529/pkg",
+    "grep WatchWriteEvents|LifecycleHooks|b\\.stream|s\\.stream|\\.broadcaster in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr97529/pkg",
+    "list_files pkg/storage/unified/{resource,search,sql}/**/*_test.go in .",
+    "grep \\.Stop\\(|LifecycleHooks\\)|TotalDocs|Search: |SearchOptions\\{ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr97529/pkg/storage/unified",
+    "grep IndexWorkers|IndexMinCount|IndexFileThreshold in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr97529/pkg/setting",
+    "grep IndexPath|index_path in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr97529",
+    "list_files **/blevesearch/bleve/v2*/index_{impl,meta}.go in /Users/manta/go/pkg/mod/github.com"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 9480,
+  "diff_chars_injected": 9480,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 10,
+    "in_fences": 0,
+    "in_section": 10,
+    "surviving": 10
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 20,
+  "prompt_tokens": 312490,
+  "cached_tokens": 241326,
+  "cache_write_tokens": 71154,
+  "completion_tokens": 9152,
+  "reasoning_tokens": null,
+  "duration_seconds": 75.72556374990381,
+  "cost_usd": 0.8011688,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,192 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Retry-cap delete is not scoped to SMS or to unsent reminders",
+      "description": "The second `OR` branch, `{ retryCount: { gt: 1 } }`, has no `method` filter and no `scheduled: false` filter, so it matches every `WorkflowReminder` row, including EMAIL and WhatsApp reminders. There is no visible effect today: a repo-wide grep for `retryCount` shows only this file increments the column, and only on SMS rows. The first branch shows the scoped form the code intends. The second branch should carry the same `method: WorkflowMethods.SMS` and `scheduled: false` conditions.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"The `retryCount > 1` delete branch removes reminders of every method and date, not only failed SMS reminders\" (packages/features/ee/workflows/api/scheduleSMSReminders.ts#handler)\n\nThe new `OR` clause in the `deleteMany` call has a second branch, `{ retryCount: { gt: 1 } }`, with no `method: WorkflowMethods.SMS` filter and no `scheduledDate` filter. Any `WorkflowReminder` row with `retryCount > 1` is deleted on every run, including non-SMS reminders (such as email) and reminders scheduled far in the future. The first branch is still scoped to SMS and past dates, so the second branch widens the delete well beyond the intent. Add the SMS method filter to the second branch, or confirm that `retryCount` can only be non-zero on SMS rows.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:38-42",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unguarded `update` in the `catch` block can abort the whole batch",
+      "description": "Before this change, the `catch` only logged. The new `prisma.workflowReminder.update` at lines 190-197 is not wrapped, so if it throws, the exception leaves the `for` loop and `handler`. `defaultHandler` (`packages/lib/server/defaultHandler.ts:17-23`) then returns 500 and the remaining reminders in that run are skipped. A realistic trigger: `deleteScheduledSMSReminder` (`packages/features/ee/workflows/lib/reminders/smsReminderManager.ts:251`) deletes reminder rows at runtime, so a row can disappear between the `findMany` and this write, and Prisma's `update` throws P2025 for a missing row. The write should be wrapped in its own try/catch with a log.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"The `retryCount` update in the `catch` block is not guarded and can throw out of the loop\" (packages/features/ee/workflows/api/scheduleSMSReminders.ts#handler)\n\nThe `catch` block now awaits `prisma.workflowReminder.update(...)` before the existing `console.log`. If that update fails (for example, the reminder was deleted by a concurrent run, or the database is unreachable), the exception escapes the `catch`, and the loop over `unscheduledReminders` may abort for the remaining reminders. Wrap the update in its own try/catch, or log and continue.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:189-199",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Retry cap hard-deletes reminders after two attempts, including ones that could still send",
+      "description": "The `deleteMany` now removes any reminder with `retryCount > 1` at the start of each run. The cron runs every 15 minutes (`.github/workflows/cron-scheduleSMSReminders.yml:8`), so a reminder gets two attempts about 15 minutes apart and is then deleted with no log line. Before this change, a reminder stayed queued until its send time passed. Two cases now lose reminders that could still have gone out:\n- A transient Twilio error. The `catch` at lines 189-199 increments the count on any thrown error.\n- A locked account. `scheduleSMS` returns `undefined` when `isLockedForSMSSending` is true (`packages/features/ee/workflows/lib/reminders/providers/twilioProvider.ts:92-95`), and the new `else` at lines 178-187 counts that as a failure. If the lock is later cleared, the reminder is already gone.\n\nDropping these may be the intended product behavior, but the change should log each deletion and document the two-attempt window. The bare `1` at line 40 is also an unnamed threshold; a named constant would make the intent clear.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:29-45",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Retry increment is duplicated and non-atomic",
+      "description": "The same `update` setting `retryCount: reminder.retryCount + 1` appears in the `else` branch (lines 179-186) and in the `catch` (lines 190-197). Extract one helper. The helper should use Prisma's atomic `{ increment: 1 }` instead of the read-then-write `reminder.retryCount + 1`, which can lose an increment if two runs overlap. Overlap is possible because the handler takes no lock. The SMS send path already has that race.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:178-198",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Migration and schema default agree",
+      "description": "`ALTER TABLE \"WorkflowReminder\" ADD COLUMN \"retryCount\" INTEGER NOT NULL DEFAULT 0` matches `retryCount Int @default(0)` in `packages/prisma/schema.prisma:1000`. The timestamp sorts after the latest existing 2024 migration (`20240502213807`), so it applies in order. The first `OR` branch of the rewritten `deleteMany` keeps the original SMS-past-date predicate unchanged.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/prisma/migrations/20240508134359_add_retry_count_to_workflow_reminder/migration.sql:2",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The new `else` branch increments `retryCount` on a path whose condition is not visible in the diff",
+      "description": "The `else` branch at the scheduling step increments `retryCount` whenever the surrounding `if` is false. The diff does not show that condition. If the `if` is false for a reason other than a failed send (for example, the reminder was already scheduled or was skipped), this increments the counter without a real failure and can cause a reminder to be deleted early. Confirm what the `if` tests before merging.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts#handler",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Retry-cap delete is not scoped to SMS or to unsent reminders",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:38-42",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Unguarded `update` in the `catch` block can abort the whole batch",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:189-199",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Retry cap hard-deletes reminders after two attempts, including ones that could still send",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:29-45",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Retry increment is duplicated and non-atomic",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:178-198",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Migration and schema default agree",
+      "location": "packages/prisma/migrations/20240508134359_add_retry_count_to_workflow_reminder/migration.sql:2",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The new `else` branch increments `retryCount` on a path whose condition is not visible in the diff",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts#handler",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "b521f3a8ec35ec1e90b28075046b369b6eff5554...HEAD"
+  },
+  "timestamp": "2026-12-15T09:28:33.038166",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 16,
+  "injected": [],
+  "files_read": [
+    "packages/features/ee/workflows/api/scheduleSMSReminders.ts",
+    "packages/features/ee/workflows/lib/getWorkflowReminders.ts",
+    "packages/prisma/schema.prisma",
+    ".github/workflows/cron-scheduleSMSReminders.yml",
+    "packages/features/ee/workflows/lib/reminders/smsReminderManager.ts"
+  ],
+  "searches": [
+    "grep retryCount in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943",
+    "grep export (const|async function|function) scheduleSMS|export const scheduleSMS in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943/packages/features/ee/workflows/lib/reminders/providers/twilioProvider.ts",
+    "list_files packages/prisma/migrations/2024*/** in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943",
+    "list_files packages/features/ee/workflows/**/*.test.ts in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943",
+    "grep scheduleSMSReminders in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943",
+    "grep export (const|async function|function) (isLockedForSMSSending|checkSMSRateLimit) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943/packages",
+    "grep export (const|function|async function) defaultHandler|export function defaultResponder|export const defaultResponder in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943/packages/lib/server",
+    "list_files **/*{scheduleSMS,SMSReminder,smsReminder,workflowReminder,WorkflowReminder}*.{test,spec}.ts in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943/packages",
+    "grep isLockedForSMSSending in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943/packages",
+    "grep workflowReminder\\.(delete|deleteMany|update|updateMany)\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943/packages"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 19,
+  "prompt_tokens": 195712,
+  "cached_tokens": 157521,
+  "cache_write_tokens": 38173,
+  "completion_tokens": 26685,
+  "reasoning_tokens": null,
+  "duration_seconds": 119.13874054187909,
+  "cost_usd": 0.02314821,
+  "cost_basis": null
+}

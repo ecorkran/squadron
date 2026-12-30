@@ -1,0 +1,33 @@
+{
+ "case": "grafana-gr97529",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The new startup log calls `TotalDocs` without a read lock while the watch goroutine can write to the cache, risking a fatal concurrent map access."
+  ],
+  "F2": [
+   "KEEP",
+   "The lock now covers only cache insertion, so two same-key cache misses can build concurrently and attempt to create the same on-disk index."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "cost_usd": 0.0235066
+}

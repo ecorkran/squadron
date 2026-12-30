@@ -10,8 +10,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import sys
-import time
-from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -19,11 +17,22 @@ import typer
 from rich import print as rprint
 from rich.markup import escape
 
+from squadron.cli.commands.metrology_audit_output import (
+    SeriesPrinter,
+    campaign_summary,
+    make_progress_reporter,
+    print_floor,
+    print_series_stop,
+    report_run_outcome,
+)
+from squadron.cli.commands.metrology_baseline import register_baseline_command
 from squadron.cli.commands.metrology_preemption import preempt_app, register_delta_command
+from squadron.cli.commands.metrology_quality import register_quality_commands
+from squadron.cli.commands.metrology_review_ingest import register_review_ingest_command
+from squadron.cli.commands.metrology_snapshot import register_snapshot_command
 from squadron.config.manager import get_config, get_typed_config
 from squadron.metrology.audit import (
     AuditPreflightError,
-    AuditProgress,
     AuditRunFailure,
     AuditRunResult,
     AuditSkillError,
@@ -31,10 +40,14 @@ from squadron.metrology.audit import (
 )
 from squadron.metrology.audit_models import AuditCategory
 from squadron.metrology.audit_report import baseline_report
+from squadron.metrology.audit_series import (
+    AuditSeriesRequest,
+    AuditSeriesResult,
+    NoFloorReason,
+    run_audit_series,
+)
 from squadron.metrology.audit_variance import (
     MIN_USABLE_RUNS,
-    AuditVarianceError,
-    reduce_noise_floor,
 )
 from squadron.metrology.calibration import read_current_template_content_hash, recommend_thresholds
 from squadron.metrology.calibration_models import RecommendationDirection, RecommendationReport
@@ -54,7 +67,7 @@ from squadron.metrology.graduation import list_graduations, select_residual_offe
 from squadron.metrology.graduation import write_graduation as write_graduation_record
 from squadron.metrology.identity import derive_judge_config_id, read_review_frontmatter
 from squadron.metrology.levels import ArtifactLevel, derive_artifact_level
-from squadron.metrology.models import AuditRun, EvidenceSnapshot, GraduatedConfig, JudgeConfigId
+from squadron.metrology.models import EvidenceSnapshot, GraduatedConfig, JudgeConfigId
 from squadron.metrology.report import agreement_report, dispersion_report, trend_report
 from squadron.metrology.report_models import (
     AgreementReport,
@@ -76,7 +89,10 @@ metrology_app = typer.Typer(
 
 report_app = typer.Typer(
     name="report",
-    help="Report agreement, dispersion, and trend over captured samples (read-only).",
+    help=(
+        "Report agreement, dispersion and trend over captured samples, the audit baseline, "
+        "and code-quality rollups: slice, project and history."
+    ),
     no_args_is_help=True,
 )
 metrology_app.add_typer(report_app)
@@ -92,6 +108,10 @@ metrology_app.add_typer(audit_app)
 # ~1000 lines) and are mounted here, so the command surface is unchanged.
 metrology_app.add_typer(preempt_app)
 register_delta_command(audit_app)
+register_snapshot_command(metrology_app)
+register_baseline_command(metrology_app)
+register_review_ingest_command(metrology_app)
+register_quality_commands(metrology_app, report_app)
 
 _VERDICT_CHOICES = "/".join(v.value for v in (Verdict.PASS, Verdict.CONCERNS, Verdict.FAIL))
 
@@ -736,61 +756,6 @@ def _audit_variance_runs(cwd: str) -> int:
     return int(value)
 
 
-def _make_progress_reporter(label: str) -> Callable[[AuditProgress], None]:
-    """Return a callback that keeps a live audit visibly alive.
-
-    A full audit takes 5-20 minutes and emits no prose until it finishes, so
-    without this the command looks hung — and an operator cannot tell a
-    working run from a stalled one. Writes to stderr on a single rewritten
-    line so ``--json`` on stdout stays machine-readable.
-    """
-
-    def _report(progress: AuditProgress) -> None:
-        typer.echo(
-            f"\r  {label} working… {progress.tool_events} tool calls, "
-            f"{progress.bytes_received:,} bytes",
-            err=True,
-            nl=False,
-        )
-
-    return _report
-
-
-def _report_run_outcome(outcome: AuditRunResult, *, prefix: str = "") -> None:
-    """Print one run's result. A 12-audit campaign must not look hung."""
-    # Clear the in-place progress line before printing the durable result.
-    typer.echo("\r" + " " * 78 + "\r", err=True, nl=False)
-    if outcome.succeeded and outcome.run is not None:
-        run = outcome.run
-        rprint(
-            f"{prefix}[green]ok[/green] {run.project_id.value} "
-            f"@{run.commit_sha[:8]}  {len(run.findings)} findings"
-            + (
-                f" ([yellow]{run.unnormalized_count} unnormalized[/yellow])"
-                if run.unnormalized_count
-                else ""
-            )
-        )
-        if outcome.rate_limit_summary:
-            rprint(f"{prefix}[dim]{outcome.rate_limit_summary}[/dim]")
-        return
-    rprint(
-        f"{prefix}[red]failed[/red] {outcome.project_path}  "
-        f"{outcome.failure.value if outcome.failure else 'unknown'}: {outcome.detail or ''}"
-    )
-    if outcome.rate_limit_summary:
-        rprint(f"{prefix}[dim]{outcome.rate_limit_summary}[/dim]")
-
-
-def _campaign_summary(succeeded: int, failed: int, floors_written: int | None = None) -> None:
-    """Report the campaign honestly — a failed run is never hidden."""
-    parts = [f"{succeeded} succeeded", f"{failed} failed"]
-    if floors_written is not None:
-        parts.append(f"{floors_written} floor(s) written")
-    style = "yellow" if failed else "dim"
-    rprint(f"[{style}]Campaign: {', '.join(parts)}.[/{style}]")
-
-
 @audit_app.command("run")
 def audit_run(
     project_paths: list[str] = typer.Argument(help="One or more project directories to audit"),
@@ -820,7 +785,7 @@ def audit_run(
                     store=store,
                     profile=profile,
                     model=model,
-                    on_progress=None if as_json else _make_progress_reporter(project_path.name),
+                    on_progress=None if as_json else make_progress_reporter(project_path.name),
                     cwd=resolved_cwd,
                 )
             )
@@ -833,7 +798,7 @@ def audit_run(
             raise typer.Exit(code=1) from exc
 
         if not as_json:
-            _report_run_outcome(outcome)
+            report_run_outcome(outcome)
         if outcome.succeeded:
             succeeded.append(outcome)
         else:
@@ -853,10 +818,23 @@ def audit_run(
             if outcome.run is not None:
                 typer.echo(outcome.run.model_dump_json())
     else:
-        _campaign_summary(len(succeeded), failed)
+        campaign_summary(len(succeeded), failed)
 
     if failed:
         raise typer.Exit(code=1)
+
+
+def _print_no_floor(project_path: Path, result: AuditSeriesResult) -> None:
+    """Say why a series produced no floor; a short series is silent only when empty."""
+    name = escape(str(project_path))
+    if result.no_floor_reason is NoFloorReason.UNREDUCIBLE:
+        rprint(f"[yellow]No floor for {name}: {escape(result.reduce_error or '')}[/yellow]")
+    elif result.runs:
+        rprint(
+            f"[yellow]No floor for {name}: only {len(result.runs)} usable run(s); "
+            f"{MIN_USABLE_RUNS} are required. The runs are persisted and can be "
+            "reduced later once more land.[/yellow]"
+        )
 
 
 @audit_app.command("variance")
@@ -881,90 +859,48 @@ def audit_variance(
     total_succeeded = 0
     total_failed = 0
     floors_written = 0
-    rate_limited = False
 
     for raw_path in project_paths:
         project_path = Path(raw_path).expanduser().resolve()
-        series: list[AuditRun] = []
-        # Pinned from run 1 so later runs assert HEAD has not moved rather
-        # than silently measuring a different commit.
-        pinned_sha: str | None = None
         rprint(f"[bold]{escape(str(project_path))}[/bold]  ({n_runs} runs)")
-
-        for index in range(n_runs):
-            # Spacing between runs lowers the request rate the series presents,
-            # rather than absorbing throttles after they fire. Not before the
-            # first run — nothing has been spent yet.
-            if index > 0 and cooldown_s > 0:
-                rprint(f"  [dim]cooling down {cooldown_s}s before run {index + 1}[/dim]")
-                time.sleep(cooldown_s)
-            try:
-                outcome = asyncio.run(
-                    run_audit(
-                        project_path,
-                        store=store,
-                        profile=profile,
-                        model=model,
-                        independent_run=True,
-                        require_clean=True,
-                        expected_sha=pinned_sha,
-                        on_progress=_make_progress_reporter(
-                            f"{project_path.name} run {index + 1}/{n_runs}"
-                        ),
-                        cwd=resolved_cwd,
-                    )
-                )
-            except (AuditPreflightError, AuditSkillError, MetrologyIdentityError) as exc:
-                rprint(f"[red]Error: {escape(str(exc))}[/red]")
-                total_failed += n_runs - index
-                break
-            except MetrologyStoreError as exc:
-                rprint(f"[red]Store error: {escape(str(exc))}[/red]")
-                raise typer.Exit(code=1) from exc
-
-            _report_run_outcome(outcome, prefix=f"  run {index + 1}/{n_runs}  ")
-            if outcome.succeeded and outcome.run is not None:
-                series.append(outcome.run)
-                pinned_sha = outcome.run.commit_sha
-                total_succeeded += 1
-            else:
-                total_failed += 1
-                if outcome.failure is AuditRunFailure.RATE_LIMITED:
-                    rate_limited = True
-                    rprint(
-                        "[yellow]Stopping: the provider is rate limiting. Completed runs "
-                        "are persisted — re-run later and the series can be reduced then."
-                        "[/yellow]"
-                    )
-                    break
-
-        if rate_limited and not series:
-            break
-        if len(series) < MIN_USABLE_RUNS:
-            if series:
-                rprint(
-                    f"[yellow]No floor for {escape(str(project_path))}: "
-                    f"only {len(series)} usable run(s); "
-                    f"{MIN_USABLE_RUNS} are required. The runs are persisted and can be "
-                    "reduced later once more land.[/yellow]"
-                )
-            continue
-
-        try:
-            floor = reduce_noise_floor(series)
-        except AuditVarianceError as exc:
-            rprint(f"[yellow]No floor for {escape(str(project_path))}: {escape(str(exc))}[/yellow]")
-            continue
-
-        store.write_noise_floor(floor)
-        floors_written += 1
-        rprint(
-            f"[green]floor[/green] {floor.project_id.value} @{floor.commit_sha[:8]}  "
-            f"total {floor.total.min}-{floor.total.max} "
-            f"(mean {floor.total.mean:.1f}, sd {floor.total.stddev:.2f}, n={floor.n_runs})"
+        request = AuditSeriesRequest(
+            project_path=project_path,
+            runs=n_runs,
+            cooldown_s=cooldown_s,
+            profile=profile,
+            model=model,
+            # Pinned from run 1 so later runs assert HEAD has not moved rather
+            # than silently measuring a different commit.
+            expected_sha=None,
+            config_cwd=resolved_cwd,
         )
+        try:
+            result = run_audit_series(
+                request,
+                store=store,
+                observer=SeriesPrinter(project_path.name, n_runs),
+                audit=run_audit,
+            )
+        except MetrologyStoreError as exc:
+            rprint(f"[red]Store error: {escape(str(exc))}[/red]")
+            raise typer.Exit(code=1) from exc
 
-    _campaign_summary(total_succeeded, total_failed, floors_written)
+        total_succeeded += len(result.runs)
+        total_failed += result.failed
+        print_series_stop(
+            result,
+            "Stopping: the provider is rate limiting. Completed runs "
+            "are persisted — re-run later and the series can be reduced then.",
+        )
+        if result.rate_limited and not result.runs:
+            break
+        if result.floor is None:
+            _print_no_floor(project_path, result)
+            continue
+        floors_written += 1
+        print_floor(result.floor)
+
+    campaign_summary(total_succeeded, total_failed, floors_written)
     if total_failed:
         raise typer.Exit(code=1)
 

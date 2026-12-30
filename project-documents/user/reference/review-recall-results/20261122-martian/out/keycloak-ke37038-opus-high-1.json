@@ -1,0 +1,244 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "V2 `canManage()` treats a VIEW permission as permission to manage groups",
+      "description": "`canManage()` returns `hasPermission(null, VIEW, MANAGE)`, so an all-groups permission with only the `view` scope counts as manage. Its only caller is `GroupsResource.addTopLevelGroup` (`GroupsResource.java:181`, `auth.groups().requireManage()`). That means an admin who should only be able to read groups can create top-level groups, and through the same POST endpoint can also re-parent or update existing ones. This is a privilege escalation.\n\nThe interface Javadoc (`GroupPermissionEvaluator.java`, the `canManage()` doc: \"For V2 only: Also if it has permission to VIEW or MANAGE groups\") describes this behaviour too, so the docs and code agree on the wrong rule. The check should be `hasPermission(null, AdminPermissionsSchema.MANAGE)`, and the Javadoc should be fixed to match.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:65-71",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "V2 `getGroupIdsWithViewPermission()` returns resource UUIDs instead of group IDs, and never finds per-group resources",
+      "description": "There are three related problems:\n1. **Per-group resources are never found.** `AdminPermissionsSchema.getOrCreateResource` creates them with `resourceStore.create(server, name, owner)` and never sets a type (`AdminPermissionsSchema.java:121`). Only the schema's \"Groups\" resource has a type (`AdminPermissionsSchema.java:274`). So `findByType(server, GROUPS_RESOURCE_TYPE, ...)` only ever returns the \"Groups\" resource itself.\n2. **The lookup uses the wrong key.** `hasPermission(groupResource.getId(), ...)` passes the resource UUID into `resourceStore.findByName(server, groupId)`. Resources are named by group ID, so this lookup always misses and falls back to the all-groups resource.\n3. **The wrong ID is collected.** `granted.add(groupResource.getId())` adds the resource UUID, not a group ID. Both V1 (`GroupPermissions.java:315`, which strips the name prefix) and `ClientPermissionsV2.java:140` (`resource.getName()`) collect the name.\n\nNet effect: if an all-groups `view-members`/`manage-members` permission exists, the \"Groups\" resource UUID gets written to `UserModel.GROUPS`. `UsersResource.searchForUser`, `BruteForceUsersResource.searchForUser` and `getUsersCount` then filter on a group that doesn't exist and return **no users**. With only per-group permissions the set is empty, so search falls back to loading every user and checking each one with `canViewByGroup`. That is slow, and paging is applied before filtering, so pages come back short.\n\n`testCanViewUserByViewGroupMembers` only passes because of that fallback path. Fix: use `resource.getName()`, call `hasPermission(resource.getName(), ...)`, and find per-group resources another way (for example, set the type in `getOrCreateResource`).",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:121-125",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "New tests miss the cases that would expose the bugs above",
+      "description": "Missing coverage:\n- No test checks that an all-groups `VIEW` permission does **not** allow creating a group.\n- No test lists users under an all-groups `VIEW_MEMBERS`/`MANAGE_MEMBERS` permission.\n- No test checks that paging works with group-filtered user search.\n- `testManageGroupMembership` only tests the success path. It never checks that a `MANAGE_GROUP_MEMBERSHIP` user permission without `MANAGE_MEMBERSHIP` on the group is refused.\n- `testViewGroups` doesn't check that `VIEW` stops short of `MANAGE`.\n\nSmaller issues in the same file: a double semicolon (`new GroupRepresentation();;`), a typo (`initializaed`), and a 2024 copyright header on a new file (`GroupPermissionsV2` uses 2025).",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/GroupResourceTypeEvaluationTest.java",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "V2 `hasPermission` skips the resource-ID check that `UserPermissionsV2` does, and copies its logic",
+      "description": "`UserPermissionsV2.hasPermission` only accepts scopes from permissions whose `getResourceId()` matches the resource being checked (`UserPermissionsV2.java:123`). The group version accepts scopes from every returned permission. Apart from that, the two methods are line-for-line the same: same-realm check, server lookup, fallback to the type resource, then the scope match.\n\nPull this into one shared helper that takes the resource type as a parameter. That keeps the two from drifting further apart (they already have) and gives the security check a single place to live.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:130-162",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Javadoc in `GroupPermissionEvaluator` contradicts the code",
+      "description": "- The `requireManageMembers` doc says it throws when `canManageMembership(GroupModel)` is false, but the code checks `canManageMembers` (`GroupPermissions.java:377`).\n- `getGroupIdsWithViewPermission` says \"@return Stream of IDs\", but it returns a `Set<String>`.\n- `canView()` and `canList()` say access is also granted by a permission to view or manage groups. V1 `canView()` only checks roles (`GroupPermissions.java:287`), and the \"V2 only\" label is missing on `canView()`.\n- `canManageMembership` says \"one of `MANAGE_USERS` role\"; it should be \"the role\".\n- In `UserPermissionEvaluator`, the `canImpersonate(UserModel, ClientModel)` doc has \"it's clientId\", which should be \"its\".",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionEvaluator.java",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Subgroup listing now repeats the global role check for every group",
+      "description": "The hoisted `canViewGlobal` flag is gone, so `canView(g)` now runs `hasOneAdminRole` for each subgroup. In V1 that is `canView() || canManage()`, which builds a `RealmManager` and resolves the client every time. The same applies to `GroupsResource.java:113`. It works correctly, but the result is the same for every subgroup, so it could be computed once before the loop.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/GroupResource.java:177-179",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`registerListener` now checks the feature flag only once, when the listener is registered",
+      "description": "Before, the `ADMIN_FINE_GRAINED_AUTHZ` check ran on every event. Now it runs once at registration. In production `Profile` is fixed at boot, so nothing changes there. But a test setup that turns the feature on without restarting will no longer get role/client/group cleanup events.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/AdminPermissions.java:73-98",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Public API removals have no remaining callers",
+      "description": "I searched the codebase for `searchGroupModelsByAttributes`, `getGroupsWithViewPermission`, `UserPermissions.canManageDefault` and `canViewDefault`. Nothing still references them; the only hit is `RolePermissions.canManageDefault(RoleModel)`, an unrelated method of its own. The `switch` in `AdminPermissionsSchema.getOrCreateResource`, which throws on an unknown type, is a stricter and clearer replacement for the old null fall-through.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java:173",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "V2 `canManage()` treats a VIEW permission as permission to manage groups",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:65-71",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "V2 `getGroupIdsWithViewPermission()` returns resource UUIDs instead of group IDs, and never finds per-group resources",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:121-125",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "New tests miss the cases that would expose the bugs above",
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/GroupResourceTypeEvaluationTest.java",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "V2 `hasPermission` skips the resource-ID check that `UserPermissionsV2` does, and copies its logic",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:130-162",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Javadoc in `GroupPermissionEvaluator` contradicts the code",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionEvaluator.java",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Subgroup listing now repeats the global role check for every group",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/GroupResource.java:177-179",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "`registerListener` now checks the feature flag only once, when the listener is registered",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/AdminPermissions.java:73-98",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Public API removals have no remaining callers",
+      "location": "server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java:173",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37038",
+    "diff": "dc2346f8220207909f1d20bdba0ad5f677b7da3f...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:18:24.068157",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 15,
+  "injected": [],
+  "files_read": [
+    "services/src/main/java/org/keycloak/services/resources/admin/permissions/UserPermissionsV2.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissions.java",
+    "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/permissions/UserPermissions.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/GroupsResource.java",
+    "server-spi-private/src/main/java/org/keycloak/authorization/policy/evaluation/DefaultPolicyEvaluator.java",
+    "rest/admin-ui-ext/src/main/java/org/keycloak/admin/ui/rest/BruteForceUsersResource.java"
+  ],
+  "searches": [
+    "grep private Stream<UserRepresentation> toRepresentation in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37038/services/src/main/java/org/keycloak/services/resources/admin/UsersResource.java",
+    "grep findByType\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37038",
+    "grep setType\\(|getResourceTypes\\(\\) in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37038",
+    "grep grantIfNoPermission|canViewByGroup|evaluateHierarchy in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37038/services/src/main/java/org/keycloak/services/resources/admin/permissions/UserPermissions.java",
+    "grep public boolean hasOneAdminRole in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37038/services/src/main/java/org/keycloak/services/resources/admin/permissions/MgmtPermissions.java",
+    "grep searchGroupModelsByAttributes|getGroupsWithViewPermission|canManageDefault|canViewDefault in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37038",
+    "grep groups\\(\\)\\.(requireManage|canManage)\\(\\) in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke37038/services/src/main/java"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 66033,
+  "diff_chars_injected": 66033,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 8,
+    "in_fences": 0,
+    "in_section": 8,
+    "surviving": 8
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 16,
+  "prompt_tokens": 558488,
+  "cached_tokens": 497274,
+  "cache_write_tokens": 61194,
+  "completion_tokens": 10099,
+  "reasoning_tokens": null,
+  "duration_seconds": 113.23596108402126,
+  "cost_usd": 0.7940278,
+  "cost_basis": "provider"
+}

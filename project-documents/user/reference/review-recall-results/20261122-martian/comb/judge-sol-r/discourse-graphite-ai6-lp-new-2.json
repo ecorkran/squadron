@@ -1,0 +1,43 @@
+{
+ "case": "discourse-graphite-ai6",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Anonymous viewers can receive a TL0 user\u2019s website host and, for matching domains, its path through `website_name` even when `website` is withheld."
+  ],
+  "F2": [
+   "KEEP",
+   "The serializer uses `include_<attribute>?` hooks, so the unsuffixed guard is ignored and a missing website is serialized as `website_name: null`."
+  ],
+  "F3": [
+   "DROP",
+   "The parent-domain rule is intentionally directional, as the serializer spec confirms; swapping the website and forum hosts does not demonstrate a defect."
+  ],
+  "F4": [
+   "KEEP",
+   "The inline rescue silently treats any `StandardError` from website lookup or parsing as an absent host, not just URI parse failures."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "cost_usd": 0.1122534
+}

@@ -1,0 +1,103 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "The brownfield guide fixture cannot support the tests built on it",
+   "description": "Task 9T (task file line 194) says to copy this file and add \"a `brownfield-adoption: [...]` profile line\" and a Brownfield Adoption section. The source file is missing two things the tests need.\n\n- **No `context_profiles` block.** `ContextProfileParser.parseProfiles` only reads a `context_profiles:` key inside a fenced YAML block. A bare added line parses to `{}`, so D9 reports a missing profile on every selected build. The task must say to add the whole fenced block.\n- **No concept prompt.** The sections are Context Initialization, Tool Usage, implementation, design, review and Task Breakdown. A `Phase 0: Concept` build falls through to the custom-instruction fallback. Task 12 cases 1, 2, 5, 7 and 9 expect \"concept prompt\" and have nothing to assert against. The task should add a `##### Concept (Phase 0)` section with a recognizable sentence.",
+   "location": "packages/core/tests/fixtures/test-project/project-documents/ai-project-guide/project-guides/prompt.ai-project.system.md:1-30"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The history `reason` is gitExec's whole error message, including guide-install advice",
+   "description": "Task 5 sets `reason` to the error message and says the timeout message \"already reads 'timed out after 5s'\". The actual message is `git rev-list --count HEAD -- . failed in <root>: timed out after 5s`. `withNetworkErrorHint` then matches `/timed out after \\d+s/` and appends a second line: \"This looks like a network/DNS problem reaching the remote\u2026 install offline by pointing guide.source\u2026\".\n\nThat text would go into the Adoption Facts bullet. It breaks the one-bullet layout, gives guidance where D8 requires facts only, and is wrong for a local `rev-list`. Task 5T mocks the message as the bare string `timed out after 5s`, so it cannot catch this. Task 5 should say how to reduce the error to a single-line reason (for example \"git timed out after 5s\"). Task 5T should mock the real message shape and assert the hint is absent.",
+   "location": "packages/core/src/guides/gitExec.ts:96-101"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The parity test compares two directories whose paths can appear in the prompt",
+   "description": "Task 13 builds \"identical copies\" in two places and asserts identical prompt strings. Adoption Facts can contain absolute paths:\n\n- If the copies are not git repos, the history reason includes `failed in <copy path>`.\n- CI matches are absolute paths (D5).\n\nThe task does not ask for `git init`, so the obvious fixture fails the assertion. Use one directory for both builds and delete `.context-forge.toml` between them, so the second build also starts with unset state.",
+   "location": "packages/core/src/guides/gitExec.ts:100"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Renderer tests skip three of the five outcomes and the populated facts",
+   "description": "The design's Technical Requirements (line 336) require `renderAdoptionFacts` tests for \"every outcome\". Task 8T covers `brownfield`, `adoption-in-progress` and `NOT_EVALUATED`. It omits `adoption-closed`, `already-planned` and `greenfield`, which Task 8's exhaustive switch must handle.\n\nIt also only tests empty lists and unknown history. No unit test renders known history (commits, shallow) or non-empty docs, ADR or rule-file lists. Add those cases.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:173-176"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The write-failure test does not assert that the state is unchanged",
+   "description": "The design (line 336) lists \"D9's write failure (`AdoptionError`, state unchanged)\". Task 9T asserts the error and part of its message, but not the state. Add an assertion that `readAdoptionState` still returns `''`. Also assert that the message names `cf config set adoption.state declined`, the second remedy D9 requires.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:199"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The live `/cf:build` run uses the published `cf`, not the local build",
+   "description": "The slash command runs `cf build $ARGUMENTS --json` from PATH. The task file (line 40) says the global `cf` is the published package, and a `cfl` alias does not reach it. So Task 15's `claude -p \"/cf:build\"` would assemble a prompt without this slice's detection, and the CF-only path check would prove nothing.\n\nTask 15 should put a temporary `cf` shim that runs `node <repo>/packages/cli/dist/index.js` first on PATH for that command. It should also confirm the built prompt contains `### Adoption Facts`.",
+   "location": "packages/cli/commands/cf/build.md:9"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The MCP walkthrough step can be handed off with a `BLOCKED:` line it doesn't need",
+   "description": "The agent can always drive the local server headlessly, so no `BLOCKED:` path is needed. Either of these works:\n\n- `claude -p --mcp-config <json running node packages/mcp-server/dist/index.js>`, allowing `context_build` and `template_preview`.\n- A short Node script using the SDK's `Client` with `StdioClientTransport`.\n\nThe stated fallback, \"Task 13 covers parity\", also leaves the `template_preview` half of the step unrun. Remove the `BLOCKED:` alternative here and in the success line (267).",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:265"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Commit points are checkbox tasks instead of `**Commit**:` lines",
+   "description": "The implementation prompt tells the agent to look for lines starting with `**Commit**:`. The file uses `- [ ] **Task 2C: Commit** \u2014 \u2026` (lines 78, 105, 131, 148, 178, 202, 225, 251, 257 and 269). None of these matches. The fallback rule, commit at the end of every unmarked task, would then apply, and the commits also count as tasks. Replace each with a plain `**Commit**: {message}` line.",
+   "location": "project-documents/ai-project-guide/project-guides/prompt.ai-project.system.md:366"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "A required parameter cannot simply be appended to `generateContext`",
+   "description": "The last three parameters are optional, and TypeScript rejects a required parameter after them (TS1016). Task 11 should say where `adoptionStateWrites` goes. One option is second position; another is changing the earlier parameters to `T | undefined`. Task 13's call depends on the choice.",
+   "location": "packages/mcp-server/src/tools/contextTools.ts:57-62"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Mocking `gitExec` for one case affects the whole history test file",
+   "description": "`vi.mock` is hoisted to file scope, so the real-repo cases in `history.test.ts` would use the mock too. Use a partial mock with `importOriginal` and `mockRejectedValueOnce`, or a separate file.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:128"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "The \"no fs access\" check passes even without the short-circuit",
+   "description": "With a non-existent `checkoutPath`, the state reads as `''` and the walk skips ENOENT, so the result is \"not selected\" either way. It also cannot be \"an `in_progress` project\" at the same time. Require the spy, or use a real `in_progress` directory.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:195"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "No test pins the worktree path passed to the resolver",
+   "description": "State and facts must use `checkoutPath` (D5). Task 10T's stub could also assert the arguments for a project with a selected worktree. Without that, passing `projectPath` twice would go unnoticed and write state to the wrong checkout.",
+   "location": "packages/core/src/services/ContextIntegrator.ts:136-139"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "The claim about `it.skipIf` in the detection tests is wrong",
+   "description": "Task file line 39 says the 260 detection tests use `it.skipIf`. I found none under `tests/detection/`. The pattern to copy is at the location above.",
+   "location": "packages/core/tests/introspection/setupCiOffer.test.ts:70"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Smaller gaps in the Task 15 run instructions",
+   "description": "- \"Run format\" has no matching script in the root `package.json`, which has `build`, `test`, `lint` and `typecheck`.\n- The temporary `main` worktree needs `pnpm install` before it can build.\n- Walkthrough step 4 uses a copy of `/tmp/bf`, which is not a registered project. `cfl build` there may fail with \"project not found\" instead of `AdoptionError`. Editing the prompt file in `/tmp/bf` and restoring it avoids this.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:260-263"
+  }
+ ]
+}

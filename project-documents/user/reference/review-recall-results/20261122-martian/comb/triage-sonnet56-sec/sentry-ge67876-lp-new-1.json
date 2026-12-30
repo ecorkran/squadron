@@ -1,0 +1,30 @@
+{
+ "case": "sentry-ge67876",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`state` is `pipeline.signature`, the same for every user, so an attacker can send a victim with an open setup pipeline a callback link carrying the attacker's `code` and `installation_id`, linking the attacker's installation to the victim's org. Bind a random per-flow state, check it before binding anything from the request, and don't let a later query `installation_id` override the one bound before OAuth."
+  ],
+  "1": [
+   "FIX",
+   "When no `Integration` row exists (webhook delayed, or the row was removed while the app stayed installed on GitHub), a user can supply someone else's `installation_id` and link it with no installer check. The normal install can also take this branch (`integration.py:481`) before the webhook arrives, so simply rejecting would break it; the installer or the user's access needs to be verified another way."
+  ],
+  "2": [
+   "FIX",
+   "An integration created through the no-row branch has no `sender` (`build_integration` only adds it from webhook state), as can older rows. If it is later left without an `OrganizationIntegration`, reinstalling raises `KeyError` and returns a 500; read it safely and reject unless both logins are non-empty and match."
+  ],
+  "3": [
+   "MENTION",
+   "The uncaught network and HTTP errors are real, but they need a GitHub failure during setup and only produce a 500 in place of the error page, with a retry available. The unlogged `except` is a diagnostics gap."
+  ]
+ },
+ "cost_usd": 0.0943675,
+ "raw_output": "F1: FIX \u2014 `state` is `pipeline.signature`, the same for every user, so an attacker can send a victim with an open setup pipeline a callback link carrying the attacker's `code` and `installation_id`, linking the attacker's installation to the victim's org. Bind a random per-flow state, check it before binding anything from the request, and don't let a later query `installation_id` override the one bound before OAuth.\nF2: FIX \u2014 When no `Integration` row exists (webhook delayed, or the row was removed while the app stayed installed on GitHub), a user can supply someone else's `installation_id` and link it with no installer check. The normal install can also take this branch (`integration.py:481`) before the webhook arrives, so simply rejecting would break it; the installer or the user's access needs to be verified another way.\nF3: FIX \u2014 An integration created through the no-row branch has no `sender` (`build_integration` only adds it from webhook state), as can older rows. If it is later left without an `OrganizationIntegration`, reinstalling raises `KeyError` and returns a 500; read it safely and reject unless both logins are non-empty and match.\nF4: MENTION \u2014 The uncaught network and HTTP errors are real, but they need a GitHub failure during setup and only produce a 500 in place of the error page, with a retry available. The unlogged `except` is a diagnostics gap."
+}

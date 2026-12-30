@@ -3,7 +3,7 @@ docType: architecture
 project: squadron
 initiative: 380
 dateCreated: 20260912
-dateUpdated: 20260920
+dateUpdated: 20261228
 status: complete
 archIndex: 380
 component: pull-request-workflow
@@ -66,10 +66,19 @@ now.
   `find_marked_comments`, returning the matches oldest-first; partitioning by author moved to the
   caller, which is also where the reporting happens. The operation had no production caller at
   the time, so the change was contained to the slice that needed it.
+- **Line threads are a second, optional write.** Slice 387 added two operations to the protocol:
+  post a comment-type review holding line threads, and list the review threads carrying a marker.
+  With `--post --inline`, findings that can be placed on a line the PR added are posted as
+  threads; the summary comment below is still posted or updated and lists every finding. With
+  `--judge` (slice 390) a finding judged true but not worth fixing gets a summary line and no
+  thread, and one judged wrong is not posted. Squadron
+  only opens threads: it never replies to, resolves, edits or approves. The thread marker format
+  is a published contract (`docs/PR-MARKERS.md`).
 - **Host behind a protocol.** Every hosting interaction (resolve a PR, report its base branch
   and the host's default branch, check that a named branch exists on the host, fetch base and
   head, list unresolved review discussions, find the comments carrying squadron's marker, update
-  a comment, post a review comment, open a PR, identify the operator)
+  a comment, post a review comment, open a PR, identify the operator, and from slice 387 post a
+  review holding line threads and list the review threads carrying a marker)
   goes through one adapter protocol, plus one local, read-only question added by slice 381:
   whether the implementation serves a given hostname, which bare-form target resolution needs
   to tell a host remote from any other. That list is the protocol; a slice that needs another
@@ -189,7 +198,9 @@ composed from the same `ReviewResult` the artifact is written from — not excer
 artifact file, which carries frontmatter, a run digest, and at `-vv` the full prompt text that
 must not reach a public PR. Drawing both from the same structured findings is what keeps the
 comment and the artifact from disagreeing, and it means posting does not gate on a successful
-save. Established at 384 design.
+save. Established at 384 design. A post with `--judge` (slices 389 and 390) is the exception: its
+verdict follows the judge's answers, the saved review keeps the reviewer's, the comment names the
+judge, and the judge's record beside the saved review holds its answers.
 
 **`sq pr create` is a composition step.** It gathers the branch's commits against the target, the
 slice design and tasks when the branch name and `cf` identify a slice, and the latest saved
@@ -233,7 +244,9 @@ only after the CLI has proven the shape.
   alive), a run is alive while that process exists, and worktrees whose owner is gone are pruned
   before the new one is created. The worktree is complete: when the repository has submodules
   they are initialized in it, and a submodule that cannot be fetched fails the review by name
-  rather than leaving paths the reviewer will cite as missing. The per-run id means an orphan never
+  rather than leaving paths the reviewer will cite as missing. The exception is a PR from a fork
+  (20261228): no submodule is fetched for it, because that would use the operator's credentials and
+  could put a private repository in front of a reviewer whose words are published. The per-run id means an orphan never
   blocks a new review. A review that cannot remove its worktree says so and names the path. The
   operator's checkout is never touched.
 - **Persistence shape and location.** The reviews directory, naming convention, and frontmatter
@@ -261,7 +274,9 @@ only after the CLI has proven the shape.
   operator's checkout root, so a PR that edits the rules cannot review itself against its own
   edits. The rule is general: every convention input the review injects (rules directory,
   project instructions file, anything else read for "how this project works") comes from the
-  checkout, and only the code under review comes from the worktree. The artifact records both
+  checkout, and only the code under review comes from the worktree. The one exception is the recipe
+  `claude-code-review` (slice 957), whose own command reads CLAUDE.md from the worktree. It runs only
+  when a person names it. The artifact records both
   roots, and the rules-source provenance names the checkout.
 - **Rules outside a planned project.** The rules loader resolves the project's rules directory
   and, when none exists, silently falls back to a per-user directory under the home config path.
@@ -290,6 +305,10 @@ only after the CLI has proven the shape.
   earliest and reports the rest rather than pretending the race cannot happen. The
   comment is attributed to the operator's login because it is posted with their credentials; the
   body states it was generated by squadron and names the model.
+- **A review of someone else's pull request is not an approval.** Its author controls the text the
+  model reads and can talk it into PASS. So when the author is not the posting login, the summary
+  says that it is no approval and does not show the word PASS as its verdict (20261228). The hidden
+  reviewed marker keeps the verdict for tools.
 - **`gh` as the transport.** Delegating to `gh` avoids token handling, honors enterprise hosts the
   operator has already configured, and keeps auth out of squadron entirely. The cost is a process
   boundary and JSON parsing per call, and a hard dependency on `gh` being present for GitHub. The
@@ -319,9 +338,11 @@ only after the CLI has proven the shape.
   only when the adapter confirms the same branch exists on the host; if it does not, creation
   fails and says so rather than falling through to `main`. In an unplanned repository only the
   first and last apply. The chosen base and its source are printed before creation. The head
-  branch must already be on the host and match the local branch; `sq pr create` never pushes,
-  and when the branch is missing or behind it fails naming the push the operator should run,
-  so the initiative's host writes stay exactly two: a comment and a PR. The branch-name convention
+  branch must be on the host and match the local branch; since 2026-12-22 `sq pr create` pushes
+  it when it is missing or behind (never `main`, the base or the integration branch, never by
+  force) and refuses when the host copy has commits the local branch lacks,
+  so `sq pr create` adds one host write, the PR, beside 384's comment (slice 387 later added a
+  third, the optional review holding line threads). The branch-name convention
   `{index}-slice.{name}` is how a slice is detected; a branch that does not match gets a
   commits-only description, not a guessed slice.
 - **Doctor and setup.** Slice 905 fixed doctor's contract as pure checks with no subprocess and no
@@ -349,6 +370,18 @@ only after the CLI has proven the shape.
   targeting, dry-run, and creation through the adapter.
 - **Slash-command and documentation parity.** `/sq:review pr` and `/sq:pr` transports, README and
   quickstart coverage, and a live run against a real PR recorded as evidence.
+- **Inline review threads** (added 20261221, slice 387). Findings posted as line threads in one
+  comment-type review beside the summary comment, with a published thread marker.
+- **Watch and review open PRs** (slice 388). Dropped 20261228: agent-review watches pull requests and
+  starts the reviews. Squadron reviews one when asked.
+- **Judge PR findings before posting** (added 20261222, slice 389). An opt-in second model call
+  between a PR review and its post that drops findings that are untrue, about code the change
+  did not touch, or not behavior defects, with its verdicts saved
+  beside the review. Built before 388.
+- **Sort PR findings into Block, Fix, Skip and Drop** (added 20261224, slice 390). Replaces 389's
+  keep or drop. The judge is shown the diff and says which findings hold up the merge, which are
+  worth fixing, which are only listed in the summary and which are wrong. It also runs without
+  posting. Built before 388.
 
 ## Related Work
 

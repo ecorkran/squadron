@@ -1,0 +1,30 @@
+{
+ "case": "linera-io-linera-protocol-3075",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "With four equal-weight validators, one unreachable validator answering first plus one honest error makes `updater.rs:174` break before a second matching error arrives, so callers get `Sample` instead of `Trusted`. `find_received_certificates` (`client/mod.rs:1526`) then fails for an inactive chain instead of returning `Ok(())`; this is on by default, and the change introduced it within normal fault tolerance."
+  ],
+  "1": [
+   "SKIP",
+   "The missing tests have no behaviour effect of their own; the concrete regression they would cover is F1."
+  ],
+  "2": [
+   "SKIP",
+   "Every caller passes `None`, so the `mul_f64` panic on a bad value cannot be reached, and the unused parameter is only a question of API design."
+  ],
+  "3": [
+   "SKIP",
+   "This is doc wording only, and the comment already says the fraction defaults to `DEFAULT_GRACE_PERIOD`."
+  ]
+ },
+ "cost_usd": 0.0797923,
+ "raw_output": "F1: BLOCK \u2014 With four equal-weight validators, one unreachable validator answering first plus one honest error makes `updater.rs:174` break before a second matching error arrives, so callers get `Sample` instead of `Trusted`. `find_received_certificates` (`client/mod.rs:1526`) then fails for an inactive chain instead of returning `Ok(())`; this is on by default, and the change introduced it within normal fault tolerance.\nF2: SKIP \u2014 The missing tests have no behaviour effect of their own; the concrete regression they would cover is F1.\nF3: SKIP \u2014 Every caller passes `None`, so the `mul_f64` panic on a bad value cannot be reached, and the unused parameter is only a question of API design.\nF4: SKIP \u2014 This is doc wording only, and the comment already says the fraction defaults to `DEFAULT_GRACE_PERIOD`."
+}

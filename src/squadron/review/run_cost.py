@@ -101,8 +101,16 @@ class RunCost:
             f"- Turns: {_optional(self.turns)}",
             f"- Tokens — prompt / cached / cache write / completion / reasoning: {tokens}",
             f"- Duration: {NOT_COMPUTED if duration is None else f'{duration} s'}",
-            f"- Cost: {self._cost()}",
+            f"- Cost: {self.cost_text()}",
         ]
+
+    def summary_line(self) -> str:
+        """One terminal line: the facts the digest carries, with the same "not reported" wording."""
+        usage = self.usage
+        return (
+            f"Usage: prompt {_optional(usage.prompt)}, cached {_optional(usage.cached)}, "
+            f"completion {_optional(usage.completion)} — cost {self.cost_text()}"
+        )
 
     def json_fields(self) -> dict[str, object]:
         """Always present, null when not reported (stop_reason's convention)."""
@@ -118,7 +126,8 @@ class RunCost:
             "cost_basis": None if self.cost_basis is None else self.cost_basis.value,
         }
 
-    def _cost(self) -> str:
+    def cost_text(self) -> str:
+        """The cost with its basis, or ``not reported``: the text every rendering prints."""
         if self.cost_usd is None:
             return COST_NOT_REPORTED
         basis = "" if self.cost_basis is None else f" ({self.cost_basis.value})"

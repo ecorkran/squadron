@@ -13,8 +13,15 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+from squadron.config.manager import get_typed_config
 from squadron.integrations.context_forge import ContextForgeError, ContextForgeNotAvailable
-from squadron.review.git_utils import DEFAULT_DIFF_BASE, INTEGRATION_BRANCH_KEY, run_git
+from squadron.review.git_utils import (
+    DEFAULT_DIFF_BASE,
+    INTEGRATION_BRANCH_KEY,
+    AncestryUnknownError,
+    is_ancestor,
+    run_git,
+)
 
 if TYPE_CHECKING:
     from squadron.integrations.context_forge import SliceEntry
@@ -22,13 +29,31 @@ if TYPE_CHECKING:
 _logger = logging.getLogger(__name__)
 
 # Output of ``git branch --show-current`` is empty when HEAD is detached.
-_DETACHED_HEAD = "(detached HEAD)"
+DETACHED_HEAD = "(detached HEAD)"
 
 
 class ConfigReader(Protocol):
     """The one cf capability the target reader needs (``ContextForgeClient`` satisfies it)."""
 
     def get_config(self, key: str) -> str: ...
+
+
+#: Config key bounding git commands that write, which run the repository's hooks (#381).
+GIT_WRITE_TIMEOUT_KEY = "pipeline.git_write_timeout_s"
+
+
+def run_git_write(args: list[str], *, cwd: str) -> subprocess.CompletedProcess[str] | None:
+    """``run_git`` for a commit or merge, whose hooks may run a whole test suite."""
+    return run_git(args, cwd=cwd, timeout=get_typed_config(GIT_WRITE_TIMEOUT_KEY, int, cwd))
+
+
+def index_lock_note(cwd: str) -> str:
+    """Whether a git command that never answered left ``index.lock`` behind."""
+    located = run_git(["rev-parse", "--git-path", "index.lock"], cwd=cwd)
+    if located is None or located.returncode != 0:
+        return "index.lock could not be checked"
+    lock = Path(cwd) / located.stdout.strip()
+    return f"index.lock exists at {lock}" if lock.exists() else "index.lock is not there"
 
 
 class GitEnvironmentError(Exception):
@@ -92,7 +117,7 @@ def current_branch(cwd: str) -> str:
     result = run_git(["branch", "--show-current"], cwd=cwd)
     if result is None or result.returncode != 0:
         raise GitEnvironmentError(f"cannot read the current branch: {_failure_text(result)}")
-    return result.stdout.strip() or _DETACHED_HEAD
+    return result.stdout.strip() or DETACHED_HEAD
 
 
 def verify_git_state(expected_branch: str, *, cwd: str) -> None:
@@ -116,7 +141,7 @@ def verify_git_state(expected_branch: str, *, cwd: str) -> None:
     if branch is None or branch.returncode != 0:
         problems.append(f"current branch read failed: {_failure_text(branch)}")
     else:
-        current = branch.stdout.strip() or _DETACHED_HEAD
+        current = branch.stdout.strip() or DETACHED_HEAD
         if current != expected_branch:
             problems.append(f"on {current}, expected {expected_branch}")
 
@@ -152,6 +177,40 @@ def branch_behind_count(branch: str, target: str, *, cwd: str) -> int:
         cwd,
         f"cannot compare {branch} with {target}",
     )
+
+
+def merge_commit_of(tip: str, target: str, *, cwd: str) -> str | None:
+    """The target's merge commit that brought ``tip`` in: the one whose second parent it is.
+
+    ``None`` when there is none, for example after a fast-forward. Found by its parents and
+    not its message, which the catch-up merge ``merge: main into slice N`` resembles (204 D5).
+
+    Raises:
+        GitStateUnknownError: git cannot read the history.
+    """
+    failure = f"cannot look up the merge of {tip} into {target}"
+    tip_commit = _checked_git(["rev-parse", "--verify", f"{tip}^{{commit}}"], cwd, failure)
+    merges = _checked_git(
+        ["rev-list", "--merges", "--parents", "--ancestry-path", f"{tip}..{target}"], cwd, failure
+    )
+    sha = tip_commit.stdout.strip()
+    for line in merges.stdout.splitlines():
+        commit, _, *merged_in = line.split()
+        if sha in merged_in[:1]:
+            return commit
+    return None
+
+
+def commit_message(commit: str, *, cwd: str) -> str:
+    """The whole message of ``commit``.
+
+    Raises:
+        GitStateUnknownError: git cannot read it.
+    """
+    shown = _checked_git(
+        ["log", "-1", "--format=%B", commit], cwd, f"cannot read the message of {commit}"
+    )
+    return shown.stdout
 
 
 def merged_slice_branches(
@@ -223,26 +282,23 @@ def _first_parent_chain(target: str, cwd: str) -> set[str]:
 
 
 def _is_ancestor(tip: str, target: str, cwd: str) -> bool:
-    """``merge-base --is-ancestor``: exit 0 is yes, 1 is no, anything else is a failure.
+    """``review.git_utils.is_ancestor``, raising ``GitStateUnknownError`` when git cannot answer.
 
     Raises on a failure, unlike ``codehost.git_refs.is_ancestor``, which answers "no".
     A wrong "no" here would reopen a merged slice and reimplement it.
     """
-    result = _checked_git(
-        ["merge-base", "--is-ancestor", tip, target],
-        cwd,
-        f"cannot compare {tip} with {target} (git merge-base)",
-        accepted=(0, 1),
-    )
-    return result.returncode == 0
+    try:
+        return is_ancestor(tip, target, cwd=cwd)
+    except AncestryUnknownError as exc:
+        message = f"cannot compare {tip} with {target} (git merge-base): {_failure_text(exc.result)}"
+        _logger.error(message)
+        raise GitStateUnknownError(message) from exc
 
 
-def _checked_git(
-    args: list[str], cwd: str, failure: str, accepted: tuple[int, ...] = (0,)
-) -> subprocess.CompletedProcess[str]:
-    """Run git; log at ERROR and raise ``GitStateUnknownError`` unless it exits as accepted."""
+def _checked_git(args: list[str], cwd: str, failure: str) -> subprocess.CompletedProcess[str]:
+    """Run git; log at ERROR and raise ``GitStateUnknownError`` unless it exits 0."""
     result = run_git(args, cwd=cwd)
-    if result is None or result.returncode not in accepted:
+    if result is None or result.returncode != 0:
         message = f"{failure}: {_failure_text(result)}"
         _logger.error(message)
         raise GitStateUnknownError(message)

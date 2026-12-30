@@ -1,0 +1,125 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Test cleanup removes the literal alias \"alias\" instead of the IDPs it creates",
+      "description": "The cleanup registration `getCleanup().addCleanup(testRealm().identityProviders().get(\"alias\")::remove)` is added in two places: inside the creation loop (around line 381) and after the `idp-alias-20` creation (around line 425). Both pass the literal `\"alias\"`, not the alias just created (`\"idp-alias-\" + i` / `\"idp-alias-\" + 20`). The cleanup therefore targets a nonexistent IDP, and the 20 created IDPs and `idp-alias-20` are never removed. That state can leak into other tests in the class. Both sites need the created alias.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java#testCacheIDPForLogin",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Inconsistent revision argument between the two cache-write branches of getForLogin",
+      "description": "In the `query == null` branch the new query is registered with `cache.addRevisioned(query, startupRevision)`. In the `cached == null` branch of the `else` it is registered with `cache.addRevisioned(query, cache.getCurrentCounter())`. Both branches build a fresh `IdentityProviderListQuery` from the same kind of load, so one of the two revision arguments looks wrong. I could not read the surrounding file to confirm which one matches the convention used by the other organization/IDP cache methods, so this needs a check against those methods.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java#getForLogin",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Constant OrganizationModel.BROKER_PUBLIC used in the predicate without a visible import",
+      "description": "`IdentityProviderStorageProvider.LoginFilter.getLoginPredicate()` now references `OrganizationModel.BROKER_PUBLIC`. The import for `OrganizationModel` is not in the hunk, and I could not open the file to confirm it is imported or that the constant exists. The test file already uses this constant, so it likely exists. This should be confirmed at compile time.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Test cleanup removes the literal alias \"alias\" instead of the IDPs it creates",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java#testCacheIDPForLogin",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Inconsistent revision argument between the two cache-write branches of getForLogin",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java#getForLogin",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Constant OrganizationModel.BROKER_PUBLIC used in the predicate without a visible import",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke32918",
+    "diff": "d7fe6b4e11d37a69fbabd9be670162f59430de44...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:46:24.271548",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 23352,
+  "diff_chars_injected": 23352,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 3,
+    "in_fences": 0,
+    "in_section": 3,
+    "surviving": 3
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 12523,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 10436,
+  "completion_tokens": 8197,
+  "reasoning_tokens": null,
+  "duration_seconds": 34.654398458078504,
+  "cost_usd": 0.00732115,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

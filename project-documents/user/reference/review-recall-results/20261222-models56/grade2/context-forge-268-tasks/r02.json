@@ -1,0 +1,138 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Task 3.6 leaves `generateContext` and its callers using the deleted `ContextToolOptions`",
+   "description": "Task 3.6 (task file line 125) deletes the `ContextToolOptions` type and the `options` parameter of `registerContextTools`. It does not mention the same parameter on `generateContext` at line 69 (`options?: ContextToolOptions`), the spread into `createContextPipeline` at line 100 (`...options`), or the `options,` arguments in `context_build` (line 214) and `template_preview` (line 281). Those would then refer to a missing type or an undefined name, so `pnpm --filter @context-forge/mcp typecheck` and `pnpm -r build` (mcp-server builds with `tsc`) fail after 3.6 as written. Add to 3.6: drop `options` from `generateContext` and both callers, and remove the spread at line 100. `mcp-server/tests/helpers/integrationSetup.ts` has the same problem. Its `options` parameter (line 38), `ContextToolOptions` import (line 9) and second argument to `registerContextTools` (line 41) remain after the task, which names only the doc comment.",
+   "location": "packages/mcp-server/src/tools/contextTools.ts:69"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The 6.2 export audit cannot catch `measureSourceVolume`, which only deleted code used",
+   "description": "`measureSourceVolume` is re-exported here and so reaches `@context-forge/core/node`. Its only production caller is `adoptionResolver.ts:61`, which 4.1 deletes. The design's Interfaces Required (slice design line 68) says `sourceVolume` has a docs-map consumer, but `docs-map/discoverDocs.ts:9` imports only `EXCLUDED_DIRS` from that module. The 6.2 check (\"confirm there is a production consumer listed under the design's Interfaces Required\") therefore passes on a wrong claim, and the Technical Requirement \"no exported symbol remains that only the deleted code used\" is violated. Fix: name `measureSourceVolume` in 6.2 and drop it from `detection/index.ts`. Keep it in `sourceVolume.ts` for `sourceVolume.test.ts` and the rewritten outOfTreeLinks case in 4.1. Correct the design's line 68 to match.",
+   "location": "packages/core/src/detection/index.ts:3"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The 3.3 grep check still matches a comment in `ContextIntegrator.ts`",
+   "description": "3.3 requires `grep -rn \"adoption/\\|detection/\" packages/core/src/services` to print nothing. Line 9 is the comment `// contracts.ts only (never adoption/index.ts) \u2026`, which the grep matches. The task removes only imports, so the check fails after 3.3. Add to 3.3: delete that comment, since it describes the import being removed.",
+   "location": "packages/core/src/services/ContextIntegrator.ts:9"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The 4.2 grep check still matches old imports in `ContextIntegrator.test.ts`",
+   "description": "4.2 requires `grep -rnw \"BROWNFIELD_ADOPTION_INSTRUCTION\\|AdoptionSelection\\|AdoptionResolver\\|SquadronProbe\" packages/*/src packages/*/tests` to print nothing. Lines 4\u20135 import `BROWNFIELD_ADOPTION_INSTRUCTION` and `AdoptionResolver`. 3.3 deletes the cases that use them but says nothing about the imports, so the grep still matches after 4.2. Add to 3.3: remove those two names from the imports. Keep `AdoptionError`, which the detection modules still throw. Tests are not linted or typechecked, so this grep is the only gate that catches it.",
+   "location": "packages/core/tests/services/ContextIntegrator.test.ts:4"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The purity test's CLI cases never run `build.ts`",
+   "description": "Task 5.1 (task file line 179) runs \"CLI path (pipeline plus integrator, as `build.ts` does it)\" from inside mcp-server. The design names `cf build` as one of the surfaces that must write nothing. The test therefore never executes `build.ts`: not the guide auto-init at line 82, the pipeline call at line 84, or the warning at line 88. A write added to `build.ts` would pass 5.1. `cli/tests/integration/build.integration.test.ts` already spawns the built CLI (`CLI_ENTRY`, line 79), so the CLI cases can run as spawned `build` commands there with the same snapshot and sq-marker assertions. The MCP cases and the parity check can stay in mcp-server.",
+   "location": "packages/cli/src/commands/build.ts:84"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "\"Whatever `adoption.state` holds\" is tested only for absent and `in_progress`",
+   "description": "The success criterion (slice design line 189) says the Phase 0 build \"returns the concept prompt and writes nothing, whatever adoption.state holds\". Task 5.1 (lines 179\u2013180) exercises only no file and `in_progress`. D5's reason for skipping `complete` does not cover an invalid value. `readAdoptionState` throws `AdoptionError` for any value outside `ADOPTION_STATES` (`adoptionState.ts:17\u201322`), so a value such as `\"maybe\"` would expose a re-introduced read that a valid value would not. Add one loop value for `complete` and one out-of-enum value to the CLI cases.",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md:179"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Commit steps are written as checkboxes, not plain `**Commit**:` lines",
+   "description": "Commit markers must be plain lines, never checkboxes. Every commit point here is a checkbox item: 2.3 (line 79), 3.2a (lines 99 and 101), 3.7 (line 134), 4.1\u20134.4 (lines 148, 155, 163, 169), 5.1 (line 186), and the conditional commit in 6.3 (line 206). The placement is right, since each sits at a tested point. Rewrite them as `**Commit**: refactor: \u2026` lines.",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md:79"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The section 3 note misstates which typechecks fail between 3.4 and 3.6",
+   "description": "After the core build at 3.4, `build.ts:84` passes two arguments to the new one-argument `createContextPipeline`, so `cli` typecheck fails (TS2554) until 3.5. `contextTools.ts:100` breaks `mcp-server` in the same way until 3.6. The note says \"only `mcp-server` typecheck is expected to fail\", then says `cli` passes once 3.5 is done. Reword to: \"After 3.4, `cli` fails typecheck until 3.5 and `mcp-server` until 3.6.\"",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md:87"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Task 3.6 asks to delete \"probe cases\" in `contextTools.test.ts`, and none exist",
+   "description": "The only adoption cases are \"lets the build persist adoption state (slice 261)\" (line 176) and \"never writes adoption state (slice 261)\" (line 371). No test in that file references `squadronProbe`. Harmless, but a junior will search for probe cases and find none.",
+   "location": "packages/mcp-server/tests/contextTools.test.ts:176"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "A `CoreServiceFactory` `it.each` keeps a name for a concept the cut removes",
+   "description": "\"is byte-identical to a pipeline without the resolver\" will still pass after 3.3, but both sides then build the same pipeline and the test no longer covers adoption. The task names only the \"options and adoption-wiring cases\" for this file. Rename or drop it.",
+   "location": "packages/core/tests/services/CoreServiceFactory.test.ts:117"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Test files will keep unused imports and a local after their cases are deleted",
+   "description": "Once the probe block goes (3.3), `createTestProjectData` (line 10), `PROMPT_FILE_RELATIVE_PATH` (line 9), `cp` and `mkdir` (line 2) are unused. In `docs-map/outOfTreeLinks.test.ts`, `noProbe` (line 88) is unused after the 4.1 rewrite. Tests are excluded from ESLint and from the `tsconfig.json` typecheck, so no gate fails.",
+   "location": "packages/core/tests/pipeline-integration.test.ts:9"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "A kept module's header describes the removed Adoption Facts section",
+   "description": "The header reads \"Presence-only facts for the Adoption Facts section (slice 261, D5)\". That section is removed in 3.2, and the module stays. The task does not mention the comment.",
+   "location": "packages/core/src/detection/presentPaths.ts:1"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Context summary line 40 says \"file an issue\" but names no tool",
+   "description": "Filing an issue is outward-facing, and no tracker or command is given. Record out-of-scope findings in the final report instead.",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md:40"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "5.1 and 6.3 run against core's built `dist/`, and 5.1 names no build step",
+   "description": "`@context-forge/core/node` resolves to `dist/node.js`, so the purity test imports built code. 3.7 rebuilds core, and 4.x removes only dead code, so the behavior matches the source. Still, 5.1's success check should run `pnpm -r build` first, as 6.1 does.",
+   "location": "packages/core/package.json:13"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "`cf build` has a pre-pipeline auto-init that the purity test does not model",
+   "description": "`ensureGuideReady` can return `action: 'initialized'` (the #80 auto-init) before the pipeline runs, so `cf build` is not write-free in every case. This predates the slice and is not adoption. The purity fixture has the guide installed, so it does not trigger. The design's \"writes nothing\" should read \"writes no adoption state\", or the test should note this exclusion.",
+   "location": "packages/cli/src/utils/guideReady.ts:34"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Walkthrough 6.3: the hash check and the step list are ambiguous",
+   "description": "The success line says the `.context-forge.toml` hash is unchanged. Step 2 of the walkthrough runs `cf config set` on that file, so scope the hash check to the step-1 comparison. Steps 3\u20135 are test and grep commands, not CLI runs. The `node packages/cli/dist/index.js` wording applies to steps 1\u20132 only.",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md:205"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "Task 2.1 cites `file-naming-conventions.md` without a path",
+   "description": "The file is at `project-documents/ai-project-guide/file-naming-conventions.md`. Give the path.",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md:67"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "Task 3.6 says to update the server-setup caller, which needs no change",
+   "description": "`registerContextTools(server)` passes no options, so nothing needs updating there. Change \"Update its caller\" to \"confirm\".",
+   "location": "packages/mcp-server/src/index.ts:40"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "Task 5.1 covers many behaviors in one effort-3 file",
+   "description": "The task covers the fixture, the fake `sq`, the snapshot helper, four pipeline runs, the assertions, the parity check, the explicit-key check and a mutation check. It is cohesive, so I would not split it. Keep the mutation check as a one-off run, not a committed test.",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md:175"
+  }
+ ]
+}

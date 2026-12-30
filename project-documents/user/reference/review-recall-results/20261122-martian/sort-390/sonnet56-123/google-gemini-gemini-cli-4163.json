@@ -1,0 +1,21 @@
+{
+ "case": "google-gemini-gemini-cli-4163",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed at `grep.ts:105` and `read-many-files.ts:310`: a sibling path sharing the root's prefix (`../app-secrets` for root `/work/app`) passes the bare `startsWith` check, so model-supplied arguments to these default core tools can read files outside the root. It predates the change (the root was already resolved the same way), so it shouldn't hold the merge, but it is a real containment hole and `isWithinRoot` fixes it."
+  ],
+  "1": [
+   "SKIP",
+   "True that `glob.test.ts:228` reassigns `tempRootDir`, so `afterEach` removes only `sub`, but this is test-only and leaves just a few tiny files in the OS temp directory, with no effect on product behavior or test results."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.12799690000000002,
+ "raw_output": "F1: FIX \u2014 Confirmed at `grep.ts:105` and `read-many-files.ts:310`: a sibling path sharing the root's prefix (`../app-secrets` for root `/work/app`) passes the bare `startsWith` check, so model-supplied arguments to these default core tools can read files outside the root. It predates the change (the root was already resolved the same way), so it shouldn't hold the merge, but it is a real containment hole and `isWithinRoot` fixes it.\nF2: SKIP \u2014 True that `glob.test.ts:228` reassigns `tempRootDir`, so `afterEach` removes only `sub`, but this is test-only and leaves just a few tiny files in the OS temp directory, with no effect on product behavior or test results."
+}

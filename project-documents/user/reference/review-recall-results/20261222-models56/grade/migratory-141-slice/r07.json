@@ -1,0 +1,110 @@
+{
+ "review": "r07",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Workload schema is 3D; the engine is 2D",
+   "description": "The `mid-flock` example gives `world_size` and `cluster_centers` three components each. The code is 2D throughout:\n\n- `DIMS = 2` (`src/migratory/__init__.py:4`).\n- The force classes allocate `(n, 2)` arrays.\n- The loader on this branch raises `formation.world_size must have 2 entries (DIMS=2)` (`src/migratory/bench/workload.py:187-191`).\n- `tests/bench/test_workload.py:122-127` pins that rejection.\n\nA YAML file written from this schema fails at load, so walkthrough step 3 cannot run. The loader would also silently drop the third component of each cluster center (`workload.py:206-208`).\n\nChange the schema to 2D. Then recheck the densities for `dispersed`, `mid-flock` and `packed-herd` as areas rather than volumes. The tasks file repeats the error (3D `world_size`, `positions.shape == (n, 3)`).",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:364-368"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "The \"numpy\" backend runs Numba kernels, and the Numba backend is deferred on a false premise",
+   "description": "The design says NumPy is the only backend that exists today. In fact slice 118's Numba kernels exist and are the default: `USE_JIT_KERNELS: bool = True` (`src/migratory/engine/_jit_config.py:14`). Cohesion, separation, alignment, momentum and leadership all dispatch to `forces_jit` under that flag. The design never sets it.\n\nAs a result:\n\n- `force_total` and the parity hash recorded as `numpy` are Numba results.\n- Slice 145 would treat them as the NumPy reference.\n- Slice 142 could not compare NumPy against Numba.\n- Line 341 says slice 144 will register `numba`, but the plan's slice 144 is Quadrants Force Kernels, so no slice owns that registration.\n\nThe slice plan says Numba slots in as it becomes available, and it is available. Fix:\n\n- Register both `numpy` (flag `False`) and `numba` (flag `True`) in this slice.\n- Have each runner set the flag and restore it in `finalize`.\n- Record that `PropulsionForce` has no JIT path.\n- Add a test that each backend dispatches to the intended path.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:25-34"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Per-force timings are dropped from this slice",
+   "description": "The slice plan entry for 141 asks for \"force totals per force\". The design records one `force_total_ns` and hands the breakdown to slice 142.\n\nAdding it later means changing `PhaseTimings`, `aggregate`, both reports and the schema version. That contradicts the \"zero changes elsewhere\" criterion at lines 586-591. The force loop (`tick.py:110-111`) is easy to bracket per force inside `tick_instrumented`. Include `force_breakdown` now.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:292-296"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Profile and force resolution cites code that doesn't exist",
+   "description": "- **Force singletons:** there is no `flocking.cohesion_force` or any other module-level instance. The engine exports only classes.\n- **Profile constructors:** `config/default.yaml` is YAML with a single profile, `default`. It has no `flocker` or `leader`, and `migratory.engine.profile` has no presets (line 371).\n- **\"Does not invent new profiles\":** the harness has to invent them, and the existing registry does (`workload.py:33-60`, including `max_neighbors=32`).\n- **Spatial import path:** line 542 gives `engine.spatial.KDTreeQuery`. The real path is `migratory.spatial.kd_tree.KDTreeQuery`.\n\n`max_neighbors` decides whether `tick()` takes the KNN path or the radius path, so it changes what is timed. Put both profiles' full values in the design and say that forces are instantiated from their classes.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:392-400"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Initial agent state is not specified, so some forces do nothing",
+   "description": "`setup` \"builds AgentState\", but the design gives no initial velocities, leadership values, placement within a cluster, or rule for turning profile fractions into counts.\n\n- `AgentState.create` leaves `leadership` all zeros (`state.py:71`). `LeadershipForce` then returns zero for every agent, even with 5% \"leader\" profiles.\n- With zero velocities (the tasks file's choice), momentum, alignment and propulsion start at zero. Propulsion stays zero for any agent that never moves.\n\nThe benchmark would then time a degenerate regime, and the parity hash depends on every one of these choices. Specify each rule. Give leaders non-zero `state.leadership` and give agents seeded non-zero velocities.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:336"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "`mid-flock` is not the live-server default, and the force list omits propulsion",
+   "description": "The description says this is \"roughly equivalent to the live-server default config formation state\". It is not:\n\n- `config/default.yaml` runs 100 agents on a 1000\u00d71000 world at 20 TPS, with one profile, no neighbor cap and `propulsion_weight: 0.1`.\n- The server's default spatial backend is `adaptive` (`config.py:293`), not KD-tree. Line 543 calls KD-tree \"the spatial backend used today\".\n\nThe five listed forces also leave out `PropulsionForce`. The default config enables it, slice 144 has to port it, and it does per-agent Python work. The existing registry already includes it (`workload.py:73`).\n\nAdd `propulsion` to the schema, forces text and `mid-flock`. Describe the workload as the architecture's N=3500 operating point on the KD-tree backend.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:352-384"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "A parity hash cannot support tolerance comparison, and its capture point is contradictory",
+   "description": "Lines 471-473 say a consumer will interpret GPU hashes \"within the documented tolerance band\". A SHA-256 only tells you equal or not equal. Slices 142 and 145 need tolerance-based parity (line 533 and the slice plan), and the harness saves no arrays to compare.\n\nEither write the final positions and velocities to an `.npz` next to the JSON, or state that the hash serves only bit-exact determinism and that 145 produces its own reference.\n\nTwo related points:\n\n- Line 81 says the hash is of the \"post-warmup\" state, while line 461 says \"after the measure phase\". Choose the latter.\n- The diagram (lines 205-212) hashes after `finalize()`, which releases GPU memory. `TickResult` also has a lifetime rule (`tick_result.py:47-55`). Hash before `finalize`, over `[:count]`.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:460-473"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "\"One new file\" cannot register a backend",
+   "description": "`@register_backend` only runs when its module is imported, and the design names no discovery mechanism. The tasks file imports `numpy_backend` explicitly from `backends/__init__.py`. Slices 142 and later must therefore also edit that file.\n\nState \"one new file plus one import line\" here and at lines 343-345 and 525-526. That is simpler than adding auto-discovery.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:586-591"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "The Markdown report is undefined once results accumulate",
+   "description": "The table covers \"all backends in `bench/results/`\" with one row per backend. Walkthrough step 5 already leaves two `numpy` results for `mid-flock`. The directory will also collect runs from different commits and platforms. The design gives no selection rule and no `.md` filename.\n\nThe lightest fix is to render only the current invocation's records. Add the test case \"two prior runs on disk \u2192 table shows only this run\". \"Sortable on TPS\" (line 80) should read \"sorted by TPS\".",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:440"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The CLI section and walkthrough disagree",
+   "description": "- Steps 1 and 2 use `--list-backends` and `--list-workloads`, which the CLI section does not define.\n- Line 482 passes `--workload-dir` without `--workload`, and its behavior is not stated. Presumably it runs every workload.\n- The design does not say how `--workload mid-flock` maps to a file, or what the default directory is.\n\nList all the flags and their defaults. Cut `--all-backends` and the directory batch mode unless something needs them; the loop in step 6 already covers batch runs.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:479-483"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The step 9 baseline is not comparable and relies on a person's judgement",
+   "description": "The architecture's numbers were measured with a different setup:\n\n| | Architecture baseline | `mid-flock` |\n|---|---|---|\n| Neighbor cap | k=13 | 32 in the existing registry |\n| Forces | 4, NumPy vectorized | 5, Numba by default |\n| N | ~2,492 | 3,500 |\n\nA matching profile shape is not expected. The check is also left to \"a developer\" to recognize.\n\nMake it something the agent runs and records from the JSON, without comparing to the old figures. For example, run `uv run python -m migratory.bench --workload mid-flock --backend numpy`, then assert that the named phase sum is at most `total_ns` and record each phase's share.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:661-668"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "The `force_total` risk describes the wrong code",
+   "description": "`all_radii = np.array([...])` is at `tick.py:58`, before the spatial query and outside the force loop. It is also O(number of profiles), so it is negligible. Line 289 correctly counts it as overhead.\n\nThe Python cost that really sits inside `force_total` is the per-agent list comprehensions in each force wrapper, for example `flocking.py:108-111`. These are O(N) and run on the JIT path too. Rewrite the risk so that slice 142 does not attribute that cost to kernel time.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:697-704"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Internal inconsistencies",
+   "description": "- `PhaseTimer` (lines 64, 162, 202) is never defined; the decision at line 260 uses `tick_instrumented` and `PhaseTimings`.\n- Line 71 lists a `density` workload field that the schema does not have.\n- `wall_seconds` and `tps_observed` are not defined (do they include setup or warmup?). State that both cover the measure loop only.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:64-71"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Edge cases to add as Test Cases lines",
+   "description": "The design has no Test Cases section. Suggested lines:\n\n- Profile fractions not summing to 1 \u2192 load error.\n- `measure_ticks: 0` \u2192 load error.\n- `git rev-parse` fails \u2192 `git_sha: \"unknown\"` with a warning.\n- Uncommitted changes \u2192 `git_sha` marked dirty, so a run is not credited to the wrong code.\n- Result write fails \u2192 non-zero exit.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:508-519"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Small items to trim or correct",
+   "description": "- The stub-backend tests have no need for `pytest-benchmark`, and the existing `tests/bench/conftest.py` does not use it.\n- Line 751 says the trajectory tool captures full per-tick state. It saves only the final positions and velocities (`tools/run_deterministic_trajectory.py:86-90`).\n- Walkthrough steps 4 and 5 call bare `python`; use `uv run python`.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:122-124"
+  }
+ ]
+}

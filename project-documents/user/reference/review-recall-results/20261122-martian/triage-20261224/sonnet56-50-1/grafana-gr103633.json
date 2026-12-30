@@ -1,0 +1,25 @@
+{
+ "case": "grafana-gr103633",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The key omits identity type, so an `anonymous:0` denial is reused for `render:0`, which should get `*` on reads; `_` in UIDs can also make two name/folder pairs share a key. Either case wrongly denies for up to 30s on the RBAC service's `Check` path; it needs a narrow coincidence and fails closed, so it need not hold the merge."
+  ],
+  "1": [
+   "SKIP",
+   "True, but the refetch when the cached map doesn't grant is evidently intended so that new grants take effect at once, and the denial cache covers repeated identical checks. The extra queries for distinct denied resources are the cost of that design, and the finding shows no concrete overload."
+  ],
+  "2": [
+   "SKIP",
+   "The points are accurate (the seeded `false` entry proves nothing about precedence, denial writes are untested, and `cacheHit` branches are dead), but they concern only test coverage and cleanup, with no effect on behaviour."
+  ]
+ },
+ "cost_usd": 0.12482560000000001,
+ "raw_output": "F1: FIX \u2014 The key omits identity type, so an `anonymous:0` denial is reused for `render:0`, which should get `*` on reads; `_` in UIDs can also make two name/folder pairs share a key. Either case wrongly denies for up to 30s on the RBAC service's `Check` path; it needs a narrow coincidence and fails closed, so it need not hold the merge.\nF2: SKIP \u2014 True, but the refetch when the cached map doesn't grant is evidently intended so that new grants take effect at once, and the denial cache covers repeated identical checks. The extra queries for distinct denied resources are the cost of that design, and the finding shows no concrete overload.\nF3: SKIP \u2014 The points are accurate (the seeded `false` entry proves nothing about precedence, denial writes are untested, and `cacheHit` branches are dead), but they concern only test coverage and cleanup, with no effect on behaviour."
+}

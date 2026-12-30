@@ -263,6 +263,28 @@ def test_commit_subject_follows_the_phase(phase_name: str, subject: CommitSubjec
     assert actions[-1][1]["commit_subject"] == subject
 
 
+def test_implement_checks_pending_decisions_right_after_set_slice() -> None:
+    actions = PhaseStepType("implement").expand(_make_config({"phase": 6}))
+    assert [(a[0], a[1].get("operation")) for a in actions[:4]] == [
+        ("cf-op", "set_slice"),
+        ("cf-op", "check_decisions"),
+        ("cf-op", "set_phase"),
+        ("cf-op", "build_context"),
+    ]
+    assert actions[1][1] == {"operation": "check_decisions", "slice": "{slice}"}
+
+
+@pytest.mark.parametrize("phase_name", ["design", "tasks"])
+def test_only_implement_checks_pending_decisions(phase_name: str) -> None:
+    actions = PhaseStepType(phase_name).expand(_make_config({"phase": 4}))
+    assert all(a[1].get("operation") != "check_decisions" for a in actions)
+
+
+def test_initiative_scoped_implement_has_no_decision_check() -> None:
+    actions = PhaseStepType("implement").expand(_make_config({"phase": 6, "plan": "{plan}"}))
+    assert all(a[1].get("operation") != "check_decisions" for a in actions)
+
+
 def test_initiative_scoped_step_commits_the_architecture() -> None:
     actions = PhaseStepType("design").expand(_make_config({"phase": 2, "plan": "{plan}"}))
     assert actions[-1] == (
@@ -369,3 +391,27 @@ def test_dispatch_carries_its_rules_step(phase_name: StepTypeName) -> None:
     actions = PhaseStepType(phase_name).expand(_make_config({"phase": 6}))
     dispatch = next(cfg for action_type, cfg in actions if action_type == "dispatch")
     assert dispatch[RULES_STEP_PARAM] is phase_name
+
+
+def test_expand_review_dict_forwards_round_scope(design_step: PhaseStepType) -> None:
+    """954 D4: the embedded review's round_scope reaches the review action's params."""
+    actions = design_step.expand(
+        _make_config({"phase": 3, "review": {"template": "code", "round_scope": "changes"}})
+    )
+    assert actions[4][1]["round_scope"] == "changes"
+
+
+def test_expand_review_dict_without_round_scope_is_unchanged(design_step: PhaseStepType) -> None:
+    actions = design_step.expand(_make_config({"phase": 3, "review": {"template": "code"}}))
+    assert "round_scope" not in actions[4][1]
+
+
+def test_validate_refuses_an_unknown_round_scope_in_the_embedded_review(
+    design_step: PhaseStepType,
+) -> None:
+    errors = design_step.validate(
+        _make_config({"phase": 4, "review": {"template": "code", "round_scope": "nope"}})
+    )
+    assert len(errors) == 1
+    assert errors[0].field == "review"
+    assert "round_scope" in errors[0].message

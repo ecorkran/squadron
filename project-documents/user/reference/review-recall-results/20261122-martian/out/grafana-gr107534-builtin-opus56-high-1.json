@@ -1,0 +1,41 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "A panel never finishes loading, valid queries included, when one of its queries is a variable that resolves to an empty string. runShardSplitQuery now filters on `query.expr` before interpolation, so a target like `$optional` passes the filter and becomes `expr: ''`. The inner runSplitQuery then drops it, leaving no requests, and runSplitGroupedQueries throws.",
+   "description": "With lokiShardSplitting on, query A is `sum(count_over_time({a=\"b\"}[5m]))` and B is `$optional`, which is empty. B is not shardable, so it forms group 0 on its own and runs first. runSplitQuery filters it out, `requests` is `[]`, and `requests.filter(...)[0].partition` throws a TypeError inside the un-caught `.then()`. The observable never emits or completes, so A never runs. The old code interpolated first and dropped B.",
+   "category": null,
+   "location": "public/app/plugins/datasource/loki/shardQuerySplitting.ts:50"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Split queries can search for the wrong text when a variable value or ad hoc filter value contains something that looks like a variable. runSplitQuery now stores interpolated targets, but datasource.runQuery() calls super.query(), which runs applyTemplateVariables on them again. The shard path does it three times.",
+   "description": "The dashboard has `region=eu`, and a textbox variable `search` whose literal value is `$region`. The query is `{app=\"x\"} |= \"$search\"`. The first pass gives `|= \"$region\"` and the second gives `|= \"eu\"`, so the wrong logs are returned. An ad hoc filter value of `$region` is also rewritten now; before, filters were added after the only interpolation.",
+   "category": null,
+   "location": "public/app/plugins/datasource/loki/querySplitting.ts:299"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Queries using `${__range}`, or `$__range_s` outside the range brackets, return wrong values over multi-day ranges (pre-existing). querySupportsSplitting relies on isQueryWithRangeVariable, which only matches `[$__range...`, so these queries are split and the backend fills in each chunk's range.",
+   "description": "`sum(count_over_time({a=\"b\"}[${__range}]))` over 7 days is split into one-day chunks. The backend supports `${__range}` and replaces it with about 1 day per chunk instead of 7 days, so the counts are far too low.",
+   "category": null,
+   "location": "public/app/plugins/datasource/loki/querySplitting.ts:287"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Ad hoc filters are repeated in the query sent to Loki when the query has a parser. `request.filters` is applied here, again in runSplitQuery (querySplitting.ts:299), and again in DataSourceWithBackend.query. addLabelToQuery only removes duplicates in the stream selector, not in label filters after a parser.",
+   "description": "The query `sum(count_over_time({a=\"b\"} | json [$__auto]))` with ad hoc filter `level=error` is sent as `| json | level=`error` | level=`error` | level=`error``. The time-split path sends it twice. Results are the same, but Loki does redundant work and the executed query shown to the user is confusing.",
+   "category": null,
+   "location": "public/app/plugins/datasource/loki/shardQuerySplitting.ts:52"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new interpolation tests do not check what production does. Their `replace` stub ignores scopedVars and turns `$__auto` into `5m`, while applyTemplateVariables deliberately leaves `$__auto` for the backend. The same stub is in querySplitting.test.ts:78, and neither test passes `filters` or goes through the real runQuery.",
+   "description": "A regression that interpolates `$__auto` in the frontend would still pass these tests. The repeated filters and the hang on an empty interpolated expression are not caught either, because runQuery is mocked and no filters are supplied.",
+   "category": null,
+   "location": "public/app/plugins/datasource/loki/shardQuerySplitting.test.ts:87"
+  }
+ ],
+ "cost_usd": 0.7413964,
+ "duration_seconds": 109.0215950012207
+}

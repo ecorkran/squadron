@@ -1,0 +1,83 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "`SelectedCalendar.updatedAt` is probably never refreshed after a webhook cache update. `updateManyByCredentialId` is called with `{}`, and to my knowledge Prisma does not apply `@updatedAt` when the update data is empty (I did not run it to confirm).",
+   "description": "A Google webhook runs `fetchAvailabilityAndSetCache`. The `updateMany` writes no columns, so every selected calendar under the credential keeps its old `updatedAt`, despite the comment saying it is updated.",
+   "category": null,
+   "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:1024"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "After \"Delete cached data\" succeeds, the menu can still show the old cache status and delete action. `deleteCacheMutation` does not invalidate `connectedCalendars` and relies on `onSuccess`, which `EventAdvancedTab` does not pass.",
+   "description": "In event type settings, open a Google calendar's menu and delete the cache. A success toast appears, but reopening the menu still shows \"Last updated: ...\" because the query is not refetched (`refetchOnWindowFocus` is false).",
+   "category": null,
+   "location": "packages/features/apps/components/CredentialActionsDropdown.tsx:42"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The webhook test script writes `GOOGLE_WEBHOOK_URL` to the wrong `.env` unless it is run from inside `scripts/`. `ENV_FILE=\"../.env\"` resolves against the current directory, not the script's location.",
+   "description": "Running `./scripts/test-gcal-webhooks.sh` from the repo root creates or edits `.env` in the parent of the repo. The script reports success, but the app never sees the new URL.",
+   "category": null,
+   "location": "scripts/test-gcal-webhooks.sh:5"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "On Linux the script fails to replace an existing `GOOGLE_WEBHOOK_URL` but still reports success. `sed -i ''` is BSD/macOS syntax, and GNU sed reads the empty string as the script and the substitution as a file name.",
+   "description": "On Linux with `.env` already holding `GOOGLE_WEBHOOK_URL=old`, sed reports that it can't read the `s|...` file and the value stays `old`. The script then prints \"Updated GOOGLE_WEBHOOK_URL\".",
+   "category": null,
+   "location": "scripts/test-gcal-webhooks.sh:68"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "`yarn dev:cron` now depends on a package the repo does not declare. It runs `npx tsx`, and I found no `tsx` entry in any `package.json`.",
+   "description": "On a fresh checkout with no `tsx` installed, `npx` prompts to download an unpinned latest version, or fails when offline.",
+   "category": null,
+   "location": "apps/web/package.json:11"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The \"Last updated\" time is always formatted in US style, whatever the user's language. `Intl.DateTimeFormat` is hard-coded to `\"en-US\"`.",
+   "description": "A German or British user sees `7/8/25, 3:00 PM` inside a translated UI and can read it as 7 August instead of 8 July.",
+   "category": null,
+   "location": "packages/features/apps/components/CredentialActionsDropdown.tsx:89"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The menu can report cache status for entries that are already expired and no longer used. `getCacheStatusByCredentialIds` does not filter on `expiresAt`, unlike `getCachedAvailability`.",
+   "description": "A credential has only expired `CalendarCache` rows that the cleanup cron has not removed yet. The UI shows \"Last updated\" and offers to delete the cache, although availability is being fetched live.",
+   "category": null,
+   "location": "packages/features/calendar-cache/calendar-cache.repository.ts:174"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "In event type settings, a broken calendar connection can no longer be removed from its error card. The old code ignored `disableConnectionModification` in this branch, and the new code passes it through, which hides \"Remove App\".",
+   "description": "A calendar with an `invalid_grant` error is listed in event type settings, where `disableConnectionModification={true}`. The Disconnect button that used to be there is gone.",
+   "category": null,
+   "location": "packages/platform/atoms/selected-calendars/wrappers/SelectedCalendarsSettingsWebWrapper.tsx:130"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The script exits with status 0 when it fails. `cleanup` ends in `exit 0` and is also used for the rate-limit and missing-URL error paths.",
+   "description": "Tunnelmole hits its rate limit or never prints a URL. A caller that chains on the script, such as `script && next-step`, carries on as if it had succeeded.",
+   "category": null,
+   "location": "scripts/test-gcal-webhooks.sh:17"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Reusing a running tunnel can pick up the wrong URL or none. The script reads `/tmp/tmole.log`, which the running process may never have written if it was started by hand.",
+   "description": "`tmole 3000` is started manually while an old `/tmp/tmole.log` exists. The script writes the dead URL from the earlier session into `.env` and reports success.",
+   "category": null,
+   "location": "scripts/test-gcal-webhooks.sh:30"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Asking to delete the cache of a missing or unowned credential returns a server error instead of not-found or forbidden. The handler throws a plain `Error`, which tRPC maps to `INTERNAL_SERVER_ERROR`.",
+   "description": "A user deletes the cache from a stale tab after removing the app. The API responds 500, which shows up in error monitoring as a server fault.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/calendars/deleteCache.handler.ts:25"
+  }
+ ],
+ "cost_usd": 0.34679150000000003,
+ "duration_seconds": 88.56082892417908
+}

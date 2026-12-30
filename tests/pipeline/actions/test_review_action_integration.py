@@ -46,6 +46,7 @@ def _make_context(params: dict[str, object]) -> ActionContext:
 
 def _mock_template() -> ReviewTemplate:
     mock = MagicMock(spec=ReviewTemplate, name="code")
+    mock.name = "code"  # Mock's own name= argument sets no attribute
     mock.required_inputs = []
     mock.optional_inputs = []
     mock.judge = None

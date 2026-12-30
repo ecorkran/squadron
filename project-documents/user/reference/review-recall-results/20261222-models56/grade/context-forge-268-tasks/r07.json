@@ -1,0 +1,75 @@
+{
+ "review": "r07",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "The 3.2a gate cannot pass: two core test files still assert the removed rendering",
+   "description": "Task 3.2a requires `pnpm --filter @context-forge/core test` to pass after 3.1 and 3.2. Those tasks edit only `SectionBuilder.test.ts` and `ContextTemplateEngine.test.ts`. The resolver is still wired at that point, so the end-to-end brownfield tests still run and fail:\n- **`pipeline-integration.test.ts:184`** expects `Comprehension: \u2026`, which 3.1 removes.\n- **`pipeline-integration.test.ts:159-160` and `:171-172`** expect the probe JSON, the warning and the \"Squadron: unavailable\" text, which 3.2 removes.\n- **`adoption/adoptionBuild.integration.test.ts:99-103`** (`expectBrownfield`) expects `### Adoption Facts`. Cases 3, 4, 6, 8, 11, 13 and parts of 5 and 9 use it.\n\nThe plan deletes the first file's brownfield block in 3.3 and the second file in 4.1. Line 85 (\"everything compiles; they commit at 3.2a\") covers compilation, not the tests.\n\n**Fix:** delete the brownfield `describe` block and `adoptionBuild.integration.test.ts` in 3.1/3.2. Alternatively, drop 3.2a and fold the render removal into the 3.7 commit, which still needs the next finding's fix.",
+   "location": "packages/core/tests/pipeline-integration.test.ts:154-185"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "The 3.7 gate cannot pass: `adoptionBuild.integration.test.ts` survives until 4.1",
+   "description": "Task 3.7 requires `pnpm -r test` to pass, but this file is not deleted until 4.1. It calls `createContextPipeline(dir, { adoptionStateWrites, squadronProbe })` and asserts brownfield selection, facts and state writes.\n\nAfter 3.3 the second argument is ignored at runtime and the resolver is gone. Every `expectBrownfield` case then fails. So do the `in_progress` assertions (lines 123 and 209) and the `AdoptionError` rejection in case 12 (line 231). No rule in the task file covers this file before 4.1.\n\n**Fix:** move its deletion from 4.1 to 3.3 or earlier. The other tests deleted in 4.1 call the resolver, facts and completion modules directly, so they can stay there.",
+   "location": "packages/core/tests/adoption/adoptionBuild.integration.test.ts:63-74"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Walkthrough 6.3 checks an empty file because `cf build` prints no context without `--json`",
+   "description": "Task 6.3 runs the design's steps 1\u20135, including `cf build > /tmp/out.md`. Without `--json`, the command writes only a summary to stderr and nothing to stdout. `build.integration.test.ts:94` notes the same behavior.\n\nAs a result, `/tmp/out.md` is empty and `grep -c \"Adoption Facts\"` returns 0 whether or not the slice works. The criterion \"the output is the concept prompt\" cannot be confirmed at all.\n\n**Fix:** have 6.3 run `node packages/cli/dist/index.js build --json`, then check the `context` field for the concept prompt text and for the absence of `### Adoption Facts`.",
+   "location": "packages/cli/src/commands/build.ts:99-114"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Walkthrough 6.3 changes the user's real store and home directory, and nothing undoes it",
+   "description": "The walkthrough registers the scratch repo with `cf init`. That creates a project in the default data directory, and by default it also installs commands at machine level for Claude (lines 150-166). Task 6.3 resets only `adoption.state`. The `/tmp` project stays in the real `projects.json`, and commands from an unreleased build stay installed.\n\n**Fix:**\n- Export a temporary `CONTEXT_FORGE_DATA_DIR` for the whole walkthrough.\n- Run `init --no-ide`. Do not use `--lite`, because it skips the guide install that the build needs.\n- Delete the scratch repo and the temporary data directory at the end.",
+   "location": "packages/cli/src/commands/init.ts:123-166"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Typecheck and lint do not cover test files, so 3.4's test cleanup is unverified",
+   "description": "Line 41 of the task file says root lint and typecheck \"cover the workspace\". ESLint ignores `**/tests/**`, and each package's `tsconfig.json` includes only `src/**/*`. Vitest strips types without checking them.\n\nTask 3.4 tells the implementer to remove remaining field references in core tests, then uses `core typecheck` as the success check. That check passes even if every reference is left in place. The 6.2 grep covers only `packages/*/src`, so leftover `adoptionStateWrites`, `fileComprehension` or `ContextToolOptions` uses in tests are never caught. Unused imports left by the many partial test deletions are not caught either.\n\n**Fix:**\n- Extend the 6.2 grep to `packages/*/tests`, excluding the kept fixture guide and the new purity test where they match legitimately.\n- Consider running `tsc -p tsconfig.test.json` in `core` and `mcp-server`, where that config already exists. Check first that it passes on the current code.\n- Correct line 41.",
+   "location": "eslint.config.mjs:9"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Commit markers are written as checkboxes",
+   "description": "Commit points should be plain `**Commit**:` lines, never checkboxes. Here 2.3 is a whole checkbox task that only commits. Tasks 3.2a, 3.7, 4.1\u20134.4, 5.1 and 6.3 carry `- [ ] Commit:` sub-items.\n\n**Fix:** convert them to plain `**Commit**:` lines and fold 2.3 into the end of 2.2. Apart from 3.2a and 3.7, which the two FAIL findings cover, the commits sit at sensible, tested points.",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md:79"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "The golden capture never confirms that it captured a real build",
+   "description": "The engine returns an `ERROR: Context generation failed` string instead of throwing when `template`, `projectName` or `instruction` is empty. An unknown instruction silently renders the custom-instruction statement. Either result would be stored as a golden file and would match on every later run.\n\nTask 2.2 could also assert that the greenfield output contains the fixture's concept prompt text, that the planned output contains the `design` prompt text, and that neither contains `ERROR`.",
+   "location": "packages/core/src/services/ContextTemplateEngine.ts:243-267"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "The fake `sq` marker assertion is never shown to work",
+   "description": "The negative check in 5.1 breaks only the snapshot assertion. If the script is not executable or `PATH` is not applied, \"the marker does not exist\" still passes, and the \"no spawn of `sq`\" criterion goes unproven. Spawning `sq` once in the test process, confirming the marker appears, then deleting it would close this cheaply.",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md:177-185"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Some edit instructions describe code that is not there",
+   "description": "None of these block the work, but a junior implementer may look for things that do not exist:\n- **3.6** says to update the caller of `registerContextTools` in the server setup. That caller already passes no options, so it needs no change.\n- **3.6** says to delete probe cases in `contextTools.test.ts`. The file has only two adoption cases, at lines 176 and 371.\n- **3.3** says to delete options and adoption-wiring cases in `CoreServiceFactory.test.ts`. There are none; only the second argument of each call changes.",
+   "location": "packages/mcp-server/src/index.ts:40"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "A kept module's header will describe a deleted section",
+   "description": "The header says the file provides \"Presence-only facts for the Adoption Facts section\". No task updates it, although 4.2 rewrites comparable comments in `contracts.ts` and `node.ts`. A one-line edit in 4.1 would cover it.",
+   "location": "packages/core/src/detection/presentPaths.ts:1"
+  }
+ ]
+}

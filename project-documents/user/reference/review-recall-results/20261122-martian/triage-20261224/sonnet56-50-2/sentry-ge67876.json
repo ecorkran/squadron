@@ -1,0 +1,50 @@
+{
+ "case": "sentry-ge67876",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`state` is the MD5 of the view class names (`pipeline/base.py:132-133`), so it is the same for everyone. An attacker can feed their own `code` and `installation_id` into a victim's in-progress GitHub install, passing the new sender check and linking the attacker's installation to the victim's organization. Use a random per-flow state stored in the pipeline."
+  ],
+  "1": [
+   "FIX",
+   "When no `Integration` row exists (webhook late or failed, or row removed), `GitHubInstallation` skips the ownership check, so anyone completing OAuth can claim a known `installation_id`. This is a real hole but predates the change, and simply failing closed would break installs where the webhook hasn't arrived, so verify the user's access to the installation with GitHub."
+  ],
+  "2": [
+   "BLOCK",
+   "A UI install overwrites `metadata` without `sender` (`integrations/pipeline.py:32-44`), and removing the `OrganizationIntegration` leaves the `Integration` row. Re-linking that still-installed app then hits `metadata[\"sender\"]` and returns a 500; preserving `sender` and handling its absence are both needed."
+  ],
+  "3": [
+   "FIX",
+   "The new check compares GitHub logins, which can be renamed and re-registered, so whoever takes the installer's old login could claim an unlinked installation. The trigger is uncommon, and the webhook already stores `sender.id` to compare against."
+  ],
+  "4": [
+   "FIX",
+   "During any GitHub install, a network error on the token exchange or a failing `/user` call (`raise_for_status`) gives a 500 instead of the error page. The rejection paths also log nothing, so failed or hostile installs can't be diagnosed."
+  ],
+  "5": [
+   "SKIP",
+   "The interpolated values (client ID, hex state, a query-less `redirect_uri`) don't break the URL in practice. The finding shows no customer-domain failure from not binding `subdomain`, and the reporter did not verify one."
+  ],
+  "6": [
+   "SKIP",
+   "This is missing test coverage only, with no behavior effect."
+  ],
+  "7": [
+   "SKIP",
+   "`_(error_short)` does hide the literals from message extraction, but it affects only the short string in the failure payload. The long error shown on the page is still marked for translation."
+  ]
+ },
+ "cost_usd": 0.1699144,
+ "raw_output": "F1: BLOCK \u2014 `state` is the MD5 of the view class names (`pipeline/base.py:132-133`), so it is the same for everyone. An attacker can feed their own `code` and `installation_id` into a victim's in-progress GitHub install, passing the new sender check and linking the attacker's installation to the victim's organization. Use a random per-flow state stored in the pipeline.\nF2: FIX \u2014 When no `Integration` row exists (webhook late or failed, or row removed), `GitHubInstallation` skips the ownership check, so anyone completing OAuth can claim a known `installation_id`. This is a real hole but predates the change, and simply failing closed would break installs where the webhook hasn't arrived, so verify the user's access to the installation with GitHub.\nF3: BLOCK \u2014 A UI install overwrites `metadata` without `sender` (`integrations/pipeline.py:32-44`), and removing the `OrganizationIntegration` leaves the `Integration` row. Re-linking that still-installed app then hits `metadata[\"sender\"]` and returns a 500; preserving `sender` and handling its absence are both needed.\nF4: FIX \u2014 The new check compares GitHub logins, which can be renamed and re-registered, so whoever takes the installer's old login could claim an unlinked installation. The trigger is uncommon, and the webhook already stores `sender.id` to compare against.\nF5: FIX \u2014 During any GitHub install, a network error on the token exchange or a failing `/user` call (`raise_for_status`) gives a 500 instead of the error page. The rejection paths also log nothing, so failed or hostile installs can't be diagnosed.\nF6: SKIP \u2014 The interpolated values (client ID, hex state, a query-less `redirect_uri`) don't break the URL in practice. The finding shows no customer-domain failure from not binding `subdomain`, and the reporter did not verify one.\nF7: SKIP \u2014 This is missing test coverage only, with no behavior effect.\nF8: SKIP \u2014 `_(error_short)` does hide the literals from message extraction, but it affects only the short string in the failure payload. The long error shown on the page is still marked for translation."
+}

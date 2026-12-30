@@ -1,0 +1,41 @@
+{
+ "case": "ClickHouse-ClickHouse-80345",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`arrayFirstLastIndex.cpp:166` registers `arrayLastIndex` without `documentation_last`, so `system.functions` shows no docs or version for it on any server. Pass it in and remove `arrayLastIndex` from both 02415 reference files; query results are unaffected."
+  ],
+  "1": [
+   "FIX",
+   "`syntax_sum` (`arrayAggregation.cpp:498`) reads `arrayMax(...)`, so anyone looking up `arraySum` in the built-in docs is told to call a different function. Change it to `arraySum(`."
+  ],
+  "2": [
+   "FIX",
+   "`returned_value_max` (`arrayAggregation.cpp:482`) says the lambda form of `arrayMax` returns the minimum, which misinforms anyone reading its docs. Change it to \"maximum\"."
+  ],
+  "3": [
+   "FIX",
+   "The \"No match\" example registered for `arrayLast` (`arrayFirstLast.cpp:264`) runs `arrayFirst`, so its published docs demonstrate the wrong function. Change the query to `arrayLast`."
+  ],
+  "4": [
+   "FIX",
+   "`ArraySplitImpl::needExpression()` returns true, so `arrayReverseSplit` requires the lambda. Its published argument docs say \"Optional.\", and anyone who follows them gets an argument-count error."
+  ],
+  "5": [
+   "FIX",
+   "The changelogs show `arrayFirstOrNull` and `arrayLastOrNull` were added in 22.4, `arrayLast` and `arrayLastIndex` in 22.1, and `arrayProduct` in 21.6, so the published \"introduced in\" metadata is wrong for these (`arrayLastIndex`'s only appears once F1 is fixed). Leave `arraySum` alone unless its real release is established, which the changelog entry found here does not do."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1103277,
+ "raw_output": "F1: FIX \u2014 `arrayFirstLastIndex.cpp:166` registers `arrayLastIndex` without `documentation_last`, so `system.functions` shows no docs or version for it on any server. Pass it in and remove `arrayLastIndex` from both 02415 reference files; query results are unaffected.\nF2: FIX \u2014 `syntax_sum` (`arrayAggregation.cpp:498`) reads `arrayMax(...)`, so anyone looking up `arraySum` in the built-in docs is told to call a different function. Change it to `arraySum(`.\nF3: FIX \u2014 `returned_value_max` (`arrayAggregation.cpp:482`) says the lambda form of `arrayMax` returns the minimum, which misinforms anyone reading its docs. Change it to \"maximum\".\nF4: FIX \u2014 The \"No match\" example registered for `arrayLast` (`arrayFirstLast.cpp:264`) runs `arrayFirst`, so its published docs demonstrate the wrong function. Change the query to `arrayLast`.\nF5: FIX \u2014 `ArraySplitImpl::needExpression()` returns true, so `arrayReverseSplit` requires the lambda. Its published argument docs say \"Optional.\", and anyone who follows them gets an argument-count error.\nF6: FIX \u2014 The changelogs show `arrayFirstOrNull` and `arrayLastOrNull` were added in 22.4, `arrayLast` and `arrayLastIndex` in 22.1, and `arrayProduct` in 21.6, so the published \"introduced in\" metadata is wrong for these (`arrayLastIndex`'s only appears once F1 is fixed). Leave `arraySum` alone unless its real release is established, which the changelog entry found here does not do."
+}

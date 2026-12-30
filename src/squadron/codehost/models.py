@@ -7,6 +7,7 @@ Field names are the architecture's — they are the contract slices 382, 384, an
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 
 
@@ -27,6 +28,14 @@ class RefRole(StrEnum):
 
     BASE = "base"
     HEAD = "head"
+
+
+def pr_key(host: str, owner: str, repository: str, number: int) -> str:
+    """How a pull request is written in a marker or a message: ``host/owner/repo#number``.
+
+    The one formatter, so a saved review's PR can be compared with the resolved one by key.
+    """
+    return f"{host}/{owner}/{repository}#{number}"
 
 
 @dataclass(frozen=True)
@@ -51,7 +60,7 @@ class PullRequestRecord:
         :attr:`path_key` for anything that becomes a filename or directory
         name.
         """
-        return f"{self.host}/{self.owner}/{self.repository}#{self.number}"
+        return pr_key(self.host, self.owner, self.repository, self.number)
 
     @property
     def path_key(self) -> str:
@@ -167,6 +176,40 @@ class ReviewDiscussion:
 
 
 @dataclass(frozen=True)
+class ThreadDraft:
+    """One line comment to open as a thread: a path, a new-side line and a body."""
+
+    path: str
+    line: int
+    body: str
+
+
+@dataclass(frozen=True)
+class ReviewThread:
+    """A review thread as the host reports it, with its first comment's fields.
+
+    ``line`` is ``None`` when the thread is outdated (the host no longer places it).
+    """
+
+    id: str
+    path: str
+    line: int | None
+    resolved: bool
+    outdated: bool
+    author_login: str
+    body: str
+    url: str
+
+
+@dataclass(frozen=True)
+class PostedReview:
+    """A review the host accepted."""
+
+    id: int
+    url: str
+
+
+@dataclass(frozen=True)
 class HostComment:
     """A top-level comment on a pull request."""
 
@@ -182,3 +225,40 @@ class OperatorIdentity:
 
     host: str
     login: str
+
+
+@dataclass(frozen=True)
+class IssueComment:
+    """One comment on an issue. Timestamps are timezone-aware.
+
+    ``by_insider``: its author owns the repository, is a member of its organization or an
+    invited collaborator (either may have read access only), or is the signed-in user.
+    Anyone else is an outsider.
+    """
+
+    author_login: str
+    by_insider: bool
+    body: str
+    created_at: datetime
+    last_edited_at: datetime | None
+
+
+@dataclass(frozen=True)
+class IssueSnapshot:
+    """An issue as the host reports it now, with the edit history it exposes.
+
+    ``title_renamed_at`` holds the time of each title rename event: an issue title
+    carries no ``lastEditedAt``, so the events are the only record of title edits.
+    ``by_insider`` is as for ``IssueComment``.
+    """
+
+    locator: RepositoryLocator
+    number: int
+    author_login: str
+    by_insider: bool
+    title: str
+    body: str
+    created_at: datetime
+    last_edited_at: datetime | None
+    comments: tuple[IssueComment, ...]
+    title_renamed_at: tuple[datetime, ...]

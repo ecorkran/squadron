@@ -1,0 +1,20 @@
+{
+ "case": "keycloak-greptile-ai1",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`UsernameForm.java:47` calls `isConditionalPasskeysEnabled()`, but the only definition takes a `UserModel`, so the `services` module fails to compile. Add a no-arg helper that checks `webauthnAuth != null && webauthnAuth.isPasskeysEnabled()`; passing `context.getUser()` would compile but leave the F2 gating wrong."
+  ],
+  "1": [
+   "FIX",
+   "With passkeys enabled and no user selected (the normal first login page and its error re-renders), `user != null` at `UsernamePasswordForm.java:161` skips `fillContextForm`, so passkey/conditional-UI login disappears. Drop the user condition so the data is filled both with and without a user, as re-authentication also needs it."
+  ]
+ },
+ "cost_usd": 0.1061094,
+ "raw_output": "F1: FIX \u2014 `UsernameForm.java:47` calls `isConditionalPasskeysEnabled()`, but the only definition takes a `UserModel`, so the `services` module fails to compile. Add a no-arg helper that checks `webauthnAuth != null && webauthnAuth.isPasskeysEnabled()`; passing `context.getUser()` would compile but leave the F2 gating wrong.\nF2: FIX \u2014 With passkeys enabled and no user selected (the normal first login page and its error re-renders), `user != null` at `UsernamePasswordForm.java:161` skips `fillContextForm`, so passkey/conditional-UI login disappears. Drop the user condition so the data is filled both with and without a user, as re-authentication also needs it."
+}

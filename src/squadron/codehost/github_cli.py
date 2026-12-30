@@ -24,13 +24,17 @@ from squadron.codehost.errors import (
     HostResponseMalformedError,
     HostUnauthenticatedError,
     HostUnreachableError,
+    IssueNotFoundError,
+    IssueTooLargeError,
     NoOpenPullRequestForBranchError,
     OperatorUnidentifiedError,
     PullRequestCreationRejectedError,
     PullRequestNotFoundError,
+    ReferenceIsPullRequestError,
+    ReviewThreadsTruncatedError,
     TargetUnresolvableError,
 )
-from squadron.codehost.github_config import read_gh_hosts
+from squadron.codehost.github_config import gh_token_in_environment, read_gh_hosts
 from squadron.codehost.github_parse import (
     dig,
     dig_list,
@@ -38,21 +42,34 @@ from squadron.codehost.github_parse import (
     require_int,
     require_str,
     to_discussions,
+    to_issue_snapshot,
     to_resolved,
 )
 from squadron.codehost.github_queries import (
+    ISSUE_QUERY,
     PR_FOR_BRANCH_QUERY,
     PR_QUERY,
     REVIEW_THREADS_QUERY,
+    VIEWER_QUERY,
+)
+from squadron.codehost.github_reviews import (
+    REVIEW_REJECTED_STATUS,
+    marked_threads,
+    review_payload,
+    review_rejection,
 )
 from squadron.codehost.models import (
     FetchedRange,
     HostComment,
+    IssueSnapshot,
     OperatorIdentity,
+    PostedReview,
     PullRequestRecord,
     RepositoryLocator,
     ResolvedPullRequest,
     ReviewDiscussion,
+    ReviewThread,
+    ThreadDraft,
 )
 from squadron.codehost.refs import fetch_and_range
 from squadron.codehost.targets import PullRequestTarget
@@ -77,8 +94,14 @@ MAX_DISCUSSION_PAGES = 10
 #: The one host recognized without a ``hosts.yml`` entry.
 DEFAULT_GITHUB_HOST = "github.com"
 
+#: Hosts under this domain take the same token variables as github.com.
+_GHE_COM_SUFFIX = ".ghe.com"
+
 #: ``gh`` exits 4 specifically for an authentication failure.
 _GH_AUTH_EXIT_CODE = 4
+
+#: ``gh api -F name=null`` sends a JSON null: the first page of a paged connection.
+_GRAPHQL_NULL = "null"
 
 #: Environment applied to every ``gh`` call. A wedged prompt blocks forever, and
 #: an update banner or colour codes land in output this module parses.
@@ -136,12 +159,16 @@ class GitHubCli:
     """Reads GitHub through the operator's ``gh``.
 
     ``hosts`` is the set this implementation answers for — built once by the
-    caller from ``gh``'s hosts file plus ``github.com``.
+    caller from ``gh``'s hosts file plus ``github.com``. ``serves_ghe_com`` adds every
+    subdomain of ``ghe.com``, which a token in the environment signs in to.
     """
 
-    def __init__(self, runner: ProcessRunner, hosts: frozenset[str]) -> None:
+    def __init__(
+        self, runner: ProcessRunner, hosts: frozenset[str], *, serves_ghe_com: bool = False
+    ) -> None:
         self._runner = runner
         self._hosts = hosts
+        self._serves_ghe_com = serves_ghe_com
 
     @property
     def runner(self) -> ProcessRunner:
@@ -157,7 +184,9 @@ class GitHubCli:
 
     def serves_host(self, hostname: str) -> bool:
         """Whether this implementation answers for ``hostname``."""
-        return hostname in self._hosts
+        return hostname in self._hosts or (
+            self._serves_ghe_com and hostname.lower().endswith(_GHE_COM_SUFFIX)
+        )
 
     def resolve_pull_request(
         self, locator: RepositoryLocator, target: PullRequestTarget, *, cwd: str
@@ -286,7 +315,10 @@ class GitHubCli:
         )
 
     def find_marked_comments(self, record: PullRequestRecord, *, marker: str) -> list[HostComment]:
-        """Every comment carrying ``marker``, any author, oldest first.
+        """Every comment carrying ``marker`` in any letter case, any author, oldest first.
+
+        Case is ignored because the marker's key comes from the operator's remote URL,
+        and two clones can spell one repository differently.
 
         ``marker`` is supplied by the caller: its format is 384's to define,
         and inventing one here would fix a convention this slice has no
@@ -297,7 +329,8 @@ class GitHubCli:
         path = f"repos/{record.owner}/{record.repository}/issues/{record.number}/comments"
         comments = self._json_list(["api", "--paginate", path], host=record.host)
 
-        marked = [comment for comment in comments if marker in str(comment.get("body") or "")]
+        wanted = marker.casefold()
+        marked = [c for c in comments if wanted in str(c.get("body") or "").casefold()]
         # Oldest first: a missing created_at sorts first under an empty-string
         # key, matching how the prior min() treated it.
         marked.sort(key=lambda comment: str(comment.get("created_at") or ""))
@@ -376,10 +409,32 @@ class GitHubCli:
             url=require_str(payload, "html_url", argv),
         )
 
+    def post_review_threads(
+        self,
+        record: PullRequestRecord,
+        *,
+        commit_sha: str,
+        body: str,
+        threads: Sequence[ThreadDraft],
+    ) -> PostedReview:
+        """Post one comment-type review holding ``threads``, the JSON over stdin."""
+        path = f"repos/{record.owner}/{record.repository}/pulls/{record.number}/reviews"
+        args = ["api", "-X", "POST", path, "--input", "-"]
+        result = self._run_gh(args, host=record.host, stdin=review_payload(commit_sha, body, threads))
+        if result.returncode != 0:
+            error = _classify_failure(result, record.host)
+            if isinstance(error, HostRequestRejectedError) and error.status == REVIEW_REJECTED_STATUS:
+                _log_and_raise(review_rejection(error, result.stdout))
+            _log_and_raise(error)
+        payload = _require_object(result, ("gh", *args))
+        argv = ("gh", "api", path)
+        return PostedReview(
+            id=require_int(payload, "id", argv), url=require_str(payload, "html_url", argv)
+        )
+
     def identify_operator(self, hostname: str) -> OperatorIdentity:
-        """Who the operator is authenticated as on ``hostname``."""
-        payload = self._rest(hostname, "user")
-        login = payload.get("login")
+        """Who the operator is authenticated as on ``hostname``: a person or an app."""
+        login = dig(self._graphql(hostname, VIEWER_QUERY), ("data", "viewer", "login"))
         if not login:
             raise OperatorUnidentifiedError(
                 f"gh returned no login for {hostname}",
@@ -389,9 +444,44 @@ class GitHubCli:
 
     def list_unresolved_discussions(self, record: PullRequestRecord) -> list[ReviewDiscussion]:
         """Every unresolved review thread, paged to a bounded depth."""
-        discussions: list[ReviewDiscussion] = []
+        pages, truncated = self._review_thread_pages(record)
+        discussions = [d for page in pages for d in to_discussions(page)]
+        if truncated:
+            # A silently short list is a review that quietly misses
+            # comments, so say so rather than returning truncated.
+            _logger.warning(
+                "stopped at %s pages of review threads for %s; %s collected and more remain",
+                MAX_DISCUSSION_PAGES,
+                record.key,
+                len(discussions),
+            )
+        return discussions
+
+    def list_marked_threads(self, record: PullRequestRecord, *, marker: str) -> list[ReviewThread]:
+        """Every thread whose first comment starts with ``marker``, resolved or not.
+
+        Raises ``ReviewThreadsTruncatedError`` at the page limit: a short list here would
+        post duplicate threads.
+        """
+        pages, truncated = self._review_thread_pages(record)
+        if truncated:
+            _log_and_raise(
+                ReviewThreadsTruncatedError(
+                    f"stopped at {MAX_DISCUSSION_PAGES} pages of review threads for "
+                    f"{record.key}; more remain, so already-posted threads cannot be ruled out",
+                    fix_hint="Resolve or delete old review threads, or post without --inline.",
+                )
+            )
+        return marked_threads(pages, marker)
+
+    def _review_thread_pages(self, record: PullRequestRecord) -> tuple[list[dict[str, Any]], bool]:
+        """Every page of ``reviewThreads`` up to ``MAX_DISCUSSION_PAGES``, and whether more remained.
+
+        The one pager both thread listings share; each decides what a truncated list means.
+        """
+        pages: list[dict[str, Any]] = []
         cursor: str | None = None
-        for page in range(MAX_DISCUSSION_PAGES):
+        for _ in range(MAX_DISCUSSION_PAGES):
             payload = self._graphql(
                 record.host,
                 REVIEW_THREADS_QUERY,
@@ -406,25 +496,76 @@ class GitHubCli:
                     ("gh", "graphql"), "reviewThreads missing from response"
                 )
             thread_map = cast(dict[str, Any], threads)
-            discussions.extend(to_discussions(thread_map))
+            pages.append(thread_map)
 
             page_info = thread_map.get("pageInfo")
             if not isinstance(page_info, dict):
-                break
+                return pages, False
             info = cast(dict[str, Any], page_info)
             if not info.get("hasNextPage"):
-                return discussions
+                return pages, False
             cursor = str(info.get("endCursor") or "")
-            if page == MAX_DISCUSSION_PAGES - 1:
-                # A silently short list is a review that quietly misses
-                # comments, so say so rather than returning truncated.
-                _logger.warning(
-                    "stopped at %s pages of review threads for %s; %s collected and more remain",
-                    MAX_DISCUSSION_PAGES,
-                    record.key,
-                    len(discussions),
-                )
-        return discussions
+        return pages, True
+
+    def get_issue(self, locator: RepositoryLocator, number: int) -> IssueSnapshot:
+        """One issue with every comment and title-rename event, paged to a bounded depth.
+
+        Comments and rename events page independently, each from its own cursor. A
+        bound hit with pages remaining raises: a snapshot with missing comments
+        would freeze a different task text than the issue's.
+        """
+        comments: list[dict[str, Any]] = []
+        renames: list[dict[str, Any]] = []
+        issue: Mapping[str, Any] | None = None
+        comments_cursor = renames_cursor = _GRAPHQL_NULL
+        comments_done = renames_done = False
+        for _ in range(MAX_DISCUSSION_PAGES):
+            node = self._issue_node(locator, number, comments_cursor, renames_cursor)
+            issue = issue or node
+            if not comments_done:
+                comments.extend(dig_list(node, ("comments", "nodes")))
+                comments_done, comments_cursor = _next_page(node, "comments", comments_cursor)
+            if not renames_done:
+                renames.extend(dig_list(node, ("timelineItems", "nodes")))
+                renames_done, renames_cursor = _next_page(node, "timelineItems", renames_cursor)
+            if comments_done and renames_done:
+                return to_issue_snapshot(locator, issue, comments, renames)
+        _log_and_raise(
+            IssueTooLargeError(
+                f"{locator.owner}/{locator.repository}#{number} has more than "
+                f"{MAX_DISCUSSION_PAGES} pages of comments or title events"
+            )
+        )
+
+    def _issue_node(
+        self, locator: RepositoryLocator, number: int, comments_cursor: str, renames_cursor: str
+    ) -> Mapping[str, Any]:
+        """Fetch one page of an issue, mapping not-found and pull-request answers to typed errors."""
+        where = f"{locator.owner}/{locator.repository}#{number}"
+        try:
+            payload = self._graphql(
+                locator.host,
+                ISSUE_QUERY,
+                owner=locator.owner,
+                name=locator.repository,
+                number=str(number),
+                commentsCursor=comments_cursor,
+                renamesCursor=renames_cursor,
+            )
+        except HostRequestRejectedError as exc:
+            if exc.status == 404:
+                raise IssueNotFoundError(f"no issue or pull request {where}") from exc
+            raise
+        node = dig(payload, ("data", "repository", "issueOrPullRequest"))
+        if not isinstance(node, dict):
+            raise IssueNotFoundError(f"no issue or pull request {where}")
+        issue = cast(dict[str, Any], node)
+        typename = issue.get("__typename")
+        if typename == "PullRequest":
+            raise ReferenceIsPullRequestError(f"{where} is a pull request, not an issue")
+        if typename != "Issue":
+            raise HostResponseMalformedError(("gh", "graphql"), f"unknown __typename {typename!r}")
+        return issue
 
     def _graphql(self, host: str, query: str, **variables: str) -> Mapping[str, Any]:
         """Run a GraphQL query, returning the parsed payload."""
@@ -514,6 +655,22 @@ class GitHubCli:
                 extra={RENDERED_BY_CALLER: True},
             )
             raise HostCommandTimeoutError(exc.argv, exc.timeout) from exc
+
+
+def _next_page(node: Mapping[str, Any], connection: str, cursor: str) -> tuple[bool, str]:
+    """Whether ``connection`` has no further page, and the cursor to continue from."""
+    page_info = dig(node, (connection, "pageInfo"))
+    if not isinstance(page_info, dict):
+        raise HostResponseMalformedError(("gh", "graphql"), f"{connection}.pageInfo missing")
+    info = cast(dict[str, Any], page_info)
+    if not info.get("hasNextPage"):
+        return True, cursor
+    end_cursor = info.get("endCursor")
+    if not end_cursor:
+        raise HostResponseMalformedError(
+            ("gh", "graphql"), f"{connection} has a next page but no endCursor"
+        )
+    return False, str(end_cursor)
 
 
 def _body_payload(body: str) -> str:
@@ -609,4 +766,4 @@ def build_github_host(runner: ProcessRunner) -> GitHubCli:
     the host recognized without a ``hosts.yml`` entry.
     """
     hosts = frozenset({DEFAULT_GITHUB_HOST, *read_gh_hosts()})
-    return GitHubCli(runner, hosts)
+    return GitHubCli(runner, hosts, serves_ghe_com=gh_token_in_environment())

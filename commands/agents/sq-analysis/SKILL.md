@@ -1,6 +1,6 @@
 ---
 name: sq-analysis
-description: Runs an analysis skill from the squadron analysis pack, such as a tech debt audit or codebase understanding from an understand-anything knowledge graph. Use when the user asks for a codebase audit, architecture review, code quality assessment, or codebase understanding through squadron's analysis pack.
+description: Audits a codebase for technical debt, or writes planning documents from its knowledge graph. Runs a skill from the squadron analysis pack; the graph comes from understand-anything. Use when the user asks for a codebase audit, architecture review, code quality assessment, or codebase understanding through squadron's analysis pack.
 ---
 
 # sq analysis

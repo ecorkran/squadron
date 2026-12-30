@@ -5,8 +5,8 @@ project: squadron
 archIndex: 200
 component: multi-agent-communication
 dateCreated: 20260322
-dateUpdated: 20260514
-status: not_started
+dateUpdated: 20261228
+status: deprecated
 ---
 
 # High-Level Design: Multi-Agent Communication

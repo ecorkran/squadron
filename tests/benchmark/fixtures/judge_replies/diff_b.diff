@@ -1,0 +1,125 @@
+diff --git a/src/squadron/core/finding_categories.py b/src/squadron/core/finding_categories.py
+new file mode 100644
+index 00000000..6d000b29
+--- /dev/null
++++ b/src/squadron/core/finding_categories.py
+@@ -0,0 +1,64 @@
++"""The closed finding-category vocabularies, a leaf module (slice 402, D1, D2).
++
++Both ``squadron.review`` (write-time normalization) and ``squadron.metrology`` (audit
++parsing, ingest) need these enums. They live here, importing nothing but ``enum``, so
++neither package has to import the other to get them. ``squadron.metrology.models`` and
++``squadron.metrology.audit_models`` re-export ``AuditCategory`` for existing imports.
++"""
++
++from __future__ import annotations
++
++from enum import StrEnum
++
++
++class AuditCategory(StrEnum):
++    """The closed issue-class vocabulary audit findings normalize into (323).
++
++    Nine values mirror the audit skill's nine prose dimensions; ``OTHER`` is
++    the tenth and is **load-bearing, not a dumping ground**. A finding whose
++    category the model invents outside this vocabulary normalizes to
++    ``OTHER`` with its original string retained on
++    ``AuditFinding.raw_category`` — nothing is discarded. A rising ``other``
++    share is evidence the vocabulary does not fit a codebase, which the
++    baseline report surfaces rather than hides.
++
++    The skill file enumerates these same ten values. That duplication spans
++    a process boundary (a markdown prompt and a Python enum cannot import
++    from each other) and is held in sync by
++    ``tests/metrology/test_audit_skill_sync.py``, so drift fails CI.
++    """
++
++    ARCHITECTURAL_DECAY = "architectural-decay"
++    CONSISTENCY_ROT = "consistency-rot"
++    TYPE_CONTRACT_DEBT = "type-contract-debt"
++    TEST_DEBT = "test-debt"
++    DEPENDENCY_CONFIG_DEBT = "dependency-config-debt"
++    PERFORMANCE_RESOURCE = "performance-resource"
++    ERROR_HANDLING_OBSERVABILITY = "error-handling-observability"
++    SECURITY_HYGIENE = "security-hygiene"
++    DOCUMENTATION_DRIFT = "documentation-drift"
++    OTHER = "other"
++
++
++class ReviewCategory(StrEnum):
++    """The closed category vocabulary code-review findings normalize into (402).
++
++    The ten ``AuditCategory`` members with identical names and values, plus
++    ``CORRECTNESS``. ``correctness`` is review-only: the audit's tech-debt taxonomy
++    has no slot for "this code behaves wrongly", which is a code review's main
++    output, and adding it to ``AuditCategory`` would change the vocabulary the audit
++    parser and noise floor are built on. ``tests/metrology/test_review_category_sync.py``
++    keeps this enum, the audit skill and the ``code`` template in step.
++    """
++
++    ARCHITECTURAL_DECAY = AuditCategory.ARCHITECTURAL_DECAY.value
++    CONSISTENCY_ROT = AuditCategory.CONSISTENCY_ROT.value
++    TYPE_CONTRACT_DEBT = AuditCategory.TYPE_CONTRACT_DEBT.value
++    TEST_DEBT = AuditCategory.TEST_DEBT.value
++    DEPENDENCY_CONFIG_DEBT = AuditCategory.DEPENDENCY_CONFIG_DEBT.value
++    PERFORMANCE_RESOURCE = AuditCategory.PERFORMANCE_RESOURCE.value
++    ERROR_HANDLING_OBSERVABILITY = AuditCategory.ERROR_HANDLING_OBSERVABILITY.value
++    SECURITY_HYGIENE = AuditCategory.SECURITY_HYGIENE.value
++    DOCUMENTATION_DRIFT = AuditCategory.DOCUMENTATION_DRIFT.value
++    OTHER = AuditCategory.OTHER.value
++    CORRECTNESS = "correctness"
+diff --git a/src/squadron/metrology/review_category_map.py b/src/squadron/metrology/review_category_map.py
+new file mode 100644
+index 00000000..c4ec39aa
+--- /dev/null
++++ b/src/squadron/metrology/review_category_map.py
+@@ -0,0 +1,49 @@
++"""Read-side category map for code reviews written before slice 402 (D7).
++
++Historical reviews carry whatever category string the model chose. This fixed table maps
++the frequent ones whose meaning clearly matches a ``ReviewCategory`` value; every other
++string becomes ``other`` with the raw string kept. It is applied only at ingest, never at
++write time (D4), and every record built through it is marked ``read_side_mapped``. The
++table can grow without a migration, because ingest re-derives every record.
++
++An entry exists only for a string with four or more findings in the corpus counted on
++20261023. ``style`` and ``code-quality`` are deliberately absent (they go to ``other``).
++"""
++
++from __future__ import annotations
++
++from squadron.core.finding_categories import ReviewCategory
++from squadron.review.categories import NormalizedCategory, lenient_category_key
++
++#: The sentinel the review frontmatter writes for a finding with no category.
++UNCATEGORIZED = "uncategorized"
++
++_ROWS: dict[ReviewCategory, tuple[str, ...]] = {
++    ReviewCategory.ERROR_HANDLING_OBSERVABILITY: ("error-handling", "observability"),
++    ReviewCategory.TEST_DEBT: ("testing", "test-coverage"),
++    ReviewCategory.ARCHITECTURAL_DECAY: ("design", "design-principles", "structure"),
++    ReviewCategory.CONSISTENCY_ROT: ("dry", "project-conventions", "consistency"),
++    ReviewCategory.TYPE_CONTRACT_DEBT: ("typing",),
++    ReviewCategory.PERFORMANCE_RESOURCE: ("performance",),
++    ReviewCategory.SECURITY_HYGIENE: ("security",),
++    ReviewCategory.DOCUMENTATION_DRIFT: ("documentation",),
++    ReviewCategory.CORRECTNESS: ("correctness",),
++}
++
++#: Historical string (already in lenient form) to category.
++HISTORICAL_CATEGORIES: dict[str, ReviewCategory] = {
++    historical: member for member, strings in _ROWS.items() for historical in strings
++}
++
++
++def map_historical_category(raw: str | None) -> NormalizedCategory:
++    """Map one historical category string; a missing or ``uncategorized`` one stays missing."""
++    if raw is None or not raw.strip():
++        return NormalizedCategory(None, None)
++    key = lenient_category_key(raw)
++    if key == UNCATEGORIZED:
++        return NormalizedCategory(None, None)
++    member = HISTORICAL_CATEGORIES.get(key)
++    if member is None:
++        return NormalizedCategory(None, raw)
++    return NormalizedCategory(member, None if raw == member.value else raw)

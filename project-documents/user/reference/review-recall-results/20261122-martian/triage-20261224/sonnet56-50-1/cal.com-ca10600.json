@@ -1,0 +1,35 @@
+{
+ "case": "cal.com-ca10600",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: posting `email`, a valid `backupCode` and any non-empty `totpCode` to the credentials login skips the password check (line 121) and TOTP validation (line 131 wins), so one leaked backup code gives full account access with no flag or gate. The no-2FA `totpCode` bypass predates this change, but the fix to the password gate should close it too, without breaking the external identity-provider TOTP flow."
+  ],
+  "1": [
+   "FIX",
+   "The read, check and unconditional write at `next-auth-options.ts:139-156` let concurrent logins reuse one code, or restore a used code by overwriting each other. This breaks the single-use guarantee, though it takes deliberately concurrent requests from someone already holding valid codes."
+  ],
+  "2": [
+   "FIX",
+   "Pressing Escape or clicking outside on the backup-codes step, in settings for any user enabling 2FA, skips `onEnable`/`resetState`. 2FA is on but the page still shows it disabled, the mounted modal reopens on the old step, and a reload loses the unsaved codes."
+  ],
+  "3": [
+   "SKIP",
+   "The missing tests are real but have no behavior effect by themselves; the defects they might have caught are covered by F1 and F2."
+  ],
+  "4": [
+   "SKIP",
+   "Only a hand-crafted non-string `backupCode` from an already authenticated user (with password, for CAL accounts) reaches the `TypeError`, giving a 500 instead of a 400 with no state change. The untyped `JSON.parse` result has no runtime effect."
+  ]
+ },
+ "cost_usd": 0.1445608,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: posting `email`, a valid `backupCode` and any non-empty `totpCode` to the credentials login skips the password check (line 121) and TOTP validation (line 131 wins), so one leaked backup code gives full account access with no flag or gate. The no-2FA `totpCode` bypass predates this change, but the fix to the password gate should close it too, without breaking the external identity-provider TOTP flow.\nF2: FIX \u2014 The read, check and unconditional write at `next-auth-options.ts:139-156` let concurrent logins reuse one code, or restore a used code by overwriting each other. This breaks the single-use guarantee, though it takes deliberately concurrent requests from someone already holding valid codes.\nF3: FIX \u2014 Pressing Escape or clicking outside on the backup-codes step, in settings for any user enabling 2FA, skips `onEnable`/`resetState`. 2FA is on but the page still shows it disabled, the mounted modal reopens on the old step, and a reload loses the unsaved codes.\nF4: SKIP \u2014 The missing tests are real but have no behavior effect by themselves; the defects they might have caught are covered by F1 and F2.\nF5: SKIP \u2014 Only a hand-crafted non-string `backupCode` from an already authenticated user (with password, for CAL accounts) reaches the `TypeError`, giving a 500 instead of a 400 with no state change. The untyped `JSON.parse` result has no runtime effect."
+}

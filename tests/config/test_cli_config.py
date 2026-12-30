@@ -8,6 +8,12 @@ import pytest
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
+from squadron.config.keys import (
+    CONTEXT_CEILING_TOKENS_KEY,
+    CONTEXT_ROTATE_TOKENS_KEY,
+    CONTEXT_WARN_SHARE_KEY,
+    ON_PAUSE_KINDS_KEY,
+)
 
 
 @pytest.fixture
@@ -27,6 +33,20 @@ class TestConfigSet:
         assert result.exit_code == 0
         assert "Set cwd = /my/path" in result.output
         assert "(user config)" in result.output
+
+    def test_set_refuses_an_unknown_pause_kind(
+        self,
+        cli_runner: CliRunner,
+        patch_config_paths: dict[str, Path],
+    ) -> None:
+        kinds = "agent_question,awaits_human"
+        assert cli_runner.invoke(app, ["config", "set", ON_PAUSE_KINDS_KEY, kinds]).exit_code == 0
+
+        result = cli_runner.invoke(app, ["config", "set", ON_PAUSE_KINDS_KEY, "awaits_humna"])
+
+        assert result.exit_code == 1
+        assert "unknown kind awaits_humna" in result.output
+        assert kinds in cli_runner.invoke(app, ["config", "get", ON_PAUSE_KINDS_KEY]).output
 
     def test_set_project_config(
         self,
@@ -58,6 +78,16 @@ class TestConfigGet:
         result = cli_runner.invoke(app, ["config", "get", "cwd"])
         assert result.exit_code == 0
         assert "cwd = ." in result.output
+        assert "(default)" in result.output
+
+    def test_get_recipe_stage_slow_default(
+        self,
+        cli_runner: CliRunner,
+        patch_config_paths: dict[str, Path],
+    ) -> None:
+        result = cli_runner.invoke(app, ["config", "get", "review.recipe_stage_slow_s"])
+        assert result.exit_code == 0
+        assert "review.recipe_stage_slow_s = 1800" in result.output
         assert "(default)" in result.output
 
     def test_get_after_set(
@@ -94,6 +124,20 @@ class TestConfigList:
         assert "cwd" in result.output
         assert "verbosity" in result.output
         assert "default_rules" in result.output
+
+    @pytest.mark.parametrize(
+        "key_name",
+        [CONTEXT_ROTATE_TOKENS_KEY, CONTEXT_CEILING_TOKENS_KEY, CONTEXT_WARN_SHARE_KEY],
+    )
+    def test_lists_context_line_keys(
+        self,
+        cli_runner: CliRunner,
+        patch_config_paths: dict[str, Path],
+        key_name: str,
+    ) -> None:
+        result = cli_runner.invoke(app, ["config", "list"])
+        assert result.exit_code == 0
+        assert key_name in result.output
 
     def test_shows_sources(
         self,
@@ -160,3 +204,21 @@ class TestBoolConfigCli:
         result = cli_runner.invoke(app, ["config", "set", "pipeline.auto_memory", "maybe"])
         assert result.exit_code == 1
         assert "must be a boolean" in result.output
+
+
+def test_a_removed_key_can_only_be_unset(
+    cli_runner: CliRunner, patch_config_paths: dict[str, Path]
+) -> None:
+    key = "review.pr_judge_model"  # removed by 390 D3
+    path = patch_config_paths["project"]
+    path.write_text(f'"{key}" = "sol-r"\n"review.max_file_size_bytes" = 5\n')
+
+    for arguments in (["set", key, "sol-r"], ["get", key]):
+        refused = cli_runner.invoke(app, ["config", *arguments])
+        assert refused.exit_code == 1
+        assert f"Unknown config key: {key}" in refused.output
+    removed = cli_runner.invoke(app, ["config", "unset", key, "--project"])
+
+    assert removed.exit_code == 0
+    assert f"Removed {key} from project config" in removed.output
+    assert path.read_text() == '"review.max_file_size_bytes" = 5\n'

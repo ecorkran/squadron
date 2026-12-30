@@ -1,0 +1,152 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Template variables and ad hoc filters are applied twice on the split path and three times on the shard path",
+      "description": "The new `.map(... applyTemplateVariables(query, request.scopedVars, request.filters))` runs on targets that are later executed through `DataSourceWithBackend.query`, which applies the same transform again. The chain:\n- `datasource.ts:339` calls `runSplitQuery(this, fixedRequest)` with raw targets.\n- `querySplitting.ts:299` interpolates and adds the ad hoc filters (pass 1).\n- `querySplitting.ts:180` calls `datasource.runQuery(subRequest)` with those already-interpolated targets.\n- `datasource.ts:352` calls `super.query`, and `DataSourceWithBackend.ts:149` defaults `datasource` to `this.getRef()`, so `DataSourceWithBackend.ts:185` calls `this.applyTemplateVariables(q, request.scopedVars, request.filters)` again (pass 2).\n\nThe shard path adds a third pass: `shardQuerySplitting.ts:52` interpolates, then `shardQuerySplitting.ts:163` calls `runSplitQuery`, which interpolates again before `runQuery` (passes 2 and 3 overall).\n\n`addAdHocFilters` is not idempotent for labels that are not indexed stream selectors. `addFilterToStreamSelector` dedupes with `labelExists` (`modifyQuery.ts:494`), so indexed labels are safe. `addFilterAsLabelFilter` (`modifyQuery.ts:511-541`) has no duplicate check. When the query has a parser stage and the key is not a stream label (for example `{app=\"x\"} | logfmt` with ad hoc `level = error`), each pass appends another copy of the same `| level=` stage. The split path sends two copies and the shard path sends three. Results should not change, since the repeated filter is the same predicate ANDed with itself, but the query text sent to Loki changes on every split request with such filters, and the interpolation is no longer applied once.\n\nThe docstring at `datasource.ts:1106-1108` (\"It is called from DatasourceWithBackend\") is now stale because `querySplitting.ts:299` and `shardQuerySplitting.ts:52` also call it.\n\nThe tests do not catch this. `querySplitting.test.ts:83` and `shardQuerySplitting.test.ts:62` mock `runQuery`, which is where the second pass happens, and neither split test file uses `filters`.\n\nRecommendation: interpolate once. One option is to drop `filters` from the `subRequest` in `runSplitGroupedQueries`, since the filters are already baked into the expressions and `addAdHocFilters` returns early without them. Confirm nothing downstream needs `filters` first. A cleaner option is to keep the raw targets in executed requests and use interpolated copies only for partitioning and shard selection. Either way, add a test that goes through the real `super.query` with a parser query plus a parsed-label ad hoc filter and asserts one filter stage.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/plugins/datasource/loki/querySplitting.ts:299",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Filtering on `expr` now runs before variable interpolation, so variable-only queries can reach execution with an empty expression",
+      "description": "The old code interpolated first (`interpolateVariablesInQueries(...)`) and then applied `.filter((query) => query.expr)`. The new chain filters on the raw `query.expr` first and interpolates last. A target whose expr is a template variable that resolves to an empty string used to be dropped after interpolation. It now passes the filter, gets interpolated to an empty expr, and goes on to split and execute. The same ordering change applies to `hide` handling in that chain. I did not open the file, so I can't confirm whether `applyTemplateVariables` can return an empty expr in practice. The review is limited to the diff text, so this is a reading of the changed lines, not a verified defect.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "shardQuerySplitting.ts:48-51",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Shard path changes which variables are interpolated on the frontend and adds ad hoc filters to the shard-values lookup; neither change is covered by a test",
+      "description": "The old code called `interpolateVariablesInQueries(request.targets, request.scopedVars)` with no ad hoc filters. The new `applyTemplateVariables` strips `__auto` and the `__range*` variables from `scopedVars` and passes `__interval*` through as `$__interval` (`datasource.ts:1113-1125`). So in the shard path, `$__range`, `$__auto`, and `$__interval` are now left for the backend. As a result, `$__range` queries are no longer time-split there (`querySplitting.ts:287`), which matches the intent described in the comment at `querySplitting.ts:285-286`. Ad hoc filters are now also included in the `__stream_shard__` values lookup. These look intentional and reasonable, but no test covers either behavior.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "public/app/plugins/datasource/loki/shardQuerySplitting.ts:49-53",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Call-count assertion in the shard test depends on code outside the diff",
+      "description": "The \"Interpolates queries before running\" test now expects `datasource.applyTemplateVariables` to be called 5 times, where it used to expect 1 call to `interpolateVariablesInQueries`. The request is built with one target, so the count of 5 presumably comes from per-shard calls inside `splitQueriesByStreamShard`. That code is not in the diff, so I could not verify the number. It should be confirmed against the splitting logic.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "shardQuerySplitting.test.ts:109-112",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Template variables and ad hoc filters are applied twice on the split path and three times on the shard path",
+      "location": "public/app/plugins/datasource/loki/querySplitting.ts:299",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Filtering on `expr` now runs before variable interpolation, so variable-only queries can reach execution with an empty expression",
+      "location": "shardQuerySplitting.ts:48-51",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Shard path changes which variables are interpolated on the frontend and adds ad hoc filters to the shard-values lookup; neither change is covered by a test",
+      "location": "public/app/plugins/datasource/loki/shardQuerySplitting.ts:49-53",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Call-count assertion in the shard test depends on code outside the diff",
+      "location": "shardQuerySplitting.test.ts:109-112",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "73393963d5aa54c83f0935cfd4408cab16d12e8f...HEAD"
+  },
+  "timestamp": "2026-12-15T09:24:07.221544",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 23,
+  "injected": [],
+  "files_read": [
+    "public/app/plugins/datasource/loki/querySplitting.ts",
+    "public/app/plugins/datasource/loki/shardQuerySplitting.ts",
+    "public/app/plugins/datasource/loki/datasource.ts",
+    "packages/grafana-runtime/src/utils/DataSourceWithBackend.ts",
+    "public/app/plugins/datasource/loki/querySplitting.test.ts",
+    "public/app/plugins/datasource/loki/mocks/datasource.ts",
+    "public/app/plugins/datasource/loki/datasource.test.ts",
+    "public/app/plugins/datasource/loki/modifyQuery.ts",
+    "public/app/plugins/datasource/loki/shardQuerySplitting.test.ts"
+  ],
+  "searches": [
+    "grep applyTemplateVariables|interpolateVariablesInQueries in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki",
+    "grep addAdHocFilters\\(|private addAdHocFilters|addAdHocFilters\\s*\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/datasource.ts",
+    "grep applyTemplateVariables in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/packages/grafana-runtime/src",
+    "grep export function (addLabelToQuery|replaceVariables|returnVariables)|export const (addLabelToQuery|replaceVariables|returnVariables) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki",
+    "grep function addFilterToStreamSelector|function toLabelFilter in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/modifyQuery.ts",
+    "grep runSplitQuery\\(|export class LokiDatasource|export function isQueryWithRangeVariable|export function requestSupportsSharding|export function requestSupportsSplitting in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 26,
+  "prompt_tokens": 647823,
+  "cached_tokens": 549298,
+  "cache_write_tokens": 98497,
+  "completion_tokens": 45735,
+  "reasoning_tokens": null,
+  "duration_seconds": 197.32462816592306,
+  "cost_usd": 0.04900408,
+  "cost_basis": null
+}

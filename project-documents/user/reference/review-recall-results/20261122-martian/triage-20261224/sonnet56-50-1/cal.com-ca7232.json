@@ -1,0 +1,35 @@
+{
+ "case": "cal.com-ca7232",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True at all the cited call sites. After a booking cancel, reschedule or workflow edit, the only record of the cancellation (the `cancelled` update or row delete) can be frozen or lost if a serverless runtime stops once the response is sent, so the reminder still goes out; later awaits in most handlers make this uncommon."
+  ],
+  "1": [
+   "BLOCK",
+   "One failed `client.request` (`scheduleEmailReminders.ts:56-76`) skips every later cancel and all the lazy row deletes, and the failing row is retried each run until it is past due, so cancelled bookings' emails can still be sent. When fixing, also check the cron's SendGrid key: it calls only `sgMail.setApiKey`, never `client.setApiKey`, so these cancel requests may be unauthenticated."
+  ],
+  "2": [
+   "FIX",
+   "A reschedule (`handleNewBooking.ts:968`) leaves the old rows looking live, so a later step edit can flag them and make the cron cancel the same batch again, feeding the F2 stall. A failed immediate cancel is only logged and never retried."
+  ],
+  "3": [
+   "FIX",
+   "Deferring to the cron appears intended, but an email still goes out if a booking is cancelled too close to its send time for the next 15-minute run, or if the cron isn't running. This affects cancellations, reschedule requests, disabled event types and step edits."
+  ],
+  "4": [
+   "SKIP",
+   "Missing tests only, with no behavior effect of its own."
+  ]
+ },
+ "cost_usd": 0.2013794,
+ "raw_output": "F1: FIX \u2014 True at all the cited call sites. After a booking cancel, reschedule or workflow edit, the only record of the cancellation (the `cancelled` update or row delete) can be frozen or lost if a serverless runtime stops once the response is sent, so the reminder still goes out; later awaits in most handlers make this uncommon.\n\nF2: BLOCK \u2014 One failed `client.request` (`scheduleEmailReminders.ts:56-76`) skips every later cancel and all the lazy row deletes, and the failing row is retried each run until it is past due, so cancelled bookings' emails can still be sent. When fixing, also check the cron's SendGrid key: it calls only `sgMail.setApiKey`, never `client.setApiKey`, so these cancel requests may be unauthenticated.\n\nF3: FIX \u2014 A reschedule (`handleNewBooking.ts:968`) leaves the old rows looking live, so a later step edit can flag them and make the cron cancel the same batch again, feeding the F2 stall. A failed immediate cancel is only logged and never retried.\n\nF4: FIX \u2014 Deferring to the cron appears intended, but an email still goes out if a booking is cancelled too close to its send time for the next 15-minute run, or if the cron isn't running. This affects cancellations, reschedule requests, disabled event types and step edits.\n\nF5: SKIP \u2014 Missing tests only, with no behavior effect of its own."
+}

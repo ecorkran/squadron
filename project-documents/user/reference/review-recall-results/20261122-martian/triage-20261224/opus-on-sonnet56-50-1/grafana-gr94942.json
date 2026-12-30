@@ -1,0 +1,30 @@
+{
+ "case": "grafana-gr94942",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Both branches of `enableSqlExpressions` return false, so an admin who turns on the experimental `sqlExpressions` toggle still gets \"sqlExpressions is not implemented\" from the reader (used by the query API and, with `expressionParser` on, by `buildCMDNode`). Harm is modest because the stub engine would fail the query anyway, but the gate ignores its flag and would keep blocking SQL once an engine is restored."
+  ],
+  "1": [
+   "FIX",
+   "With `expressionParser` off (the default), a SQL expression goes through `UnmarshalSQLCommand` to the always-failing stub, and `NewSQLCommand` reports it as `sql-invalid-sql` / \"error reading SQL command\", blaming the user's query and logging misleading Error and Warn lines. The UI only offers SQL when the experimental `sqlExpressions` toggle is on, though direct API requests reach this path without it."
+  ],
+  "2": [
+   "SKIP",
+   "True that the disabled behavior has no test and the existing SQL tests are skipped, but this is missing coverage only, with no runtime effect."
+  ],
+  "3": [
+   "SKIP",
+   "The DuckDB wording in descriptions, comments and variable names is stale but has no behavior effect. The UI option is shown only when the experimental, off-by-default `sqlExpressions` toggle is on, and the query then fails with an error rather than a wrong result."
+  ]
+ },
+ "cost_usd": 0.2562464,
+ "raw_output": "F1: FIX \u2014 Both branches of `enableSqlExpressions` return false, so an admin who turns on the experimental `sqlExpressions` toggle still gets \"sqlExpressions is not implemented\" from the reader (used by the query API and, with `expressionParser` on, by `buildCMDNode`). Harm is modest because the stub engine would fail the query anyway, but the gate ignores its flag and would keep blocking SQL once an engine is restored.\nF2: FIX \u2014 With `expressionParser` off (the default), a SQL expression goes through `UnmarshalSQLCommand` to the always-failing stub, and `NewSQLCommand` reports it as `sql-invalid-sql` / \"error reading SQL command\", blaming the user's query and logging misleading Error and Warn lines. The UI only offers SQL when the experimental `sqlExpressions` toggle is on, though direct API requests reach this path without it.\nF3: SKIP \u2014 True that the disabled behavior has no test and the existing SQL tests are skipped, but this is missing coverage only, with no runtime effect.\nF4: SKIP \u2014 The DuckDB wording in descriptions, comments and variable names is stale but has no behavior effect. The UI option is shown only when the experimental, off-by-default `sqlExpressions` toggle is on, and the query then fails with an error rather than a wrong result."
+}

@@ -15,13 +15,18 @@ from squadron.review.addressed.models import (
     FindingStatus,
 )
 from squadron.review.addressed.screens import RoundDiff
+from squadron.review.cited_paths import UNVERIFIED_LOCATION, location_path
 from squadron.review.models import Verdict
-from squadron.review.parsers import UNVERIFIED_LOCATION, location_path
 
 _logger = logging.getLogger(__name__)
 
 
-def _diff_touches(location: str, changed_paths: frozenset[str]) -> bool:
+def paths_match(first: str, second: str) -> bool:
+    """Whether two repo paths name the same file, compared leniently by suffix."""
+    return first == second or first.endswith(f"/{second}") or second.endswith(f"/{first}")
+
+
+def diff_touches(location: str, changed_paths: frozenset[str]) -> bool:
     """Whether the round's diff touched the file a finding cites.
 
     Compared leniently by suffix: git reports repo-relative paths while a
@@ -35,10 +40,7 @@ def _diff_touches(location: str, changed_paths: frozenset[str]) -> bool:
     path = location_path(location)
     if not path:
         return False
-    return any(
-        changed == path or changed.endswith(f"/{path}") or path.endswith(f"/{changed}")
-        for changed in changed_paths
-    )
+    return any(paths_match(changed, path) for changed in changed_paths)
 
 
 def verify_outcomes(
@@ -88,7 +90,7 @@ def verify_outcomes(
             outcome.status == FindingStatus.ADDRESSED
             and location
             and location != UNVERIFIED_LOCATION
-            and not _diff_touches(location, diff.changed_paths)
+            and not diff_touches(location, diff.changed_paths)
         ):
             _logger.warning(
                 "findings-addressed: %r claimed addressed but the round did not touch %r; "

@@ -1,0 +1,10 @@
+# Claude Code's own /code-review command, on the model and effort of sonnet-high (slice 957).
+# It needs a Claude login; without one the review fails and never passes. The command reads the
+# project's CLAUDE.md files by itself and gets no other project rules. Another SDK alias with
+# an effort, such as opus-high, can take sonnet-high's place in a copy of this recipe.
+# No pipeline uses this recipe by default.
+name: claude-code-review
+reviewers: [sonnet-high]
+reviewer_options:
+  sonnet-high:
+    command: code-review

@@ -1,0 +1,5 @@
+name: haiku-xhigh-x2
+reviewers: [haiku-xhigh]
+reviewer_options:
+  haiku-xhigh: { repeat: 2 }
+dedupe: haiku

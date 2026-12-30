@@ -121,3 +121,18 @@ def test_codehost_may_import_core() -> None:
         "github_cli.py should import squadron.core — if this fails the walker "
         "is not seeing imports and the prohibitions above prove nothing"
     )
+
+
+@pytest.mark.parametrize("name", ["pr_judge.py", "sort_call.py"])
+def test_the_pr_judge_imports_neither_the_host_nor_the_cli(name: str) -> None:
+    """389, 390: the judge is called by the CLI, which makes its worktree and review call."""
+    for imported in _imported_modules(_SRC / "recipes" / name):
+        for forbidden in ("squadron.codehost", "squadron.cli", "typer"):
+            assert not _is_or_is_under(imported, forbidden), imported
+
+
+def test_finding_sort_is_a_leaf() -> None:
+    """390: ``postable_review`` holds a sort, and ``recipes`` sits above ``review``."""
+    for imported in _imported_modules(_SRC / "review" / "finding_sort.py"):
+        for forbidden in ("squadron.review.postable_review", "squadron.recipes"):
+            assert not _is_or_is_under(imported, forbidden), imported

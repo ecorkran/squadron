@@ -1,0 +1,25 @@
+{
+ "case": "discourse-graphite-ai9",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "On a multisite install with differing default locales, or after an admin changes `default_locale`, a key missing in the user's locale can be served from the wrong fallback language. The LRU key (`translate_accelerator.rb:72`) omits the default locale and nothing calls `I18n.reload!`; it only affects missing keys and lasts until eviction or restart."
+  ],
+  "1": [
+   "FIX",
+   "In a fresh Sidekiq worker or other non-web path, a key missing in the current locale can miss an unloaded site or `en` fallback, and the \"translation missing\" string is then cached for later web requests too. The `en`-only form of this gap predates the change in production, so it is an incomplete fix rather than a merge blocker; loading the chain inside `translate` covers every caller."
+  ],
+  "2": [
+   "SKIP",
+   "This only asks for missing tests and has no behaviour effect of its own; the real defects it touches are covered by F1 and F2."
+  ]
+ },
+ "cost_usd": 0.0579682,
+ "raw_output": "F1: FIX \u2014 On a multisite install with differing default locales, or after an admin changes `default_locale`, a key missing in the user's locale can be served from the wrong fallback language. The LRU key (`translate_accelerator.rb:72`) omits the default locale and nothing calls `I18n.reload!`; it only affects missing keys and lasts until eviction or restart.\n\nF2: FIX \u2014 In a fresh Sidekiq worker or other non-web path, a key missing in the current locale can miss an unloaded site or `en` fallback, and the \"translation missing\" string is then cached for later web requests too. The `en`-only form of this gap predates the change in production, so it is an incomplete fix rather than a merge blocker; loading the chain inside `translate` covers every caller.\n\nF3: SKIP \u2014 This only asks for missing tests and has no behaviour effect of its own; the real defects it touches are covered by F1 and F2."
+}

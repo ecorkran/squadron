@@ -10,18 +10,34 @@ import logging
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Protocol, TypedDict, cast, runtime_checkable
+from typing import Any, NotRequired, Protocol, TypedDict, cast, runtime_checkable
 
 from squadron import __version__
 from squadron.core.models import Effort, SystemPromptMode
 from squadron.documents.schema import DocType, DocumentStatus
-from squadron.integrations.context_forge import ARCHITECTURE_DIR
+from squadron.integrations.context_forge import ARCHITECTURE_DIR, architecture_doc_path
 from squadron.project_rules.conventions import ConventionsSource
 from squadron.providers.errors import ProviderError
+from squadron.review.document_stamp import (
+    DocumentBlobs,
+    document_blob_lines,
+    local_path,
+    resolve_document_blobs,
+)
 from squadron.review.git_utils import run_git
 from squadron.review.models import ReviewResult, Verdict, VerdictSource
+from squadron.review.parsers import CARRIED_FROM_TAG
 from squadron.review.parts import part_stem
+from squadron.review.read_record import read_record_lines
+from squadron.review.rounds.sections import (
+    EARLIER_FINDINGS_SUMMARY,
+    NO_REVIEWER_CALLED_LINE,
+    earlier_findings_section,
+    outside_change_section,
+)
+from squadron.review.rules import RULES_SOURCE_FIELD, RulesSource
 from squadron.review.run_cost import NOT_COMPUTED, RunCost
+from squadron.review.section_coverage import section_coverage_lines
 from squadron.review.turn_capture import describe_budget, describe_effort, ended_mid_task
 
 _logger = logging.getLogger(__name__)
@@ -44,6 +60,13 @@ TASKS_DIR = Path("project-documents/user/tasks")
 #: ``integrations.context_forge.ARCHITECTURE_DIR``.
 SLICES_DIR = Path("project-documents/user/slices")
 
+# Slice 434 D7: frontmatter keys of a recipe review; any reader of aiModel checks aiRecipe.
+AI_RECIPE_KEY = "aiRecipe"
+RECIPE_COMPLETE_KEY = "recipeComplete"
+
+#: Slice 204 D1: the git tree that a review of a whole slice was sent.
+REVIEWED_TREE_FIELD = "reviewedTree"
+
 
 class SliceInfo(TypedDict):
     """Resolved slice metadata from Context-Forge."""
@@ -55,6 +78,8 @@ class SliceInfo(TypedDict):
     task_files: list[str]
     arch_file: str
     project: str
+    #: Absent when cf reports no slice plan, or when built by hand without one.
+    slice_plan_file: NotRequired[str]
 
 
 class CfClientProtocol(Protocol):
@@ -90,6 +115,7 @@ class SaveTargetProtocol(Protocol):
     def frontmatter_fields(self) -> dict[str, object]: ...
     def source_document(self) -> str | None: ...
     def reviewed_sha(self) -> str | None: ...
+    def local_document(self, source_document: str | None) -> Path | None: ...
     def heading_label(self) -> str | None: ...
 
 
@@ -117,13 +143,27 @@ def resolve_arch_file(index: int, cwd: str | Path = ".") -> str:
     Raises:
         FileNotFoundError: when no architecture document matches.
     """
+    return _resolve_initiative_file(index, "arch", "architecture", cwd)
+
+
+def resolve_slice_plan_file(index: int, cwd: str | Path = ".") -> str:
+    """Resolve an initiative index to its slice plan path (``{index}-slices.*.md``).
+
+    Raises:
+        FileNotFoundError: when no slice plan matches.
+    """
+    return _resolve_initiative_file(index, "slices", "slice plan", cwd)
+
+
+def _resolve_initiative_file(index: int, doc_type: str, label: str, cwd: str | Path) -> str:
+    """The ``{index}-{doc_type}.*.md`` document under the architecture directory."""
     arch_dir = Path(ARCHITECTURE_DIR)
-    pattern = f"{index}-arch.*.md"
+    pattern = f"{index}-{doc_type}.*.md"
     matches = sorted((Path(cwd) / arch_dir).glob(pattern))
     if not matches:
-        raise FileNotFoundError(f"No architecture document matching '{pattern}' in {arch_dir}/")
+        raise FileNotFoundError(f"No {label} document matching '{pattern}' in {arch_dir}/")
     if len(matches) > 1:
-        _logger.warning("Multiple arch docs for index %d, using %s", index, matches[0].name)
+        _logger.warning("Multiple %s docs for index %d, using %s", label, index, matches[0].name)
     return str(arch_dir / matches[0].name)
 
 
@@ -151,17 +191,18 @@ def resolve_slice_info(cf_client: CfClientProtocol, index: int) -> SliceInfo:
     task_files: list[str] = list(task_match.files) if task_match else []
 
     project = cf_client.get_project()  # type: ignore[union-attr]
-    arch_file = project.arch_file
-
-    return SliceInfo(
+    info = SliceInfo(
         index=index,
         name=match.name,
         slice_name=slice_name,
         design_file=design_file,
         task_files=task_files,
-        arch_file=arch_file,
+        arch_file=project.arch_file,
         project=project.name,
     )
+    if slice_plan_file := architecture_doc_path(str(project.slice_plan)):
+        info["slice_plan_file"] = slice_plan_file
+    return info
 
 
 def yaml_escape(text: str) -> str:
@@ -172,10 +213,9 @@ def yaml_escape(text: str) -> str:
 def resolve_reviewed_sha(cwd: str) -> str | None:
     """HEAD at review-authoring time, or ``None`` when git cannot answer.
 
-    The stamp anchors ``sq review resolve``'s "what changed since the review"
-    diff (slice 306 Part A). Both persistence paths — CLI and pipeline action —
-    resolve it the same way, so a review carries the same anchor regardless of
-    which one authored it.
+    The stamp records which commit a review assessed (slice 306 Part A). Both
+    persistence paths — CLI and pipeline action — resolve it the same way, so a
+    review carries the same stamp regardless of which one authored it.
 
     ``None`` is returned, and a WARNING logged, when git is absent, the
     directory is not a repository, or HEAD does not resolve (an empty repo with
@@ -203,6 +243,51 @@ def resolve_reviewed_sha(cwd: str) -> str | None:
         )
         return None
     return sha
+
+
+#: The Findings line of a review with no gating finding; ``{count}`` is how many findings
+#: are not gating: filtered by category (437 D6), disputed (953 D7) or outside the change
+#: (954 D2). Each is listed above the Findings section.
+NO_GATING_FINDINGS_LINE = "No gating findings; {count} not gating (listed above)."
+
+
+def not_gating_count(result: ReviewResult) -> int:
+    """How many findings are listed but do not gate, when no finding gates; else 0.
+
+    The one predicate for the "No gating findings" line, so the saved file and the
+    terminal print it in the same case (954 D2).
+    """
+    if result.findings:
+        return 0
+    recipe_count = result.recipe.not_gating if result.recipe is not None else 0
+    outside_count = len(result.outside_change.findings) if result.outside_change else 0
+    return recipe_count + outside_count
+
+
+def _later_round_summary_lines(result: ReviewResult) -> list[str]:
+    """A later round's counts under the verdict, and the no-reviewer line when it applies (D7)."""
+    if result.earlier_findings is None:
+        return []
+    carried = sum(1 for finding in result.findings if finding.carried_from is not None)
+    lines = [
+        EARLIER_FINDINGS_SUMMARY.format(
+            carried=carried,
+            new=len(result.findings) - carried,
+            closed=sum(1 for entry in result.earlier_findings if not entry.open),
+        )
+    ]
+    if result.raw_output == NO_REVIEWER_CALLED_LINE:
+        lines.extend(["", NO_REVIEWER_CALLED_LINE])
+    return lines
+
+
+def _not_gating_findings_section(count: int) -> list[str]:
+    """The Findings heading for a recipe review whose findings are all not gating.
+
+    Without the heading the review parser scans the whole file, where a "Not gating"
+    table row could read as a finding; with it, the section holds one plain line.
+    """
+    return ["## Findings", "", NO_GATING_FINDINGS_LINE.format(count=count), ""]
 
 
 def _findings_not_parsed_section(reason: str) -> list[str]:
@@ -390,6 +475,7 @@ def _review_frontmatter_lines(
     tool_calls_made: int | None,
     tools_suppressed_reason: str | None,
     diff_truncated: bool | None = None,
+    diff_cut_files: list[str] | None = None,
     conventions_source: ConventionsSource | None = None,
     project_rules: list[str] | None = None,
     requested_model: str | None = None,
@@ -400,6 +486,11 @@ def _review_frontmatter_lines(
     run_cost: RunCost | None = None,
     effort: Effort | None = None,
     profile: str | None = None,
+    recipe_complete: bool | None = None,
+    document_blobs: DocumentBlobs | None = None,
+    read_record: list[str] | None = None,
+    stated_verdict: Verdict | None = None,
+    reviewed_tree: str | None = None,
 ) -> list[str]:
     """The frontmatter block every review artifact opens with.
 
@@ -445,6 +536,9 @@ def _review_frontmatter_lines(
         lines.append("providerFailure: true")
     if verdict_source is not None:
         lines.append(f"verdictSource: {verdict_source.value}")
+    # #408: the reviewer's own verdict, present only when a worse finding overrode it.
+    if stated_verdict is not None:
+        lines.append(f"statedVerdict: {stated_verdict.value}")
     # Slice 924 D1: the verdict came only after squadron asked a second time. Gate-facing
     # evidence, beside the provenance it qualifies; absent on every other artifact.
     if recovery_turn:
@@ -460,6 +554,10 @@ def _review_frontmatter_lines(
     # for" with no need to reimplement the D9 equivalence rule.
     if requested_model is not None:
         lines.append(f"requestedModel: {requested_model}")
+    # Slice 434 D7: aiModel above is a recipe name, not a model. Absent on every other review.
+    if recipe_complete is not None:
+        lines.append(f"{AI_RECIPE_KEY}: true")
+        lines.append(f"{RECIPE_COMPLETE_KEY}: {'true' if recipe_complete else 'false'}")
     # Slice 940 D6 (#193): the provider profile the review ran through, absent when
     # unknown. Never a placeholder: a gate must be able to trust a present value.
     if profile is not None:
@@ -473,6 +571,12 @@ def _review_frontmatter_lines(
     )
     if reviewed_sha is not None:
         lines.append(f"reviewedSha: {reviewed_sha}")
+    # Slice 204 D1: the code tree a review of a whole slice was sent.
+    if reviewed_tree is not None:
+        lines.append(f"{REVIEWED_TREE_FIELD}: {reviewed_tree}")
+    # #374: the blob of the reviewed document and its parent, beside the commit stamp.
+    if document_blobs is not None:
+        lines.extend(document_blob_lines(document_blobs))
     if revision_number is not None:
         lines.append(f"revision_number: {revision_number}")
     if tools_given is not None:
@@ -482,9 +586,16 @@ def _review_frontmatter_lines(
         lines.append(f"toolCallsMade: {0 if tool_calls_made is None else tool_calls_made}")
     if tools_suppressed_reason is not None:
         lines.append(f"toolsSuppressedReason: {tools_suppressed_reason}")
+    # #382: what was put in the prompt and what the model opened, or that it is unreported.
+    if read_record:
+        lines.extend(read_record)
     # Slice 927 D2: present exactly when the review had a diff input, true or false.
     if diff_truncated is not None:
         lines.append(f"diffTruncated: {'true' if diff_truncated else 'false'}")
+    # #278: the paths behind a true diffTruncated, only when there are any.
+    if diff_cut_files:
+        lines.append("diffCutFiles:")
+        lines.extend(f'  - "{yaml_escape(path)}"' for path in diff_cut_files)
     # Slice 931 D10: the effort actually sent, and what the run cost, each only when known.
     if effort is not None:
         lines.append(f"effort: {effort.value}")
@@ -513,6 +624,7 @@ def format_review_markdown(
     project_name: str | None = None,
     heading_label: str | None = None,
     squadron_version: str = __version__,
+    reviewed_tree: str | None = None,
 ) -> str:
     """Format a ReviewResult as markdown with YAML frontmatter.
 
@@ -552,13 +664,16 @@ def format_review_markdown(
             Part B). Emitted only when supplied — a review authored outside
             a loop, or via the CLI, carries no such key.
         reviewed_sha: HEAD at the moment the review was authored (slice 306
-            Part A) — the anchor ``sq review resolve`` diffs against to ask
-            what changed since. Emitted only when supplied: a review authored
-            where git was unavailable carries no key rather than a fabricated
-            placeholder, and the resolve path falls back to file history.
+            Part A). Emitted only when supplied: a review authored where git
+            was unavailable carries no key rather than a fabricated
+            placeholder.
+        reviewed_tree: The git tree the reviewer was sent (slice 204 D1). Emitted only
+            when supplied, which a caller does only for a review of the whole slice.
     """
     today = result.timestamp.strftime("%Y%m%d")
-    resolved_model = model or result.model or "unknown"
+    recipe = result.recipe
+    # A recipe review has no single model: aiModel is the recipe name (slice 434 D7).
+    resolved_model = recipe.name if recipe is not None else model or result.model or "unknown"
     resolved_verdict = verdict_override or result.verdict.value
     # Keyed on the *resolved* verdict deliberately (design D3): a judge template's raw
     # parse is always UNKNOWN because its verdict is score-derived and arrives as an
@@ -572,12 +687,20 @@ def format_review_markdown(
     if source_document is None and slice_info is not None:
         source_document = slice_info.get("design_file") or ""
     source_doc = source_document or ""
+    # #374: stamp the file the sourceDocument key names, read from that same string.
+    document = (
+        target.local_document(source_doc or None)
+        if target is not None
+        else local_path(source_doc or None)
+    )
 
     # Slice-derived fields. A target supersedes them where one is supplied;
     # the fallbacks are what the step path (which passes neither) already writes.
     slice_name = slice_info["slice_name"] if slice_info else "unknown"
     resolved_project = project_name or (slice_info["project"] if slice_info else "unknown")
     target_fields = target.frontmatter_fields() if target is not None else {"slice": slice_name}
+    if recipe is not None and not recipe.sends_rules and RULES_SOURCE_FIELD in target_fields:
+        target_fields = {**target_fields, RULES_SOURCE_FIELD: RulesSource.NONE.value}
     # The target names itself. The `slice_info` fallback is the pipeline path
     # that passes no target. With neither, the heading carries no identifier:
     # the "slice 0" that stood here was written on every targeted save, because
@@ -597,24 +720,39 @@ def format_review_markdown(
         # honest answer: squadron's parser never determined provenance for it. Part 2 records
         # provenance for what the parser resolved, not for a caller's own override.
         verdict_source=result.verdict_source,
+        stated_verdict=result.stated_verdict,
         source_doc=source_doc,
         model=resolved_model,
         today=today,
         reviewed_sha=reviewed_sha,
+        reviewed_tree=reviewed_tree,
+        document_blobs=resolve_document_blobs(document),
         revision_number=revision_number,
         tools_given=result.tools_given,
         tool_calls_made=result.tool_calls_made,
         tools_suppressed_reason=result.tools_suppressed_reason,
+        read_record=[
+            *read_record_lines(
+                result.injected_files, result.tool_calls, result.input_files.get("cwd", ".")
+            ),
+            *section_coverage_lines(result.section_coverage),
+        ],
         diff_truncated=result.diff_injection.truncated if result.diff_injection else None,
+        diff_cut_files=(
+            [f.path for f in result.diff_injection.cut_files] if result.diff_injection else None
+        ),
         conventions_source=result.conventions_source,
         project_rules=result.project_rules,
-        requested_model=result.requested_model if result.model_substituted else None,
+        requested_model=(
+            result.requested_model if result.model_substituted and recipe is None else None
+        ),
         recovery_turn=result.recovery_turn_used,
         run_id=result.run_id,
         squadron_version=squadron_version,
         run_cost=result.run_cost,
         effort=result.effort,
-        profile=result.profile,
+        profile=result.profile if recipe is None else None,
+        recipe_complete=recipe.complete if recipe is not None else None,
     )
 
     if result.score is not None:
@@ -624,17 +762,27 @@ def format_review_markdown(
         for name, value in result.criteria.items():
             lines.append(f"  {name}: {value}")
 
+    if result.categories_normalized:
+        # Slice 402: marks the categories below as prompted and normalized, so ingest
+        # doesn't map them through the historical alias table. Only when set, so every
+        # other review's frontmatter is unchanged.
+        lines.append("categoriesNormalized: true")
+
     if result.findings:
         lines.append("findings:")
         for sf in result.structured_findings:
             lines.append(f"  - id: {sf.id}")
             lines.append(f"    severity: {sf.severity}")
             lines.append(f"    category: {sf.category}")
+            if sf.raw_category is not None:
+                lines.append(f'    rawCategory: "{yaml_escape(sf.raw_category)}"')
             lines.append(f'    summary: "{yaml_escape(sf.summary)}"')
+            # summary, location and conflictsWith carry model-authored free text
+            # in this hand-built block; all must be quoted.
             if sf.location:
-                # location and summary are the only fields in this hand-built
-                # block carrying model-authored free text; both must be quoted.
                 lines.append(f'    location: "{yaml_escape(sf.location)}"')
+            if sf.conflicts_with:
+                lines.append(f'    conflictsWith: "{yaml_escape(sf.conflicts_with)}"')
 
     lines.append("---")
     lines.append("")
@@ -654,25 +802,62 @@ def format_review_markdown(
             f"**Diff:** truncated: {result.diff_injection.injected_chars} of "
             f"{result.diff_injection.total_chars} characters reached the model"
         )
+        # #278: the per-file record, so the reader knows which files were not seen whole.
+        for cut_file in result.diff_injection.cut_files:
+            state = "omitted" if cut_file.omitted else "cut"
+            lines.append(
+                f"  - {cut_file.path}: {state} "
+                f"({cut_file.injected_chars} of {cut_file.total_chars} characters)"
+            )
+    if result.tools_given and result.diff_injection is not None:
+        # #311: what the verdict rests on, next to the verdict. Only for a tool-enabled
+        # review of a diff, so other artifacts are unchanged.
+        lines.append(
+            f"**Evidence:** {result.successful_tool_calls} successful tool call(s) of "
+            f"{result.tool_calls_made or 0} made; {result.diff_injection.injected_chars} of "
+            f"{result.diff_injection.total_chars} diff characters reached the model"
+        )
+    if result.tools_given and result.successful_tool_calls <= 0:
+        # #279. Only when tools were offered and nothing was read with them, so the
+        # verdict is visibly resting on the prompt alone; other artifacts are unchanged.
+        lines.append(
+            f"**Coverage:** no successful tool calls ({', '.join(result.tools_given)} "
+            f"offered); the verdict rests on the prompt text alone"
+        )
     if result.recovery_turn_used:
         # #92. Only when used, so every other artifact is byte-for-byte unchanged.
         lines.append(
             "**Recovery turn:** used — the first reply ended without a review, "
             "and this review came from one follow-up prompt"
         )
+    lines.extend(_later_round_summary_lines(result))
     lines.append("")
+
+    if recipe is not None:
+        lines.append(recipe.stage_section)
+        lines.append("")
+
+    if result.earlier_findings is not None:
+        lines.extend(earlier_findings_section(result.input_files.get("diff"), result.earlier_findings))
+
+    if result.outside_change is not None and result.outside_change.findings:
+        lines.extend(outside_change_section(result.outside_change))
 
     if result.findings:
         lines.append("## Findings")
         lines.append("")
         for finding in result.findings:
             lines.append(f"### [{finding.severity.value}] {finding.title}")
+            if finding.carried_from is not None:
+                lines.append(f"{CARRIED_FROM_TAG} {finding.carried_from}")
             if finding.description:
                 lines.append("")
                 lines.append(finding.description)
             if finding.file_ref:
                 lines.append(f"\n-> {finding.file_ref}")
             lines.append("")
+    elif (not_gating := not_gating_count(result)) > 0:
+        lines.extend(_not_gating_findings_section(not_gating))
     elif result.fallback_used:
         # A degraded parse must never render as a clean review. The findings exist in
         # the model's output; squadron could not parse them into the required
@@ -800,7 +985,7 @@ def archive_existing_review(path: Path) -> bool:
         )
         return False
 
-    _logger.warning("review: overwriting %s; prior content archived to %s", path, archived)
+    _logger.warning("review: prior content of %s archived to %s", path, archived)
     return True
 
 
@@ -860,6 +1045,8 @@ def save_review_result(
     target: SaveTargetProtocol | None = None,
     project_name: str | None = None,
     heading_label: str | None = None,
+    json_fields: Mapping[str, object] | None = None,
+    reviewed_tree: str | None = None,
 ) -> Path:
     """Save a ReviewResult to the reviews directory (CLI compatibility).
 
@@ -884,6 +1071,10 @@ def save_review_result(
     equivalent field. The CLI never passes this — only a loop-iteration
     review action does.
 
+    ``json_fields`` is merged into the JSON payload only; the markdown output ignores it.
+
+    ``reviewed_tree`` is forwarded to ``format_review_markdown`` for markdown output only.
+
     Raises:
         OSError: If a file already exists at the target path and its content
             could not be archived (see :func:`archive_existing_review`). The
@@ -891,7 +1082,8 @@ def save_review_result(
             overwrite is the failure this refuses to allow.
         ValueError: If neither ``target`` nor ``slice_info`` is supplied, so
             there is nothing to name the artifact under. Raising beats
-            inventing a filename the caller never chose.
+            inventing a filename the caller never chose. Also raised when a
+            ``json_fields`` key is one ``to_dict()`` already writes.
     """
     directory = reviews_dir or REVIEWS_DIR
     directory.mkdir(parents=True, exist_ok=True)
@@ -915,7 +1107,11 @@ def save_review_result(
 
     if as_json:
         path = directory / f"{base}.json"
-        content = json.dumps(result.to_dict(verdict_override=verdict_override), indent=2)
+        payload = result.to_dict(verdict_override=verdict_override)
+        collisions = sorted(set(json_fields or {}) & set(payload))
+        if collisions:
+            raise ValueError(f"json_fields would overwrite the review's own keys: {collisions}")
+        content = json.dumps({**payload, **(json_fields or {})}, indent=2)
     else:
         path = directory / f"{base}.md"
         # From the target where there is one. The fallback resolves HEAD from
@@ -932,6 +1128,7 @@ def save_review_result(
             verdict_override=verdict_override,
             revision_number=revision_number,
             reviewed_sha=stamped_sha,
+            reviewed_tree=reviewed_tree,
             target=target,
             project_name=project_name,
             heading_label=heading_label,
@@ -996,6 +1193,7 @@ def format_provider_failure_markdown(
         model=model or "unknown",
         today=today,
         reviewed_sha=reviewed_sha,
+        document_blobs=resolve_document_blobs(local_path(source_doc or None)),
         revision_number=None,
         tools_given=tools_given,
         tool_calls_made=exc.tool_calls_made,

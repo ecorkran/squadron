@@ -1,0 +1,125 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "NOTE",
+      "title": "Review was limited to the diff text",
+      "description": "No tools were available, so nothing outside the shown hunks was read. Whether `PG_PARENT_DIRS` in `provision_tick_cluster.sh` uses `DATA_ROOT` before it is defined, and whether `psql` in `cutover_227_host.py` prepends `sudo`, could not be checked.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Failure report for pg_settings names `env` instead of the library",
+      "description": "`run_lib` now takes a prefix first and runs `shift`, so `$1` is the first command word. For the pg-settings call (`run_lib \"$C\" env PGCLUSTER=\"$C\" \"$LIB_DIR/pg_settings.sh\" ...`), `$1` is `env`, not the library. The non-zero-exit report `report \"MISSING ${prefix:+$prefix }$(basename \"$1\") exited $rc\"` therefore reads `MISSING 17/main env exited N` and hides which library failed. The timeshift and restic calls pass the library as the first argument after the empty prefix, so they still report correctly. Only the per-cluster pg_settings path is affected.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "deploy/setup-backup.sh#run_lib",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tautological assertion never checks the user rule it implies",
+      "description": "The assertion `all(\"manta \" not in c.split(\"/\")[0] for c in commands.values())` splits each command on `/` and checks only the first segment. Every rendered command starts with `/home/manta/...`, so the first segment is empty and the check is always true. It asserts nothing about the cron user or the commands, and the test name does not say what it intends to check.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "test/unit/test_cutover_227.py#test_tick_commands_extracted_from_the_rendered_file",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Review was limited to the diff text",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Failure report for pg_settings names `env` instead of the library",
+      "location": "deploy/setup-backup.sh#run_lib",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Tautological assertion never checks the user rule it implies",
+      "location": "test/unit/test_cutover_227.py#test_tick_commands_extracted_from_the_rendered_file",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-data-227",
+    "diff": "11168d5b2ae7805e15a63888eb85ca26b1fdc811...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:52:55.968683",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 107741,
+  "diff_chars_injected": 107741,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 3,
+    "in_fences": 0,
+    "in_section": 3,
+    "surviving": 3
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 64642,
+  "cached_tokens": 9640,
+  "cache_write_tokens": 55000,
+  "completion_tokens": 25884,
+  "reasoning_tokens": null,
+  "duration_seconds": 104.57803258416243,
+  "cost_usd": 0.0296096,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

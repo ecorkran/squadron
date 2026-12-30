@@ -1,0 +1,62 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Usernames in expanded replies and reply history become pale grey on the default light theme. In `.embedded-posts .topic-meta-data h5 a` the light value changed from `$lightness: 30%` to `70%`, so the two percentages were swapped during the mechanical conversion.",
+   "description": "On the default light theme (primary #222, secondary #fff), a user expands replies under a post. The bold author name goes from about #646464 to about #bdbdbd on white, roughly 1.9:1 contrast, so it is hard to read. In dark schemes it gets secondary +30%, which is also dim.",
+   "category": null,
+   "location": "app/assets/stylesheets/desktop/topic-post.scss:291"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Notification count badges become hard to read on dark color schemes. `.badge-notification` keeps `color: $secondary` (dark text), but its background in dark themes changes from a light tint of `$primary` to `scale-color($secondary, $lightness: 30%)`, a dark grey.",
+   "description": "With a dark scheme such as primary #dddddd and secondary #222222, a plain `.badge-notification` used to be #222 text on about #f5f5f5. It is now #222 text on about #646464, roughly 2.7:1 at 11px, so the count is barely legible.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/components/badges.css.scss:239"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Disabled button labels nearly vanish on hover in dark color schemes. `.btn[disabled]:hover` now uses `scale-color($secondary, $lightness: 30%)` for the text, which almost matches the button background `dark-light-diff($primary, $secondary, 90%, -60%)`.",
+   "description": "With primary #dddddd and secondary #222222, the user hovers over a disabled `.btn`. The text is about #646464 on a background of about #585858, roughly 1.2:1, and the button also has 0.4 opacity. Before the change the hover text was about #f5f5f5 and readable.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/components/buttons.css.scss:60"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The flag dialog's character-count hint on mobile turns from a subtle light grey into dark, prominent text on the light theme. `.custom-message-length` changed its light value from `$lightness: 70%` to `30%`, while the same rule in `desktop/modal.scss:94` kept 70%/30%.",
+   "description": "On mobile with the default light theme, a user opens the flag modal and picks a custom-message option. The hint renders at about #646464 instead of about #bdbdbd, so it no longer matches desktop or its previous de-emphasized look.",
+   "category": null,
+   "location": "app/assets/stylesheets/mobile/modal.scss:102"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Topic map headings on mobile are washed out on the default light theme. `.topic-map h3` changed its light value from `$lightness: 20%` to `50%`, while the desktop rule (`desktop/topic-post.scss:321`) kept 20%/80%.",
+   "description": "On mobile with the default light theme, a user expands the topic map. The h3 headings render at about #909090 instead of about #4e4e4e and now have the same color as the h4 sub-labels, so the heading hierarchy is lost. Dark themes also get 50% instead of the 80% used on desktop.",
+   "category": null,
+   "location": "app/assets/stylesheets/mobile/topic-post.scss:182"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Group member names on user pages are lighter than before on the default light theme and no longer stand out from the title below them. `.group-member-info .name` changed its light value from `$lightness: 30%` to `50%`, and the same mistake is in `mobile/user.scss:497`.",
+   "description": "On the default light theme, a user views a group's member list. The name renders at about #909090 instead of about #646464, identical to `.title` at line 527, so contrast drops and the distinction between name and title is lost on both desktop and mobile.",
+   "category": null,
+   "location": "app/assets/stylesheets/desktop/user.scss:522"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Category badge counts on the categories page still ignore dark themes. `.topic-list.categories .category .badge-notification` was left as a plain `scale-color($primary, $lightness: 50%)`, although every sibling rule in this file was converted.",
+   "description": "With a dark scheme (primary #dddddd, secondary #222222), the badge text on the categories page renders at about #eeeeee, brighter than the body text, while the surrounding cells, headers and excerpts are now muted at about #909090.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/base/_topic-list.scss:115"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The mobile composer's upload-progress text is practically invisible on the light theme. `#file-uploading` uses `scale-color($secondary, $lightness: 50%)` with no light/dark choice, and this change converted the adjacent `#draft-status` rule but left this one.",
+   "description": "On mobile with the default light theme, a user uploads an image while composing. `$secondary` is #fff, so lightening it stays #fff, and the text shows as white on the light grey composer background (primary +90%, about #e9e9e9).",
+   "category": null,
+   "location": "app/assets/stylesheets/mobile/compose.scss:33"
+  }
+ ],
+ "cost_usd": 0.43426219999999993,
+ "duration_seconds": 49.5793092250824
+}

@@ -1,0 +1,25 @@
+{
+ "case": "sveltejs-svelte-16232",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`scope.references` is a real `Map` (`scope.js:587`), so `.keys().some` needs iterator helpers, which Node 18 and 20 lack even though `>=18` is supported and in CI. Compiling any non-runes component without `runes={false}`, the default legacy path, throws `TypeError`."
+  ],
+  "1": [
+   "FIX",
+   "`runtime_suite(true)` forces `runes: true` and the fourth sample sets `runes={false}`, so none of the new tests reaches the fallback scans or proves the fix. The `export { x }` sample would expect `'0'`, not `'1'`, in real legacy mode; this affects test coverage only."
+  ],
+  "2": [
+   "BLOCK",
+   "A component using `$:` or `export var` without `export let` gets `maybe_runes: true`, so `build_expression` drops legacy dependency wrapping. Existing Svelte 4-style components then silently change when template expressions such as `{fn()}` update, on a default, ungated path."
+  ]
+ },
+ "cost_usd": 0.1107774,
+ "raw_output": "F1: BLOCK \u2014 `scope.references` is a real `Map` (`scope.js:587`), so `.keys().some` needs iterator helpers, which Node 18 and 20 lack even though `>=18` is supported and in CI. Compiling any non-runes component without `runes={false}`, the default legacy path, throws `TypeError`.\nF2: FIX \u2014 `runtime_suite(true)` forces `runes: true` and the fourth sample sets `runes={false}`, so none of the new tests reaches the fallback scans or proves the fix. The `export { x }` sample would expect `'0'`, not `'1'`, in real legacy mode; this affects test coverage only.\nF3: BLOCK \u2014 A component using `$:` or `export var` without `export let` gets `maybe_runes: true`, so `build_expression` drops legacy dependency wrapping. Existing Svelte 4-style components then silently change when template expressions such as `{fn()}` update, on a default, ungated path."
+}

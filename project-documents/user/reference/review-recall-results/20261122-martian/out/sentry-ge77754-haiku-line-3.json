@@ -1,0 +1,145 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`queued` default is `timezone.now()` evaluated once at class definition, so every instance shares the import-time timestamp",
+      "description": "The dataclass field `queued: datetime = timezone.now()` calls the function when the module is imported, not when an `AssignmentSource` is created. Every instance built without an explicit `queued` gets the same stale timestamp, which makes the field inaccurate for any long-running process. The usual fix is `field(default_factory=timezone.now)`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/integrations/services/assignment_source.py:14",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`to_dict()` returns a `datetime` value that is passed into Celery task kwargs",
+      "description": "`sync_group_assignee_outbound` passes `assignment_source.to_dict()` as `assignment_source_dict` to `sync_assignee_outbound.apply_async`. That dict comes from `asdict()` and includes `queued` as a `datetime`. If the task serializer is JSON-based (I could not confirm this without reading the Celery config), enqueueing will fail or the payload will be inconsistent. The `queued` value should be serialized to an ISO string, or excluded from the dict.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/integrations/utils/sync.py:139",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test name says \"empty array\" but the input is an empty dict",
+      "description": "`test_from_dict_empty_array` passes `data: dict[str, Any] = {}`. The name says array, so it no longer matches the code it exercises.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/integrations/services/test_assignment_source.py:8",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test name contains a typo: \"inalid\"",
+      "description": "`test_from_dict_inalid_data` should read `test_from_dict_invalid_data`.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/integrations/services/test_assignment_source.py:13",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`queued` default is `timezone.now()` evaluated once at class definition, so every instance shares the import-time timestamp",
+      "location": "src/sentry/integrations/services/assignment_source.py:14",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`to_dict()` returns a `datetime` value that is passed into Celery task kwargs",
+      "location": "src/sentry/integrations/utils/sync.py:139",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test name says \"empty array\" but the input is an empty dict",
+      "location": "tests/sentry/integrations/services/test_assignment_source.py:8",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test name contains a typo: \"inalid\"",
+      "location": "tests/sentry/integrations/services/test_assignment_source.py:13",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge77754",
+    "diff": "06c700a98875e34e9df100fea94d322611e118d0...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:45:22.392846",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 17215,
+  "diff_chars_injected": 17215,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 9598,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 7511,
+  "completion_tokens": 2275,
+  "reasoning_tokens": null,
+  "duration_seconds": 11.478989500086755,
+  "cost_usd": 0.00348175,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

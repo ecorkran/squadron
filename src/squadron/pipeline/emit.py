@@ -18,6 +18,9 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from squadron.config.keys import SUMMARY_CLIPBOARD_KEY
+from squadron.config.manager import get_config
+
 if TYPE_CHECKING:
     from squadron.pipeline.models import ActionContext
 
@@ -39,6 +42,8 @@ __all__ = [
     "get_emit",
     "parse_emit_entry",
     "parse_emit_list",
+    "clipboard_enabled",
+    "resolve_optional_clipboard",
 ]
 
 
@@ -48,7 +53,22 @@ class EmitKind(StrEnum):
     STDOUT = "stdout"
     FILE = "file"
     CLIPBOARD = "clipboard"
+    #: Copies only when ``summary.clipboard`` is on (#380); resolved before dispatch.
+    CLIPBOARD_OPTIONAL = "clipboard-optional"
     ROTATE = "rotate"
+
+
+def clipboard_enabled(cwd: str) -> bool:
+    """Whether ``summary.clipboard`` is on for *cwd*."""
+    return get_config(SUMMARY_CLIPBOARD_KEY, cwd=cwd) is True
+
+
+def resolve_optional_clipboard(entries: list[object], enabled: bool) -> list[object]:
+    """Raw emit entries with ``clipboard-optional`` made ``clipboard``, or dropped when off."""
+    optional = EmitKind.CLIPBOARD_OPTIONAL.value
+    if enabled:
+        return [EmitKind.CLIPBOARD.value if entry == optional else entry for entry in entries]
+    return [entry for entry in entries if entry != optional]
 
 
 @dataclass(frozen=True)
@@ -185,7 +205,7 @@ def parse_emit_entry(entry: object) -> EmitDestination:
     """Parse a single YAML emit entry into an EmitDestination.
 
     Accepted forms:
-      - ``"stdout"`` / ``"clipboard"`` / ``"rotate"`` — bare strings
+      - ``"stdout"`` / ``"clipboard"`` / ``"clipboard-optional"`` / ``"rotate"`` — bare strings
       - ``{"file": "<path>"}`` — one-key dict with a non-empty string path
 
     Raises:

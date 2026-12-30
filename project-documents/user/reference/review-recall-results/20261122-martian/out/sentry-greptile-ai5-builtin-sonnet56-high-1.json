@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "AI replay summaries list every error before all user actions, so the model gets the wrong sequence of events. `gen_request_data` compares nodestore error timestamps (seconds) with rrweb recording timestamps (milliseconds).",
+   "description": "A click is recorded with timestamp 1700000000000 (ms) and an error that happened 30 s later has timestamp 1700000030.0 (s). The check 1700000030.0 < 1700000000000 is true, so the error is emitted before the click. This happens for every error in a real recording.",
+   "category": null,
+   "location": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:155"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Reports sent by real browsers are rejected with 422, because `BrowserReportSerializer` requires `destination` and `attempts`. The Reporting API's delivered JSON has only `age`, `type`, `url`, `user_agent` and `body`; the new tests add the two extra keys by hand.",
+   "description": "A browser POSTs [{age, type:'deprecation', url, user_agent, body}] to the collector. The serializer returns 'This field is required' for destination and attempts, the whole batch gets 422, and no metric is recorded.",
+   "category": null,
+   "location": "src/sentry/issues/endpoints/browser_reporting_collector.py:43"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Dashboard table widgets show an empty table for organizations with `use-table-widget-visualization`. The new branch passes hard-coded `columns={[]}` and empty `tableData` to `TableWidgetVisualization` and ignores `result`.",
+   "description": "The flag is on and a table widget's query returns rows. The widget renders no columns and no rows.",
+   "category": null,
+   "location": "static/app/views/dashboards/widgetCard/chart.tsx:164"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Explore attribute lists can stay loading after the user leaves a page while they are being fetched and then comes back. The React Query `queryFn` calls `api.requestPromise` on a `useApi()` client, which cancels requests on unmount without ever resolving or rejecting the promise.",
+   "description": "TraceItemAttributeProvider unmounts while the attributes request is in flight. `Client.clear()` suppresses the callbacks, so the cached query under this key stays in the fetching state. A remount with the same key waits on that dead promise and gets no attributes until the cache entry is discarded.",
+   "category": null,
+   "location": "static/app/views/explore/hooks/useTraceItemAttributeKeys.tsx:53"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Span attributes meant to be hidden (`is_segment`, `project_id`, `received`) still show in the trace drawer until the user types a search. The `HIDDEN_ATTRIBUTES` filter runs only after the early `return sorted` for an empty query.",
+   "description": "Open a span's attributes with the search box empty: `searchQuery.trim()` is '', `sorted` is returned unfiltered, and all three attributes are listed.",
+   "category": null,
+   "location": "static/app/views/performance/newTraceDetails/traceDrawer/details/span/eapSections/attributes.tsx:61"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An owner supplied when creating an error detector is accepted but silently dropped. `ErrorDetectorValidator.create` overrides the base `create` and never passes `owner_user_id` or `owner_team_id`, although it now inherits the `owner` field.",
+   "description": "POST a detector with type 'error' and owner 'team:5'. Validation passes and the request succeeds, but the stored detector has no owner.",
+   "category": null,
+   "location": "src/sentry/workflow_engine/endpoints/validators/error_detector.py:47"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Summaries of paginated replays report errors that did not happen in that part of the recording, and repeat them on every page. The full `error_events` list is bound to `on_results`, and `gen_request_data` appends all unconsumed errors after each page's segments.",
+   "description": "A replay has more segments than one page (per_page) and an error near the end. The first page's prompt ends with that later error, and each following page includes it again.",
+   "category": null,
+   "location": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:100"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A busy mailbox's parallel drain can be killed mid-batch, which risks re-sending webhooks. `drain_mailbox_parallel` loops for up to `BATCH_SCHEDULE_OFFSET` (3 minutes), but its new processing deadline is 120 s; the earlier 10 s default was shorter still.",
+   "description": "A backlog keeps the loop running past 120 s. The taskworker aborts the task before its own delivery_deadline exit, possibly after requests were sent but before their payload rows were deleted, so they are delivered again.",
+   "category": null,
+   "location": "src/sentry/hybridcloud/tasks/deliver_webhooks.py:239"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Some layouts shift because styles were lost when styled wrappers became `<Flex>`. Here the outer row lost `align=\"center\"` and `gap`, and the second placeholder group lost both too; in `eventAttachments.tsx` the name cell lost `overflowEllipsis`.",
+   "description": "The trace header's tabs and vitals are no longer vertically centred and the right-hand placeholders touch each other. A very long attachment name can widen its grid column instead of truncating.",
+   "category": null,
+   "location": "static/app/views/performance/newTraceDetails/traceTabsAndVitals.tsx:93"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Explore can briefly show another organization's attribute keys after an in-app organization switch. The new React Query key holds only the query parameters, not the organization slug that the request URL uses.",
+   "description": "Two organizations are viewed with the same item type, date range and empty project selection, without a page reload. The second one reads the first one's cached attributes until the refetch finishes.",
+   "category": null,
+   "location": "static/app/views/explore/hooks/useTraceItemAttributeKeys.tsx:40"
+  }
+ ],
+ "cost_usd": 1.3540034000000003,
+ "duration_seconds": 206.953467130661
+}

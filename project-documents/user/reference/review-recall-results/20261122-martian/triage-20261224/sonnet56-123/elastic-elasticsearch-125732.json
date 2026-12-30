@@ -1,0 +1,30 @@
+{
+ "case": "elastic-elasticsearch-125732",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The three new async tests assert right after a `wait_for_completion_timeout=0ms` submit, so shard failures may not have been logged yet. The positive cases (Default, False) can fail intermittently in CI, and the `error_trace=true` negative case can pass without checking anything; this affects tests only."
+  ],
+  "1": [
+   "FIX",
+   "`LegacyReaderContext` returns the request stored at scroll creation, so in a mixed-version cluster a scroll continued through a different-version coordinator uses the wrong `channelVersion`. For example, an old coordinator that sends no header has stack traces stripped despite `error_trace=true`. It is limited to scroll failures during mixed-version operation, such as a rolling upgrade across `ERROR_TRACE_IN_TRANSPORT_HEADER`."
+  ],
+  "2": [
+   "SKIP",
+   "The unrestored DEBUG level is real, but it only affects log verbosity for later tests in the same JVM and has no production effect."
+  ],
+  "3": [
+   "SKIP",
+   "This is test method naming only, with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.15868839999999998,
+ "raw_output": "F1: FIX \u2014 The three new async tests assert right after a `wait_for_completion_timeout=0ms` submit, so shard failures may not have been logged yet. The positive cases (Default, False) can fail intermittently in CI, and the `error_trace=true` negative case can pass without checking anything; this affects tests only.\nF2: FIX \u2014 `LegacyReaderContext` returns the request stored at scroll creation, so in a mixed-version cluster a scroll continued through a different-version coordinator uses the wrong `channelVersion`. For example, an old coordinator that sends no header has stack traces stripped despite `error_trace=true`. It is limited to scroll failures during mixed-version operation, such as a rolling upgrade across `ERROR_TRACE_IN_TRANSPORT_HEADER`.\nF3: SKIP \u2014 The unrestored DEBUG level is real, but it only affects log verbosity for later tests in the same JVM and has no production effect.\nF4: SKIP \u2014 This is test method naming only, with no behavior effect."
+}

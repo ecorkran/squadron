@@ -1,0 +1,205 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`<%- end if %>` is a Ruby syntax error that breaks the embed view",
+      "description": "The header block opens with `<%- if @topic_view.posts.present? %>` (line 2) and closes with `<%- end if %>` (line 6). `end if` is not valid ERB/Ruby: `if` is a modifier that needs an expression, so template compilation fails and `embed#best` cannot render. The closing tag should be `<%- end %>`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/views/embed/best.html.erb:6",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Origin check in the embed script accepts origin prefixes",
+      "description": "`discourseUrl.indexOf(e.origin) === -1` is a substring test, not an origin comparison. If `discourseUrl` is `http://forum.example.com/`, a message from origin `http://forum.example.co` passes the check because it is a prefix of the URL. The message handler then sets the iframe height from that message. Compare parsed origins for exact equality instead.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/assets/javascripts/embed.js:16",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "URL validation uses `^` instead of `\\A`, so multi-line input passes",
+      "description": "In Ruby, `^` matches at the start of any line, not just the start of the string. A value such as `\"javascript:alert(1)\\nhttp://x\"` passes `url =~ /^https?\\:\\/\\//`. The same pattern appears in `app/jobs/scheduled/poll_feed.rb:33` (`url !~ /^https?\\:\\/\\//`), where a feed item link with an embedded newline would not fall back to `i.id`. Use `\\A` in both places.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/models/topic_embed.rb:11",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Spec name says 404 but the assertion only checks for non-success",
+      "description": "The example `\"is 404 without an embed_url\"` only asserts `response.should_not be_success`. The request actually fails in `params.require` or in the `ensure_embeddable` filter, which gives a 400 or 403, not a 404. Either assert the real status or rename the example.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "spec/controllers/embed_controller_spec.rb:8",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Migration now drops existing `top_topics` data",
+      "description": "Changing `create_table :top_topics` to `create_table :top_topics, force: true` makes the migration drop and recreate the table if it already exists, which deletes any existing rows. If this migration has already run in any environment, the change is destructive. Confirm the table cannot already exist, or revert this change and handle it in a separate migration.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "db/migrate/20131223171005_create_top_topics.rb:3",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Disqus import no longer sets creation date or category",
+      "description": "The import now calls `TopicEmbed.import_remote(user, t[:link], title: t[:title])`. That drops the `created_at: Date.parse(t[:created_at])` and `category:` arguments that the old `PostCreator` call passed, and the `--category` option is removed. This may be intended, but imported topics will now get the import time and no category. Confirm this is the intended behavior.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "lib/tasks/disqus.thor",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Remaining changed hunks show no slips",
+      "description": "Within the changed lines, I found no other inverted conditions, misnamed methods, or mismatched test names. The `TopicRetriever` throttle logic and the `invalid_host?` return value are correct as written. Given the diff-only scope, this is not a full verification.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`<%- end if %>` is a Ruby syntax error that breaks the embed view",
+      "location": "app/views/embed/best.html.erb:6",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Origin check in the embed script accepts origin prefixes",
+      "location": "app/assets/javascripts/embed.js:16",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "URL validation uses `^` instead of `\\A`, so multi-line input passes",
+      "location": "app/models/topic_embed.rb:11",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Spec name says 404 but the assertion only checks for non-success",
+      "location": "spec/controllers/embed_controller_spec.rb:8",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Migration now drops existing `top_topics` data",
+      "location": "db/migrate/20131223171005_create_top_topics.rb:3",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Disqus import no longer sets creation date or category",
+      "location": "lib/tasks/disqus.thor",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Remaining changed hunks show no slips",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai4",
+    "diff": "40c0c041eef5dc44025770d153a3608edf852aed...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:48:28.220004",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 25589,
+  "diff_chars_injected": 25589,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 14904,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 12817,
+  "completion_tokens": 8819,
+  "reasoning_tokens": null,
+  "duration_seconds": 38.58233033306897,
+  "cost_usd": 0.00834375,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

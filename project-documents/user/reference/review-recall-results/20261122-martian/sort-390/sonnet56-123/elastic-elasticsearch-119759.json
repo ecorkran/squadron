@@ -1,0 +1,26 @@
+{
+ "case": "elastic-elasticsearch-119759",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed at `TestSnapshotCases.java:20-24`: every v6 test now loads a v5 fixture on each CI run, so the two existing v6 restore and mount tests lose their v6 coverage while still able to pass, and neither v6 zip is ever loaded. Set the values to `\"6\"` and `\"6_custom_analyzer\"`, fix the comments, and run the v6 tests, since the new custom v6 fixture has never been exercised."
+  ],
+  "1": [
+   "FIX",
+   "`ESRestTestCase` enables strict deprecation mode, and the new `PERMISSIVE` handler plus the no-op default consumer means the four basic-mapping restore and mount tests silently accept any new warning. This affects test strictness only; have the default consumer assert that the warning list is empty."
+  ],
+  "2": [
+   "SKIP",
+   "It's true that neither phase queries or analyzes with `custom_analyzer`, but this only asks for additional test coverage and identifies no defect in the change's behaviour."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.09832260000000001,
+ "raw_output": "F1: BLOCK \u2014 Confirmed at `TestSnapshotCases.java:20-24`: every v6 test now loads a v5 fixture on each CI run, so the two existing v6 restore and mount tests lose their v6 coverage while still able to pass, and neither v6 zip is ever loaded. Set the values to `\"6\"` and `\"6_custom_analyzer\"`, fix the comments, and run the v6 tests, since the new custom v6 fixture has never been exercised.\nF2: FIX \u2014 `ESRestTestCase` enables strict deprecation mode, and the new `PERMISSIVE` handler plus the no-op default consumer means the four basic-mapping restore and mount tests silently accept any new warning. This affects test strictness only; have the default consumer assert that the warning list is empty.\nF3: SKIP \u2014 It's true that neither phase queries or analyzes with `custom_analyzer`, but this only asks for additional test coverage and identifies no defect in the change's behaviour."
+}

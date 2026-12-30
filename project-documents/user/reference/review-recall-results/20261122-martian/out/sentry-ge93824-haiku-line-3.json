@@ -1,0 +1,145 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Added `time.sleep(0.1)` in test_basic is a no-op because the test patches `time.sleep`",
+      "description": "The added `time.sleep(0.1)` comment says it gives flusher threads time to process, but `test_basic` starts with `monkeypatch.setattr(\"time.sleep\", lambda _: None)`, which replaces `time.sleep` globally for the test. The sleep therefore does nothing, and the test still depends on thread timing. Any other `time.sleep` call in this test is also a no-op.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "tests/sentry/spans/consumers/process/test_consumer.py:62",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Class docstring says one process per shard, but the code shares processes across shards",
+      "description": "The new docstring says the flusher \"Creates one process per shard for parallel processing.\" The constructor now computes `num_processes = min(max_processes, len(assigned_shards))` and assigns several shards to one process through `process_to_shards_map`, so the docstring contradicts the behavior when `max_processes` is smaller than the shard count.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/spans/consumers/process/flusher.py:31",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Metric tag key is `shards` in one timer and `shard` everywhere else in the same method",
+      "description": "`metrics.timer(\"spans.buffer.flusher.wait_produce\", tags={\"shards\": shard_tag})` uses the key `shards`, while the produce timer and `segment_size_bytes` use `shard`. The same metric family now carries two tag names. The `shard` value is also a comma-joined list when one process handles several shards, so a tag named `shard` holds several values. Dashboards that filter on `shard` will miss or mis-bucket the `wait_produce` data.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/spans/consumers/process/flusher.py#SpanFlusher.main",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`_create_process_for_shard` (singular) appears unused and is easy to confuse with `_create_process_for_shards`",
+      "description": "Within the diff, nothing calls `_create_process_for_shard`. It is a near-duplicate name of `_create_process_for_shards`, and the two methods differ only in that one takes a shard and the other takes a process index and shard list. If no caller exists, it is dead code that should be removed.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/spans/consumers/process/flusher.py#SpanFlusher._create_process_for_shard",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Added `time.sleep(0.1)` in test_basic is a no-op because the test patches `time.sleep`",
+      "location": "tests/sentry/spans/consumers/process/test_consumer.py:62",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Class docstring says one process per shard, but the code shares processes across shards",
+      "location": "src/sentry/spans/consumers/process/flusher.py:31",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Metric tag key is `shards` in one timer and `shard` everywhere else in the same method",
+      "location": "src/sentry/spans/consumers/process/flusher.py#SpanFlusher.main",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`_create_process_for_shard` (singular) appears unused and is easy to confuse with `_create_process_for_shards`",
+      "location": "src/sentry/spans/consumers/process/flusher.py#SpanFlusher._create_process_for_shard",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge93824",
+    "diff": "c1449270812b3fd722c26d64b8530922be72789e...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:44:35.796600",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 19169,
+  "diff_chars_injected": 19169,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 10318,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 8231,
+  "completion_tokens": 6239,
+  "reasoning_tokens": null,
+  "duration_seconds": 26.997229875065386,
+  "cost_usd": 0.00567925,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

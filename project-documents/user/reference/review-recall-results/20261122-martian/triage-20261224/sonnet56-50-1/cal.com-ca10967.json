@@ -1,0 +1,90 @@
+{
+ "case": "cal.com-ca10967",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "A Google Meet booking with `destinationCalendar` null or `[]` (neither event type nor organizer has one) makes `EventManager.ts:119` read `.integration` of `undefined`. `create` then throws instead of falling back to Cal Video."
+  ],
+  "1": [
+   "BLOCK",
+   "The condition at `create.handler.ts:151` is inverted. With team billing on, a new organization gets the live `slug` immediately; with it off, as on installs without billing, it gets no slug at all. This affects organization creation."
+  ],
+  "2": [
+   "BLOCK",
+   "`EventManager.create` now drops `credentialId` from video references, and `handleCancelBooking.ts:491` requires it. Cancelling any new booking with a third-party or Daily video meeting therefore no longer deletes the meeting."
+  ],
+  "3": [
+   "FIX",
+   "On a location edit of a booking with calendar references, `updateEvent` returns neither `externalId` nor `credentialId`, so the new calendar references are saved without them and later operations fall back to guessing across credentials. Their `uid` was already empty before this change, which limits the added harm."
+  ],
+  "4": [
+   "FIX",
+   "When a reference has no `externalCalendarId` (for example, one created through a destination without `credentialId`), the Google fallback can never match. Update sends `calendarId: undefined` and fails, and delete targets `primary`, where a 404 is swallowed."
+  ],
+  "5": [
+   "BLOCK",
+   "Users with legacy destination rows (`credentialId` null) who book with Google now have events written to `primary` instead of their configured calendar, because the lookup only matches on `credentialId`. The Meet description patch also gets `calendarId: undefined` when nothing matches."
+  ],
+  "6": [
+   "BLOCK",
+   "On collective bookings, Office365, Lark and CalDAV use `destinationCalendar[0]`, the host's calendar ID, with a member's credential. The member's event fails or is never created, while the saved reference claims the member's calendar."
+  ],
+  "7": [
+   "FIX",
+   "For a collective event where neither the event type nor the host has a destination calendar, `evt.destinationCalendar` is null and the `push` does nothing. Members' destination calendars are silently ignored."
+  ],
+  "8": [
+   "FIX",
+   "Cancelling all remaining recurring bookings that have several calendar references repeats the same deletes once per reference. It only takes each booking's first calendar reference, using the organizer's credentials, so collective members' events are left behind."
+  ],
+  "9": [
+   "FIX",
+   "With several calendar references, a merge into a new booking deletes only the first old event. Request-reschedule tries members' events with the requester's credentials, so members on collective bookings keep stale events."
+  ],
+  "10": [
+   "FIX",
+   "On reschedule or update of a booking with a CRM (`_other_calendar`) reference, the new loop and the `other_calendar` block both update it. This causes duplicate external calls and duplicate results."
+  ],
+  "11": [
+   "FIX",
+   "Any throw in `updateAllCalendarEvents`, including from an unresolved credential, is now swallowed with no log because `console.error(message)` was removed. A destination with an unresolvable credential is also skipped silently at creation."
+  ],
+  "12": [
+   "FIX",
+   "A database or other failure while loading users during booking becomes a generic 500 \"Unable to load users\", and the original cause is never logged."
+  ],
+  "13": [
+   "SKIP",
+   "The object-to-array change in the payload is the evident intent of multiple destination calendars, and the e2e expectation was updated to match. The null-versus-`[]` difference and versioning notes don't justify a code change here."
+  ],
+  "14": [
+   "SKIP",
+   "This is duplication and structure only, with no behavior effect of its own."
+  ],
+  "15": [
+   "SKIP",
+   "Missing tests only; the behavior defects are covered by the other findings."
+  ]
+ },
+ "cost_usd": 0.3341439,
+ "raw_output": "F1: BLOCK \u2014 A Google Meet booking with `destinationCalendar` null or `[]` (neither event type nor organizer has one) makes `EventManager.ts:119` read `.integration` of `undefined`. `create` then throws instead of falling back to Cal Video.\nF2: BLOCK \u2014 The condition at `create.handler.ts:151` is inverted. With team billing on, a new organization gets the live `slug` immediately; with it off, as on installs without billing, it gets no slug at all. This affects organization creation.\nF3: BLOCK \u2014 `EventManager.create` now drops `credentialId` from video references, and `handleCancelBooking.ts:491` requires it. Cancelling any new booking with a third-party or Daily video meeting therefore no longer deletes the meeting.\nF4: FIX \u2014 On a location edit of a booking with calendar references, `updateEvent` returns neither `externalId` nor `credentialId`, so the new calendar references are saved without them and later operations fall back to guessing across credentials. Their `uid` was already empty before this change, which limits the added harm.\nF5: FIX \u2014 When a reference has no `externalCalendarId` (for example, one created through a destination without `credentialId`), the Google fallback can never match. Update sends `calendarId: undefined` and fails, and delete targets `primary`, where a 404 is swallowed.\nF6: BLOCK \u2014 Users with legacy destination rows (`credentialId` null) who book with Google now have events written to `primary` instead of their configured calendar, because the lookup only matches on `credentialId`. The Meet description patch also gets `calendarId: undefined` when nothing matches.\nF7: BLOCK \u2014 On collective bookings, Office365, Lark and CalDAV use `destinationCalendar[0]`, the host's calendar ID, with a member's credential. The member's event fails or is never created, while the saved reference claims the member's calendar.\nF8: FIX \u2014 For a collective event where neither the event type nor the host has a destination calendar, `evt.destinationCalendar` is null and the `push` does nothing. Members' destination calendars are silently ignored.\nF9: FIX \u2014 Cancelling all remaining recurring bookings that have several calendar references repeats the same deletes once per reference. It only takes each booking's first calendar reference, using the organizer's credentials, so collective members' events are left behind.\nF10: FIX \u2014 With several calendar references, a merge into a new booking deletes only the first old event. Request-reschedule tries members' events with the requester's credentials, so members on collective bookings keep stale events.\nF11: FIX \u2014 On reschedule or update of a booking with a CRM (`_other_calendar`) reference, the new loop and the `other_calendar` block both update it. This causes duplicate external calls and duplicate results.\nF12: FIX \u2014 Any throw in `updateAllCalendarEvents`, including from an unresolved credential, is now swallowed with no log because `console.error(message)` was removed. A destination with an unresolvable credential is also skipped silently at creation.\nF13: FIX \u2014 A database or other failure while loading users during booking becomes a generic 500 \"Unable to load users\", and the original cause is never logged.\nF14: SKIP \u2014 The object-to-array change in the payload is the evident intent of multiple destination calendars, and the e2e expectation was updated to match. The null-versus-`[]` difference and versioning notes don't justify a code change here.\nF15: SKIP \u2014 This is duplication and structure only, with no behavior effect of its own.\nF16: SKIP \u2014 Missing tests only; the behavior defects are covered by the other findings."
+}

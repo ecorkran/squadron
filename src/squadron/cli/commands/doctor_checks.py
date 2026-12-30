@@ -15,6 +15,7 @@ from pathlib import Path
 import typer
 
 from squadron.codehost.github_config import gh_hosts_file_path
+from squadron.config.keys import CHECKS_COMMANDS_KEY
 from squadron.models.aliases import models_toml_path
 from squadron.providers.auth import resolve_auth_strategy_for_profile
 from squadron.providers.base import ProfileName
@@ -33,6 +34,10 @@ SECTION_PROVIDERS = "Providers and Auth"
 SECTION_INTEGRATIONS = "Integrations"
 SECTION_SKILLS = "Skill Packs"
 SECTION_CONFIG = "Configuration"
+
+CHECKS_FIX_HINT = (
+    "https://github.com/ecorkran/squadron/blob/main/docs/PIPELINES.md#setting-up-the-checks"
+)
 
 
 #: The npm package providing the ``cf`` binary. Defined once and referenced
@@ -657,6 +662,28 @@ def check_project_env() -> CheckResult:
     )
 
 
+def check_project_checks(commands: list[str] | str) -> CheckResult:
+    """Whether the project lists the commands a merge needs; a string is why it cannot be read.
+
+    An unusable list holds every merge, so it is a problem to fix; no list is a choice.
+    """
+    if isinstance(commands, str):
+        status, detail = CheckStatus.MISSING, commands
+    elif commands:
+        status, detail = CheckStatus.OK, f"{len(commands)} command(s) must pass before a merge"
+    else:
+        status = CheckStatus.WARN
+        detail = f"none configured ({CHECKS_COMMANDS_KEY}): pipelines merge unchecked code"
+    return CheckResult(
+        name="project checks",
+        status=status,
+        detail=detail,
+        fix_hint=None if status is CheckStatus.OK else CHECKS_FIX_HINT,
+        section=SECTION_CONFIG,
+        required=False,
+    )
+
+
 def _command_targets_to_check(ide: CommandTarget | None) -> list[CommandTarget]:
     """Which install targets doctor reports on.
 
@@ -673,7 +700,10 @@ def _command_targets_to_check(ide: CommandTarget | None) -> list[CommandTarget]:
 
 
 def run_all_checks(
-    *, git_hooks_path: str | None = None, ide: CommandTarget | None = None
+    *,
+    git_hooks_path: str | None = None,
+    ide: CommandTarget | None = None,
+    check_commands: list[str] | str | None = None,
 ) -> list[CheckResult]:
     """Run all doctor checks in section order; each wrapped in a process-boundary catch.
 
@@ -681,6 +711,9 @@ def run_all_checks(
     outside a git repo). Resolving it requires a subprocess, which this pure
     module's docstring forbids, so the caller resolves it via ``run_git`` and
     passes it in.
+
+    ``check_commands`` is the project's list, or why it is unusable; reading it can run git,
+    so the caller does. ``None`` leaves the row out: setup is about the machine.
 
     ``ide`` selects which command-install rows appear. ``None`` is doctor's view: the
     Claude row always, and the agents row only on a machine that has Codex, so a
@@ -746,5 +779,7 @@ def run_all_checks(
     _run("providers.toml", check_providers_toml)
     _run("models.toml", check_models_toml)
     _run("project .env", check_project_env)
+    if check_commands is not None:
+        _run("project checks", check_project_checks, check_commands)
 
     return results

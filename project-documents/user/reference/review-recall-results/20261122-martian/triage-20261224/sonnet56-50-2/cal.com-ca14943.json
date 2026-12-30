@@ -1,0 +1,35 @@
+{
+ "case": "cal.com-ca14943",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Two failed runs (about 30 minutes of Twilio outage, misconfiguration or repeated rate-limit errors) make the next run hard-delete those SMS reminders without logging it, including ones due days ahead. Before this change they were retried until their scheduled date; the trigger is uncommon, but the reminders can't be recovered."
+  ],
+  "1": [
+   "FIX",
+   "`scheduleSMS` returns `undefined` only for SMS-locked users or teams, so the new `else` branch counts a lock as a failure and their pending reminders are deleted after two attempts. Unlocking doesn't restore them; only locked accounts are affected."
+  ],
+  "2": [
+   "FIX",
+   "If a reminder row is deleted while the loop is processing it (for example by a cancellation), the unguarded `update` in `catch` throws. That aborts the rest of the batch until the next run and loses the original error log; the race is uncommon."
+  ],
+  "3": [
+   "SKIP",
+   "The method filter is missing, but only the SMS cron ever increments `WorkflowReminder.retryCount` (email and WhatsApp don't), so no other rows can currently match."
+  ],
+  "4": [
+   "SKIP",
+   "This only reports missing tests and has no behaviour effect of its own; the concrete defects are covered by F1\u2013F3."
+  ]
+ },
+ "cost_usd": 0.0637643,
+ "raw_output": "F1: FIX \u2014 Two failed runs (about 30 minutes of Twilio outage, misconfiguration or repeated rate-limit errors) make the next run hard-delete those SMS reminders without logging it, including ones due days ahead. Before this change they were retried until their scheduled date; the trigger is uncommon, but the reminders can't be recovered.\nF2: FIX \u2014 `scheduleSMS` returns `undefined` only for SMS-locked users or teams, so the new `else` branch counts a lock as a failure and their pending reminders are deleted after two attempts. Unlocking doesn't restore them; only locked accounts are affected.\nF3: FIX \u2014 If a reminder row is deleted while the loop is processing it (for example by a cancellation), the unguarded `update` in `catch` throws. That aborts the rest of the batch until the next run and loses the original error log; the race is uncommon.\nF4: SKIP \u2014 The method filter is missing, but only the SMS cron ever increments `WorkflowReminder.retryCount` (email and WhatsApp don't), so no other rows can currently match.\nF5: SKIP \u2014 This only reports missing tests and has no behaviour effect of its own; the concrete defects are covered by F1\u2013F3."
+}

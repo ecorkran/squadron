@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
@@ -236,7 +237,8 @@ class TestFailedSaveExitsOne:
         if subcommand == "arch":
             argv = ["review", "arch", "916"]
         elif subcommand == "code":
-            argv = ["review", "code", "916", "--files", "**/*"]
+            # A named single reviewer: a slice's diff would otherwise get the recipe.
+            argv = ["review", "code", "916", "--files", "**/*", "--model", "haiku-xhigh"]
         else:
             argv = ["review", subcommand, "916", "--against", docs[1]]
 
@@ -298,7 +300,6 @@ class TestImposedConcernsExitCode:
         cli_runner: CliRunner,
         docs: tuple[str, str],
     ) -> None:
-        import click
 
         from squadron.cli.commands.review import SaveOutcome, _exit_on
         from squadron.review.coverage import COVERAGE_CATEGORY, COVERAGE_TITLE
@@ -323,7 +324,7 @@ class TestImposedConcernsExitCode:
         try:
             _exit_on(Verdict.CONCERNS, SaveOutcome.SAVED)
             expected_exit_code = 0
-        except click.exceptions.Exit as exc:
+        except typer.Exit as exc:
             expected_exit_code = exc.exit_code
 
         with patch(
@@ -383,3 +384,23 @@ class TestArchReviewsPersistAsArchReviews:
         frontmatter = written[0].read_text(encoding="utf-8")
         assert "targetKind: arch" in frontmatter
         assert "targetKind: slice" not in frontmatter
+
+
+class TestUnknownVerdictExitCode:
+    """Issue #360: a review nobody could read is not a pass, on any subcommand."""
+
+    @pytest.mark.parametrize("outcome_name", ["SAVED", "UNSAVED", "NOT_PERSISTABLE"])
+    def test_unknown_verdict_exits_1(self, outcome_name: str) -> None:
+
+        from squadron.cli.commands.review import SaveOutcome, _exit_on
+
+        with pytest.raises(typer.Exit) as exc_info:
+            _exit_on(Verdict.UNKNOWN, SaveOutcome[outcome_name])
+
+        assert exc_info.value.exit_code == 1
+
+    @pytest.mark.parametrize("verdict", [Verdict.PASS, Verdict.CONCERNS])
+    def test_a_readable_saved_review_still_exits_0(self, verdict: Verdict) -> None:
+        from squadron.cli.commands.review import SaveOutcome, _exit_on
+
+        _exit_on(verdict, SaveOutcome.SAVED)

@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
+import functools
 import logging
 import time
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from squadron.config.manager import get_typed_config
 from squadron.core.agent_registry import get_registry
@@ -22,10 +25,21 @@ from squadron.core.models import (
     describe_run_settings,
     describe_setting_sources,
 )
+from squadron.core.tool_calls import TOOL_CALLS_KEY, read_summary
 from squadron.core.usage import UsageRecord
 from squadron.integrations.context_forge import ContextForgeError
 from squadron.metrology.preemption import read_fragment_body, read_fragment_header
 from squadron.pipeline.actions import ActionType, register_action
+from squadron.pipeline.actions.cf_op import CfOperation
+from squadron.pipeline.actions.dispatch_io import (
+    DispatchInputError,
+    OutputWriteError,
+    UnreadableFileError,
+    apply_reply_contract,
+    assemble_step_prompt,
+    has_reply_contract,
+    uses_io_prompt,
+)
 from squadron.pipeline.actions.dispatch_outcome import assess_tool_outcome
 from squadron.pipeline.actions.dispatch_rules import (
     dispatch_requires_writes,
@@ -33,25 +47,67 @@ from squadron.pipeline.actions.dispatch_rules import (
     rule_step_from_params,
     sdk_native_record,
 )
+from squadron.pipeline.actions.findings_block import findings_block
+from squadron.pipeline.actions.merge_feedback import NOTHING_TO_FIX, merge_prompt
 from squadron.pipeline.actions.prompt_identity import (
     PROMPT_METADATA_KEY,
     PromptSource,
     ResolvedPrompt,
 )
-from squadron.pipeline.actions.review_outputs import finding_input_file, review_input_files
-from squadron.pipeline.actions.tool_support import resolve_allowed_tools
+from squadron.pipeline.actions.review_outcomes import start_answer
+from squadron.pipeline.actions.review_outputs import (
+    latest_review,
+    review_context_files,
+    review_input_files,
+)
+from squadron.pipeline.actions.revise_context import LEAD_IN, embedded_documents_block
+from squadron.pipeline.actions.tool_support import (
+    DispatchRoute,
+    declares_no_tools,
+    resolve_allowed_tools,
+    tool_isolation_failure,
+)
+from squadron.pipeline.context_report import ContextReport, stamp_context
+from squadron.pipeline.context_rotation import (
+    CeilingDispatch,
+    dispatch_within_ceiling,
+    rotation_instructions,
+)
 from squadron.pipeline.control_params import OVERRIDE_INSTRUCTIONS, RESUMED_FROM_HANDOFF
-from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind, usage_limit_stamp
+from squadron.pipeline.dispatch_keys import FEEDBACK_KEY
+from squadron.pipeline.failure_kind import (
+    AGENT_QUESTION_KEY,
+    AGENT_REPLY_KEY,
+    FAILURE_KIND_KEY,
+    FailureKind,
+    context_ceiling_stamp,
+    cost_cap_stamp,
+    usage_limit_stamp,
+)
 from squadron.pipeline.git_ops import GitEnvironmentError
-from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
+from squadron.pipeline.models import (
+    DISPATCH_MODEL_KEY,
+    SKIPPED_KEY,
+    ActionContext,
+    ActionResult,
+    ValidationError,
+)
+from squadron.pipeline.parent_conflict import (
+    conflicting_files,
+    parent_conflict_ruling,
+    pausing_findings,
+)
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError, ResolvedModel
 from squadron.pipeline.sdk_session import DispatchStalledError
+from squadron.pipeline.step_notice import with_pipeline_step_notice
+from squadron.pipeline.text_tail import tail_text
 from squadron.pipeline.usage_capture import (
     copy_usage_metadata,
     note_effort_sent,
     read_effort_sent,
     require_capture,
     stamp,
+    stamp_effort_sent,
 )
 from squadron.project_rules.errors import ProjectRulesError
 from squadron.providers.base import (
@@ -60,6 +116,7 @@ from squadron.providers.base import (
     TOOL_CALLS_MADE_KEY,
     TOOLS_GIVEN_KEY,
     ProfileName,
+    ProviderCapabilities,
     ProviderType,
 )
 from squadron.providers.errors import ProviderError
@@ -67,11 +124,14 @@ from squadron.providers.loader import ensure_provider_loaded
 from squadron.providers.profiles import get_profile, is_sdk_profile, profile_credentials
 from squadron.providers.registry import get_provider
 from squadron.providers.sdk.settings import pipeline_setting_sources
+from squadron.review.outcomes.answers import answerable, numbered
 from squadron.tools import resolve_effective_tools
 from squadron.tools.builtin import DEFAULT_WRITE_STEP_TOOLS
 
 if TYPE_CHECKING:
+    from squadron.pipeline.implement_progress import TaskProgress
     from squadron.pipeline.sdk_session import SDKExecutionSession
+    from squadron.pipeline.sdk_turns import SessionReply
     from squadron.pipeline.steps import StepTypeName
 
 _logger = logging.getLogger(__name__)
@@ -81,9 +141,26 @@ _logger = logging.getLogger(__name__)
 _CLI_ERROR_PREFIX = "API Error:"
 
 
+def _utc_today() -> date:
+    """The date a ruling is recorded under; a seam for tests."""
+    return datetime.now(UTC).date()
+
+
 def _optional_str(value: object) -> str | None:
     """``None`` stays ``None``; anything else is its string form."""
     return None if value is None else str(value)
+
+
+def _stamped(result: ActionResult, effort_sent: Effort | None) -> ActionResult:
+    """``result`` with the effort the call sent on its metadata (slice 420 D5)."""
+    stamp_effort_sent(result.metadata, effort_sent)
+    return result
+
+
+def _provider_capabilities(provider_name: str) -> ProviderCapabilities:
+    """The capabilities of *provider_name*, loading the provider first."""
+    ensure_provider_loaded(provider_name)
+    return get_provider(provider_name).capabilities
 
 
 def _check_cli_error(response_text: str) -> ActionResult | None:
@@ -172,15 +249,13 @@ async def one_shot_dispatch_with_telemetry(
     ``ActionResult.metadata``.
     """
     profile = get_profile(profile_name)
-    ensure_provider_loaded(profile.provider)
+    capabilities = _provider_capabilities(profile.provider)
+    # Read before the gates below can empty the list: only an explicit [] asks for isolation.
+    declared_no_tools = allowed_tools == []
     # A write step that declared no tools gets the default set on a provider that runs
     # squadron's tools, so a stock pipeline works with any producer. The SDK brings its
     # own tools and Codex refuses squadron tools; both are left alone.
-    if (
-        allowed_tools is None
-        and requires_writes
-        and get_provider(profile.provider).capabilities.runs_squadron_tools
-    ):
+    if allowed_tools is None and requires_writes and capabilities.runs_squadron_tools:
         allowed_tools = list(DEFAULT_WRITE_STEP_TOOLS)
     # The capability gate (slice 266), applied before the SDK guard below: a model whose
     # alias sets tool_use = false is not offering tools at all, so it must not trip an
@@ -207,19 +282,25 @@ async def one_shot_dispatch_with_telemetry(
     # with. A step system_prompt is appended to that preset, as reviews do (#85). On the
     # non-SDK side an empty prompt becomes no system message at all, so with tools the
     # guidance block (composed in the agent, slice 267 D1) is the whole system prompt.
-    use_default_system_prompt = is_sdk
+    # A declared no-tools step (#299) gets neither: the preset carries tool-use text and
+    # environment details, and project rules are a context source the step did not list.
+    use_default_system_prompt = is_sdk and not declared_no_tools
+    isolated = is_sdk and declared_no_tools
     # Pipeline settings policy (slice 932 D10/D11); not applicable off the SDK.
     config_cwd = cwd or "."
     # Slice 935: project rules follow the step system_prompt; the agent appends the
     # tool-use guidance (267) after both.
     rules_block, rules_record = (
         await project_rules_for_dispatch(rule_step, ProviderType(profile.provider), config_cwd)
-        if rule_step is not None
+        if rule_step is not None and not isolated
         else ("", None)
     )
     instructions = "\n\n".join(part for part in (system_prompt, rules_block) if part) or None
+    # An isolated step loads no CLAUDE.md, rules, settings-file servers or auto-memory.
     setting_sources = (
-        list(
+        []
+        if isolated
+        else list(
             pipeline_setting_sources(
                 include_user=get_typed_config("pipeline.user_settings", bool, cwd=config_cwd)
             )
@@ -227,10 +308,11 @@ async def one_shot_dispatch_with_telemetry(
         if is_sdk
         else None
     )
-    auto_memory = is_sdk and get_typed_config("pipeline.auto_memory", bool, cwd=config_cwd)
+    auto_memory = (
+        is_sdk and not isolated and get_typed_config("pipeline.auto_memory", bool, cwd=config_cwd)
+    )
 
     branch_suffix = f"-b{branch_idx}" if branch_idx is not None else ""
-    capabilities = get_provider(profile.provider).capabilities
     note_effort_sent(usage_metadata, effort, capabilities.applies_effort)
     config = AgentConfig(
         name=f"dispatch-{step_name}{branch_suffix}-{run_id[:8]}",
@@ -242,6 +324,11 @@ async def one_shot_dispatch_with_telemetry(
         base_url=profile.base_url,
         cwd=None if is_sdk else cwd,
         setting_sources=setting_sources,
+        claude_settings=(
+            get_typed_config("pipeline.claude_settings", str, cwd=config_cwd) or None
+            if is_sdk
+            else None
+        ),
         auto_memory=auto_memory,
         allowed_tools=allowed_tools,
         requires_writes=requires_writes,
@@ -275,6 +362,9 @@ async def one_shot_dispatch_with_telemetry(
                 telemetry[TOOLS_GIVEN_KEY] = given
                 telemetry[TOOL_CALLS_MADE_KEY] = response.metadata.get(TOOL_CALLS_MADE_KEY, 0)
                 telemetry[FAILED_TOOL_CALLS_KEY] = response.metadata.get(FAILED_TOOL_CALLS_KEY, 0)
+                # #382: what the dispatch opened and searched, when the provider recorded it.
+                if (records := response.metadata.get(TOOL_CALLS_KEY)) is not None:
+                    telemetry.update(read_summary(records))
                 # Absent, not None, when no call failed or the provider reports no text (D3).
                 if (first_error := response.metadata.get(FIRST_TOOL_ERROR_KEY)) is not None:
                     telemetry[FIRST_TOOL_ERROR_KEY] = first_error
@@ -294,11 +384,11 @@ class DispatchFeedback(StrEnum):
     """What a dispatch revises against (slice 195 D8)."""
 
     REVIEW = "review"
+    MERGE = "merge"  # what kept the last round from merging (slice 204 D6)
 
 
-# Outputs a dispatch that kept its existing artifact carries. The artifact post-condition
+# ``SKIPPED_KEY`` values of a dispatch that kept its existing artifact. The artifact post-condition
 # and the revision stamp read them: the artifact exists by construction, so neither applies.
-SKIPPED_KEY = "skipped"
 SKIPPED_ARTIFACT_EXISTS = "artifact exists"
 SKIPPED_BRANCH_HAS_WORK = "branch has work"
 
@@ -322,6 +412,9 @@ def _kept_branch_work(context: ActionContext) -> dict[str, object] | None:
     Work is the branch's own commits ahead of the target, merge commits excluded. A
     failed count raises ``GitStateUnknownError``; it is never read as no work.
 
+    A branch whose task files still have unchecked items is partial work (#293), so the
+    step dispatches again to continue it. A cf or file error reading them propagates.
+
     A step resumed from a hand-off pause (a ``BLOCKED`` task, slice 947 D8) did not
     finish: the commits on the branch are partial work, not a finished step, so it
     dispatches again.
@@ -333,6 +426,7 @@ def _kept_branch_work(context: ActionContext) -> dict[str, object] | None:
         parse_slice_index,
         read_integration_target,
     )
+    from squadron.pipeline.implement_progress import read_task_progress
 
     if context.params.get(RESUMED_FROM_HANDOFF) is True:
         _logger.info(
@@ -343,6 +437,19 @@ def _kept_branch_work(context: ActionContext) -> dict[str, object] | None:
     branch, _ = slice_facts(parse_slice_index(context.params.get(SLICE_PARAM)), context.cf_client)
     ahead = branch_work_count(branch, target, cwd=context.cwd)
     if ahead == 0:
+        return None
+    slice_index = parse_slice_index(context.params.get(SLICE_PARAM))
+    unchecked = read_task_progress(context.cf_client, slice_index, context.cwd).unchecked
+    if unchecked:
+        _logger.info(
+            "implement: step %s found %d unchecked task item(s) on %s (%d commits ahead of %s); "
+            "the branch is partial work, dispatching to continue it",
+            context.step_name,
+            len(unchecked),
+            branch,
+            ahead,
+            target,
+        )
         return None
     _logger.info(
         "implement: step %s keeps existing work on %s (%d commits ahead of %s)",
@@ -378,17 +485,6 @@ class DispatchFeedbackError(ValueError):
     """A ``feedback:`` dispatch has nothing in scope to revise against."""
 
 
-# Appended to every findings list so revise rounds can cut, not only add (slice 943).
-REVISE_GUIDANCE = (
-    "Resolve each finding with the smallest change that satisfies it. Removing "
-    "or simplifying is as valid as adding. Defer only scope the artifact's plan "
-    "does not require, and record each deferral as a GitHub issue named in the "
-    "artifact. If you cannot create the issue, write `issue not filed` where its "
-    "number would go and say so in your reply; never write an issue number GitHub "
-    "did not return to you. Do not add material no finding asks for."
-)
-
-
 class DispatchAction:
     """Pipeline action that dispatches a prompt to a language model.
 
@@ -415,13 +511,15 @@ class DispatchAction:
         """
         try:
             return await self._dispatch(context)
-        except DispatchFeedbackError as exc:
+        except (DispatchFeedbackError, DispatchInputError) as exc:
             _logger.warning("dispatch: step %s: %s", context.step_name, exc)
             return ActionResult(success=False, action_type=self.action_type, outputs={}, error=str(exc))
         except GitEnvironmentError:
             # An unknown git state ends the run; it is never one item's dispatch failure.
             raise
         except ProviderError as exc:
+            # Not stamped with effort_sent: the effort is a local of the dispatch path
+            # that raised, out of reach here (slice 420 D5).
             return self._provider_failure(context, exc, None, None)
         except (ModelResolutionError, ModelPoolNotImplemented, KeyError) as exc:
             return ActionResult(
@@ -451,6 +549,7 @@ class DispatchAction:
                 error=str(exc),
             )
         except Exception as exc:
+            # Not stamped with effort_sent, for the same reason as ProviderError above.
             _logger.exception("dispatch: unexpected error in step %s", context.step_name)
             return ActionResult(
                 success=False,
@@ -479,6 +578,8 @@ class DispatchAction:
             FailureKind.STALL if isinstance(exc, DispatchStalledError) else FailureKind.PROVIDER_ERROR
         ).value
         metadata.update(usage_limit_stamp(exc))
+        metadata.update(cost_cap_stamp(exc))
+        metadata.update(context_ceiling_stamp(exc))
         if isinstance(exc, DispatchStalledError):
             # An expected, named failure (slice 174 D7): the session already logged
             # the interrupt, so no traceback; the step fails through its result.
@@ -517,34 +618,85 @@ class DispatchAction:
 
         A step with ``existing: keep`` whose artifact is already on disk skips the model
         call entirely (slice 196 D11), as does an implement step whose slice branch
-        already has work (slice 197 D4).
+        already has work (slice 197 D4), and a ``feedback: merge`` step with nothing to fix
+        (slice 204 D6).
         """
         # cf and git run as subprocesses; keep them off the event loop.
         if (kept := await asyncio.to_thread(_kept_outputs, context)) is not None:
             return ActionResult(success=True, action_type=self.action_type, outputs=kept)
-        if context.sdk_session is None:
-            _, alias_profile = self._resolve_model(context)
-            # Guard: pool selected an explicitly SDK-profiled alias at runtime,
-            # but no persistent session is available.
-            if alias_profile == ProfileName.SDK:
-                step_name = context.step_name
+        feedback = context.params.get(FEEDBACK_KEY)
+        if feedback == DispatchFeedback.MERGE:
+            if await asyncio.to_thread(merge_prompt, context) is None:
+                _logger.info("dispatch: step %s: %s", context.step_name, NOTHING_TO_FIX)
                 return ActionResult(
-                    success=False,
+                    success=True,
                     action_type=self.action_type,
-                    outputs={},
-                    error=(
-                        f"Step '{step_name}' resolved to an SDK profile at runtime but no persistent "
-                        "session is available. Re-run with --strict to connect at startup, or ensure "
-                        "this pool's runtime selection does not yield an SDK alias."
-                    ),
+                    outputs={SKIPPED_KEY: NOTHING_TO_FIX},
                 )
-            return await self._dispatch_via_agent(context)
+        elif feedback is not None:
+            review = latest_review(list(context.prior_outputs.values()))
+            if review is not None:
+                await start_answer(context, review)
+        model_id, alias_profile = self._resolve_model(context)
+        session = context.sdk_session
+        # A no-tools step never uses the persistent session (#299): the session carries the
+        # earlier steps' conversation, its tools and bypassPermissions. It runs one-shot.
+        no_tools = declares_no_tools(context)
+        # Guard: pool selected an explicitly SDK-profiled alias at runtime,
+        # but no persistent session is available.
+        if session is None and alias_profile == ProfileName.SDK and not no_tools:
+            step_name = context.step_name
+            return ActionResult(
+                success=False,
+                action_type=self.action_type,
+                outputs={},
+                error=(
+                    f"Step '{step_name}' resolved to an SDK profile at runtime but no persistent "
+                    "session is available. Re-run with --strict to connect at startup, or ensure "
+                    "this pool's runtime selection does not yield an SDK alias."
+                ),
+            )
+        use_session = session is not None and is_sdk_profile(alias_profile) and not no_tools
+        route = DispatchRoute.SESSION if use_session else DispatchRoute.AGENT
+        if no_tools:
+            isolation_failure = self._tool_isolation_failure(context, route, model_id, alias_profile)
+            if isolation_failure is not None:
+                return isolation_failure
+        if session is not None and use_session:
+            return await self._dispatch_via_session(context, session)
+        return await self._dispatch_via_agent(context)
 
-        _, alias_profile = self._resolve_model(context)
-        if not is_sdk_profile(alias_profile):
-            return await self._dispatch_via_agent(context)
+    def _tool_isolation_failure(
+        self,
+        context: ActionContext,
+        route: DispatchRoute,
+        model_id: str,
+        alias_profile: str | None,
+    ) -> ActionResult | None:
+        """The failed result for a no-tools step on a route that runs tools, else ``None`` (D6)."""
+        profile_name = (
+            ProfileName.SDK
+            if route is DispatchRoute.SESSION
+            else self._agent_profile_name(context, alias_profile)
+        )
+        return tool_isolation_failure(
+            action_type=self.action_type,
+            step_name=context.step_name,
+            model=model_id,
+            profile_name=profile_name,
+            route=route,
+        )
 
-        return await self._dispatch_via_session(context, context.sdk_session)
+    @staticmethod
+    def _agent_profile_name(context: ActionContext, alias_profile: str | None) -> str:
+        """The profile the one-shot agent runs under: an explicit ``profile`` param, else the alias's.
+
+        Shared by the isolation guard and ``_dispatch_via_agent`` so they cannot disagree
+        about the provider.
+        """
+        if "profile" in context.params:
+            return str(context.params["profile"])
+        return alias_profile or ProfileName.SDK
 
     async def _dispatch_via_session(
         self,
@@ -600,18 +752,36 @@ class DispatchAction:
         resolved = context.resolver.resolve_full(action_model, step_model)
         model_id = resolved.model_id
 
+        # Resolved before the model switch: a prompt file that cannot be read fails the
+        # step first (slice 949 D2). Off the event loop, because it reads files.
+        resolved_prompt = await asyncio.to_thread(self._resolve_prompt, context)
+        # Known before the switch so a failed switch is still attributed (slice 420 D5).
+        effort_sent = capture.effort_for_session(resolved, session.effort)
         try:
             await session.set_model(model_id)
         except ProviderError as exc:
             alias = action_model or step_model or model_id
             named = ProviderError(f"model {alias}: {exc}")
-            return self._provider_failure(context, named, None, None)
+            return _stamped(self._provider_failure(context, named, None, None), effort_sent)
 
-        resolved_prompt = self._resolve_prompt(context)
-        effort_sent = capture.effort_for_session(resolved)
         started = time.monotonic()
+        report = ContextReport()
         try:
-            reply = await session.dispatch(resolved_prompt.text)
+            # Rendered here, off the loop, so a missing summary template fails the step
+            # through _provider_failure with its context block (slice 951 D5).
+            instructions = await asyncio.to_thread(rotation_instructions, context.params, context.cwd)
+            send = functools.partial(
+                dispatch_within_ceiling,
+                session,
+                step_prompt=resolved_prompt.text,
+                instructions=instructions,
+                model_id=model_id,
+                report=report,
+            )
+            dispatch_began = datetime.now(tz=UTC)
+            reply = await send(resolved_prompt.text)
+            reply, unfinished = await self._finish_implementation(context, send, reply)
+            reply = await self._finish_artifact(context, send, reply, dispatch_began)
         except ProviderError as exc:
             stalled_unusable = isinstance(exc, DispatchStalledError) and not exc.session_usable
             record = None
@@ -626,7 +796,9 @@ class DispatchAction:
                     run_id=context.run_id,
                     step_name=context.step_name,
                 )
-            return self._provider_failure(context, exc, record, resolved_prompt)
+            failure = self._provider_failure(context, exc, record, resolved_prompt)
+            stamp_context(failure.metadata, report)
+            return _stamped(failure, effort_sent)
         record = capture.record_from_telemetry(
             resolved, reply.telemetry, started=started, model=model_id, effort_sent=effort_sent
         )
@@ -634,12 +806,21 @@ class DispatchAction:
 
         if error_result := _check_cli_error(response_text):
             stamp(error_result.metadata, record)
+            stamp_context(error_result.metadata, report)
+            stamp_effort_sent(error_result.metadata, effort_sent)
             error_result.metadata[PROMPT_METADATA_KEY] = resolved_prompt.identity()
             return error_result
 
+        if unfinished is not None and unfinished.needs_continuation:
+            failed = self._unfinished_failure(
+                context, unfinished, response_text, record, resolved_prompt, effort_sent, continued=True
+            )
+            stamp_context(failed.metadata, report)
+            return failed
+
         metadata: dict[str, object] = {
             PROMPT_METADATA_KEY: resolved_prompt.identity(),
-            "model": model_id,
+            DISPATCH_MODEL_KEY: model_id,
             "profile": "sdk-session",
             "background_tasks_waited": session.background_tasks_waited,
             "background_tasks_stopped": session.background_tasks_stopped,
@@ -653,20 +834,140 @@ class DispatchAction:
             "project_rules": sdk_native_record(),
         }
         stamp(metadata, record)
-        return ActionResult(
+        stamp_effort_sent(metadata, effort_sent)
+        stamp_context(metadata, report)
+        result = ActionResult(
             success=True,
             action_type=self.action_type,
             outputs={"response": response_text},
             metadata=metadata,
         )
+        return await self._with_reply_contract(context, result, resolved_prompt.text)
 
-    def _resolve_prompt(self, context: ActionContext) -> ResolvedPrompt:
+    async def _finish_implementation(
+        self,
+        context: ActionContext,
+        dispatch: CeilingDispatch,
+        reply: SessionReply,
+    ) -> tuple[SessionReply, TaskProgress | None]:
+        """Hold an implement step's session to its task file; other steps pass through (#293).
+
+        ``dispatch`` sends a prompt through the step's rotation loop (slice 951).
+        """
+        from squadron.pipeline.implement_progress import (
+            CONTINUATION_RULES,
+            continue_until_finished,
+            implement_slice_index,
+            read_task_progress,
+        )
+
+        slice_index = implement_slice_index(context.params)
+        if slice_index is None:
+            return reply, None
+        read_progress = functools.partial(
+            read_task_progress, context.cf_client, slice_index, context.cwd
+        )
+        # A continuation rotated mid-dispatch is followed by its rules alone: the count
+        # and next item in its text were read before the rotation.
+        resume = functools.partial(dispatch, after_rotation=CONTINUATION_RULES)
+        return await continue_until_finished(resume, reply, read_progress)
+
+    async def _finish_artifact(
+        self,
+        context: ActionContext,
+        dispatch: CeilingDispatch,
+        reply: SessionReply,
+        dispatch_began: datetime,
+    ) -> SessionReply:
+        """Send a phase step back to write a missing artifact or to correct frontmatter
+        that does not parse (#442), once for each; other steps pass through.
+
+        Without this, any text from a step that wrote nothing pauses the run for the
+        Project Manager (audit 2026-12-22 F12). A step still without its artifact after
+        the follow-up is left to the post-condition, which pauses on its final text.
+        """
+        from squadron.events.builtin.dispatch_artifact import (
+            MAX_ARTIFACT_REPROMPTS,
+            ArtifactDefect,
+            artifact_reprompt,
+        )
+        from squadron.pipeline.commit_plan import PLAN_PARAM, SLICE_PARAM
+        from squadron.pipeline.implement_progress import send_follow_up
+        from squadron.pipeline.steps.phase import ARTIFACT_KIND_PARAM, ArtifactKind
+
+        kind_param = context.params.get(ARTIFACT_KIND_PARAM)
+        if kind_param is None:
+            return reply
+        kind = ArtifactKind(str(kind_param))
+        sent: list[ArtifactDefect] = []
+        while reply.text.strip():
+            follow_up = await asyncio.to_thread(
+                artifact_reprompt,
+                kind=kind,
+                slice_param=context.params.get(SLICE_PARAM),
+                plan_param=context.params.get(PLAN_PARAM),
+                cf_client=context.cf_client,
+                cwd=context.cwd,
+                dispatch_began=dispatch_began,
+                in_loop=context.iteration > 0,
+            )
+            if follow_up is None or sent.count(follow_up.defect) >= MAX_ARTIFACT_REPROMPTS:
+                break
+            sent.append(follow_up.defect)
+            _logger.warning(
+                "dispatch: step %s, %s artifact: the agent %s; sending it back",
+                context.step_name,
+                kind.value,
+                follow_up.defect.value,
+            )
+            resume = functools.partial(dispatch, after_rotation=follow_up.prompt)
+            reply = await send_follow_up(resume, reply, follow_up.prompt)
+        return reply
+
+    def _unfinished_failure(
+        self,
+        context: ActionContext,
+        progress: TaskProgress,
+        response_text: str,
+        record: UsageRecord | None,
+        prompt: ResolvedPrompt,
+        effort_sent: Effort | None,
+        *,
+        continued: bool,
+    ) -> ActionResult:
+        """The result for an implement dispatch that stopped with items unchecked.
+
+        It pauses the run with the agent's final text as the question (#406): unchecked
+        items, not punctuation, are what say the agent stopped short.
+        """
+        from squadron.pipeline.implement_progress import unfinished_message
+
+        final_text = tail_text(response_text)
+        error = (
+            f'{unfinished_message(progress, continued=continued)} Agent\'s final text: "{final_text}"'
+        )
+        _logger.warning("dispatch: step %s: %s", context.step_name, error)
+        metadata: dict[str, object] = {
+            PROMPT_METADATA_KEY: prompt.identity(),
+            FAILURE_KIND_KEY: FailureKind.UNFINISHED_TASKS.value,
+            AGENT_QUESTION_KEY: final_text,
+            AGENT_REPLY_KEY: response_text,
+        }
+        stamp(metadata, record)
+        stamp_effort_sent(metadata, effort_sent)
+        return ActionResult(
+            success=False, action_type=self.action_type, outputs={}, error=error, metadata=metadata
+        )
+
+    def _resolve_prompt(self, context: ActionContext, *, embed_files: bool = False) -> ResolvedPrompt:
         """Return the delivered prompt for this dispatch, with its source (D8).
 
         Checks ``context.params["prompt"]`` first.  If absent, scans
-        ``prior_outputs`` for the most recent ``build_context`` cf-op
-        result and uses its ``stdout``.  This is the normal phase-step
-        flow where cf-op(build_context) precedes dispatch.
+        ``prior_outputs`` for the most recent result carrying
+        ``operation: build_context`` and a ``stdout``, and uses that
+        ``stdout``.  This is the normal phase-step flow where
+        cf-op(build_context) precedes dispatch; ``fix-context`` supplies
+        the same outputs for the fix step (slice 423).
 
         If neither is present, falls back to the most recent ``review``
         action's findings (the judge-gated fix/review loop flow —
@@ -676,26 +977,36 @@ class DispatchAction:
 
         If ``context.params[OVERRIDE_INSTRUCTIONS]`` is set (injected by
         the interactive checkpoint handler), prepends a delimited block to
-        the resolved prompt so the model treats it as a directive.
+        the resolved prompt so the model treats it as a directive. A ruling on
+        a parent conflict (``PARENT_CONFLICT_RULING``) goes ahead of that.
+
+        ``embed_files`` puts a revise round's documents in the prompt, for a model that
+        cannot read them (slice 268 D4).
         """
         explicit = context.params.get("prompt")
         source = PromptSource.EXPLICIT
         cf_version: str | None = None
         guide_version: str | None = None
-        if context.params.get("feedback") is not None:
-            prompt = self._resolve_feedback_prompt(context, explicit)
+        feedback = context.params.get(FEEDBACK_KEY)
+        if feedback == DispatchFeedback.MERGE:
+            prompt = self._resolve_merge_prompt(context, explicit)
             source = PromptSource.FEEDBACK
+        elif feedback is not None:
+            prompt = self._resolve_feedback_prompt(context, explicit, embed_files=embed_files)
+            source = PromptSource.FEEDBACK
+        elif uses_io_prompt(context.params):
+            # Files and an earlier reply, not the fallbacks below (slice 949 D2).
+            prompt = assemble_step_prompt(context.params, context.prior_outputs, context.cwd)
         elif explicit is not None:
             prompt = str(explicit)
         else:
-            # Search prior outputs for a build_context cf-op result (reverse
-            # order so the most recent one wins).
+            # Search prior outputs for a build_context result from any action
+            # (reverse order so the most recent one wins).
             prompt = None
             for key in reversed(list(context.prior_outputs)):
                 result = context.prior_outputs[key]
                 if (
-                    result.action_type == ActionType.CF_OP
-                    and result.outputs.get("operation") == "build_context"
+                    result.outputs.get("operation") == CfOperation.BUILD_CONTEXT
                     and result.outputs.get("stdout") is not None
                 ):
                     _logger.debug("dispatch: using build_context output as prompt")
@@ -718,58 +1029,62 @@ class DispatchAction:
                 )
                 raise KeyError(msg)
 
-        delivered = self._apply_pre_emption_fragment(context, self._apply_override(context, prompt))
-        return ResolvedPrompt(delivered, source, cf_version, guide_version)
+        directed = self._apply_ruling(context, self._apply_override(context, prompt))
+        delivered = self._apply_pre_emption_fragment(context, directed)
+        ruled = self._apply_implement_rules(context, delivered)
+        noticed = self._apply_step_notice(context, ruled)
+        return ResolvedPrompt(noticed, source, cf_version, guide_version)
 
     @staticmethod
-    def _latest_review(context: ActionContext) -> ActionResult | None:
-        """The most recent ``review`` action result in scope, if any."""
-        for key in reversed(list(context.prior_outputs)):
-            result = context.prior_outputs[key]
-            if result.action_type == ActionType.REVIEW:
-                return result
-        return None
+    def _apply_step_notice(context: ActionContext, prompt: str) -> str:
+        """Open the prompt with the pipeline step notice.
 
-    @staticmethod
-    def _findings_block(review: ActionResult) -> str:
-        """A fix prompt listing *review*'s findings.
-
-        A review with no findings (e.g. a clean PASS with nothing to act on)
-        yields an initial-improvement instruction rather than an empty list.
+        Not for a step built from files or an earlier reply, or one whose reply is its
+        product: the prompt is the step's own text and nothing else (slice 949 D2), and
+        a reply that must be JSON cannot be a question.
         """
-        findings: list[dict[str, object]] = [
-            cast(dict[str, object], f) for f in review.findings if isinstance(f, dict)
-        ]
-        if not findings:
-            return (
-                "The prior review found no actionable findings. Perform "
-                "an initial improvement pass on the artifact."
-            )
-        lines = [
-            f"Address the following findings from the prior review (verdict: {review.verdict}):",
-            "",
-        ]
-        for finding in findings:
-            severity = finding.get("severity", "NOTE")
-            summary = finding.get("summary", "")
-            location = finding.get("location")
-            loc_suffix = f" ({location})" if location else ""
-            # A split review tags each finding with the part file it came from.
-            part_file = finding_input_file(finding)
-            file_suffix = f" — {part_file}" if part_file else ""
-            lines.append(f"- [{severity}] {summary}{loc_suffix}{file_suffix}")
-        lines.extend(["", REVISE_GUIDANCE])
-        return "\n".join(lines)
+        if uses_io_prompt(context.params) or has_reply_contract(context.params):
+            return prompt
+        return with_pipeline_step_notice(prompt)
+
+    @staticmethod
+    def _apply_implement_rules(context: ActionContext, prompt: str) -> str:
+        """End an implement prompt with when a ``BLOCKED:`` line may pause the run (#410).
+
+        One that starts on a dirty tree is opened with a notice of what may be an earlier
+        attempt's unfinished work (#399).
+        """
+        from squadron.pipeline.implement_progress import (
+            BLOCKED_RULES,
+            implement_slice_index,
+            uncommitted_work_notice,
+        )
+
+        if implement_slice_index(context.params) is None:
+            return prompt
+        notice = uncommitted_work_notice(context.cwd)
+        opened = prompt if notice is None else f"{notice}\n\n{prompt}"
+        return f"{opened}\n\n{BLOCKED_RULES}"
 
     @classmethod
     def _resolve_prompt_from_prior_review(cls, context: ActionContext) -> str | None:
         """Build a fix prompt from the most recent prior ``review`` action,
         or None if there is none."""
-        review = cls._latest_review(context)
-        return cls._findings_block(review) if review is not None else None
+        review = latest_review(list(context.prior_outputs.values()))
+        return findings_block(review) if review is not None else None
+
+    @staticmethod
+    def _resolve_merge_prompt(context: ActionContext, explicit: object) -> str:
+        """``feedback: merge`` (slice 204 D6): the step's prompt, then what to fix."""
+        problems = merge_prompt(context)
+        if problems is None:  # ``_dispatch`` skipped the step before it got here
+            raise DispatchFeedbackError(f"feedback: merge but {NOTHING_TO_FIX}")
+        return problems if explicit is None else f"{explicit}\n\n{problems}"
 
     @classmethod
-    def _resolve_feedback_prompt(cls, context: ActionContext, explicit: object) -> str:
+    def _resolve_feedback_prompt(
+        cls, context: ActionContext, explicit: object, *, embed_files: bool = False
+    ) -> str:
         """``feedback: review`` (slice 195 D8): the step's prompt, then the
         latest in-scope review's findings and the file it reviewed.
 
@@ -777,22 +1092,45 @@ class DispatchAction:
         item is the original "create a design" prompt — a revise round must
         not redesign from scratch.
 
+        With ``embed_files``, the files under revision and their parent documents follow.
+
         Raises:
-            DispatchFeedbackError: when no review result is in scope.
+            DispatchFeedbackError: when no review result is in scope, or a document to
+                embed cannot be read.
         """
-        DispatchFeedback(str(context.params["feedback"]))
-        review = cls._latest_review(context)
+        DispatchFeedback(str(context.params[FEEDBACK_KEY]))
+        review = latest_review(list(context.prior_outputs.values()))
         if review is None:
             raise DispatchFeedbackError("feedback: review but no prior review in scope")
         parts = [str(explicit)] if explicit is not None else []
-        parts.append(cls._findings_block(review))
+        answered = bool(answerable(numbered(review.findings)))
+        parts.append(findings_block(review, labelled=answered))
         input_files = review_input_files(review)
         if len(input_files) == 1:
             parts.append(f"Revise `{input_files[0]}` in place; do not create a new file.")
         elif input_files:
             listed = "\n".join(f"- `{path}`" for path in input_files)
             parts.append(f"Revise each of these files in place; do not create new files:\n{listed}")
+        if embed_files and input_files:
+            parts.extend([LEAD_IN, cls._embedded_documents(context, review, input_files)])
         return "\n\n".join(parts)
+
+    @staticmethod
+    def _embedded_documents(
+        context: ActionContext, review: ActionResult, input_files: list[str]
+    ) -> str:
+        """The block of documents a revise prompt carries (slice 268 D4)."""
+        context_files = review_context_files(review)
+        if context_files is None:
+            _logger.warning(
+                "dispatch: step %s: the review recorded no parent documents; embedding only "
+                "the file under revision",
+                context.step_name,
+            )
+        try:
+            return embedded_documents_block(input_files, context_files or [], Path(context.cwd))
+        except UnreadableFileError as exc:
+            raise DispatchFeedbackError(str(exc)) from exc
 
     @staticmethod
     def _apply_override(context: ActionContext, prompt: str) -> str:
@@ -806,6 +1144,33 @@ class DispatchAction:
             )
             return prefix + prompt
         return prompt
+
+    @staticmethod
+    def _apply_ruling(context: ActionContext, prompt: str) -> str:
+        """Prepend the Project Manager's ruling on a parent conflict, if one is set.
+
+        The writer records it in the document: that is the only durable record of a
+        ruling (slice 438 D7).
+        """
+        ruling = parent_conflict_ruling(context.params)
+        if ruling is None:
+            return prompt
+        review = latest_review(list(context.prior_outputs.values()))
+        pausing = pausing_findings(review, Path(context.cwd)) if review is not None else []
+        files = conflicting_files(pausing)
+        lines = ["--- Project Manager's ruling on a parent conflict ---", ruling, ""]
+        if files:
+            lines.append(f"Conflicting file(s): {', '.join(files)}")
+        lines.extend(
+            [
+                f"Date: {_utc_today():%Y%m%d}",
+                "",
+                "Record this ruling in the document as a decision that names the conflicting "
+                "file(s) and the date, unless the document already records it.",
+                "--- End ruling ---",
+            ]
+        )
+        return "\n".join(lines) + f"\n\n{prompt}"
 
     @staticmethod
     def _apply_pre_emption_fragment(context: ActionContext, prompt: str) -> str:
@@ -877,19 +1242,21 @@ class DispatchAction:
         action_model = str(context.params["model"]) if "model" in context.params else None
         step_model = str(context.params["step_model"]) if "step_model" in context.params else None
         resolved = context.resolver.resolve_full(action_model, step_model)
-        model_id, alias_profile = resolved.model_id, resolved.profile
-
-        profile_name = (
-            str(context.params["profile"])
-            if "profile" in context.params
-            else alias_profile or ProfileName.SDK
-        )
+        model_id = resolved.model_id
+        profile_name = self._agent_profile_name(context, resolved.profile)
 
         allowed_tools = resolve_allowed_tools(context, self.action_type)
         requires_writes = dispatch_requires_writes(context.params)
         capture = require_capture(context.usage_capture, self.action_type)
         usage_metadata: dict[str, object] = {}
-        resolved_prompt = self._resolve_prompt(context)
+        # A one-shot agent holds no conversation: if it cannot read files either, a revise
+        # prompt has to carry them (slice 268 D4).
+        capabilities = _provider_capabilities(get_profile(profile_name).provider)
+        resolved_prompt = await asyncio.to_thread(
+            functools.partial(
+                self._resolve_prompt, context, embed_files=not capabilities.can_read_files
+            )
+        )
 
         started = time.monotonic()
         try:
@@ -903,6 +1270,7 @@ class DispatchAction:
                 usage_metadata,
             )
         except ProviderError as exc:
+            effort_sent = read_effort_sent(usage_metadata)
             record = None
             if exc.telemetry is not None:
                 record = capture.record_from_telemetry(
@@ -910,21 +1278,44 @@ class DispatchAction:
                     exc.telemetry,
                     started=started,
                     model=model_id,
-                    effort_sent=read_effort_sent(usage_metadata),
+                    effort_sent=effort_sent,
                 )
-            return self._provider_failure(context, exc, record, resolved_prompt)
+            failure = self._provider_failure(context, exc, record, resolved_prompt)
+            return _stamped(failure, effort_sent)
+        effort_sent = read_effort_sent(usage_metadata)
         record = capture.record_from_message(
             resolved,
             usage_metadata,
             started=started,
             model=model_id,
-            effort_sent=read_effort_sent(usage_metadata),
+            effort_sent=effort_sent,
         )
 
         if error_result := _check_cli_error(response_text):
             stamp(error_result.metadata, record)
+            stamp_effort_sent(error_result.metadata, effort_sent)
             error_result.metadata[PROMPT_METADATA_KEY] = resolved_prompt.identity()
             return error_result
+
+        if (breach := self._isolation_breach(context, allowed_tools, tool_telemetry)) is not None:
+            stamp(breach.metadata, record)
+            stamp_effort_sent(breach.metadata, effort_sent)
+            breach.metadata[PROMPT_METADATA_KEY] = resolved_prompt.identity()
+            return breach
+
+        # A one-shot implementer has no session to send back to its task file, so unchecked
+        # items pause the run here rather than surfacing at the merge (#406).
+        unfinished = await self._one_shot_progress(context)
+        if unfinished is not None and unfinished.needs_continuation:
+            return self._unfinished_failure(
+                context,
+                unfinished,
+                response_text,
+                record,
+                resolved_prompt,
+                effort_sent,
+                continued=False,
+            )
 
         outcome = assess_tool_outcome(requires_writes, tool_telemetry)
         for warning in outcome.warnings:
@@ -934,11 +1325,12 @@ class DispatchAction:
         # than reporting a misleading zero (design D5).
         metadata: dict[str, object] = {
             PROMPT_METADATA_KEY: resolved_prompt.identity(),
-            "model": model_id,
+            DISPATCH_MODEL_KEY: model_id,
             "profile": profile_name,
             **tool_telemetry,
         }
         stamp(metadata, record)
+        stamp_effort_sent(metadata, effort_sent)
         if outcome.fail_reason is not None:
             _logger.warning("Dispatch step '%s' failed: %s", context.step_name, outcome.fail_reason)
             return ActionResult(
@@ -948,12 +1340,72 @@ class DispatchAction:
                 error=outcome.fail_reason,
                 metadata=metadata,
             )
-        return ActionResult(
+        result = ActionResult(
             success=True,
             action_type=self.action_type,
             outputs={"response": response_text},
             metadata=metadata,
         )
+        return await self._with_reply_contract(context, result, resolved_prompt.text)
+
+    async def _one_shot_progress(self, context: ActionContext) -> TaskProgress | None:
+        """An implement step's task-file state after a one-shot dispatch; ``None`` for other steps."""
+        from squadron.pipeline.implement_progress import implement_slice_index, read_task_progress
+
+        slice_index = implement_slice_index(context.params)
+        if slice_index is None:
+            return None
+        return await asyncio.to_thread(read_task_progress, context.cf_client, slice_index, context.cwd)
+
+    def _isolation_breach(
+        self,
+        context: ActionContext,
+        allowed_tools: list[str] | None,
+        tool_telemetry: dict[str, object],
+    ) -> ActionResult | None:
+        """The failed result when a no-tools step's reply shows tool use anyway (#299), else ``None``.
+
+        The options already withhold every tool; this is the check that does not trust them.
+        The reply is discarded: it came from a run that was not isolated.
+        """
+        if allowed_tools != []:
+            return None
+        made = tool_telemetry.get(TOOL_CALLS_MADE_KEY, 0)
+        if not isinstance(made, int) or made <= 0:
+            return None
+        error = (
+            f"Step '{context.step_name}' declares 'allowed_tools: []' but the model made "
+            f"{made} tool call(s). The step was not isolated, so its reply is discarded."
+        )
+        _logger.error("dispatch: step %s: %s", context.step_name, error)
+        return ActionResult(
+            success=False,
+            action_type=self.action_type,
+            outputs={},
+            error=error,
+            metadata={FAILURE_KIND_KEY: FailureKind.TOOL_ISOLATION.value, **tool_telemetry},
+        )
+
+    async def _with_reply_contract(
+        self, context: ActionContext, result: ActionResult, delivered_prompt: str
+    ) -> ActionResult:
+        """Apply the step's reply format and output files to a successful dispatch (D4, D5).
+
+        Extraction and the file writes run off the event loop. A step without those keys
+        is returned untouched.
+        """
+        if not has_reply_contract(context.params):
+            return result
+        try:
+            applied = await asyncio.to_thread(
+                apply_reply_contract, result, context.params, context.cwd, delivered_prompt
+            )
+        except OutputWriteError as exc:
+            _logger.warning("dispatch: step %s: %s", context.step_name, exc)
+            return dataclasses.replace(result, success=False, error=str(exc))
+        if not applied.success:
+            _logger.warning("dispatch: step %s: %s", context.step_name, applied.error)
+        return applied
 
     async def _one_shot(
         self,

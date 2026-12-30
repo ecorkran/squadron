@@ -1,0 +1,35 @@
+{
+ "case": "grafana-gr80329",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True: six routine progress messages use `r.log.Error`, and three of them dump the full ID slice. Any install with annotation retention configured (max age or max count, both unset by default) gets false error logs on every healthy cleanup run, once per batch plus the final empty one."
+  ],
+  "1": [
+   "FIX",
+   "True: the ticker went from 10 minutes to 1 and drives every job in `clean()`, on by default for all installs with no flag. All cleanup jobs run up to 10 times as often, adding needless database and disk load, but runs stay sequential and nothing breaks."
+  ],
+  "2": [
+   "FIX",
+   "True: non-SQLite deletes bind one parameter per ID and `cleanupjob_batchsize` has no upper bound. If an admin sets it above 65,535 on Postgres or MySQL and that many rows are eligible, the delete fails on every run and cleanup stalls, which the old subquery avoided; the default of 100 is unaffected."
+  ],
+  "3": [
+   "SKIP",
+   "The quadratic copying is real, but it only happens on SQLite with the batch size raised above 999 from the default of 100. Even at 32,767 IDs it costs a short burst of work in a background job."
+  ],
+  "4": [
+   "SKIP",
+   "This is only a request for more tests. The cancellation, error and empty-condition paths read correctly, and every caller passes a non-empty condition."
+  ]
+ },
+ "cost_usd": 0.23240650000000002,
+ "raw_output": "F1: FIX \u2014 True: six routine progress messages use `r.log.Error`, and three of them dump the full ID slice. Any install with annotation retention configured (max age or max count, both unset by default) gets false error logs on every healthy cleanup run, once per batch plus the final empty one.\nF2: FIX \u2014 True: the ticker went from 10 minutes to 1 and drives every job in `clean()`, on by default for all installs with no flag. All cleanup jobs run up to 10 times as often, adding needless database and disk load, but runs stay sequential and nothing breaks.\nF3: FIX \u2014 True: non-SQLite deletes bind one parameter per ID and `cleanupjob_batchsize` has no upper bound. If an admin sets it above 65,535 on Postgres or MySQL and that many rows are eligible, the delete fails on every run and cleanup stalls, which the old subquery avoided; the default of 100 is unaffected.\nF4: SKIP \u2014 The quadratic copying is real, but it only happens on SQLite with the batch size raised above 999 from the default of 100. Even at 32,767 IDs it costs a short burst of work in a background job.\nF5: SKIP \u2014 This is only a request for more tests. The cancellation, error and empty-condition paths read correctly, and every caller passes a non-empty condition."
+}

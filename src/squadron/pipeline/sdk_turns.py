@@ -23,15 +23,17 @@ from claude_agent_sdk import (
 from claude_agent_sdk.types import RateLimitInfo
 
 from squadron.core.models import (
-    RATE_LIMIT_EVENT_TYPE,
-    SDK_RESULT_TYPE,
-    TOOL_RESULT_TYPE,
-    TOOL_USE_TYPE,
+    NON_PROSE_SDK_TYPES,
 )
 from squadron.core.usage import RunTelemetry
 from squadron.logging import get_logger
+from squadron.pipeline.context_ceiling import ContextGauge
 from squadron.providers.sdk.translation import translate_sdk_message
-from squadron.providers.sdk.usage import SessionCostMeter, read_result_usage
+from squadron.providers.sdk.usage import (
+    SessionCostMeter,
+    read_context_tokens,
+    read_result_usage,
+)
 
 __all__ = [
     "SESSION_STATE_ENV",
@@ -71,15 +73,6 @@ WAITED_TASK_TYPES: Final = frozenset({"local_agent", "local_workflow"})
 # session state `idle` while one runs and injects a continuation turn when it ends, so
 # the ledger holds the dispatch for it (D11). It may run forever; the idle timeout bounds it.
 SHELL_TASK_TYPE: Final = "local_bash"
-
-# Translated message types that are not response prose. ResultMessage
-# duplicates the assistant text as its `result` field (appending both doubles
-# the response). tool_use/tool_result narrate tool calls and mixing them in
-# produced an unreadable run-on line (issue #23, same class as #22/#20). An
-# informational RateLimitEvent is a usage-meter notice, not prose.
-_NON_PROSE_TYPES: Final = frozenset(
-    {SDK_RESULT_TYPE, TOOL_USE_TYPE, TOOL_RESULT_TYPE, RATE_LIMIT_EVENT_TYPE}
-)
 
 _logger = get_logger(__name__)
 
@@ -165,6 +158,9 @@ class SessionReply:
 
     text: str
     telemetry: RunTelemetry
+    # The dispatch was stopped for rotation, or the pre-check found the session at the
+    # ceiling and sent no query (slice 951 D4).
+    ceiling_reached: bool = False
 
 
 @dataclass
@@ -174,8 +170,14 @@ class DispatchTurns:
     The dispatch ends once our own result is in, the CLI reports ``idle`` (D12),
     and the ledger holds no running background agent or shell (D11). A CLI that
     sends no state frames falls back to the ledger alone.
+
+    ``gauge`` is the session's context gauge, which its hook also reads, and
+    ``enforce_ceiling`` says whether a request may set the rotate and stop flags (slice
+    951 D2, D3). Neither has a default: a default gauge would be one the hook never sees.
     """
 
+    gauge: ContextGauge = field(kw_only=True)
+    enforce_ceiling: bool = field(kw_only=True)
     ledger: BackgroundLedger = field(default_factory=BackgroundLedger)
     parts: list[str] = field(default_factory=list[str])
     own_result_seen: bool = False
@@ -187,6 +189,9 @@ class DispatchTurns:
     # injected follow-up turns, and interrupt drains (slice 175 D2). Each is real spend.
     telemetry: RunTelemetry = field(default_factory=RunTelemetry)
     usage_warned: bool = False
+    # Separate from usage_warned: this guards the per-request context reader (slice 951).
+    context_usage_warned: bool = False
+    context_size_warned: bool = False
     # The connection's meter: results report the session's running cost total.
     cost_meter: SessionCostMeter = field(default_factory=SessionCostMeter)
     # The CLI's latest reported state, None until a frame arrives (D12). A string
@@ -208,14 +213,41 @@ class DispatchTurns:
         # A subagent's own messages stream through too (parent_tool_use_id set); its
         # report reaches the main agent as a tool result, so its prose is not ours.
         is_subagent = isinstance(msg, AssistantMessage) and msg.parent_tool_use_id is not None
+        if isinstance(msg, AssistantMessage) and not is_subagent:
+            self.observe_context(msg)
         session_id: str | None = None
         for translated in translate_sdk_message(msg, sender="pipeline"):
-            if not is_subagent and translated.metadata.get("sdk_type") not in _NON_PROSE_TYPES:
+            if not is_subagent and translated.metadata.get("sdk_type") not in NON_PROSE_SDK_TYPES:
                 self.parts.append(translated.content)
             sid = translated.metadata.get("session_id")
             if isinstance(sid, str) and sid:
                 session_id = sid
         return session_id
+
+    def observe_context(self, msg: AssistantMessage) -> None:
+        """Feed one main-agent request's context size to the gauge (slice 951 D3).
+
+        The CLI's API-error reply is not a request: it reports a failed call with every
+        count zero, and counted it would read as an empty context. A message with no
+        readable size is skipped; that and a malformed usage field each warn once per
+        dispatch, since the reader runs on every message and the rotate line and the
+        ceiling see only what it reads.
+        """
+        if msg.error is not None:
+            return
+        tokens, malformed = read_context_tokens(msg)
+        if malformed and not self.context_usage_warned:
+            self.context_usage_warned = True
+            _logger.warning("SDK message usage has a malformed field; context size may be low")
+        if tokens is None:
+            if not self.context_size_warned:
+                self.context_size_warned = True
+                _logger.warning(
+                    "SDK message has no readable input token count; the context ceiling "
+                    "cannot see this request"
+                )
+            return
+        self.gauge.observe(tokens, msg.message_id, enforce=self.enforce_ceiling)
 
     def fold_result(self, msg: ResultMessage) -> None:
         """Add one result's usage; warn once per dispatch when it reported none."""

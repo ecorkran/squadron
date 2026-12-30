@@ -1,0 +1,25 @@
+{
+ "case": "sveltejs-svelte-15250",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `remove_nodes` (hydration.js:96) doesn't count `<!--[1-->` openings, so a mismatch in an enclosing `if`, `each` or boundary block stops at the inner `<!--]-->`, leaving stale DOM and a wrong anchor, in production too. In dev, `assign_locations` (elements.js:50-51) also goes to depth -1 whenever hydration passes a taken `else if` branch, so later siblings lose `__svelte_meta`; neither path is behind a feature flag."
+  ],
+  "1": [
+   "SKIP",
+   "This is only missing test coverage, with no behaviour effect of its own; the concrete defect it would guard against is covered by F1."
+  ],
+  "2": [
+   "SKIP",
+   "This is documentation only (the JSDoc for the tuple and its sentinel values), with no runtime effect."
+  ]
+ },
+ "cost_usd": 0.0630523,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `remove_nodes` (hydration.js:96) doesn't count `<!--[1-->` openings, so a mismatch in an enclosing `if`, `each` or boundary block stops at the inner `<!--]-->`, leaving stale DOM and a wrong anchor, in production too. In dev, `assign_locations` (elements.js:50-51) also goes to depth -1 whenever hydration passes a taken `else if` branch, so later siblings lose `__svelte_meta`; neither path is behind a feature flag.\nF2: SKIP \u2014 This is only missing test coverage, with no behaviour effect of its own; the concrete defect it would guard against is covered by F1.\nF3: SKIP \u2014 This is documentation only (the JSDoc for the tuple and its sentinel values), with no runtime effect."
+}

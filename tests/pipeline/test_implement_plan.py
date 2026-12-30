@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import subprocess
+from collections import Counter
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
@@ -17,15 +18,18 @@ import pytest
 
 from squadron.integrations.context_forge import ProjectInfo, SliceEntry, TaskEntry
 from squadron.pipeline.actions.branch import BranchAction
+from squadron.pipeline.actions.checks import ChecksAction
 from squadron.pipeline.batch_report import BatchReport
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, execute_pipeline
 from squadron.pipeline.loader import load_pipeline
-from squadron.pipeline.models import ActionContext, ActionResult
+from squadron.pipeline.models import SKIPPED_KEY, ActionContext, ActionResult
 from squadron.pr.branch import parse_slice_branch
 from squadron.review.git_utils import DiffRangeUnresolvedError, resolve_slice_diff_range
+from squadron.review.rounds.scope import RoundScope
 from tests.conftest import run_test_git
 from tests.pipeline.conftest import write_checked_task_file
 from tests.pipeline.item_resume_support import CLOSE_OUT_STEP
+from tests.pipeline.merge_support import configure_checks, python_check, scripted_review
 
 PLAN = "300"
 _SLICES = "project-documents/user/slices"
@@ -41,11 +45,18 @@ _PLAN: dict[int, tuple[tuple[int, ...], bool]] = {
     306: ((), False),  # no task file
     307: ((308,), True),  # depends on the undesigned 308
     309: ((), True),  # its implement commits nothing
+    311: ((), True),  # the target changes its file while it is implemented
+    312: ((), True),  # the project's check command never passes on it
+    313: ((), True),  # the merge loop's review of its late change never passes
     310: ((), True),  # runs last, so the batch ends on the target
 }
 _UNDESIGNED = 308
 _NEVER_PASSES = 303
 _COMMITS_NOTHING = 309
+_CONFLICTS = 311
+_FAILS_CHECKS = 312
+_LATE_REVIEW_FAILS = 313
+_MERGE_ATTEMPTS = 3  # the pipeline's own default
 
 
 def _design(index: int) -> str:
@@ -63,6 +74,8 @@ def _setup_repo(repo: Path) -> None:
         for template in ("slice", "tasks"):
             review = repo / _REVIEWS / f"{index}-review.{template}.s{index}.md"
             review.write_text("---\nverdict: PASS\n---\n")
+    broken = f"impl{_FAILS_CHECKS}.py"
+    configure_checks(repo, python_check(f"import os, sys; sys.exit(os.path.exists('{broken}'))"))
     run_test_git(repo, "add", "-A")
     run_test_git(repo, "commit", "-q", "-m", "plan 300 designs")
 
@@ -70,8 +83,15 @@ def _setup_repo(repo: Path) -> None:
 def _cf() -> MagicMock:
     client = MagicMock()
     client.list_slices.return_value = [
-        SliceEntry(index=i, name=f"S{i}", design_file=_design(i), status="not_started") for i in _PLAN
-    ] + [SliceEntry(index=_UNDESIGNED, name="S308", design_file=None, status="not_started")]
+        SliceEntry(
+            index=i, name=f"S{i}", design_file=_design(i), status="not_started", retroactive=False
+        )
+        for i in _PLAN
+    ] + [
+        SliceEntry(
+            index=_UNDESIGNED, name="S308", design_file=None, status="not_started", retroactive=False
+        )
+    ]
     client.list_tasks.return_value = [
         TaskEntry(index=i, files=[f"{i}-tasks.s{i}.md"], completed=0, total=4)
         for i, (_, tasked) in _PLAN.items()
@@ -117,17 +137,32 @@ def _commit_needing_an_index() -> MagicMock:
     return action
 
 
+def _change_on_main(repo: Path, name: str) -> None:
+    """Commit another version of ``name`` on the target, and return to the slice branch."""
+    run_test_git(repo, "checkout", "-q", "main")
+    (repo / name).write_text("# the target's own\n")
+    run_test_git(repo, "add", "-A")
+    run_test_git(repo, "commit", "-q", "-m", f"feat: {name} on the target")
+    run_test_git(repo, "checkout", "-q", "-")
+
+
 class _Fakes:
     """Scripted dispatch and review; records which slices each ran for."""
 
     def __init__(self) -> None:
         self.dispatched: list[tuple[int, str]] = []
+        self.merge_rounds: Counter[int] = Counter()
 
     async def dispatch(self, ctx: ActionContext) -> ActionResult:
         index = _slice_on(ctx.cwd)
         if ctx.step_name == CLOSE_OUT_STEP:
             self.dispatched.append((index, CLOSE_OUT_STEP))
+            if index == _CONFLICTS:
+                _change_on_main(Path(ctx.cwd), f"impl{index}.py")
             return ActionResult(success=True, action_type="dispatch", outputs={"response": "ok"})
+        if ctx.params.get("feedback") == "merge":  # the merge loop, with nothing to fix
+            self.merge_rounds[index] += 1
+            return ActionResult(success=True, action_type="dispatch", outputs={SKIPPED_KEY: True})
         kind = "revise" if ctx.params.get("feedback") else "implement"
         self.dispatched.append((index, kind))
         if index != _COMMITS_NOTHING:
@@ -153,8 +188,10 @@ class _Fakes:
                 error=f"EmptyDiffError: code review resolved diff '{diff_range}' to no changed "
                 "files; refusing to run a review with nothing to review",
             )
-        verdict = "FAIL" if index == _NEVER_PASSES else "PASS"
-        return ActionResult(success=True, action_type="review", outputs={}, verdict=verdict)
+        late = ctx.params.get("round_scope") == RoundScope.UNREVIEWED
+        fails = index == _NEVER_PASSES or (late and index == _LATE_REVIEW_FAILS)
+        verdict = "FAIL" if fails else "PASS"
+        return scripted_review(Path(ctx.cwd), index, _cf(), verdict)
 
 
 async def _run(repo: Path, tmp_path: Path, fakes: _Fakes) -> PipelineResult:
@@ -174,6 +211,7 @@ async def _run(repo: Path, tmp_path: Path, fakes: _Fakes) -> PipelineResult:
         runs_dir=tmp_path / "runs",
         _action_registry={
             "branch": BranchAction(),
+            "checks": ChecksAction(),
             "dispatch": dispatch,
             "review": review,
             "cf-op": _ok("cf-op"),
@@ -225,6 +263,9 @@ def test_items_run_in_dependency_order_and_end_on_the_target(
         "306",
         "307",
         "309",
+        "311",
+        "312",
+        "313",
         "310",
     ]
     assert run_test_git(repo, "branch", "--show-current").strip() == "main"
@@ -261,6 +302,30 @@ def test_each_flag_kind_lands_on_its_item(batch: tuple[Path, PipelineResult, _Fa
     assert {i: r.outcome.value for i, r in by_index.items() if i in passed} == dict.fromkeys(
         passed, "passed"
     )
+
+
+def test_an_item_the_merge_loop_cannot_merge_is_flagged(
+    batch: tuple[Path, PipelineResult, _Fakes],
+) -> None:
+    """Slice 204: each reason has its own flag kind, and 310 still runs and merges."""
+    repo, result, fakes = batch
+
+    by_index = {r.index: r for r in _report(result).records}
+    flags = {i: (r.flag_kind, r.failed_step) for i, r in by_index.items() if i in ("311", "312", "313")}
+    assert flags == {
+        "311": ("branch_conflict", "merge"),
+        "312": ("step_failed", "merge"),
+        "313": ("review_unresolved", "merge"),
+    }
+    # A conflict ends the loop at once; the others use every attempt.
+    assert fakes.merge_rounds[_CONFLICTS] == 1
+    assert fakes.merge_rounds[_FAILS_CHECKS] == _MERGE_ATTEMPTS
+    assert fakes.merge_rounds[_LATE_REVIEW_FAILS] == _MERGE_ATTEMPTS
+    assert "checks failed" in (by_index["312"].reason or "")
+    on_target = run_test_git(repo, "ls-tree", "--name-only", "main").splitlines()
+    assert {"impl312.py", "impl313.py"}.isdisjoint(on_target)
+    assert (repo / "impl311.py").read_text() == "# the target's own\n"
+    assert (by_index["310"].outcome.value, "impl310.py" in on_target) == ("passed", True)
 
 
 def test_flagged_items_never_dispatch(batch: tuple[Path, PipelineResult, _Fakes]) -> None:

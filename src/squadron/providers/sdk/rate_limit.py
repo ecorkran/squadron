@@ -74,13 +74,17 @@ class UsageLimitReached(ProviderError):
     cannot succeed, so the run pauses at the failed step (issue 248).
     """
 
-    def __init__(self, limit_type: str | None, resets_at: int | None) -> None:
+    def __init__(
+        self, limit_type: str | None, resets_at: int | None, *, detail: str | None = None
+    ) -> None:
         when = (
             datetime.fromtimestamp(resets_at, UTC).isoformat(timespec="minutes")
             if resets_at is not None
             else "an unreported time"
         )
-        super().__init__(f"usage limit reached ({limit_type or 'unknown'}); resets at {when}")
+        text = f"usage limit reached ({limit_type or 'unknown'}); resets at {when}"
+        # *detail* is the provider's own words, when it gave any (Codex, #370).
+        super().__init__(f"{text}: {detail}" if detail else text)
         self.limit_type = limit_type
         self.resets_at = resets_at
 

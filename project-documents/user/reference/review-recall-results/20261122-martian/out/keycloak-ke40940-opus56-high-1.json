@@ -1,0 +1,232 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Paginated sub-group methods still throw NPE when the group was deleted concurrently",
+      "description": "The change accepts that `modelSupplier.get()` returns null when a cached group no longer exists in the database, but guards only `getSubGroupsCount()`. Three sibling methods still dereference the same supplier unchecked:\n- `GroupAdapter.java:256`\n- `GroupAdapter.java:262`\n- `GroupAdapter.java:268`\n\nLine 268 is reachable from the REST API. `GroupResource.getSubGroups` (`services/src/main/java/org/keycloak/services/resources/admin/GroupResource.java:180`) calls `group.getSubGroupsStream(search, exact, -1, -1)`. If the group resolves from the cache but has been deleted by another transaction, `GET /groups/{id}/children` fails with an NPE. These lines predate the change, but they are the same defect. Returning `Stream.empty()` when the model is null would match both the interface contract and the `Collections::emptySet` fallback in `CachedGroup`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:274-275",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`getSubGroupsCount()` returns null although the interface promises it never does",
+      "description": "`GroupModel.getSubGroupsCount()` is documented as \"Never returns {@code null}\" (`server-spi/src/main/java/org/keycloak/models/GroupModel.java:296`). The new code returns null for a deleted group and does not update that public SPI contract. Any caller that relies on the Javadoc and unboxes the `Long` will hit an NPE.\n\nThe only current Java caller, `GroupUtils.java:90`, passes the value to a nullable setter, so nothing breaks there today. However, a null `subGroupCount` in the representation already means \"count not requested\" (`GroupSearchTest.java:130`). The admin UI also treats any value other than `0` as having children (`GroupPickerDialog.tsx:324` and `:379`), so a deleted group would appear expandable.\n\nReturning `0L` would honour the contract and match the empty fallbacks used for other lazily loaded group data. If null is intentional, the `GroupModel` Javadoc should say so.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:275",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Concurrency test can miss failures and leak its reader thread",
+      "description": "The reader thread is started anonymously and never joined, which causes several problems:\n- **Missed failures:** the assertion at line 157 runs right after `deletedAll.set(true)`. An exception from a request still in flight is recorded too late to be seen.\n- **No guaranteed overlap:** nothing confirms the reader completed or even started a request before the deletions began. The test could pass without exercising the race.\n- **Leaked thread:** if a `remove()` call at line 153 throws, `deletedAll` is never set. The non-daemon thread then keeps sending requests and adding exceptions to the list indefinitely.\n- **Interference after the test:** even on success, the last request can overlap with later tests or realm cleanup.\n\nKeep a reference to the thread or use an executor. Wait on a latch until the first read completes, set the flag in a `finally` block, and join with a timeout before asserting.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:139-157",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test groups are not registered for cleanup",
+      "description": "The test creates 100 groups directly through `groups().add(group)`. The existing `createGroup` helper (`AbstractGroupTest.java:54-63`) registers a cleanup task, but this code does not. If creation or deletion fails partway, the remaining groups stay in the managed realm and could affect other tests that use it. Deleting any leftovers in a `finally` block would avoid this.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:122-134",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Minor naming and formatting issues in the new test",
+      "description": "- `groupUuuids` is misspelled at lines 121, 129 and 152; it should be `groupUuids`.\n- Line 117 contains trailing whitespace and adds a second blank line.\n- There is a stray blank line inside the `catch` block at line 145.\n- `Matchers.empty()` is qualified through a new import, while the file's other matchers are statically imported.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:117-157",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Dead code removal in `GroupUtils` is safe",
+      "description": "The removed `groupMatchesSearchOrIsPathElement` was private and has no remaining callers in the file. The similarly named method in `ModelToRepresentation.java:209` is a separate implementation and is still used there.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/utils/GroupUtils.java",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "`@Override` on `CachedGroup.getRealm()` is correct",
+      "description": "`CachedGroup` implements `InRealm`, which declares `String getRealm()`. The annotation is valid and does not change behaviour.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedGroup.java:61",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Paginated sub-group methods still throw NPE when the group was deleted concurrently",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:274-275",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`getSubGroupsCount()` returns null although the interface promises it never does",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:275",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Concurrency test can miss failures and leak its reader thread",
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:139-157",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test groups are not registered for cleanup",
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:122-134",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Minor naming and formatting issues in the new test",
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:117-157",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Dead code removal in `GroupUtils` is safe",
+      "location": "services/src/main/java/org/keycloak/utils/GroupUtils.java",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "pass",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`@Override` on `CachedGroup.getRealm()` is correct",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedGroup.java:61",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940",
+    "diff": "7fdb3b9b6b815577e65cb19ce2f2646e9a688e7a...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:11:15.516154",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 22,
+  "injected": [],
+  "files_read": [
+    "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java",
+    "services/src/main/java/org/keycloak/utils/GroupUtils.java",
+    "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedGroup.java",
+    "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java",
+    "server-spi/src/main/java/org/keycloak/models/GroupModel.java",
+    "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/RealmCacheSession.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/GroupsResource.java",
+    "model/jpa/src/main/java/org/keycloak/models/jpa/GroupAdapter.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/GroupResource.java"
+  ],
+  "searches": [
+    "grep getSubGroupsCount\\(|groupMatchesSearchOrIsPathElement in .",
+    "grep new GroupAdapter\\(|getGroupModel\\( in .",
+    "grep . in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940/model/infinispan/src/main/java/org/keycloak/models/cache/infinispan",
+    "grep populateSubGroupCount|getSubGroupCount\\(|setSubGroupCount\\(|subGroupCount in .",
+    "grep . in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940/tests/base/src/test/java/org/keycloak/tests/admin/group/AbstractGroupTest.java",
+    "list_files services/src/main/java/org/keycloak/services/resources/admin/Group*.java in .",
+    "grep class GroupTestRealmConfig|@InjectRealm|LifeCycle|managedRealm\\.admin\\(\\)\\.groups\\(\\)\\.groups\\(|\\.groups\\(\\)\\.count in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940/tests/base/src/test/java/org/keycloak/tests/admin/group",
+    "grep List<GroupRepresentation> groups\\(|@QueryParam|@DefaultValue in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940/integration/admin-client/src/main/java/org/keycloak/admin/client/resource/GroupsResource.java",
+    "grep void clear|skipAll|testStarted|beforeEach|onBeforeEach|\\.clear\\(\\) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940/test-framework/core/src/main/java",
+    "grep public static .*toRepresentation\\(GroupModel|public static .*toGroupHierarchy in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940/server-spi-private/src/main/java/org/keycloak/models/utils/ModelToRepresentation.java",
+    "grep public (Stream<GroupModel> getTopLevelGroupsStream|GroupModel getGroupById) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940/model/jpa/src/main/java/org/keycloak/models/jpa/JpaRealmProvider.java",
+    "grep \\.getSubGroupsStream\\([^)] in .",
+    "grep String getRealm\\(\\) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940/model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/InRealm.java"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 5626,
+  "diff_chars_injected": 5626,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 23,
+  "prompt_tokens": 189917,
+  "cached_tokens": 138422,
+  "cache_write_tokens": 51485,
+  "completion_tokens": 6627,
+  "reasoning_tokens": null,
+  "duration_seconds": 51.74217004212551,
+  "cost_usd": 0.5725393000000001,
+  "cost_basis": "provider"
+}

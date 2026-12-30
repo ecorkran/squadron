@@ -7,10 +7,16 @@ import logging
 import math
 import re
 import sys
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 
+from squadron.review.cited_paths import (
+    UNVERIFIED_LOCATION,
+    check_cited_paths,
+    location_path,
+)
 from squadron.review.models import (
     FindingScanCounts,
     ReviewFinding,
@@ -19,26 +25,13 @@ from squadron.review.models import (
     Verdict,
     VerdictSource,
 )
+from squadron.review.parts import VERDICT_RANK
 
 logger = logging.getLogger(__name__)
-
-# Sentinel for findings whose location cannot be determined or
-# is reported as a non-specific placeholder by the model.
-UNVERIFIED_LOCATION = "unverified"
 
 # Values from model output that should be normalized to UNVERIFIED_LOCATION.
 # Stored lowercased for case-insensitive comparison.
 _PLACEHOLDER_LOCATIONS: frozenset[str] = frozenset({"", "-", "global", "n/a", "none"})
-
-# Captures the path portion of a location value: everything up to (but not
-# including) the first ':', '#', whitespace, or end of string. Used by
-# diff-membership and path-existence checks. Stopping at whitespace drops
-# trailing prose annotations models sometimes append (e.g. "foo.py (and
-# related)"), which is never a valid path character on any target platform.
-# Returns None for UNVERIFIED_LOCATION callers (handled by guard at the call
-# site) and for any value that does not look like a path (e.g. starts with
-# '<' from leftover prompt examples).
-_LOCATION_PATH_RE = re.compile(r"^([^:#<>\s][^:#\s]*)")
 
 _VERDICT_MAP: dict[str, Verdict] = {
     "PASS": Verdict.PASS,
@@ -115,6 +108,14 @@ _FINDING_RE = re.compile(
 # tag would otherwise pick up "Some detail." on the following line).
 _CATEGORY_RE = re.compile(r"^category:[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE)
 _LOCATION_RE = re.compile(r"^location:[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE)
+_CONFLICTS_WITH_RE = re.compile(r"^conflicts-with:[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE)
+# The line a later review's file writes under a carried finding's heading (954 D7).
+CARRIED_FROM_TAG = "carried-from:"
+_CARRIED_FROM_RE = re.compile(
+    rf"^{re.escape(CARRIED_FROM_TAG)}[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE
+)
+# conflicts-with: values that name no file (slice 438 D1), compared lowercased.
+_NO_CONFLICT_VALUES = frozenset({"", "-", "none"})
 # Existing file_ref pattern: -> path/to/file.py:123
 _FILE_REF_RE = re.compile(r"^->\s*(.+)$", re.MULTILINE)
 
@@ -143,24 +144,45 @@ def _extract_verdict(text: str) -> Verdict:
     return _VERDICT_MAP.get(keyword, Verdict.UNKNOWN)
 
 
-def _verdict_from_findings(findings: list[ReviewFinding]) -> Verdict:
+def verdict_from_findings(findings: list[ReviewFinding]) -> Verdict:
     """Derive a verdict from parsed finding severities (#28).
 
     Most-severe-wins over the severity vocabulary the findings already
     carry: any FAIL yields FAIL, any CONCERN yields CONCERNS, otherwise
-    PASS. Used only to recover a verdict the summary parse lost — never to
-    override one the model actually stated.
+    PASS. Used to recover a verdict the summary parse lost (#28) and as the
+    floor under a stated one: a stated verdict milder than this is raised to it (#408).
 
     NOTE and PASS findings do not raise the verdict: a review that recorded
     only observations passed, and treating a NOTE as a concern would invent
     severity the reviewer did not assign.
     """
-    severities = {finding.severity for finding in findings}
-    if Severity.FAIL in severities:
+    return verdict_from_severities(finding.severity for finding in findings)
+
+
+def verdict_from_severities(severities: Iterable[Severity]) -> Verdict:
+    """The most-severe-wins verdict over ``severities``: the one definition of the rule.
+
+    Any FAIL yields FAIL, any CONCERN yields CONCERNS, otherwise PASS.
+    """
+    present = set(severities)
+    if Severity.FAIL in present:
         return Verdict.FAIL
-    if Severity.CONCERN in severities:
+    if Severity.CONCERN in present:
         return Verdict.CONCERNS
     return Verdict.PASS
+
+
+def merged_verdict(findings: list[ReviewFinding], complete: bool) -> Verdict:
+    """The existing findings rule; an incomplete recipe gives UNKNOWN or FAIL, never PASS."""
+    return merged_verdict_from_severities((finding.severity for finding in findings), complete)
+
+
+def merged_verdict_from_severities(severities: Iterable[Severity], complete: bool) -> Verdict:
+    """``merged_verdict`` over ``severities``: the one definition of the incomplete rule."""
+    verdict = verdict_from_severities(severities)
+    if complete:
+        return verdict
+    return Verdict.UNKNOWN if verdict is Verdict.PASS else Verdict.FAIL
 
 
 def _parse_finite_float(raw: str) -> float | None:
@@ -259,50 +281,6 @@ def _normalize_location(
     return location.strip()
 
 
-def location_path(location: str) -> str | None:
-    """Extract the path portion of a finding's location string.
-
-    Returns the substring before the first ':' or '#' (e.g. 'src/foo.py'
-    from 'src/foo.py:42' or 'src/foo.py#sym'). Returns None for the
-    UNVERIFIED_LOCATION sentinel and for values that do not begin with a
-    plausible path character.
-
-    Public because how a finding location is read is a review-domain concept:
-    consumers outside this module (the findings-addressed gate) need the same
-    answer, and a second implementation would drift from this one.
-    """
-    if location == UNVERIFIED_LOCATION:
-        return None
-    match = _LOCATION_PATH_RE.match(location)
-    if match is None:
-        return None
-    return match.group(1).strip() or None
-
-
-# The line portion of a location: ':42' or ':42-50' immediately after the path.
-# A '#symbol' anchor names no line, and neither does a bare path.
-_LOCATION_LINE_RE = re.compile(r"^[^:#<>\s][^:#\s]*:(\d+)(?:-(\d+))?(?:\s|$)")
-
-
-def location_line(location: str) -> int | None:
-    """The last line number a location cites, or None when it cites none.
-
-    ``path:42`` yields 42 and ``path:42-50`` yields 50 — the last cited line
-    is the one that must exist for the range to be real. A ``path#symbol``
-    anchor, a bare ``path``, and the UNVERIFIED_LOCATION sentinel are
-    whole-file citations and yield None.
-
-    A sibling of :func:`location_path`, which is unchanged: the
-    findings-addressed gate depends on its exact contract.
-    """
-    if location == UNVERIFIED_LOCATION:
-        return None
-    match = _LOCATION_LINE_RE.match(location)
-    if match is None:
-        return None
-    return int(match.group(2) or match.group(1))
-
-
 def _check_diff_membership(
     findings: list[ReviewFinding],
     diff_files: set[str],
@@ -330,163 +308,6 @@ def _check_diff_membership(
                 template_name,
                 path,
             )
-
-
-def _resolve_under(root: Path, path: str) -> Path | None:
-    """The resolved path *path* names under *root*, or None if nothing does.
-
-    A review model is given document *content*, not repository paths, so it
-    cites documents the only way it can — by bare filename (e.g.
-    ``172-tasks.foo.md``). Those live in a subdirectory of the document root
-    (``tasks/``, ``slices/``, ``reviews/``, …), so an exact ``root / path``
-    join misses them and the check fires on findings that cite real files.
-
-    Multi-segment paths are treated as root-relative and joined exactly:
-    a model that supplies a directory is taken at its word. Only a bare
-    filename triggers the search, and only its basename is matched — an
-    invented filename still resolves nowhere, so the hallucination defense
-    this check exists for is preserved.
-    """
-    direct = root / path
-    if direct.exists():
-        return direct
-    # Only bare filenames get the search; a cited directory is honored as given.
-    if "/" in path or "\\" in path:
-        return None
-    return next(iter(root.rglob(path)), None)
-
-
-#: Largest file the line-bounds check will read. A citation into something
-#: bigger is left unverified rather than streaming an arbitrary blob on the
-#: parse path — the check is a cheap sanity test, not an indexing pass.
-_MAX_LINE_CHECK_BYTES = 4 * 1024 * 1024
-
-_OUTSIDE_ROOT_REASON = "resolves outside the review root"
-_IS_DIRECTORY_REASON = "is a directory, not a file"
-_TOO_LARGE_REASON = f"is larger than the {_MAX_LINE_CHECK_BYTES}-byte line-check limit"
-_UNREADABLE_REASON = "could not be read"
-
-
-def _count_lines(root: Path, resolved: Path) -> tuple[int | None, str | None]:
-    """Count the lines in *resolved*, or say why the count could not be taken.
-
-    Returns ``(count, None)`` on success and ``(None, reason)`` otherwise.
-    Deliberately does not log: it has no finding identifier, and every WARNING
-    on this path must name the finding it concerns. The caller iterating
-    findings owns the message.
-
-    Containment is checked before the file is ever opened, so a ``../``
-    citation cannot make the parser read outside the review root. Lines are
-    counted from raw bytes, so no decode can fail on a file that happens not
-    to be UTF-8; a final unterminated line still counts.
-    """
-    try:
-        real_root = root.resolve()
-        real_path = resolved.resolve()
-    except OSError:
-        return None, _UNREADABLE_REASON
-
-    if not real_path.is_relative_to(real_root):
-        return None, _OUTSIDE_ROOT_REASON
-
-    try:
-        stat = real_path.stat()
-    except OSError:
-        return None, _UNREADABLE_REASON
-    if real_path.is_dir():
-        return None, _IS_DIRECTORY_REASON
-    if stat.st_size > _MAX_LINE_CHECK_BYTES:
-        return None, _TOO_LARGE_REASON
-
-    newlines = 0
-    last_byte = b""
-    try:
-        with real_path.open("rb") as handle:
-            while chunk := handle.read(65536):
-                newlines += chunk.count(b"\n")
-                last_byte = chunk[-1:]
-    except OSError:
-        return None, _UNREADABLE_REASON
-
-    if last_byte and last_byte != b"\n":
-        newlines += 1  # a final line with no trailing newline still exists
-    return newlines, None
-
-
-def _check_cited_paths(
-    findings: list[ReviewFinding],
-    cwd: Path,
-    *,
-    template_name: str,
-) -> None:
-    """Check each finding's cited path exists, and its cited line is in bounds.
-
-    One pass, because resolving a citation is the expensive part: a bare
-    filename — which is how a model cites a document, having been given content
-    rather than paths — falls back to ``rglob`` over the whole review root, and
-    a hallucinated name walks the tree to exhaustion. Two passes meant two full
-    walks per phantom citation, on the parse path the pipeline awaits.
-
-    Existence is a WARNING only, as it has always been. The line check also
-    records its result on the finding (``location_verified``): a line past the
-    end of a file is the deterministic signature of a hallucinated citation,
-    and a WARNING alone was ignored on every #91 phantom.
-    """
-    for index, finding in enumerate(findings, start=1):
-        if finding.location is None:
-            continue
-        path = location_path(finding.location)
-        if path is None:
-            continue
-
-        resolved = _resolve_under(cwd, path)
-        if resolved is None:
-            logger.warning(
-                "Finding F%03d (%r) in %s review cites %r which does not "
-                "exist on disk (relative to %s).",
-                index,
-                finding.title,
-                template_name,
-                path,
-                cwd,
-            )
-            # Verifiably absent. Only meaningful for a line-bearing citation:
-            # a whole-file citation of a missing file is already covered by the
-            # WARNING above, and location_verified speaks about the line.
-            if location_line(finding.location) is not None:
-                finding.location_verified = False
-            continue
-
-        line = location_line(finding.location)
-        if line is None:
-            continue  # whole-file citation: nothing to bounds-check
-
-        count, reason = _count_lines(cwd, resolved)
-        if count is None:
-            logger.warning(
-                "Finding F%03d (%r) in %s review cites %r, but its line count "
-                "could not be taken: the file %s. Location left unverified.",
-                index,
-                finding.title,
-                template_name,
-                finding.location,
-                reason,
-            )
-            continue
-
-        if line > count:
-            logger.warning(
-                "Finding F%03d (%r) in %s review cites line %d of %r, which has only %d line(s).",
-                index,
-                finding.title,
-                template_name,
-                line,
-                path,
-                count,
-            )
-            finding.location_verified = False
-        else:
-            finding.location_verified = True
 
 
 # A fenced code block: ``` or ~~~ at line start (leading whitespace tolerated),
@@ -540,10 +361,12 @@ _SECTION_HEADING_FUSION_RE = re.compile(r"#{1,6}[ \t]+(Summary|Findings)(?=\S)",
 # misdirecting a match into a later finding's severity word.
 _VERDICT_FUSION_RE = re.compile(r"\b(PASS|CONCERNS|FAIL)(?=[A-Za-z])", re.IGNORECASE)
 
-# A category:/location: tag fused to the preceding prose (no line break
-# separating a finding's title from its tags). _CATEGORY_RE/_LOCATION_RE are
-# '^...$' MULTILINE and need this break to find the tag at all.
-_TAG_FUSION_RE = re.compile(r"(?<=\S)(category:|location:)", re.IGNORECASE)
+# A category:/location:/conflicts-with:/carried-from: tag fused to the preceding prose (no line
+# break separating a finding's title from its tags). The tag regexes are '^...$'
+# MULTILINE and need this break to find the tag at all.
+_TAG_FUSION_RE = re.compile(
+    rf"(?<=\S)(category:|location:|conflicts-with:|{re.escape(CARRIED_FROM_TAG)})", re.IGNORECASE
+)
 
 # Trap 3's companion: once an anchor '#' is correctly left alone (not treated
 # as a heading), the anchor's kebab-case slug still runs directly into the
@@ -767,6 +590,38 @@ def _locate_section(text: str, name: str) -> tuple[int, int] | None:
     return None
 
 
+def _conflict_path(raw: str, *, finding_title: str) -> str | None:
+    """The file a ``conflicts-with:`` value names, without any line or anchor.
+
+    Returns None for an empty or "no conflict" value, and (with a WARNING) for a
+    value that does not read as a path.
+    """
+    value = raw.strip()
+    if value.lower() in _NO_CONFLICT_VALUES:
+        return None
+    path = location_path(value)
+    if path is None:
+        logger.warning(
+            "Finding %r has an unreadable conflicts-with value %r; ignoring the tag.",
+            finding_title,
+            raw,
+        )
+    return path
+
+
+def _carried_round(raw: str, *, finding_title: str) -> int | None:
+    """The round a ``carried-from:`` value names; ``None`` (with a WARNING) when it is no integer."""
+    value = raw.strip()
+    if value.isascii() and value.isdigit():
+        return int(value)
+    logger.warning(
+        "Finding %r has a carried-from value %r that is not a round number; ignoring the tag.",
+        finding_title,
+        raw,
+    )
+    return None
+
+
 def _extract_findings(
     text: str,
     *,
@@ -835,6 +690,20 @@ def _extract_findings(
             raw_location = loc_match.group(1).strip()
             body = _LOCATION_RE.sub("", body).strip()
 
+        # Extract conflicts-with tag and strip from description
+        conflicts_with: str | None = None
+        conflict_match = _CONFLICTS_WITH_RE.search(body)
+        if conflict_match:
+            conflicts_with = _conflict_path(conflict_match.group(1), finding_title=title)
+            body = _CONFLICTS_WITH_RE.sub("", body).strip()
+
+        # Extract carried-from tag and strip from description (954 D7)
+        carried_from: int | None = None
+        carried_match = _CARRIED_FROM_RE.search(body)
+        if carried_match:
+            carried_from = _carried_round(carried_match.group(1), finding_title=title)
+            body = _CARRIED_FROM_RE.sub("", body).strip()
+
         # Extract file_ref from -> pattern
         file_ref: str | None = None
         ref_match = _FILE_REF_RE.search(body)
@@ -864,6 +733,8 @@ def _extract_findings(
                 file_ref=file_ref,
                 category=category,
                 location=location,
+                conflicts_with=conflicts_with,
+                carried_from=carried_from,
             )
         )
     counts = FindingScanCounts(
@@ -985,7 +856,7 @@ def parse_review_output(
         # No provenance to record: the verdict is the caller's, not the parser's.
         verdict_source = None
     elif verdict is Verdict.UNKNOWN and findings:
-        derived = _verdict_from_findings(findings)
+        derived = verdict_from_findings(findings)
         logger.warning(
             "%s review (model=%s) parsed %d finding(s) but no usable "
             "'## Summary' verdict; deriving %s from finding severities. "
@@ -1035,6 +906,23 @@ def parse_review_output(
             raw_output=raw_output,
         )
 
+    # The recorded verdict is never milder than the worst finding (#408). Cheap
+    # reviewers tag findings one by one, then write a softer summary line; taken as
+    # written, that passes a gate with a FAIL finding open.
+    stated_verdict: Verdict | None = None
+    worst = verdict_from_findings(findings)
+    if verdict_source is VerdictSource.STATED and VERDICT_RANK[worst] > VERDICT_RANK[verdict]:
+        logger.warning(
+            "%s review (model=%s) stated verdict %s, milder than its worst finding; recording %s.",
+            template_name,
+            model,
+            verdict.value,
+            worst.value,
+        )
+        stated_verdict = verdict
+        verdict = worst
+        verdict_source = VerdictSource.DERIVED
+
     mismatch = verdict in (Verdict.CONCERNS, Verdict.FAIL) and not findings
     if mismatch:
         fallback_used = True
@@ -1070,7 +958,7 @@ def parse_review_output(
     if diff_files is not None:
         _check_diff_membership(findings, diff_files, template_name=template_name)
     if cwd is not None:
-        _check_cited_paths(findings, cwd, template_name=template_name)
+        check_cited_paths(findings, cwd, template_name=template_name)
 
     # Numeric scoring foundation (slice 300): optional, lenient extraction.
     # Absent or malformed → None (silent — a score-less review is the norm).
@@ -1087,6 +975,7 @@ def parse_review_output(
         model=model,
         fallback_used=fallback_used,
         verdict_source=verdict_source,
+        stated_verdict=stated_verdict,
         score=score,
         criteria=criteria,
         summary_section_located=summary_section_located,

@@ -1,0 +1,39 @@
+{
+  "reportVersion": 1,
+  "projectRoot": "/abs/path/to/project",
+  "outcome": "brownfield",
+  "facts": {
+    "source": {
+      "measured": true,
+      "lines": 2100,
+      "files": 1,
+      "capped": true
+    },
+    "history": {
+      "known": true,
+      "commits": 1,
+      "shallow": false
+    },
+    "docs": [
+      "README.md",
+      "docs"
+    ],
+    "adrs": [
+      "docs/adr"
+    ],
+    "ci": [
+      ".github/workflows/ci.yml"
+    ],
+    "ruleFiles": [
+      "CLAUDE.md"
+    ]
+  },
+  "artifacts": {
+    "concept": null,
+    "derivedArchitectures": [],
+    "existingStatePlan": null
+  },
+  "notices": [
+    "This project has existing code and no planning artifacts. Adopting an existing codebase arrives with sq onboard. To treat the project as new: cf config set adoption.state declined"
+  ]
+}

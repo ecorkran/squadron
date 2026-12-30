@@ -1,0 +1,151 @@
+{
+  "verdict": "PASS",
+  "findings": [
+    {
+      "severity": "PASS",
+      "title": "Data race on the cache global is fixed",
+      "description": "The diff adds an `RWMutex` that guards `entryPointAssetsCache`. The read is a snapshot taken under `RLock` (lines 41-43). The write at line 69 happens under the exclusive `Lock`, which is held with `defer` until the function returns. The grep found no other references to the variable in the repo, so no unguarded access remains. The value is fully built, including `SetContentDeliveryURL`, before it is published to the cache. Callers therefore never see a partially mutated object.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:35-71",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "No re-check of the cache after taking the write lock",
+      "description": "If several goroutines find the cache empty at startup, each one takes the write lock in turn and re-reads `assets-manifest.json`. The result is correct but redundant. A second `if cfg.Env != setting.Dev && entryPointAssetsCache != nil` check after `Lock()` would avoid this. In Dev mode every call takes the exclusive lock and reads the file, which is acceptable because Dev deliberately bypasses the cache.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:48-49",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Failed loads overwrite the cache with nil",
+      "description": "This behavior was there before the diff. When loading fails, `result` is nil and `entryPointAssetsCache` is set to nil. Later calls retry, which is fine. In Dev mode, though, a transient failure clears a previously good value. Assigning to the cache only when `err == nil` would be more robust. The `cdn` block at lines 54-57 is also dead code, because `cdn` is hardcoded to `\"\"`. It is not part of this change.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:69-70",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "No concurrency test added",
+      "description": "The change fixes a race, but the diff includes no test, such as concurrent `GetWebAssets` calls run under `go test -race`. A test like that would stop the race from coming back. The `// TODO: get rid of global state` comment correctly flags the underlying design smell.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go#GetWebAssets",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Data race on the cache global is fixed",
+      "location": "pkg/api/webassets/webassets.go:35-71",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "No re-check of the cache after taking the write lock",
+      "location": "pkg/api/webassets/webassets.go:48-49",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Failed loads overwrite the cache with nil",
+      "location": "pkg/api/webassets/webassets.go:69-70",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No concurrency test added",
+      "location": "pkg/api/webassets/webassets.go#GetWebAssets",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr90939",
+    "diff": "f777c35ce575c82ca8dd3b1f59610b5c55e0d667...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:25:32.371510",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 2,
+  "injected": [],
+  "files_read": [
+    "pkg/api/webassets/webassets.go"
+  ],
+  "searches": [
+    "grep entryPointAssetsCache in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr90939"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 1187,
+  "diff_chars_injected": 1187,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 3,
+  "prompt_tokens": 18142,
+  "cached_tokens": 18138,
+  "cache_write_tokens": 0,
+  "completion_tokens": 1370,
+  "reasoning_tokens": null,
+  "duration_seconds": 13.29907850001473,
+  "cost_usd": 0.0157536,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,145 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "The gate workload is not N=50k, and the baseline and premise come from a different configuration",
+   "description": "The design makes `mid-flock-50k` the gate config (design line 128) and measures A2 against the \"38 TPS at N=50k\" baseline (line 19). The file declares `n: 100000` (line 7) with a 1536\u00d71536 world and `cluster_radius: 45` (lines 11\u201312), while its own description says \"N=50k\" and \"[400,400]\" (lines 2\u20136). `Workload.from_yaml` reads `n` directly (`src/migratory/bench/workload.py:161`).\n- The 38 TPS baseline came from density-matched 756\u00d7756 runs at N=50k (`project-documents/user/notes/145-notes.fused-tick-measurements.md:28-39`).\n- The 5,137 p99 premise came from a 756\u00d7756 script with `cluster_radius=80` (`project-documents/user/notes/148-notes.envelope-measurement.md:68-81`).\n- Two-flock placement is Gaussian with \u03c3 = cluster_radius/2 and round-robin cluster assignment (`src/migratory/bench/backends/numpy_backend.py:243-246`). At the centre, this file gives about 50,000/(2\u03c0\u00b722.5\u00b2) \u2248 15.7 agents/unit\u00b2 per flock, versus about 25,000/(2\u03c0\u00b740\u00b2) \u2248 2.5 in the premise config.\n\nRunning the gate as written measures 100k agents against a 50k target (145 reports ~11 TPS at N=100k), and A2 has no baseline on this config. Fix: state the gate workload's N, world, cluster_radius and centres in the design; correct or replace the file; and re-measure the S=1 baseline on that same workload from the pre-change commit.",
+   "location": "bench/workloads/mid-flock-50k.yaml:7"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The walkthrough commands cannot run against the current CLI, and the S and early-exit switches are unspecified",
+   "description": "- Steps 2\u20135 call `python scripts/bench.py` (no such file), `--config`, `--N`, `--ticks`, `--subdivision-factor` and `--parity-check` (design lines 153, 160\u2013188). The CLI takes only `--workload`, `--backend`, `--workload-dir`, `--results-dir`, and `--list-*`, and runs as `python -m migratory.bench` (`cli.py:19`).\n- `mid-flock` is N=3500 (`tests/bench/test_quadrants_fused.py:232`), so `--N 10000` and `--N 5000` do not apply.\n- The four gate commands form two identical pairs (lines 162\u2013163 = 166\u2013167; 170\u2013171 = 174\u2013175). Nothing selects break versus counter-gating, and Option A removes counter-gating, so the S=1 baseline cannot be rerun from the same build.\n- The design never says how S reaches the bench. The walkthrough implies a flag, but the task file (`project-documents/user/tasks/149-tasks.neighbor-scan-early-exit-and-cell-subdivision.md`, T3 and T11) adds a Workload YAML field and a `mid-flock-50k-s3.yaml` variant.\n\nFix: choose one carrier for S (Workload YAML, per T3); write the commands as `python -m migratory.bench --workload <name> --backend quadrants-fused`; and state that the baseline is a checkout of the pre-change commit. Step 1's \"`--subdivision-factor 3` produces statistically equivalent results\" has no test behind it.",
+   "location": "src/migratory/bench/cli.py:22-54"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Subdivision wiring names the wrong owners and omits call sites",
+   "description": "- \"BenchConfig\" (design line 85) does not exist. The bench config is `Workload` (`workload.py:115-161`).\n- Line 80 says `build_spatial_hash` computes `grid_w`/`grid_h`. It does not. `GpuAgentState.setup()` computes `cell_size = max_query_radius * 1.0`, `grid_w`, `grid_h` and `n_cells` (`quadrants_fused_state.py:150-153`). The design's `query_radius / S` must become `max_query_radius / S` at this site.\n- Line 80 says the bench harness \"passes cell_size\". The state derives it; the harness does not.\n- Line 91 calls `build_spatial_hash(cell_size=\u2026)`. The signature is `build_spatial_hash(state)` (`src/migratory/bench/backends/quadrants_fused_kernels.py:411`).\n- Line 106 says the agent-state layout is unchanged, but `cell_count`, `cell_start` and `write_cursor` are allocated from `n_cells` (`quadrants_fused_state.py:185-191`), so they grow by S\u00b2.\n- Adding S to `fused_force_integrate_kernel` breaks its two call sites, `quadrants_fused_backend.py:116` and `quadrants_fused_kernels.py:400` (`run_fused_tick`). Neither is listed.\n- Line 80 names `tick()`; the runner method is `tick_once()` (`quadrants_fused_backend.py:99`).\n\nFix: name `Workload` and `GpuAgentState.setup()` as the owners, list both call sites, and correct the signatures and the layout claim.",
+   "location": "src/migratory/bench/backends/quadrants_fused_state.py:150-153"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Unknown YAML keys are silently ignored, so a mistyped or unwired `subdivision_factor` runs as S=1",
+   "description": "`from_dict` checks only the required keys; no rejection of extra keys is visible. A `subdivision_factor` key that the loader does not read is dropped, and the gate runs at S=1 while labelled S=3. The design's validation (lines 69\u201376) runs only on a value already read, so it cannot catch this. Fix: have the run output record the effective `subdivision_factor` and `cell_size`, and have the loader reject unknown keys (or have the gate script assert the value).",
+   "location": "src/migratory/bench/workload.py:130-136"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Early exit moves the cap policy outside the seam and leaves the seam's reject path dead",
+   "description": "Option A's top-level check `if k_found >= max_neighbors` (line 40) decides the stop condition in the kernel body. The seam is still called, but once the check passes it always returns 1, so its reject branch is dead. Line 99 says the seam is \"unreachable\", which is wrong: only its reject path is. A distance-ranked A7 implementation cannot change the stop rule, because the kernel's break fires first. That makes the \"A7 swap point preserved\" claim (line 112) false. Plan 140 says both interventions \"use the getNeighbors seam\" (`project-documents/user/slices/140-slices.simulation-scaling.md:50`). The seam isolation test (`tests/bench/test_quadrants_fused_kernels.py:217-250`) passes only because it matches the string `k_found < k_max`, not `k_found >= max_neighbors`. Fix: have the loop's break test a continue flag returned by the seam, so the stop policy stays in the seam. That is compatible with the innermost-loop break.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:31-34"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The central premise is asserted from arithmetic, not measured, and the architecture requires measurement",
+   "description": "Line 17 says Phase 2 \"identified the real Tier 2 bottleneck\". The Phase 2 table (`project-documents/user/notes/148-notes.rediagnosis.md:20-26`) measures the SMEM/DRAM ratio, p99 occupancy, the BLS hint, local memory and register count. None of these times the candidate scan. \"~44,968 wasted\" is arithmetic (45,000 \u2212 32). The nearby timing, the 145 density series (flat TPS across a 9\u00d7 change in global density, `145-notes.fused-tick-measurements.md:89-103`), is cited as ruling out inner-loop compute. The notes do not say how cluster geometry changed across world sizes. Under two-flock placement, local occupancy depends on cluster_radius and N per flock, not world size, so that test may not have varied the candidate count at all. The architecture requires targets to be \"determined empirically, not assumed\" (`project-documents/user/architecture/140-arch.simulation-scaling.md:38,40`). The 5,137 p99 and 45,000-candidate figures also do not describe the gate workload (see the first finding). Fix: before the gate, add a measurement that isolates the scan's share (for example, a timed build with the candidate loop skipped, or a per-tick candidates-visited counter), and state the expected gain as conditional on it.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:15-19"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The subdivision bound rests on a memory limit the architecture says does not exist",
+   "description": "The design says S=8 \"risks pushing \u2026 arrays past practical GPU memory.\" The architecture says \"Memory is not a constraint that gates the roadmap\" (`140-arch.simulation-scaling.md:94`). For a 1536 world at S=8, the grid is about 246\u00b2 \u2248 60k cells, a few hundred kB per array. The existing guard is `MAX_CELLS_SANITY_CAP = 4_000_000` (`quadrants_fused_state.py:55,154`), which the design does not mention. The real cost of large S is (2S+1)\u00b2 cell-loop iterations per agent, which the break does not remove. Fix: drop the memory rationale. Either justify the cap by measured scan-cell cost or remove it and rely on the existing sanity cap.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:78"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "A behaviour change under the cap is not acknowledged, and the \"exact reproduction\" claim has no test",
+   "description": "Under first-k-found, each agent keeps the first `max_neighbors` in-radius candidates in visit order (`quadrants_fused_kernels.py:291-306`). Changing S changes the visit order, so with S=3 the set of 32 neighbours kept can differ from S=1 whenever the cap binds. \"Correct neighborhood is preserved\" (line 56) holds for coverage but not for the accepted set. The architecture requires outputs verifiable against NumPy (`140-arch.simulation-scaling.md:26`) and documentation of behaviour changes (`:104`). Line 67 says S=1 reproduces slice 145 \"exactly\", but nothing checks it, and A4's 20% tolerance would not detect a bit-level divergence. Add a Test Cases line: \"S=1 with early exit vs. the pre-change commit: positions and velocities identical after 100 ticks at a fixed seed (golden output).\" Also state that S>1 changes the accepted set and is validated only statistically.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:67"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Parity infrastructure is hard-wired to `mid-flock.yaml` and the default S, contradicting \"no changes\"",
+   "description": "Line 104 says the parity test infrastructure is unchanged. The test loads `bench/workloads/mid-flock.yaml` (N=3500) at the default config and has no S parameter. A4 and Step 5 (lines 186\u2013188: S=3, N=5000, `--parity-check numpy`) need that test at S=3 on the gate config, and neither the flag nor `--N` exists. Fix: parameterize the test by workload and S, and name that test in A4.",
+   "location": "tests/bench/test_quadrants_fused_parity.py:60"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "\"Verifiable on Mac (Metal or CPU fallback)\" is false for this backend",
+   "description": "`_select_arch` returns `qd.metal` on Darwin and raises on other platforms, and the docstring says \"there is no CPU fallback.\" The architecture calls Metal \"unsupported for the fused GPU tick path\" (`140-arch.simulation-scaling.md:100`) while also calling it best-effort (`:28`). Fix: write \"Metal best-effort on Mac; CUDA host authoritative,\" delete \"CPU fallback,\" and say which A1/A4 run is authoritative.",
+   "location": "src/migratory/bench/backends/quadrants_fused_backend.py:46-53"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The local-memory check cannot run as written",
+   "description": "`TI_PRINT_KERNEL_STATS` appears nowhere in the repo, and the step says \"or equivalent\" with no command. A5 (line 124) names `nvcc --ptxas-info`, but `ptxas` and `nvcc` are not installed on the CUDA host (`148-notes.envelope-measurement.md:25-27`). The earlier `.local = 0` result came from inspecting the PTX cache (`:29-30,44`). Fix: write the command. The hot kernel's `.local` count in `~/.cache/quadrants/qdcache/ptx_cache_sm_86/*.ptx` must be 0, using the 148 \u00a72A method.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:180-182"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "The design is overweight for two small mechanisms",
+   "description": "Cut or shrink:\n- Problem Statement lines 15\u201319 restate 148's numbers; replace them with a link.\n- Option B (lines 33\u201334) gets a full paragraph; one sentence rejecting it is enough.\n- Warp-divergence prose (line 27) should become a measurement item (see the warp finding).\n- The Component Interactions diagram (lines 84\u2013100) repeats the interventions and carries the wrong signatures; reduce it to a table of changed signatures or delete it.\n- The interaction numbers (line 58) are wrong and unmeasured; delete them.\n- The S \u2264 8 rationale (line 78) goes (see the bound finding).\n- Walkthrough Step 3 should collapse to the real commands.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Plan scope dropped: the 7-neighbour benchmark target",
+   "description": "Plan 140's entry for 149 says \"the 7-neighbor operating point is a benchmark target\" (`140-slices.simulation-scaling.md:50`), and 148's rediagnosis says the same (`148-notes.rediagnosis.md:91-97`). The gate config fixes `max_neighbors=32`. Fix: add a measured row at `max_neighbors=7` with no new gate, since the early-exit gain scales with candidates per cap.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:128"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "The warp-divergence rationale assumes the wrong thread-to-agent mapping",
+   "description": "Design line 27 says threads in a warp are agents \"with similar spatial index.\" The kernel maps threads to agent id `i` in workload order (line 233), and the two-flock generator assigns agents round-robin across clusters (`numpy_backend.py:243`), so consecutive threads alternate between flocks. Equal cluster densities may still give similar exit points, but the argument as written is false. Fix: restate it in those terms and measure the per-warp exit spread, or iterate `sorted_agent_ids` if spatial coherence is wanted.",
+   "location": "src/migratory/bench/backends/quadrants_fused_kernels.py:233"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "The early-exit arithmetic is wrong",
+   "description": "- \"S=3 alone: candidates loaded drops to ~5000.\" With 49 cells of about 555 agents each, the scan loads about 27,000.\n- \"Exits after ~32\": the break counts accepted in-radius neighbours, not loaded candidates. At uniform density, about 32 \u00f7 0.35 \u2248 90 candidates are loaded at S=1.\n- The break exits only the innermost `for kk` (lines 39\u201341), so the outer cell loop still runs 9, 49 or 289 iterations per agent after the cap.\n\nFix: correct the numbers and state the outer-loop cost. The gate measures the real gain.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:58"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "The Quadrants \"no break in the outermost loop\" constraint has no source",
+   "description": "The only recorded probe (`project-documents/user/notes/145-notes.phase-2-risk-poc.md:17-27`) verified `break` in an inner range loop on Metal. Nothing in the repo tests a break in the outermost parallel loop. The chosen placement is the verified one, so the design is correct, but cite the constraint as unverified or remove it.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:29"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "\"Slice 146 is unblocked\" implies a dependency the plan does not have",
+   "description": "Plan 140 lists 146's dependencies as (145) only. Reword to \"no contract change for 146,\" and make sure the `interfaces: [146]` frontmatter (line 7) matches that.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:111"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "The NFR attribution is a composition, not a quote",
+   "description": "`140-arch.simulation-scaling.md` states 60 TPS for the overall goal (line 18) and names Tier 2 as 50k (line 72). It does not pair them as \"60 TPS at N=50k.\" Cite the pairing as a composition of the architecture target and the plan's tier definitions.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:116"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "S validation has an edge case and no owner",
+   "description": "`isinstance(True, int)` is true, so `subdivision_factor: true` is accepted silently as S=1. The owner of validation is also unspecified (the task file puts it in both GpuAgentState and Workload). The design has no Test Cases section. Add one with lines for: `S=True` \u2192 ValueError; `S=0`, `S=9`, `S=2.0` and a non-numeric value \u2192 ValueError with the stated message.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:72"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "Missing ship step: 148's measurement scripts",
+   "description": "`148-notes.rediagnosis.md:206` says the `scripts/148_*` measurement scripts are \"deleted at slice 149 ship.\" The design says nothing about them. Add a ship step to delete `scripts/148_measure_cell_occupancy.py` and `scripts/148_smem_vs_dram_microbench.py`.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:130-135"
+  }
+ ]
+}

@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Custom emoji are no longer resized, because the resize job now crashes every time. Ruby has no overloading, so this second `self.downsize(from, to, dimensions, opts={})` replaces the 4-to-5-argument version at line 145, and `app/jobs/regular/resize_emoji.rb:14` still calls `downsize(path, path, 100, 100, opts)`.",
+   "description": "An admin uploads a custom emoji. Jobs::ResizeEmoji calls OptimizedImage.downsize with 5 arguments and raises ArgumentError (5 for 3..4). The job fails on each retry and the oversized emoji stays at its original dimensions.",
+   "category": null,
+   "location": "app/models/optimized_image.rb:149"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Large images can be shrunk far more than needed, or rejected as too large even after they fit. The loop reads `tempfile.size` from the open file handle, but `ImageOptim#optimize_image!` inside `downsize` replaces the file by rename, so the handle keeps pointing at the old inode.",
+   "description": "The limit is 3MB and a user uploads a 9MB photo. The first pass leaves the handle's inode at 5MB and renames the optimized file into place. Later passes shrink the new file, but `tempfile.size` stays at 5MB, so all 5 attempts run (about 33% of the original width). `create_for` then receives filesize 5MB and the validator rejects the upload as too large. FastImage also reads width and height from the stale handle.",
+   "category": null,
+   "location": "app/controllers/uploads_controller.rb:66"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "API uploads by URL can store a corrupted, cut-off image or file. `FileHelper.download` does not fail at its limit, it just stops reading, so anything over 10MB is truncated. The new downsizing step, or a configured limit above 10MB, then lets the truncated file pass the size check that used to reject it.",
+   "description": "An API client posts the URL of a 15MB JPEG with a 3MB limit. The download stops just past 10MB, `convert` decodes the partial JPEG and shrinks it below 3MB, and it is saved with the bottom part missing. Before this change the truncated file was still over the limit and was rejected. With max_image_size_kb set to 20480, the truncated file is stored as is.",
+   "category": null,
+   "location": "app/controllers/uploads_controller.rb:55"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Animated GIFs over the size limit silently lose their animation when uploaded from a browser. `optimize` picks the animated path only if the file path ends in `.gif`, but the locked rack 1.5.5 creates upload tempfiles named `RackMultipart...` with no extension, so `convert path[0]` keeps only the first frame.",
+   "description": "A user uploads a 5MB animated GIF in the composer with a 3MB limit and allow_animated_thumbnails on. The temp path has no .gif suffix, so the static instructions run and overwrite the file with frame 0. The post shows a still image and no error is raised. Previously the user got a too-large message.",
+   "category": null,
+   "location": "app/controllers/uploads_controller.rb:67"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Oversized animated GIFs are never reduced when the animated path is used. \"80%\" is passed through to `gifsicle --resize-fit 80%` in `resize_instructions_animated`, but gifsicle accepts only WxH there, so the command errors out and the return value is ignored.",
+   "description": "An API upload by URL of a 5MB .gif (the temp path keeps its extension) with allow_animated_thumbnails on, which is the default. gifsicle fails on the invalid size 5 times, the file is unchanged, and the upload is rejected as too large instead of being automatically reduced.",
+   "category": null,
+   "location": "app/controllers/uploads_controller.rb:67"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Sites that allow uploads larger than 10MB can no longer accept them from the browser. The client check now uses a fixed 10MB instead of `max_image_size_kb` / `max_attachment_size_kb`, and the 413 message at line 246 has the same hard-coded value, so it can also report the wrong limit.",
+   "description": "An admin sets max_attachment_size_kb to 51200 and raises client_max_body_size in nginx. A user picks a 20MB PDF and the client blocks it with 'maximum size is 10240kb', although the server would accept it.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/lib/utilities.js:182"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Users now upload a whole oversized attachment before learning it is too big. The 10MB limit applies to `type === 'attachment'` as well, but the server only downsizes images and still enforces `max_attachment_size_kb` on other files.",
+   "description": "With the default max_attachment_size_kb of 3072, a user picks a 9MB zip. The client check passes, the full 9MB is transferred, and only then does the server reject it as too large. Before the change the client refused it at once.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/lib/utilities.js:182"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Large SVG uploads can be damaged by the new downsizing step. `FileHelper.is_image?` includes `svg`, so an oversized SVG is run through ImageMagick `convert -resize 80%` and overwritten, although `OptimizedImage.create_for` deliberately copies SVGs instead of resizing them.",
+   "description": "SVG is an authorized extension and a user uploads a 4MB SVG with a 3MB limit. `convert` rasterizes it and writes the result back over the file up to 5 times, so the vector content is lost or the output is no longer usable SVG. If the output has no `svg` root, `svg[\"width\"]` in Upload.create_for raises NoMethodError. Previously it was cleanly rejected as too large.",
+   "category": null,
+   "location": "app/controllers/uploads_controller.rb:64"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The existing JavaScript test for oversized files now fails. It sets `max_image_size_kb = 5` and expects a 10KB image to be refused with `max_size_kb: 5`, but `validateUploadedFile` no longer reads that setting.",
+   "description": "Running the qunit suite: 'prevents files that are too big from being uploaded' calls validUpload with a 10KB image, which now returns true because the limit is 10240KB. Both assertions fail and the build breaks.",
+   "category": null,
+   "location": "test/javascripts/lib/utilities-test.js.es6:59"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "One large image can hold up other users' uploads and deferred work. Each pass runs `convert` plus a full `ImageOptim` optimization, up to 5 times, inside the `Scheduler::Defer` job, and this happens before the extension is authorized.",
+   "description": "A user uploads several 10MB PNGs. Each needs up to 5 rounds of convert and PNG optimization, which can take many seconds per round. Other uploads and deferred tasks queued in the same process wait until they finish, even if the extension is not allowed and the file is then rejected.",
+   "category": null,
+   "location": "app/controllers/uploads_controller.rb:66"
+  }
+ ],
+ "cost_usd": 0.3870452,
+ "duration_seconds": 72.52302122116089
+}

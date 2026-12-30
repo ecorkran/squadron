@@ -11,8 +11,10 @@ import logging
 import re
 import subprocess
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, cast
 
+from squadron.core.executables import resolve_argv
 from squadron.core.subprocess_text import TEXT_DECODING
 
 #: cf's document root, relative to the project. Paths inside cf documents
@@ -22,6 +24,21 @@ DOCS_ROOT = "project-documents"
 ARCHITECTURE_DIR = f"{DOCS_ROOT}/user/architecture"
 #: The installed ai-project-guide's version marker, relative to the project.
 GUIDE_VERSION_FILE = f"{DOCS_ROOT}/ai-project-guide/.context-forge-guide-version"
+#: The installed guide's rule files, relative to the project.
+GUIDE_RULES_DIR = f"{DOCS_ROOT}/ai-project-guide/project-guides/rules"
+
+
+def architecture_doc_path(value: str) -> str:
+    """The project-relative path of an architecture document or slice plan cf named.
+
+    cf reports a bare stem, which lives in ``ARCHITECTURE_DIR``. A value containing ``/``
+    is already a project-relative path and is returned unchanged, as is an empty value.
+    """
+    if not value or "/" in value:
+        return value
+    name = value if value.endswith(".md") else f"{value}.md"
+    return f"{ARCHITECTURE_DIR}/{name}"
+
 
 # ---------------------------------------------------------------------------
 # Exceptions
@@ -33,7 +50,36 @@ class ContextForgeNotAvailable(Exception):
 
 
 class ContextForgeError(Exception):
-    """Raised when a ``cf`` command fails (non-zero exit or bad output)."""
+    """Raised when a ``cf`` command fails (non-zero exit or bad output).
+
+    ``code`` is cf's own error code when the failure came as its ``--json`` error
+    envelope (``REVIEW_GATE_BLOCKED``, for one), else ``None``. Match on it, not on
+    the message text.
+    """
+
+    def __init__(self, message: str, *, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _command_error(args: list[str], stderr: str) -> ContextForgeError:
+    """The error for a failed ``cf`` command, reading cf's JSON error envelope if that is
+    what ``stderr`` holds: ``{"error": true, "code": ..., "message": ..., "suggestion": ...}``."""
+    prefix = f"cf {' '.join(args)}: "
+    try:
+        envelope: object = json.loads(stderr)
+    except json.JSONDecodeError:
+        # Plain-text stderr, which is what cf prints without --json.
+        return ContextForgeError(prefix + stderr)
+    if not isinstance(envelope, dict):
+        return ContextForgeError(prefix + stderr)
+    fields = cast("dict[str, object]", envelope)
+    message, code = fields.get("message"), fields.get("code")
+    if not isinstance(message, str) or not isinstance(code, str):
+        return ContextForgeError(prefix + stderr)
+    suggestion = fields.get("suggestion")
+    hint = f" {suggestion}" if isinstance(suggestion, str) and suggestion else ""
+    return ContextForgeError(f"{prefix}{message}{hint} [{code}]", code=code)
 
 
 # ---------------------------------------------------------------------------
@@ -49,6 +95,7 @@ class SliceEntry:
     name: str
     design_file: str | None
     status: str
+    retroactive: bool
 
 
 @dataclass
@@ -111,32 +158,82 @@ def cf_project_name() -> str:
 class ContextForgeClient:
     """Typed interface to Context Forge CLI operations."""
 
-    def __init__(self) -> None:
+    def __init__(self, cwd: Path | None = None, timeout_s: int | None = None) -> None:
+        """*cwd* is the directory cf runs in (cf resolves the project from it);
+        *timeout_s* bounds each call. ``None`` keeps the process cwd / no bound."""
         self._cf_version: str | None = None
+        self._cwd = cwd
+        self._timeout_s = timeout_s
+
+    def _exec(self, args: list[str], *, check: bool) -> subprocess.CompletedProcess[str]:
+        """Run ``cf`` with this client's cwd and timeout.
+
+        Raises:
+            ContextForgeNotAvailable: if ``cf`` is not on PATH.
+            ContextForgeError: on timeout, or on non-zero exit when *check*.
+        """
+        try:
+            return subprocess.run(
+                resolve_argv(["cf", *args]),
+                capture_output=True,
+                text=True,
+                **TEXT_DECODING,
+                check=check,
+                cwd=self._cwd,
+                timeout=self._timeout_s,
+            )
+        except FileNotFoundError as exc:
+            raise ContextForgeNotAvailable(
+                "'cf' (Context-Forge CLI) is not installed or not on PATH."
+            ) from exc
+        except subprocess.TimeoutExpired as exc:
+            raise ContextForgeError(f"cf {' '.join(args)}: timed out after {self._timeout_s}s") from exc
+        except subprocess.CalledProcessError as exc:
+            stderr = exc.stderr.strip() if exc.stderr else str(exc)
+            raise _command_error(args, stderr) from exc
 
     def _run(self, args: list[str]) -> str:
         """Run a ``cf`` CLI command and return stdout.
 
         Raises:
             ContextForgeNotAvailable: if ``cf`` is not on PATH.
-            ContextForgeError: if the command exits non-zero.
+            ContextForgeError: if the command exits non-zero or times out.
         """
+        return self._exec(args, check=True).stdout
+
+    def run(self, args: list[str]) -> str:
+        """Public form of ``_run`` for callers outside this module."""
+        return self._run(args)
+
+    def run_json(self, args: list[str]) -> Any:
+        """Public form of ``_run_json`` for callers outside this module."""
+        return self._run_json(args)
+
+    def run_report(self, args: list[str]) -> dict[str, Any]:
+        """Run a ``cf`` command that reports as JSON and return the object.
+
+        Unlike ``_run_json``, exit code 1 is not an error here: cf's report
+        commands print their error envelope to stdout and exit 1, so both
+        exit 0 and exit 1 are parsed. Interpreting the object (version,
+        envelope) is the caller's job.
+
+        Raises:
+            ContextForgeNotAvailable: if ``cf`` is not on PATH.
+            ContextForgeError: on any other exit code, stdout that is not a
+                JSON object, or a timeout; includes stderr.
+        """
+        result = self._exec(args, check=False)
+        command = f"cf {' '.join(args)}"
+        stderr = result.stderr.strip()
+        if result.returncode not in (0, 1):
+            raise ContextForgeError(f"{command}: exit {result.returncode}: {stderr}")
         try:
-            result = subprocess.run(
-                ["cf", *args],
-                capture_output=True,
-                text=True,
-                **TEXT_DECODING,
-                check=True,
-            )
-        except FileNotFoundError as exc:
-            raise ContextForgeNotAvailable(
-                "'cf' (Context-Forge CLI) is not installed or not on PATH."
-            ) from exc
-        except subprocess.CalledProcessError as exc:
-            stderr = exc.stderr.strip() if exc.stderr else str(exc)
-            raise ContextForgeError(f"cf {' '.join(args)}: {stderr}") from exc
-        return result.stdout
+            data: object = json.loads(result.stdout)
+        except json.JSONDecodeError as exc:
+            raise ContextForgeError(f"{command}: invalid JSON output: {exc}: {stderr}") from exc
+        if not isinstance(data, dict):
+            raise ContextForgeError(f"{command}: output is not a JSON object: {stderr}")
+        return cast("dict[str, Any]", data)
 
     def _run_json(self, args: list[str]) -> Any:
         """Run a ``cf`` CLI command and parse stdout as JSON.
@@ -182,15 +279,23 @@ class ContextForgeClient:
         """Return all slices from ``cf list slices [plan] --json``."""
         data: dict[str, Any] = self._run_json(self._list_args("slices", plan))
         raw_entries: list[dict[str, Any]] = data.get("entries", [])
-        return [
-            SliceEntry(
-                index=int(e["index"]),
-                name=str(e["name"]),
-                design_file=e.get("designFile"),
-                status=str(e.get("status", "")),
+        return [self._slice_entry(e) for e in raw_entries]
+
+    @staticmethod
+    def _slice_entry(raw: dict[str, Any]) -> SliceEntry:
+        """Build a ``SliceEntry``; ``retroactive`` has no default (440 D11)."""
+        if "retroactive" not in raw:
+            raise ContextForgeError(
+                f"cf list slices: entry {raw.get('index')} has no 'retroactive' field; "
+                "sq requires a cf with slice 263 (0.19.18 or later)"
             )
-            for e in raw_entries
-        ]
+        return SliceEntry(
+            index=int(raw["index"]),
+            name=str(raw["name"]),
+            design_file=raw.get("designFile"),
+            status=str(raw.get("status", "")),
+            retroactive=bool(raw["retroactive"]),
+        )
 
     def list_tasks(self, plan: str | None = None) -> list[TaskEntry]:
         """Return all task groups from ``cf list tasks [plan] --json``."""
@@ -226,12 +331,7 @@ class ContextForgeClient:
         with digits, the full stem is returned as a graceful fallback.
         """
         data: dict[str, Any] = self._run_json(["get", "--json"])
-        arch_raw: str = str(data.get("fileArch", ""))
-        # Resolve arch file: bare name → full path with .md suffix
-        if arch_raw and not arch_raw.endswith(".md"):
-            arch_file = f"{ARCHITECTURE_DIR}/{arch_raw}.md"
-        else:
-            arch_file = arch_raw
+        arch_file = architecture_doc_path(str(data.get("fileArch", "")))
 
         file_slice = str(data.get("fileSlice", ""))
         slice_match = re.match(r"^(\d+)", file_slice)

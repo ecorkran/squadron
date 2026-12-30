@@ -79,9 +79,59 @@ def test_frontmatter_and_prose_not_flagged() -> None:
     assert scan_merge_steps(text) == []
 
 
-def test_heading_flagged() -> None:
+def test_heading_that_schedules_a_merge_into_main_flagged() -> None:
     hits = scan_merge_steps("intro\n\n## Merge to `main`.\n")
     assert [hit.line_number for hit in hits] == [3]
+
+
+# Audit 2026-12-22 F21: lines about merging that schedule no merge of the slice.
+MENTIONS_NOT_STEPS = [
+    "- [ ] Merge the fixture branch into the temp repo's target in the test",
+    "- [ ] Test that merge of slice branch refuses unchecked tasks",
+    "- [ ] Add test: merged branch is reported ALREADY",
+    "- [ ] Verify the slice merged cleanly in the fixture",
+    "- [ ] Call merge_slice_branch and assert the branch merged",
+    "- [ ] 3.2 Tests: merge into main is refused while a box is unchecked",
+    "- [ ] Add a unit test that a push to main is rejected",
+    "- [ ] In `test_branch_ops.py`, merge the slice branch into `main` under `tmp_path`",
+    "- [ ] Merge the scratch branch into the worktree branch",
+    "- [ ] Push the scratch branch and open a draft PR",
+    "- [ ] Tag `v0.6.0` and push the tag",
+    "## Merge",
+    "### Merge and push behavior",
+]
+
+
+@pytest.mark.parametrize("line", MENTIONS_NOT_STEPS)
+def test_a_line_that_only_mentions_merging_is_not_flagged(line: str) -> None:
+    assert scan_merge_steps(line) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- [ ] Merge the slice branch into `main` (`--no-ff`) with tests green.",
+        "- [ ] Run the tests, then merge",
+        "- [ ] Merge the slice branch",
+        "- [ ] Merge into the integration branch",
+    ],
+)
+def test_a_merge_step_that_mentions_tests_passing_is_still_flagged(line: str) -> None:
+    assert len(scan_merge_steps(line)) == 1
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- [ ] Push to `main`",
+        "- [ ] Push the slice branch to origin",
+        "- [ ] Commit, then push the target",
+        "- [ ] 9.4 Push `main` and watch CI",
+    ],
+)
+def test_a_push_of_the_slice_branch_or_the_target_is_flagged(line: str) -> None:
+    [hit] = scan_merge_steps(line)
+    assert hit.rule == "push_slice_or_target"
 
 
 @pytest.mark.parametrize("line", ["- [ ] Merge", "    - [x] merge to `main`."])
@@ -108,7 +158,7 @@ def test_joined_release_verb_flagged(line: str) -> None:
 
 def _window_line(filler_count: int) -> str:
     fillers = " ".join(f"word{index}" for index in range(filler_count))
-    return f"- [ ] Merge {fillers} branch"
+    return f"- [ ] Merge {fillers} main"
 
 
 def test_object_at_window_edge_flagged() -> None:

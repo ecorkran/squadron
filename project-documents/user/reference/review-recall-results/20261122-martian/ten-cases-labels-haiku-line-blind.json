@@ -1,0 +1,522 @@
+[
+ {
+  "case": "trading-data-307",
+  "run": 3,
+  "title": "Over-session names are pooled per product across all families",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Over-session pooling by product in evidence, unrelated."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 3,
+  "title": "`over_sessions` may receive a product entry rather than a coverage document",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "over_sessions input shape question, unrelated."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 1,
+  "title": "`--estimate` returns BUY for a refused verdict because the early return skips the verdict check",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Early return before verdict check in judge_estimate is a different defect in the same function."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 2,
+  "title": "`over_sessions` receives a product entry where it expects a coverage document, so the named `over` sessions are silently empty",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "over_sessions input shape question, unrelated."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 2,
+  "title": "`over_sessions` uses `.get(...) or ()`, which defaults a missing key, contrary to the module's stated contract",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "over_sessions default on missing key."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 1,
+  "title": "Untyped `origins` local and an `object`-typed test helper break the strict pyright gate",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Typing issues."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 2,
+  "title": "A `requested_at` without a timezone makes the comparison with the aware `since` raise an uncaught `TypeError`",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Naive timestamp handling in resubmit_origins."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 3,
+  "title": "`--estimate` returns BUY for any non-nothing verdict, including refusals",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Early BUY return before verdict check in judge_estimate."
+ },
+ {
+  "case": "trading-data-307",
+  "run": 2,
+  "title": "`--estimate` reports BUY before checking the verdict, so a plan refused for other reasons still gets a ceiling command",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Early BUY return before verdict check in judge_estimate."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 2,
+  "title": "Import blocks violate the ruff `I` (isort) ordering required by the project",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Import ordering lint, unrelated to the known bugs."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 2,
+  "title": "`NOTES_DIR` is imported from `cutover_common` but this diff does not define it",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Unverified NOTES_DIR import question."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 2,
+  "title": "Sudoers rule hardcodes an installer path that the cutover no longer uses",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Sudoers installer path mismatch."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 3,
+  "title": "Sudoers grants NOPASSWD read of the environment file that holds credentials",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Sudoers env-file read."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 1,
+  "title": "Minute timer comment is wrong after the 04:05 change",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Timer comment wrong."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 2,
+  "title": "Minute-pass timer comment is now false: 04:05 is not 30 minutes behind the daily pass",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Timer comment wrong."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 1,
+  "title": "Cagg refresh-job lookup may never match, so verify always reports WAIT",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Cagg job lookup concern."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 3,
+  "title": "Unpublished-session log says \"none inside\" when only some sessions are empty",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "A different defect in _do_minute_symbol: the log message wording is wrong."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 1,
+  "title": "Operator-writable installer is granted root via NOPASSWD sudo",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Sudoers writable installer."
+ },
+ {
+  "case": "trading-data-921",
+  "run": 3,
+  "title": "Sudoers grants root execution of an installer script inside the user-writable checkout",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Sudoers writable installer."
+ },
+ {
+  "case": "trading-data-188",
+  "run": 3,
+  "title": "Route docstrings promise an unbounded request returns every stored row, but the ceiling returns 422",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Docstring inaccuracy about ceiling, not the inclusive bound bug."
+ },
+ {
+  "case": "trading-data-188",
+  "run": 2,
+  "title": "Removed `datetime`, `time`, and `UTC` imports from bars.py may leave dangling references",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Speculative dangling imports in bars.py."
+ },
+ {
+  "case": "trading-data-188",
+  "run": 2,
+  "title": "Removed and renamed modules may break importers outside the diff",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Speculative broken importers."
+ },
+ {
+  "case": "trading-data-188",
+  "run": 3,
+  "title": "Renaming `models/kalshi.py` may leave stale importers",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Speculative stale importers."
+ },
+ {
+  "case": "trading-data-188",
+  "run": 3,
+  "title": "Relative import in a load test contradicts the absolute-import rule",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Relative import style, unrelated."
+ },
+ {
+  "case": "trading-data-188",
+  "run": 3,
+  "title": "Helper extraction may leave unused imports in `kalshi_helpers.py`",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Possible unused imports, unrelated."
+ },
+ {
+  "case": "trading-data-188",
+  "run": 3,
+  "title": "Removed imports in `bars.py` may leave names referenced elsewhere in the file",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Speculative leftover names in bars.py."
+ },
+ {
+  "case": "trading-data-225",
+  "run": 2,
+  "title": "Calendar outage may not exit 4 as the epilog and docstrings promise",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "About calendar outage exit code."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 2,
+  "title": "ANSI-C separator `$'\\n'` sits inside double quotes, so it may be inserted as literal text",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "About render_cron.sh newline quoting, not b2_lifecycle.sh."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 3,
+  "title": "Docstring step count does not match STEPS",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Docstring step count issue."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 3,
+  "title": "Vacuous assertion in tick command extraction test",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Vacuous test assertion."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 1,
+  "title": "Tautological assertion never checks the user rule it implies",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Tautological test assertion."
+ },
+ {
+  "case": "trading-data-227",
+  "run": 1,
+  "title": "Failure report for pg_settings names `env` instead of the library",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "run_lib naming env."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 3,
+  "title": "Module docstring says escalation writes are not yet in faults.py, but this diff adds them",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Stale docstring is unrelated to the known bugs."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 2,
+  "title": "faults.py module docstring says escalation writes are still to come, but this diff adds them",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Stale docstring is unrelated to the known bugs."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 3,
+  "title": "PATH separator hardcoded to \":\" in test fixtures, unlike sibling tests that use os.pathsep",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Hardcoded PATH separator in test fixtures is unrelated to the known bugs."
+ },
+ {
+  "case": "amoeba-122",
+  "run": 1,
+  "title": "`_tick_project` reports a write on every unexpected fault, even when the escalation wrote nothing",
+  "disputed": false,
+  "label": "B2",
+  "reason": "_tick_project reports wrote=True unconditionally on the unexpected-fault branch."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 1,
+  "title": "Comment claims `resetChartSpy` clears queued one-shot implementations",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Test spy comment accuracy."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 1,
+  "title": "Smoke spec header points to the wrong spec for the live chart",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Comment in smoke spec."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 1,
+  "title": "Pixel assertion assumes the surface token is a 6-digit hex",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "hexToRgba format assumption."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 3,
+  "title": "`hexToRgba` assumes `#rrggbb`, but the theme token is read raw and may not be hex",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "hexToRgba format assumption."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 1,
+  "title": "Visible range is not applied when the first series is added",
+  "disputed": false,
+  "label": "B1",
+  "reason": "Same ref-gated range effect doesn't re-run on series add."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 1,
+  "title": "Playwright may reuse a server built in the wrong mode",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Playwright server reuse config."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 3,
+  "title": "Appending `--mode e2e` to `pnpm build` may break if the build script is not a single `vite build` command",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Build script argument forwarding."
+ },
+ {
+  "case": "trading-ui-103",
+  "run": 2,
+  "title": "Documented \"first error\" contract contradicts the code, which overwrites with the latest error",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "First-error contract mismatch."
+ },
+ {
+  "case": "squadron-932",
+  "run": 1,
+  "title": "Field comment says unreported values render \"not reported\", but the renderer prints \"not computed\"",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Comment wording in ReviewResult."
+ },
+ {
+  "case": "squadron-932",
+  "run": 3,
+  "title": "`get_typed_config` used in `test_keys.py` without an import visible in the diff",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Possible missing test import."
+ },
+ {
+  "case": "squadron-932",
+  "run": 2,
+  "title": "New test calls `get_typed_config` with no import visible in the diff",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Possible missing test import."
+ },
+ {
+  "case": "squadron-932",
+  "run": 1,
+  "title": "Stream-end error says the dispatch's result is missing when it already arrived",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "Different defect in _collect_turns: misleading stream-end error message."
+ },
+ {
+  "case": "squadron-175",
+  "run": 2,
+  "title": "Unhashable frontmatter `costBasis` value crashes the reviews report",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Unhashable costBasis crash is unrelated."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "`_basis` tests an unhashable frontmatter value against a set, which raises instead of warning",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "The _basis unhashable crash is unrelated."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "Each review gets a fresh pricing-warning set, so warnings repeat per review",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Warning dedupe is unrelated."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "Double counting of an errored result is unverified",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Double counting concern is in _collect_turns, not the running-total cost defect in fold_result."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "A named provider failure in pipeline review is logged as an \"unexpected error\" with a traceback",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Log level issue is unrelated."
+ },
+ {
+  "case": "squadron-175",
+  "run": 3,
+  "title": "Several added lines exceed 88 characters, which the required ruff E rules flag",
+  "disputed": false,
+  "label": "adjacent",
+  "reason": "A line-length lint issue in DispatchTurns.fold_result, a different defect in the same function as B1."
+ },
+ {
+  "case": "squadron-175",
+  "run": 1,
+  "title": "Named provider failure in review is logged as an \"unexpected error\" with a traceback",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Log wording is unrelated."
+ },
+ {
+  "case": "squadron-197",
+  "run": 2,
+  "title": "Required `completed` and `total` keys in task parsing turn a missing field into a KeyError",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "list_tasks KeyError on missing keys is unrelated to the merged-slice status bug."
+ },
+ {
+  "case": "squadron-197",
+  "run": 1,
+  "title": "Report suffix is hardcoded in item resume instead of using the shared helper",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Hardcoded report suffix is unrelated."
+ },
+ {
+  "case": "squadron-197",
+  "run": 2,
+  "title": "The run lock and resume may use the wrong pipeline definition",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Run lock definition in run.py is unrelated."
+ },
+ {
+  "case": "squadron-197",
+  "run": 3,
+  "title": "A failed report write leaves its temp file behind",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Temp file leak is unrelated."
+ },
+ {
+  "case": "squadron-197",
+  "run": 3,
+  "title": "`resume_item` reports every OSError as a failed batch-report write",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "OSError mislabelling is unrelated."
+ },
+ {
+  "case": "squadron-197",
+  "run": 1,
+  "title": "New `TaskEntry` fields are read with hard key access while neighboring fields use `.get`",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "list_tasks hard key access is unrelated."
+ },
+ {
+  "case": "squadron-197",
+  "run": 1,
+  "title": "Markdown and JSON reports can diverge when the second write fails",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Markdown/JSON divergence is unrelated."
+ },
+ {
+  "case": "squadron-197",
+  "run": 2,
+  "title": "A failed mid-batch report write aborts the whole `each` step",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Mid-batch write failure is unrelated."
+ },
+ {
+  "case": "squadron-197",
+  "run": 2,
+  "title": "Renaming `_dirty_paths` to `dirty_paths` may leave stale references",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Unverified rename concern is unrelated."
+ },
+ {
+  "case": "squadron-197",
+  "run": 1,
+  "title": "Failed atomic write leaves its temp file behind",
+  "disputed": false,
+  "label": "not-a-hit",
+  "reason": "Temp file leak is unrelated."
+ }
+]

@@ -136,6 +136,7 @@ def test_unknown_run_names_id_and_runs_dir(tmp_path: Path) -> None:
         run_usage_report("run-missing", StateManager(runs_dir=tmp_path))
 
     assert "run-missing" in str(raised.value) and str(tmp_path) in str(raised.value)
+    assert raised.value.missing
 
 
 @pytest.mark.parametrize(
@@ -150,6 +151,7 @@ def test_unreadable_run_file_names_the_file(tmp_path: Path, content: str) -> Non
         run_usage_report(_RUN, StateManager(runs_dir=tmp_path))
 
     assert f"{_RUN}.json" in str(raised.value)
+    assert not raised.value.missing
 
 
 def test_loading_goes_through_state_manager(tmp_path: Path) -> None:

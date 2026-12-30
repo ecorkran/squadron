@@ -1,0 +1,25 @@
+{
+ "case": "ClickHouse-ClickHouse-74715",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `new_batch` is compacted (`ObjectStorageQueueSource.cpp:240-252`) but `file_metadatas` is not, and `next()` indexes both with the same `index` (lines 268-270). In Unordered mode with `enable_hash_ring_filtering` (off by default), skipping a file ahead of a kept one, as when tables on one server share a Keeper path, hits the `chassert` in debug builds; in release builds files are tracked under the wrong metadata, so they can be wrongly marked processed (lost) or ingested again."
+  ],
+  "1": [
+   "SKIP",
+   "This is only a missing deterministic test for the skip path, with no behavior effect of its own."
+  ],
+  "2": [
+   "SKIP",
+   "The second message is wrong for `Processed` and `Failed` files, but it is emitted only at TEST level, directly after a line that gives the correct state and retry count."
+  ]
+ },
+ "cost_usd": 0.08707430000000001,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `new_batch` is compacted (`ObjectStorageQueueSource.cpp:240-252`) but `file_metadatas` is not, and `next()` indexes both with the same `index` (lines 268-270). In Unordered mode with `enable_hash_ring_filtering` (off by default), skipping a file ahead of a kept one, as when tables on one server share a Keeper path, hits the `chassert` in debug builds; in release builds files are tracked under the wrong metadata, so they can be wrongly marked processed (lost) or ingested again.\nF2: SKIP \u2014 This is only a missing deterministic test for the skip path, with no behavior effect of its own.\nF3: SKIP \u2014 The second message is wrong for `Processed` and `Failed` files, but it is emitted only at TEST level, directly after a line that gives the correct state and retry count."
+}

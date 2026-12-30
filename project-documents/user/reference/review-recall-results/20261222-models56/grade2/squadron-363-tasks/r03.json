@@ -1,0 +1,152 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Comprehension-flow text contradicts the new selector, and Task 7.4 forbids fixing it",
+   "description": "Line 389 (\"This is the default flow and the only one this skill implements.\") and line 392 (\"Any argument other than the comprehension default is **unrecognized**. Say so and stop\") stay in the comprehension section. Task 1.1 (lines 80\u201383) makes `concept` a recognized argument, and Success Criterion 1 requires it. Task 7.4 (lines 291\u2013296) edits only the \"363 and 364\" sentence at line 393 and says \"no other comprehension-flow text changed.\" Followed as written, the skill says both that `concept` is recognized and that any non-default argument must stop as unrecognized. Scope lines 389 and 392 to the comprehension flow and point them at one selector placed ahead of the flow sections. Task 1.1 doesn't say where the selector goes. Task 7.4's \"no other text changed\" rule has to be relaxed to allow this.",
+   "location": "commands/analysis/understand.md:392"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Guide submodule is not initialized in this checkout, and the plan has no step to fix it",
+   "description": "`.gitmodules` registers `project-documents/ai-project-guide` as a submodule. In this checkout the directory exists but has no files under it, so `guide.ai-project.000-concept.md` and `prompt.ai-project.system.md` (cited in 9.2) are absent. Task 0.2 hits its STOP, and 2.2, 6.3 and 8.1 can't run. The \"Verified anchors\" table (lines 44\u201346) says the guide was traced, but 0.1 never initializes the submodule. The remedy written into 2.1 (line 108) and 6.1 (lines 227\u2013228), `cf init` / `/cf:onboard`, doesn't fix an uninitialized submodule. Add `git submodule update --init project-documents/ai-project-guide` to 0.1 and name it as the setup step in 2.1 and 6.1. A sibling worktree (`wt/context-forge-268-tasks`) has the same submodule populated, so the content is reachable. I could not check the pinned commit without git.",
+   "location": ".gitmodules:1"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The preflight staleness question fires before extraction and breaks the \"only questions\" criterion",
+   "description": "Preflight (lines 180\u2013182) says that on any drift the agent asks the Project Manager whether to proceed with the stale graph. The graph's `gitCommitHash` is `1bfbca1` (`.understand-anything/meta.json:3`). This checkout's `main` is `68c4cb8` (`.git/refs/heads/main`), and its reflog records `68c4cb8` as the only commit. It contains none of `1bfbca1`, `dfce803` (the anchor's trace point, line 36) or `998ab97`. The check lands on outcome 3, \"unknown distance\", and asks. Success Criterion 2 (design lines 350\u2013352) says the only questions ever asked are the two engagement questions and the confirmation, with extraction before any interaction. Task 1.1 keeps preflight unchanged, and Task 8.1 (line 310) checks \"nothing else asked,\" so 8.1 fails on its first run. A decision is needed: amend SC2 to exclude preflight's staleness question, or report staleness without asking. Changing that rule is 361's contract, so it is a PM call.",
+   "location": "commands/analysis/understand.md:180"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Task 5.2 names the wrong source for `lastAnalyzedAt`",
+   "description": "Task 5.2 says to show \"the graph's `lastAnalyzedAt`.\" The key isn't in the graph: a search of `.understand-anything/knowledge-graph.json` finds none. It is in `.understand-anything/meta.json:2`, which the skill uses (`understand.md:325`). An agent following 5.2 would query the graph and get nothing. Design lines 229\u2013230 have the same wording, so the plan copied it. Change it to \"`meta.json`'s `lastAnalyzedAt`.\"",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:204"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Project-name resolution names no command or key, and the existing client falls back to \"unknown\"",
+   "description": "Tasks 2.1 (lines 110\u2013113) and 2.2 (lines 121\u2013122) say \"the cf project registration\" and \"`cf get` Name field\" without the command or key. The squadron client reads `cf get --json`, key `name`, and falls back to the literal `\"unknown\"` when the key is missing (line 171). A skill written that way could produce `000-concept.unknown.md`. Name the command and key, and say that missing, empty, or `unknown` means unresolved, which stops the run. I could not run `cf`, so whether this repo resolves to `squadron` is unverified.",
+   "location": "src/squadron/integrations/context_forge.py:171"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "README lead doesn't state a problem or an audience, and the plan overstates it",
+   "description": "The anchor (line 44) says the lead \"states what squadron is, what problem it addresses, how it is reached.\" Task 3.4 (line 160) asks to confirm \"what-is-this/what-problem/who-reaches-it.\" Line 3 says what it is, and line 5 shows how it's reached (`sq`). No sentence names a problem it solves or who uses it. The design is inconsistent with itself: its table (line 119) says \"what it does, and how it is reached,\" while its prose (lines 129\u2013131) says \"what problem it addresses, who reaches it.\" The plan took the stronger version. Target Users has no audience sentence to cite (design line 180, \"none \u2014 never asked\"), so 8.1's \"Target Users cite `README.md`\" may not be satisfiable. Restate the anchor to match the design and say how Target Users degrades.",
+   "location": "README.md:3"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "No task orders the flow, so the terminal checks can run after the human has answered",
+   "description": "Each piece is placed separately. Task 2.1 reads the guide \"at write time\" (lines 106\u2013108) and gives no timing for name resolution (lines 110\u2013113). Task 6.1's checks have no timing, though design line 245 says \"Before any write.\" Task 5.1 puts the interview \"after extraction and before drafting\" (lines 190\u2013191). Task 5.2 puts the confirmation \"after drafting, before the file write\" (line 203). Nothing says the guide and name checks run before the two questions. As written, the PM can answer both questions and confirm the description, and then the flow stops because the guide is missing or no registration resolves. Both are terminal precondition failures (2.1 says so), so they belong before any human contact. Add one ordered step list to the skill: preconditions, graph preflight, extraction, contract checks, interview, draft, confirmation, write, provenance.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:107"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Shared \"Generated document conventions\" still set the analysis path and index for the concept flow",
+   "description": "The shared Document Conventions (lines 345\u2013356) fix the output path to `project-documents/user/analysis/{index}-analysis.codebase-comprehension.md`, require a new index per run, and set `topic: codebase-comprehension`. Task 7.2 gives the concept path and frontmatter but never says these three rules are comprehension-only. An agent reading the shared block could write the concept into `user/analysis/`. Task 7.2 should say the flow overrides path, index and frontmatter, and that only the `model:` rule (lines 372\u2013378) is shared.",
+   "location": "commands/analysis/understand.md:347"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Task 7.1's pointer target does not exist in the skill",
+   "description": "Task 7.1 (lines 266\u2013267) says to update \"the shared Gap markers section's pointer\" to \"point at the actual subsection (Implementation Notes, design line 448).\" The skill has no pointer. Lines 307\u2013309 say only \"Governance for that use belongs to 363.\" \"Implementation Notes\" is a section of the slice design, not of `understand.md`, and no heading is named for the new subsection. Name the heading the skill will use and the exact replacement text.",
+   "location": "commands/analysis/understand.md:307"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Task 8.3 has no way to point the check at a scratch guide",
+   "description": "8.3 says to \"rename the section heading in the copy, point the check at it.\" The guide path is fixed in the skill (2.1 lines 106\u2013108, 6.1 lines 226\u2013227), and the skill has no override. The plan should say to run the walkthrough in a full scratch copy of the repository whose guide copy has the renamed heading at the expected path, leaving the real guide untouched.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:327"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Task 8.5 runs the whole comprehension flow, which writes a document the 8.6 check forbids",
+   "description": "8.5 (lines 338\u2013341) checks that \"no argument and comprehension route to the comprehension flow.\" That flow runs to completion: it extracts and writes (line 390). It writes a new `user/analysis/9nn-analysis.codebase-comprehension.md` at the next free index after 940\u2013944, and it hits the staleness question. The 8.6 changed-file check (lines 346\u2013347) allows only the skill, the concept, the slice documents and the DEVLOG, and nothing says to delete the output. Stop 8.5 after the routing announcement, or run it in a scratch copy.",
+   "location": "commands/analysis/understand.md:353"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "The concept file stays untracked until 8.6, so the `git diff` checks in 8.4 and 8.6 can't see it",
+   "description": "8.1 writes `000-concept.squadron.md`. Nothing commits it until 8.6's final `Commit:` line (line 351), which comes after 8.4 and after 8.6's checks. `git diff` doesn't show untracked files. So 8.4's \"populated sections stay byte-identical (`git diff`)\" (line 335) can't detect a rewrite, and 8.6's \"`git diff --name-only main` shows only \u2026\" (line 346) can't detect an extra file. Snapshot the file before the augment run and `diff` after, and use `git status --porcelain` in 8.6.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:335"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Success Criteria 4 and 10 have no output-level check in the walkthrough",
+   "description": "SC4 (design lines 356\u2013357) says why-now, audience-evolution and methodology-preference appear nowhere in the document. The only checks are the authoring rule (4.1) and a diff of the table (4.2), which doesn't inspect output. 8.1 doesn't search the written file for those topics. SC10 says every `[INFERRED]` sentence satisfies the checkable rule (design lines 370\u2013371), but 8.1 checks only that the inferred-claims line exists. Add to 8.1 a search for the dropped topics (expect no hits), and a check of any `[INFERRED]` sentence against the rule. Or state that zero `[INFERRED]` sentences is the expected result and check that.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:304"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Verification tasks are over-split",
+   "description": "The file has nine top-level tasks and 32 numbered items for a change to one markdown file. Six standalone verify tasks (1.2 line 94, 2.2 line 120, 3.4 line 158, 4.2 line 181, 5.3 line 215, 6.3 line 249) each re-read text their authoring task's Success line already states. Merge each into its parent's last bullet. Keep the live checks (guide readable, cf name, grep count) in one place, since 8.1 repeats them. The 375-line file is an appropriate size as one file. The split is the overweight part.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:94"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "DEVLOG target is ambiguous",
+   "description": "Two files exist: `DEVLOG.md` at the root (with the 363 planning entries) and `project-documents/DEVLOG.md` (with the 362 entries). 9.2 and the 8.6 changed-file list say \"the DEVLOG\" with no path. Name the file to append to.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:364"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "The slice design's target status is not named",
+   "description": "9.1 says \"set the slice design's status per its frontmatter contract\" without naming a value. Slices 361 and 362 both use `status: complete`, which is a valid `DocumentStatus` (`src/squadron/documents/schema.py:23`). Name it.",
+   "location": "project-documents/user/slices/361-slice.graph-contract-and-provenance.md:10"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "Design citation is off by one",
+   "description": "7.1 cites \"design lines 278\u2013280\" for the `[INFERRED]` rule. The rule is at design lines 277\u2013279, and line 280 is blank.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:259"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "Task 5.1 has the runtime skill cite a design criterion number",
+   "description": "5.1 says to state in the skill that an added question \"is a defect against Success Criterion 2.\" That number points into a slice design the running skill may not be able to read. State the rule itself (no added or reworded questions) and drop the number.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:197"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "Success Criterion 12 has no explicit check",
+   "description": "\"A concept a PM would edit rather than discard\" is a judgment. The only related step is 8.1's content checklist. Either name the PM review as the check (9.3 already hands off for review) or drop the criterion from the walkthrough.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:304"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "The skill's frontmatter description covers only the comprehension flow",
+   "description": "The `description` says the skill is for comprehension analysis. `disable-model-invocation: true` limits the impact, but the description is what users see in listings. Update it now or leave it to 366. This is a judgment call.",
+   "location": "commands/analysis/understand.md:3"
+  },
+  {
+   "i": 20,
+   "severity": "NOTE",
+   "title": "`tests/skills/` never exercises this skill file",
+   "description": "No test references `understand.md`; the only `understand` match under `tests/` is a fixture string. 8.6's `pytest tests/skills/` run passes regardless of the skill's text. It verifies that the installer is undisturbed, which holds because no files were added to `commands/analysis/`. The walkthrough is the only check of the skill's text. That's acceptable, but the success line shouldn't imply more.",
+   "location": "tests/skills/test_installer.py:115"
+  }
+ ]
+}

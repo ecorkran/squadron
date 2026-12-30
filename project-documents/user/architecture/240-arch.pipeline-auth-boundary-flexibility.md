@@ -5,9 +5,9 @@ project: squadron
 archIndex: 240
 component: pipeline-auth-boundary-flexibility
 dateCreated: 20260428
-dateUpdated: 20260501
+dateUpdated: 20261209
 reviewIteration: 3
-status: in_progress
+status: complete
 ---
 
 # Architecture: Pipeline Auth-Boundary Flexibility

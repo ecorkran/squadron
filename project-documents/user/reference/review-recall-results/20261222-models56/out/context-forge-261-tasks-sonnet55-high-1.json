@@ -1,0 +1,319 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Guide fixture cannot support the Task 9T and Task 12 expectations",
+      "description": "Task 9T builds the brownfield guide fixture as a copy of `test-project`'s prompt file with \"a `brownfield-adoption: [...]` profile line\" added. Task 12 then asserts \"concept prompt\" in fixtures 1, 2, 6, 7 and 9, and \"the Phase 2 prompt\" in fixture 10. The fixture has none of what that needs.\n- It has no fenced `context_profiles:` block. `ContextProfileParser.parseProfiles` only reads a yaml fence containing `context_profiles:\\n`, so a bare profile line parses to `{}`.\n- It has no Concept prompt and no Architecture prompt. Its prompts are Context Initialization, Tool Usage, implementation, design, review and Task Breakdown (Phase 5).\n\nAs written, \"concept prompt\" and \"Phase 2 prompt\" can't be told apart, or told apart from the fallback. Task 9T also needs a \"profile present, prompt missing\" variant, which the fixture spec doesn't describe. Tasks 9T and 12 should say the fixture adds three things: a yaml-fenced `context_profiles` block, distinctively worded Concept and Architecture prompt sections, and a Brownfield Adoption section. Task 9T should also say how to derive the profile-only variant.",
+      "file_ref": null,
+      "category": "test-fixtures",
+      "raw_category": null,
+      "location": "packages/core/tests/fixtures/test-project/project-documents/ai-project-guide/project-guides/prompt.ai-project.system.md:1-30",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A required `adoptionStateWrites` parameter cannot follow `generateContext`'s optional parameters",
+      "description": "Task 11 adds a \"required `adoptionStateWrites` parameter\" to `generateContext(projectId, overrides?, additionalInstructions?, worktreeId?)`. Task 13 calls `generateContext(..., 'persist')`, which implies the last position. TypeScript rejects a required parameter after optional ones, and the task gives no position. Name the position: either first-position or an `options` object, or `adoptionStateWrites: AdoptionStateWrites | undefined`. Then update the two call sites at lines 200 and 264 and the Task 13 call to match.",
+      "file_ref": null,
+      "category": "signature",
+      "raw_category": null,
+      "location": "packages/mcp-server/src/tools/contextTools.ts:57-62",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 5T mixes real git and a hoisted `vi.mock` of gitExec in one file",
+      "description": "Task 5T builds real repos with `spawnSync('git')` and runs `readHistory` against them. In the same `history.test.ts` it also asks to `vi.mock` the gitExec module for the timeout case. `vi.mock` is hoisted and applies to the whole file, so every real-git case would then run against the mock. Specify one of these:\n- a separate test file for the timeout case;\n- a pass-through mock built with `importOriginal` that overrides one call with `mockRejectedValueOnce`.\n\nNote too that real timeouts surface as `git \u2026 failed in <cwd>: timed out after 5s`. The mock should return that full message shape, not only `timed out after 5s`.",
+      "file_ref": null,
+      "category": "test-design",
+      "raw_category": null,
+      "location": "packages/core/src/guides/gitExec.ts:73",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "State is written before the render-only facts are gathered, and those facts can fail with a plain Error",
+      "description": "Task 9 persists `in_progress` in step 5. Step 6 then gathers `readHistory`, `presentPaths` and `recognizeCi`. `presentPaths` and `recognizeCi` go through `pathPresent`, which rethrows every non-ENOENT error as a plain `Error` (`packages/core/src/detection/pathPresent.ts:15-31`). Examples are `ENOTDIR` when `docs` is a file, or `EACCES`. Task 4T asserts the `ENOTDIR` throw.\n\n`ContextIntegrator.generateContextFromProject` rethrows only `AdoptionError` and turns anything else into the error stub (`ContextIntegrator.ts:113-117`). So a step 6 failure leaves `adoption.state = in_progress` on disk. The build still returns an error stub, and the \"state set by this build\" notice never reaches the user. Every later build then resumes the brownfield prompt and fails the same way. Nothing in the plan undoes or explains this state; only the user's `cf config set` does.\n\nGather the facts first and write the state second, then render with `stateSetByBuild`. Or wrap step 6 failures in `AdoptionError` with the override commands, as the walk and planning-artifact errors already are. Task 9T needs a case where step 6 fails and the state stays `''`.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Task 3T entry-cap test creates 20,001 files",
+      "description": "`MAX_WALK_ENTRIES` isn't injectable, so the test must create `MAX_WALK_ENTRIES + 1` files on disk. It works but is slow and heavy on file-system-bound CI. Accepting an optional limit parameter on `measureSourceVolume` defaulting to the constant would keep the test cheap without adding a second definition.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "packages/core/tests/detection/sourceVolume.test.ts",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Task 4 and Task 5 are small and could be one task",
+      "description": "Task 4 and Task 4T (`presentPaths` plus three lists, one test file) are only about 10 lines of work. They could fold into Task 5, since both feed the same commit (5C). This is optional.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:107-113",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Task 15 step 5 allows a `BLOCKED:` line when no headless MCP client exists",
+      "description": "This is acceptable: Task 13 gives automated parity coverage, and the `BLOCKED:` line is recorded by the agent, not handed to a person. Nothing needs to change.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:265",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Verified claims about existing code",
+      "description": "Checked against the source:\n- `ContextIntegrator.ts` is 377 lines.\n- `MIN_GUIDE_VERSION` is `0.22.2`.\n- `resolveInitiativePlanPath` swallows every readdir error through `findProjectGuideFile`.\n- `index.ts` re-exports `projectSchema` with `export *`, so `CONCEPT_PHASE` is exported automatically.\n- `phaseLookup['phase 1: concept']` maps to the concept phase, as Task 1T assumes.\n- `ConfigManager`'s enum error lists the allowed values.\n- `gitExec(args, cwd, { timeoutMs })` matches Task 5.\n- `PermissivenessFragmentError` is rethrown beside the new `AdoptionError`.\n- `brownfield-adoption` is not in `PERMISSIVENESS_PHASES`, so the fragment stays empty.\n- The `createContextPipeline` callers (`cli/src/commands/build.ts`, `contextTools.ts`, the cli and core tests) are all covered by Task 11's grep rule.\n- `build.test.ts:227`'s `toHaveBeenCalledWith('/tmp/test')` is named by Task 11.",
+      "file_ref": null,
+      "category": null,
+      "raw_category": null,
+      "location": "packages/core/src/services/ContextIntegrator.ts:106-164",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Success-criteria and test-case coverage",
+      "description": "Every Functional Requirement and Technical Requirements unit test maps to a test task:\n- the integration fixtures in Task 12 (1\u201313) cover the scenarios;\n- 1T, 2T, 3T, 4T, 5T, 6T, 7T, 8T and 9T cover the unit tests;\n- Task 13 covers CLI/MCP parity;\n- Task 15 covers the byte-identical \"planned\" requirement and the walkthrough.\n\nNo load test or CI wiring is needed: the slice states no performance NFR beyond the capped-walk tests, and the task file explains why `tests/load/` doesn't apply. No task merges or pushes the slice branch, and the commit markers sit at working, tested points.",
+      "file_ref": null,
+      "category": null,
+      "raw_category": null,
+      "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:229-249",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "test-fixtures",
+      "raw_category": null,
+      "summary": "Guide fixture cannot support the Task 9T and Task 12 expectations",
+      "location": "packages/core/tests/fixtures/test-project/project-documents/ai-project-guide/project-guides/prompt.ai-project.system.md:1-30",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "signature",
+      "raw_category": null,
+      "summary": "A required `adoptionStateWrites` parameter cannot follow `generateContext`'s optional parameters",
+      "location": "packages/mcp-server/src/tools/contextTools.ts:57-62",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-design",
+      "raw_category": null,
+      "summary": "Task 5T mixes real git and a hoisted `vi.mock` of gitExec in one file",
+      "location": "packages/core/src/guides/gitExec.ts:73",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "State is written before the render-only facts are gathered, and those facts can fail with a plain Error",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "Task 3T entry-cap test creates 20,001 files",
+      "location": "packages/core/tests/detection/sourceVolume.test.ts",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "Task 4 and Task 5 are small and could be one task",
+      "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:107-113",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "process",
+      "raw_category": null,
+      "summary": "Task 15 step 5 allows a `BLOCKED:` line when no headless MCP client exists",
+      "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:265",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "uncategorized",
+      "raw_category": null,
+      "summary": "Verified claims about existing code",
+      "location": "packages/core/src/services/ContextIntegrator.ts:106-164",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "pass",
+      "category": "uncategorized",
+      "raw_category": null,
+      "summary": "Success-criteria and test-case coverage",
+      "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:229-249",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md",
+    "against": "project-documents/user/slices/261-slice.detection-and-adoption-state.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/context-forge-261-tasks"
+  },
+  "timestamp": "2026-12-22T21:56:37.501591",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 45,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md",
+      "chars": 30105,
+      "sha256": "b55688a9f1052ec43c75cb450baf3e2486e318f6c20622a3e6be5f3a578a04a7",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/261-slice.detection-and-adoption-state.md",
+      "chars": 38107,
+      "sha256": "3ba57648169d4518ebce13a383d3ae8ab00dd784934406cfff445eaab217ea5e",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "packages/core/src/services/CoreServiceFactory.ts",
+    "packages/core/src/guides/gitExec.ts",
+    "packages/core/src/schema/projectSchema.ts",
+    "packages/core/src/services/ContextIntegrator.ts",
+    "packages/core/src/detection/pathPresent.ts",
+    "packages/core/src/detection/index.ts",
+    "packages/core/src/services/permissivenessResolver.ts",
+    "packages/core/src/config/index.ts",
+    "packages/mcp-server/src/tools/contextTools.ts",
+    "packages/core/src/introspection/ArtifactIntrospector.ts",
+    "packages/mcp-server/tests/configTools.test.ts",
+    "packages/cli/src/commands/build.ts",
+    "packages/core/tests/fixtures/test-project/project-documents/ai-project-guide/project-guides/prompt.ai-project.system.md",
+    "packages/core/src/services/ContextTemplateEngine.ts",
+    "packages/core/src/services/constants.ts",
+    "packages/core/tests/services/CoreServiceFactory.test.ts",
+    "packages/mcp-server/tests/integration/mcpIntegration.test.ts"
+  ],
+  "searches": [
+    "grep createContextPipeline\\( in .",
+    "list_files packages/core/src/detection/*.ts in .",
+    "grep PERMISSIVENESS_LEVELS|ARCHITECTURE_PHASE|PHASE_STRINGS in packages/core/src",
+    "grep export (async )?function gitExec|timeoutMs|cwd in packages/core/src/guides/gitExec.ts",
+    "grep resolveInitiativePlanPath|PermissivenessFragmentError|checkoutPath|resolvePermissiveness|constructor|instruction in packages/core/src/services/ContextIntegrator.ts",
+    "grep resolveInitiativePlanPath in packages/core/src",
+    "grep permissivenessFragment|3\\.5|getPromptForInstruction|instruction in packages/core/src/services/ContextTemplateEngine.ts",
+    "grep createContextPipeline|generateContext\\b|generateContext\\( in packages",
+    "grep export \\* from|export \\{ in packages/core/src/node.ts",
+    "grep CONFIG_KEYS|config list|toHaveLength in packages",
+    "grep export function resolvePhaseValue in packages/core/src",
+    "grep ARCHITECTURE_PHASE|SLICE_DESIGN_PHASE in packages/core/src/index.ts",
+    "grep projectSchema|schema/ in packages/core/src/index.ts",
+    "grep phaseLookup|phase 1: concept|legacy in packages/core/src/schema/projectSchema.ts",
+    "grep workflow\\.permissiveness in .",
+    "list_files packages/{mcp-server/tests/integration,core/tests/fixtures,core/tests/schema,core/tests/adoption,core/tests/detection}/* in .",
+    "grep PROMPT_FILE_RELATIVE_PATH =|STATEMENTS_FILE_RELATIVE_PATH = in packages/core/src",
+    "list_files packages/core/tests/fixtures/test-project/**/* in .",
+    "grep context_profiles|^#####|profile in packages/core/tests/fixtures/test-project",
+    "grep registerContextTools|createContextPipeline|vi\\.mock|FileProjectStore|HOME|registerProject|store\\.add|create\\( in packages/mcp-server/tests/integration/mcpIntegration.test.ts",
+    "grep getPromptForInstruction in packages/core/src/services/SystemPromptParser.ts",
+    "grep key:|toKey|slug|replace\\( in packages/core/src/services/SystemPromptParser.ts",
+    "grep parseProfiles|context_profiles|getProfileForInstruction in packages/core/src/services/ContextProfileParser.ts",
+    "grep enum|async set\\(|async get\\(|allowed|Allowed in packages/core/src/config/ConfigManager.ts",
+    "grep buildInstructionSection in packages/core/src/services",
+    "grep createContextPipeline|vi\\.mock\\( in packages/mcp-server/tests",
+    "grep ^ in packages/core/src/services/ContextIntegrator.ts",
+    "grep MIN_GUIDE_VERSION\\s*= in packages/core/src"
+  ],
+  "sections_in_document": 7,
+  "sections_not_covered": [
+    "Tasks",
+    "State and contracts (Development Approach step 1)",
+    "Detection facts (Development Approach step 2)",
+    "Outcome and facts (Development Approach steps 3\u20134)",
+    "Integration, parity and docs (Development Approach step 6)"
+  ],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 46,
+  "prompt_tokens": 963937,
+  "cached_tokens": 875229,
+  "cache_write_tokens": 88680,
+  "completion_tokens": 25415,
+  "reasoning_tokens": null,
+  "duration_seconds": 173.03884766693227,
+  "cost_usd": 0.6994844,
+  "cost_basis": "provider"
+}

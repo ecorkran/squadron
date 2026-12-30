@@ -1,0 +1,16 @@
+{
+ "case": "elastic-elasticsearch-124403",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A master failover while the task waits in the `SNAPSHOT` queue can leave the entry gone, causing an NPE, or `currentlyFinalizing` cleared, tripping an assert that is only active with assertions enabled. The new hop widens this window for every finalization, but it is a rare race: in production the NPE is caught, logged as an error and sent to failure handling, and early metadata writes by a stale master were already possible."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1222919,
+ "raw_output": "F1: FIX \u2014 A master failover while the task waits in the `SNAPSHOT` queue can leave the entry gone, causing an NPE, or `currentlyFinalizing` cleared, tripping an assert that is only active with assertions enabled. The new hop widens this window for every finalization, but it is a rare race: in production the NPE is caught, logged as an error and sent to failure handling, and early metadata writes by a stale master were already possible."
+}

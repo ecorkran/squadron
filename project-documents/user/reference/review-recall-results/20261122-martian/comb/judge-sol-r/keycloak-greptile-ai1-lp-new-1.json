@@ -1,0 +1,31 @@
+{
+ "case": "keycloak-greptile-ai1",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "`UsernameForm` calls `isConditionalPasskeysEnabled()` without the required `UserModel` argument, so it cannot compile."
+  ],
+  "F2": [
+   "KEEP",
+   "The `user != null` guard skips conditional WebAuthn setup on initial login and on error redisplays where no user is set, removing passkey autocomplete and the passkey form even when passkeys are enabled."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "cost_usd": 0.032014299999999996
+}

@@ -1,0 +1,97 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Someone with just an email and one backup code can sign in without the password. A non-empty totpCode skips password verification (line 121), and the new backupCode branch then never checks that TOTP value.",
+   "description": "POST to the credentials callback with {email: victim, password: '', totpCode: 'x', backupCode: <valid code>} for a 2FA user. The password check is skipped, the code matches and a session is issued. The totpCode also bypasses the identity-provider guards at lines 113-119.",
+   "category": null,
+   "location": "packages/features/auth/lib/next-auth-options.ts:131"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A single-use backup code can be used more than once under concurrent sign-ins. The code list is read, edited in memory and written back with no transaction or condition.",
+   "description": "Two parallel logins with the same code both read the old list, both pass indexOf and both get sessions. Two parallel logins with different codes make the later write restore the code consumed by the earlier one.",
+   "category": null,
+   "location": "packages/features/auth/lib/next-auth-options.ts:148"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Closing the backup-codes screen with Escape or an outside click leaves 2FA shown as disabled although it is already on. onEnable() now runs only from the Close button, while dialog dismissal just calls onOpenChange.",
+   "description": "The user enters a valid TOTP code, sees the codes and presses Escape. viewer.me is not invalidated, so the switch stays off. Clicking it reopens the modal still on the old backup-codes step, because the component stays mounted.",
+   "category": null,
+   "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:166"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A correct backup code is rejected if any letter is uppercase or it has surrounding spaces. The stored codes are lowercase hex and the comparison is exact, stripping only hyphens, while the input shows an uppercase XXXXX-XXXXX placeholder and does not disable auto-capitalization. The same comparison is in disable.ts.",
+   "description": "A mobile keyboard capitalizes the first letter, or the user types the code in capitals: 'A1B2C-3D4E5' does not match 'a1b2c3d4e5'. A locked-out user gets 'Backup code is incorrect'.",
+   "category": null,
+   "location": "packages/features/auth/lib/next-auth-options.ts:144"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Users signing in through Google or SAML with 2FA have no way to use a backup code. With totpEmail set, the footer is ExternalTotpFooter, which has no 'Lost access' button, and authorize() rejects a non-CAL user with an empty totpCode before reaching the backup-code branch.",
+   "description": "A user whose account moved from password to Google login while 2FA stayed enabled loses the authenticator. After the Google redirect only the six-digit TOTP input is offered, so the saved backup codes cannot be used.",
+   "category": null,
+   "location": "apps/web/pages/auth/login.tsx:182"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An account without 2FA that has a password can be signed into with only the email address. Password verification is skipped whenever totpCode is non-empty, and no TOTP check runs when twoFactorEnabled is false. This predates the change but sits next to the new branch.",
+   "description": "POST to the credentials callback with {email: victim, totpCode: '1'} for a user with twoFactorEnabled=false. No password or TOTP check runs and a session is returned.",
+   "category": null,
+   "location": "packages/features/auth/lib/next-auth-options.ts:121"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The 2FA e2e assertion on the switch state can never fail, so it does not catch a switch left off. expect() receives the unawaited isChecked() promise, which is always truthy; the diff adds a FIXME but leaves it.",
+   "description": "The switch is unchecked, yet expect(Promise).toBeTruthy() passes.",
+   "category": null,
+   "location": "apps/web/playwright/login.2fa.e2e.ts:53"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The 'missing backup codes' error tells users to generate codes in settings, but settings has no such action. Users who enabled 2FA before this change have no codes, and there is no regeneration path short of disabling and re-enabling 2FA.",
+   "description": "An existing 2FA user loses the authenticator, clicks 'Lost access' and is told to generate codes in settings, which they cannot reach while signed out.",
+   "category": null,
+   "location": "apps/web/public/static/locales/en/common.json:2019"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "'Backup codes copied!' can appear when nothing was copied. navigator.clipboard.writeText is not awaited and its rejection is not handled.",
+   "description": "Clipboard permission is denied, so the promise rejects but the success toast still shows and the user closes the dialog without saving the codes. On a non-HTTPS self-hosted instance navigator.clipboard is undefined and the click handler throws.",
+   "category": null,
+   "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:278"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Cancelling the disable dialog keeps the typed password, codes, error and backup-code mode for the next open. Cancel calls only onCancel, and the component stays mounted.",
+   "description": "Click 'Lost access', type a password, get an error, cancel and reopen: the backup-code view, password and error are still there.",
+   "category": null,
+   "location": "apps/web/components/settings/DisableTwoFactorModal.tsx:122"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Plaintext backup codes stay in the page after the enable dialog is finished. resetState() does not clear backupCodes or backupCodesUrl, and the blob URL is revoked only if setup runs again.",
+   "description": "After Close, the codes remain in component state and the blob URL stays readable until the page is reloaded.",
+   "category": null,
+   "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:71"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Keyboard users can no longer reach the show/hide password button. tabIndex={-1} was added to the shared PasswordField, so every password field in the app is affected.",
+   "description": "A keyboard-only user tabbing through login, signup or password change skips the visibility toggle and cannot activate it.",
+   "category": null,
+   "location": "packages/ui/components/form/inputs/Input.tsx:49"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The backup code input has no accessible name. It passes label=\"\", and the separate Label above has no htmlFor. The component is also exported under the copied name TwoFactor.",
+   "description": "A screen reader announces an unlabeled text field, and clicking the 'Backup Code' text does not focus the input.",
+   "category": null,
+   "location": "apps/web/components/auth/BackupCode.tsx:19"
+  }
+ ],
+ "cost_usd": 0.3256147,
+ "duration_seconds": 79.00567984580994
+}

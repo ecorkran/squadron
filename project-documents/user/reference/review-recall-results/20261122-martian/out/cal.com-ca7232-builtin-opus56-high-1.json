@@ -1,0 +1,69 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "One failed SendGrid cancel stops every remaining cancellation, so attendees still get reminders for cancelled bookings. The whole loop sits in a single try/catch. The Prisma deletes are lazy and only run at the final `Promise.all`, so a throw also leaves rows that were already cancelled in the table, to be re-cancelled on the next run.",
+   "description": "Reminders A, B and C are flagged `cancelled`. A cancels at SendGrid, then B's request throws (a 4xx or a network error). C is never cancelled, and A's row is not deleted because its delete promise was never awaited. The next run posts a cancel for A again, which SendGrid rejects because that batch already has a status. The loop now aborts at A on every run, and the emails for B and C go out.",
+   "category": null,
+   "location": "packages/features/ee/workflows/api/scheduleEmailReminders.ts:57"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Cancelling a booking shortly before its reminder is due no longer stops the email. Cancellation now only sets `cancelled: true` and waits for this cron, which runs every 15 minutes, while SendGrid only accepts cancels up to about 10 minutes before the send time. The old code called SendGrid immediately.",
+   "description": "A reminder email is due at 10:14. The booking is cancelled at 10:01, just after the 10:00 cron run. The next run is at 10:15, when the email has already been sent. The `deleteMany` at line 34 then removes the row, so the cancel is never attempted and the attendee is reminded about a cancelled meeting.",
+   "category": null,
+   "location": "packages/features/ee/workflows/api/scheduleEmailReminders.ts:44"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Reminder cancellation can be silently lost because the database writes are no longer awaited. The old code collected the reminder deletes and awaited them. Now `deleteScheduledEmailReminder` and `deleteScheduledSMSReminder` are called without await inside `forEach`. The same happens in `bookings.tsx` line 490, `workflows.tsx` lines 214, 378, 521 and 576, and `handleNewBooking.ts` line 968, where the surrounding try/catch also cannot catch async errors.",
+   "description": "On a serverless deployment the handler returns \"Booking successfully cancelled\" and the function is frozen before `workflowReminder.update({ cancelled: true })` or the row delete finishes. The reminder stays active and the cron never sees it as cancelled, so the email or SMS is still sent.",
+   "category": null,
+   "location": "packages/features/bookings/lib/handleCancelBooking.ts:488"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "With `immediateDelete` set, the email is cancelled at SendGrid but the `WorkflowReminder` row is neither deleted nor marked. The function returns right after the request and relies on a later cascade delete of the booking or step. The row stays behind as an active, scheduled reminder whenever that cascade does not happen.",
+   "description": "In `handleNewBooking` the reminders are cancelled before `eventManager.reschedule` runs. If that call throws before it deletes the old booking, the old booking remains with a reminder row that says `scheduled: true` although its email is dead. If the user then cancels that booking, the row is flagged `cancelled`. The cron posts a second cancel for the same batch, SendGrid rejects it, and the error aborts the cron's cancel loop for all other reminders.",
+   "category": null,
+   "location": "packages/features/ee/workflows/lib/reminders/emailReminderManager.ts:213"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Rescheduling cancels the original booking's reminders before the reschedule is known to have worked. The loop runs ahead of `eventManager.reschedule`, and a cancelled SendGrid batch or Twilio message is not restored if that call throws.",
+   "description": "An attendee reschedules and `eventManager.reschedule` throws, for example on a database error, before it deletes the old booking. The request fails and the original booking is still ACCEPTED, but its reminder emails and SMS have been cancelled, so nobody is reminded of the meeting.",
+   "category": null,
+   "location": "packages/features/bookings/lib/handleNewBooking.ts:966"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "If Twilio rejects the cancel, the reminder row is now left in the database as an active scheduled reminder. `cancelSMS` and the row delete share one try block, so a throw skips the delete and is only logged. Callers used to delete the row whatever Twilio answered.",
+   "description": "A booking is cancelled while Twilio returns an error, or while the Twilio credentials are missing so `assertTwilio` throws. The `WorkflowReminder` row stays with `scheduled: true` for a cancelled booking. Nothing retries the cancel, because the SMS cron ignores `cancelled` and already scheduled rows.",
+   "category": null,
+   "location": "packages/features/ee/workflows/lib/reminders/smsReminderManager.ts:180"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new cancel request may go to SendGrid without an API key, so no deferred cancellation would work. This file only calls `sgMail.setApiKey`, while the request uses the separate default `client` from `@sendgrid/client`. `emailReminderManager.ts` sets the key on both, but this route does not import it.",
+   "description": "The cron route starts in its own serverless function where nothing else has set the key on the default client. The POST to `/v3/user/scheduled_sends` returns 401, the catch logs it, and emails for cancelled bookings are still delivered. The existing `/v3/mail/batch` call at line 188 has the same weakness.",
+   "category": null,
+   "location": "packages/features/ee/workflows/api/scheduleEmailReminders.ts:57"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Cancelling a paid booking never cancels its workflow reminders. The `bookingToDelete.paid` branch returns at line 464, before the reminder cleanup at line 485 and before `cancelScheduledJobs`. This was already the case before the change, which rewrote the cleanup but left it unreachable for paid bookings.",
+   "description": "An attendee books a paid event that has a \"24 hours before\" email workflow, and the booking is then cancelled and refunded. The handler returns early, the reminder row and SendGrid batch stay active, and the attendee is still reminded about the cancelled meeting.",
+   "category": null,
+   "location": "packages/features/bookings/lib/handleCancelBooking.ts:464"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A phone number that is already verified can show as unverified when a workflow is opened, with a required verification code field. `numberVerified` is set once by `useState` (line 118), and nothing updates it when the `getVerifiedNumbers` query finishes after the first render. This predates the change, which only re-indented the block.",
+   "description": "A user opens a saved SMS_NUMBER workflow and the workflow query resolves before `getVerifiedNumbers`. The step mounts with `numberVerified = false` and keeps it. The \"Number verified\" badge is missing, and the required code field blocks saving until the user edits the number or verifies it again.",
+   "category": null,
+   "location": "packages/features/ee/workflows/components/WorkflowStepContainer.tsx:430"
+  }
+ ],
+ "cost_usd": 0.6751269999999999,
+ "duration_seconds": 78.50183987617493
+}

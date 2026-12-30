@@ -46,10 +46,11 @@ class TestConfigCwd:
         self,
         cli_runner: CliRunner,
         mock_run_review: AsyncMock,
+        tmp_path: Path,
     ) -> None:
         def mock_get_config(key: str, cwd: str = ".") -> object:
             if key == "cwd":
-                return "/configured/path"
+                return str(tmp_path)
             if key == "verbosity":
                 return 0
             return None
@@ -63,12 +64,13 @@ class TestConfigCwd:
             # Verify run_review was called with the config cwd
             call_args = mock_run_review.call_args
             _, inputs = call_args.args
-            assert inputs["cwd"] == "/configured/path"
+            assert inputs["cwd"] == str(tmp_path)
 
     def test_flag_overrides_config_cwd(
         self,
         cli_runner: CliRunner,
         mock_run_review: AsyncMock,
+        tmp_path: Path,
     ) -> None:
         def mock_get_config(key: str, cwd: str = ".") -> object:
             if key == "cwd":
@@ -82,12 +84,12 @@ class TestConfigCwd:
             side_effect=mock_get_config,
         ):
             result = cli_runner.invoke(
-                app, ["review", "code", "--cwd", "/explicit/path", "--files", "**/*"]
+                app, ["review", "code", "--cwd", str(tmp_path), "--files", "**/*"]
             )
             assert result.exit_code == 0
             call_args = mock_run_review.call_args
             _, inputs = call_args.args
-            assert inputs["cwd"] == "/explicit/path"
+            assert inputs["cwd"] == str(tmp_path)
 
     def test_default_dot_when_no_config_no_flag(
         self,

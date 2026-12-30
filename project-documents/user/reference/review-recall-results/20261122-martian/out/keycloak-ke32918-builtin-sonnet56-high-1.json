@@ -1,0 +1,34 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "An org IdP that was hidden or made link-only while its organization was disabled can reappear on the login page after re-enabling. `update` reads the original through `getById`, whose wrapper reports `isEnabled()=false` for a disabled org (or realm organizations off), so both sides fail the login predicate and nothing is invalidated.",
+   "description": "A public org IdP is in the cached login list. The org is disabled, then an admin sets hideOnLogin=true (or linkOnly=true). original.isEnabled() is false and the updated model is hidden, so the method returns early. Org enable/disable does not clear the login keys. After re-enabling the org, the cached ID is still returned and the bean re-checks only isEnabled(), so the hidden or link-only IdP is shown.",
+   "category": null,
+   "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:91"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Login page IdP buttons with equal or unset guiOrder are no longer listed alphabetically by alias. The new `getForLogin` collects IDs with `Collectors.toSet()` and models into a `HashSet`, discarding the JPA `ORDER BY alias`, and the bean's stable sort compares only guiOrder.",
+   "description": "A realm has IdPs `aaa`, `bbb`, `ccc` with no guiOrder. Before this change they rendered in alias order. Now they render in hash order of internalId and alias, which looks arbitrary and can differ between realms or environments with the same configuration. In ALL mode, the realm-then-organization grouping is lost as well.",
+   "category": null,
+   "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:244"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Changing the public-broker flag on an IdP with no organization leaves the ORG_ONLY and ALL login lists stale. Both versions pass the predicate and organizationId stays null, so no invalidation happens, yet the query with a null organizationId selects on `kc.org.broker.public=true` alone.",
+   "description": "The ORG_ONLY list with no specific organization is cached. An admin then updates a realm-level IdP's config to set or clear kc.org.broker.public through the REST API. The cached list keeps the old membership, while an uncached query would add or remove that IdP.",
+   "category": null,
+   "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:409"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new test's cleanup never removes the IdPs it creates, because it calls `identityProviders().get(\"alias\")` with the literal string. This affects the 20 looped providers and `idp-alias-20` (line 425); line 303 already has the same pattern.",
+   "description": "At cleanup, every registered action tries to delete a nonexistent IdP named \"alias\". The created IdPs remain unless something else removes the realm, so later tests can see them or hit duplicate-alias conflicts.",
+   "category": null,
+   "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:381"
+  }
+ ],
+ "cost_usd": 0.4084459,
+ "duration_seconds": 98.80205988883972
+}

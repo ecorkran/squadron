@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "The migration aborts on any site that never set `embed_category`, including fresh installs. The query then returns zero rows, and `[0]` on an empty PG::Result raises IndexError, so the `category_id == 0` fallback is never reached. The `uncategorized_category_id` lookup on line 15 makes the same mistake.",
+   "description": "A site has no `embed_category` row in site_settings (the default was ''). `rake db:migrate` runs the join, gets 0 rows, `[0]` raises `IndexError: Index 0 is out of range`, and the deploy fails.",
+   "category": null,
+   "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:11"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Sites whose old setting included a scheme or path lose embedding after upgrading. The migration inserts each raw line of `embeddable_hosts` with SQL, which skips the model's `before_validation` cleanup, while lookups now compare against the bare hostname only. The old code parsed `http://` entries correctly.",
+   "description": "The old setting is `http://eviltrout.com`, which worked before. The migrated row has host = 'http://eviltrout.com', and `host_allowed?('http://eviltrout.com/post')` looks for 'eviltrout.com' and finds nothing. Every embed on that site is refused with 'invalid referer host'.",
+   "category": null,
+   "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:25"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Stored setting text is interpolated unescaped into an INSERT statement. The old `embeddable_hosts` setting had no format check, so any quote in it breaks the migration or changes the SQL that runs.",
+   "description": "The stored setting has a line containing a single quote, such as `o'brien.example.com`. The INSERT is a syntax error and the migration aborts. A crafted value would run as SQL with the migration's database privileges.",
+   "category": null,
+   "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:25"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A host saved with a port never matches, so embedding from it is always refused. The validation explicitly accepts `:port`, but `record_for_host` compares the stored value with `uri.host`, which never includes the port. The old setting accepted `http://host:port` entries because it parsed them down to the host.",
+   "description": "An admin adds `blog.example.com:8080` and it saves. A request with referer `http://blog.example.com:8080/post` looks up 'blog.example.com', finds no row, and gets 'invalid referer host'.",
+   "category": null,
+   "location": "app/models/embeddable_host.rb:17"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Admins cannot add valid hosts that the old setting accepted. The format check requires a final label of 2 to 5 letters, which rejects longer TLDs, punycode TLDs, `localhost`, other single-label intranet names and IP addresses.",
+   "description": "An admin enters `myblog.photography`, `example.museum` or `localhost`. The save fails with a 'host is invalid' error, so that site cannot embed comments. Migrated rows with such hosts also cannot be edited.",
+   "category": null,
+   "location": "app/models/embeddable_host.rb:2"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An allowed host is rejected when the incoming URL contains capital letters. `record_for_host` lowercases the database column but not the `uri.host` value it compares with, and Ruby's `URI` keeps the original case.",
+   "description": "A blog sets its embed URL to `http://EvilTrout.com/post`, with `EvilTrout.com` as the allowed host. `TopicRetriever` compares 'eviltrout.com' with 'EvilTrout.com', treats the host as invalid and never creates the topic. The old exact comparison matched.",
+   "category": null,
+   "location": "app/models/embeddable_host.rb:17"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Topics imported from RSS feeds or import scripts can lose their configured category. `TopicEmbed.import` now takes the category only from a matching EmbeddableHost, but feed polling and the import scripts never required the article's host to be on that list. The global `embed_category` setting that covered them is deleted.",
+   "description": "A site uses feed polling with `embed_category` = 'Blog' and no embeddable hosts, or its feed links go through a host such as feedproxy.google.com. After the upgrade `record_for_host` finds nothing, the category is nil, and new feed topics land in uncategorized.",
+   "category": null,
+   "location": "app/models/topic_embed.rb:43"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A working `embed_category` can be dropped during migration. The join requires an exact, case-sensitive match on `c.name`, but `TopicCreator#find_category` also accepted a numeric category id and matched names case-insensitively.",
+   "description": "`embed_category` is `blog` for a category named `Blog`, or is `7`. Both worked before. The join finds no row, so the hosts are not migrated with that category, and the setting is then deleted, so the original choice is lost.",
+   "category": null,
+   "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:10"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Editing or deleting a host that no longer exists returns a 500 error instead of a 404. `update` and `destroy` use `.where(id: ...).first` and then call methods on a possible nil. Creating a host without a `host` value also gives a 500, because the model's `before_validation` calls `sub!` on nil.",
+   "description": "Two admins have the page open and one deletes a host. The other clicks delete or save on the same row, and `nil.destroy` or `nil.host=` raises NoMethodError, giving a 500.",
+   "category": null,
+   "location": "app/controllers/admin/embeddable_hosts_controller.rb:10"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Importing an article with no non-empty `<p>` tags crashes when `embed_truncate` is on. In that case `first_paragraph_from` returns a Nokogiri node instead of a string, and `import` passes it to `Digest::SHA1.hexdigest`.",
+   "description": "`embed_truncate` is enabled and a feed item's content is `<div>Hello</div>`. `hexdigest` raises TypeError because it cannot convert the node to a String, which stops the feed import job at that item.",
+   "category": null,
+   "location": "app/models/topic_embed.rb:151"
+  }
+ ],
+ "cost_usd": 0.5886416000000001,
+ "duration_seconds": 113.47177910804749
+}

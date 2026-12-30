@@ -1,0 +1,89 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "The path that carries S from config to kernel is described against components that don't exist",
+   "description": "The design names `BenchConfig`, `QuadrantsFusedBackend.setup()`, and \"`build_spatial_hash(cell_size=cell_size)` [unchanged]\". It also says `build_spatial_hash` \"computes `grid_w` and `grid_h`\" and that the harness \"passes `cell_size` at setup; it reads from config\". The code differs on each point.\n- No `BenchConfig` exists. The inputs are the frozen, strict-schema `Workload` (`src/migratory/bench/workload.py:99-169`) and a CLI with only `--workload`, `--backend`, `--workload-dir`, `--results-dir` and the two `--list-*` flags (`src/migratory/bench/cli.py:22-54`).\n- The backend class is `QuadrantsFusedTickRunner`. The runner builds it with `backend_cls()` and no arguments (`runner.py:142`), so nothing can hand `S` to it.\n- `build_spatial_hash(state)` takes only the state (`quadrants_fused_kernels.py:411`). It does not compute grid dimensions.\n- `cell_size`, `grid_w` and `grid_h` are derived inside `GpuAgentState.setup()` as `max_query_radius * DEFAULT_CELL_SIZE_MULTIPLIER` (`quadrants_fused_state.py:150-153`). That is where `S` has to enter, and the design never mentions it.\n- The fused kernel is launched from two places that must both pass `S`: `run_fused_tick` (`quadrants_fused_kernels.py:400-407`) and `QuadrantsFusedTickRunner.tick_once` (`quadrants_fused_backend.py:116-123`). The Component Interactions diagram shows one.\n- `Workload.from_dict` rejects missing fields rather than defaulting. The project policy is stated at `workload.py:11-12`. An optional `subdivision_factor` field would break that policy. A required one would break every existing YAML.\n\nThe design has to pick one route and name each file it touches: a new optional workload field, or a CLI flag passed through `run()` into the backend constructor. It also has to say where `S` is stored (`GpuAgentState`) and where the validation runs.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:80-100"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Walkthrough commands cannot run as written",
+   "description": "Steps 1\u20133 and 5 use `scripts/bench.py` with `--config`, `--N`, `--ticks`, `--subdivision-factor` and `--parity-check numpy`.\n- `scripts/bench.py` does not exist. The only bench entry point is `python -m migratory.bench --workload <name> --backend <name>`.\n- None of those flags exist. `--config mid-flock` should be `--workload`.\n- Tick counts come from the workload YAML (`warmup_ticks` and `measure_ticks`), not a CLI flag.\n- Parity checking is a pytest test (`tests/bench/test_quadrants_fused_parity.py`). It hardcodes `bench/workloads/mid-flock.yaml` and 100 ticks, and has no hook for `S`.\n\nEither list the CLI and parity-test changes as in-scope work, or rewrite the steps against the real interface.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:141-191"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The \"mid-flock-50k\" gate workload is N=100,000 on a different geometry from the premise",
+   "description": "The gates (A2 and A3, and the default bench config at line 128) are defined as N=50k on `mid-flock-50k`. `bench/workloads/mid-flock-50k.yaml:7-15` sets `n: 100000`, `world_size: [1536, 1536]` and `cluster_radius: 45`.\n- The 38 TPS baseline and the ~5137 p99 occupancy came from 50k agents in a 756\u00d7756 world with `cluster_radius=80`, per `148-notes.envelope-measurement.md:68-82` and `scripts/148_measure_cell_occupancy.py`.\n- Slice 145 measured 11 TPS at N=100k, so a \"\u2265100 TPS\" gate on this file measures something different from the 38 TPS baseline.\n- The YAML description also still reads \"N=50k operating point\" and \"[400,400]\".\n\nThe design must either add a workload that actually matches the N=50k baseline geometry, or re-baseline `mid-flock-50k` and restate the occupancy premise for it.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:17-19,116-128"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Option A leaves the A7 seam dead and does not preserve it",
+   "description": "Option A puts `if k_found >= max_neighbors and max_neighbors > 0: break` in the kernel, before the seam call. Two consequences follow.\n- The cap decision now lives in the kernel. Once the break precedes the seam, `get_neighbors_first_k` can only return 1. Line 99 says the seam is merely \"unreachable after break\". In fact its `k_found < k_max` branch is always true, so the seam is dead logic.\n- The claim \"remains the documented swap point for distance-ranked selection\" (lines 33 and 112) is false. A distance-ranked implementation would first have to remove the kernel-side break.\n- `test_get_neighbors_first_k_is_only_inclusion_function` (`tests/bench/test_quadrants_fused_kernels.py:217-250`) enforces that selection logic lives only in the seam. It greps for `k_found < k_max` and `k_found < max_neighbors`. The `>=` form would pass the grep while violating its stated purpose.\n\nA lighter option keeps the seam as the only decision point: `if accept == 0: break`. This is also what the slice 148 re-diagnosis proposed (`148-notes.rediagnosis.md:81-83`). The design should choose between that and Option A on this evidence. If it keeps Option A, it must state that the seam stops being the swap point and adjust the test.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:31-46,99,112"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Candidate-count arithmetic is wrong, and the break exits only the innermost loop",
+   "description": "Line 58 says \"S=3 alone: candidates loaded drops to ~5000\" and \"both: ~555\".\n- A 7\u00d77 scan of 49 cells at ~555 per cell is ~27,000 candidates. The slice 148 notes say this explicitly (`148-notes.rediagnosis.md:108-111`).\n- S=3 alone is therefore only about a 1.7\u00d7 reduction. The gain comes almost entirely from early exit.\n- The `break` leaves only the `kk` loop (lines 36-44). The enclosing `drow` and `dcol` loops keep iterating, with two `_cell_start` loads per cell (`quadrants_fused_kernels.py:289-290`). At S=3 that is up to 48 further cells per capped agent.\n- The design should either guard the cell body with `k_found < cap` or state that this tail overhead is accepted.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:56-58,283"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The four-way ablation in Step 3 is not runnable and has no early-exit switch",
+   "description": "Commands 1 and 2 are identical (`--subdivision-factor 1`), and so are 3 and 4. Nothing in the design adds an early-exit toggle.\n- Intervention 1 replaces counter-gating, so \"baseline S=1, counter-gating\" and \"S=3, counter-gating\" cannot be run after the change without a new kernel parameter or a second kernel.\n- Neither the success criteria nor the slice plan requires the ablation. A2 and A3 need only baseline versus both.\n- Cut the ablation. Use the recorded slice 145 baseline from `main` (the tasks file T1 already does this), or specify the toggle mechanism.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:158-178"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The S upper bound is justified on invalid grounds and ignores the existing cell cap",
+   "description": "- The memory rationale doesn't hold. The grid-sized arrays (`cell_count`, `cell_start`, `write_cursor`) are 4 bytes \u00d7 `n_cells`.\n- The 289-cell scan is not \"larger than the physical neighborhood for any realistic combination\". The kernel scan is simply (2S+1)\u00b2 cells.\n- The real guard already exists: `MAX_CELLS_SANITY_CAP = 4_000_000`, raised in `GpuAgentState.setup()` (`quadrants_fused_state.py:55,154-160`). `n_cells` grows as S\u00b2, and that cap is what bounds it.\n- The design ignores the S\u00b2 growth in the per-tick CPU prefix-sum round-trip. That round-trip moves `n_cells` ints each way (`quadrants_fused_kernels.py:452-458`).\n- Either justify 8 from measurement or drop the arbitrary cap and rely on the existing one.\n- The validation location is also unspecified. \"Config-load time\" has no referent (see the FAIL above).",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:69-78"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Success criterion A5 relies on tooling the CUDA host does not have",
+   "description": "A5 says \"confirmed via `nvcc --ptxas-info`\", and Step 4 says \"Quadrants emits ptxas info when `TI_PRINT_KERNEL_STATS=1` or equivalent\". `148-notes.envelope-measurement.md:25-26` records that `ptxas`, `cuobjdump` and `nvcc` are not installed on that host. The method actually used was PTX inspection via `strings` on the Quadrants kernel cache (confirming no `.local` allocations). The design should use that method. The `TI_PRINT_KERNEL_STATS` mechanism is unverified.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:124,180-182"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "The Mac verification claim assumes a CPU fallback and backend behavior that don't exist",
+   "description": "Line 126 says A1 and A4 can be verified on Mac \"(Metal or CPU fallback)\". `_select_arch` returns `qd.cuda` on Linux and `qd.metal` on Darwin, and raises otherwise (`quadrants_fused_backend.py:46-62`). Its docstring states \"there is no CPU fallback\". The design's own Out of Scope section says Metal is not targeted. Step 1's `pytest -k quadrants_fused` also skips silently when no GPU arch initialises. State what Mac verification can actually cover.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:126,141-156"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "There is no Test Cases section, and the test changes are unspecified",
+   "description": "The design has no Test Cases section and names no tests to add or change. The following cases arise in normal use, and each needs a one-line expected result:\n- `S=0`, `S=9`, `S=True` and non-int values raise `ValueError`.\n- `S` big enough to exceed `MAX_CELLS_SANITY_CAP`.\n- An uncapped profile (`max_neighbors=None`, encoded as 0) with `S>1`.\n- A capped agent whose cap is reached before the scan finishes.\n- A parity test at `S=3`. The existing parity test has no `S` input.\n- The seam-isolation test adjusted for whatever break placement is chosen.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "S>1 changes which 32 neighbors are selected, not just the scan extent",
+   "description": "\"Default S=1 reproduces slice 145 behavior exactly\" holds, and early exit accepts the same set as counter-gating. At S>1 the row-major scan order starts from the far corner cell, so the first-k-found sample differs. The \"correct neighborhood is preserved\" claim (line 56) covers coverage, not selection. The A4 gate is the right check. The design should say so, and the S=3 parity run must use the gate workload and not only `mid-flock` at N=5000.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:56,67"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Proportionality and housekeeping",
+   "description": "- The warp-divergence analysis (line 27) restates `148-notes.rediagnosis.md`, and the Option B discussion (line 34) describes an option already rejected. Both can be cut to one line each.\n- The four-way ablation (see above) is extra scope.\n- `CHANGELOG.md:18` says `scripts/148_*` are \"to be deleted at slice 149 ship\". The design does not mention this, although the slice plan entry does not assign it either.",
+   "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:27,34,141-191"
+  }
+ ]
+}

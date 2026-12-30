@@ -1,0 +1,145 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Test asserts on the reader thread's exception list without joining the thread",
+      "description": "The reader thread is started with `new Thread(...).start()` and never joined. The test sets `deletedAll` to true and immediately runs `assertThat(caughtExceptions, Matchers.empty())`. Reader exceptions raised after the flag is set, or while the last read is in flight, can be missed, so the assertion can pass when it should fail. The same loop also has a failure mode: if `remove()` throws, `deletedAll.set(true)` is never reached, the reader spins forever, and the thread is non-daemon, which can keep the JVM alive. Joining the thread in a `finally` block, or setting the flag in `finally`, would fix both.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java#createMultiDeleteMultiReadMulti",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "getSubGroupsCount now returns null where the previous call did not",
+      "description": "The method previously returned `getGroupModel().getSubGroupsCount()`. It now calls `modelSupplier.get()` and returns `null` when the supplier yields nothing. Callers that unbox the `Long` will throw an NPE instead of getting the earlier failure, and the diff does not show what `getGroupModel()` did on a missing model. I could not confirm that a `modelSupplier` field exists in `GroupAdapter` or that the surrounding class uses it the same way. Please confirm the field name and that a `null` return is an intended contract for this method.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java#getSubGroupsCount",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Removed private helper may still be referenced elsewhere in GroupUtils",
+      "description": "The diff deletes the private static method `groupMatchesSearchOrIsPathElement`. If any remaining method in `GroupUtils` still calls it, the file will not compile. The diff does not show the rest of the file, so I could not check for callers. The `StringUtil` import may also be unused now, though that is outside this review's scope.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/utils/GroupUtils.java#GroupUtils",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "@Override on CachedGroup.getRealm depends on an interface declaration",
+      "description": "The added `@Override` compiles only if `InRealm` declares `getRealm()`. The `implements InRealm` clause suggests it does, but I could not confirm the signature from the diff. This is informational and does not block the change.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedGroup.java#getRealm",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Test asserts on the reader thread's exception list without joining the thread",
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java#createMultiDeleteMultiReadMulti",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "getSubGroupsCount now returns null where the previous call did not",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java#getSubGroupsCount",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Removed private helper may still be referenced elsewhere in GroupUtils",
+      "location": "services/src/main/java/org/keycloak/utils/GroupUtils.java#GroupUtils",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "@Override on CachedGroup.getRealm depends on an interface declaration",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedGroup.java#getRealm",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke40940",
+    "diff": "7fdb3b9b6b815577e65cb19ce2f2646e9a688e7a...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:44:16.705662",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 5626,
+  "diff_chars_injected": 5626,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 5517,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 3430,
+  "completion_tokens": 3383,
+  "reasoning_tokens": null,
+  "duration_seconds": 16.134562416933477,
+  "cost_usd": 0.00281085,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

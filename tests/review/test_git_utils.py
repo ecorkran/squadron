@@ -16,23 +16,31 @@ from squadron.review.git_utils import (
     DEFAULT_DIFF_BASE,
     GIT_COMMAND_TIMEOUT_SECONDS,
     INTEGRATION_BRANCH_KEY,
+    AncestryUnknownError,
     DiffRangeUnresolvedError,
     EmptyScopeCase,
     EmptyScopeError,
     NotAGitRepositoryError,
     RefNotFoundError,
     RootCommitError,
-    _changed_paths,
     _find_merge_commit,
     _find_slice_branch,
     _resolve_fork_point,
     assert_reviewable_scope,
+    changed_paths,
+    checkout_root,
     commit_diff_spec,
+    find_git_root,
+    is_ancestor,
     normalize_diff_spec,
+    parse_fork_point,
+    parse_slice_branch,
     resolve_diff_base,
     resolve_slice_diff_range,
     run_git,
+    slice_merge_grep_pattern,
 )
+from tests.conftest import run_test_git
 
 _GIT_UTILS_SUBPROCESS = "squadron.review.git_utils.subprocess.run"
 
@@ -201,6 +209,79 @@ class TestResolveForkPoint:
         assert "127-slice.empty" in message
         assert "no commits" in message
         assert "no local branch" not in message
+
+
+class TestSliceDiffCoversWorkingTree:
+    """Real-git tests for #395: a checked-out slice is reviewed as it stands on disk."""
+
+    @staticmethod
+    def _git(cwd: Path, *args: str) -> str:
+        done = subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
+        return done.stdout
+
+    def _repo_on_slice_branch(self, repo: Path) -> Path:
+        self._git(repo, "init", "-q", "-b", "main")
+        self._git(repo, "config", "user.email", "t@t.co")
+        self._git(repo, "config", "user.name", "T")
+        (repo / ".gitignore").write_text("ignored.log\n")
+        (repo / "a.txt").write_text("base\n")
+        self._git(repo, "add", "-A")
+        self._git(repo, "commit", "-qm", "base")
+        self._git(repo, "checkout", "-q", "-b", "395-slice.foo")
+        (repo / "b.txt").write_text("defect\n")
+        self._git(repo, "add", "-A")
+        self._git(repo, "commit", "-qm", "feat: slice work")
+        return repo
+
+    def test_uncommitted_fix_and_new_file_are_in_the_diff(self, tmp_path: Path) -> None:
+        """A revise round's edit is uncommitted when its review runs; the review must see it."""
+        repo = self._repo_on_slice_branch(tmp_path)
+        (repo / "b.txt").write_text("fixed\n")
+        (repo / "c.txt").write_text("new file\n")
+        (repo / "ignored.log").write_text("noise\n")
+        status_before = self._git(repo, "status", "--porcelain")
+
+        diff_range = resolve_slice_diff_range(395, str(repo), base="main")
+
+        diff = self._git(repo, "diff", diff_range)
+        assert "+fixed" in diff
+        assert "+defect" not in diff
+        assert self._git(repo, "diff", "--name-only", diff_range).split() == ["b.txt", "c.txt"]
+        # The snapshot is taken through a scratch index: nothing is staged or changed.
+        assert self._git(repo, "status", "--porcelain") == status_before
+
+    def test_clean_checkout_keeps_the_committed_range(self, tmp_path: Path) -> None:
+        repo = self._repo_on_slice_branch(tmp_path)
+        merge_base = self._git(repo, "rev-parse", "main").strip()
+        assert resolve_slice_diff_range(395, str(repo), base="main") == (
+            f"{merge_base}...395-slice.foo"
+        )
+
+    def test_snapshot_refusal_raises_instead_of_reviewing_committed_code(self, tmp_path: Path) -> None:
+        """If git cannot write the tree, the review must not fall back to the stale range."""
+        repo = self._repo_on_slice_branch(tmp_path)
+        (repo / "b.txt").write_text("fixed\n")
+
+        def refuse_write_tree(
+            args: list[str], *, cwd: str, env: dict[str, str] | None = None
+        ) -> subprocess.CompletedProcess[str] | None:
+            if args == ["write-tree"]:
+                return subprocess.CompletedProcess(args, 128, stdout="", stderr="unmerged entry")
+            return run_git(args, cwd=cwd, env=env)
+
+        with patch("squadron.review.git_utils.run_git", side_effect=refuse_write_tree):
+            with pytest.raises(DiffRangeUnresolvedError, match="unmerged entry"):
+                resolve_slice_diff_range(395, str(repo), base="main")
+
+    def test_dirty_tree_on_another_branch_is_not_the_slice(self, tmp_path: Path) -> None:
+        """Edits on some other checked-out branch are not this slice's work."""
+        repo = self._repo_on_slice_branch(tmp_path)
+        merge_base = self._git(repo, "rev-parse", "main").strip()
+        self._git(repo, "checkout", "-q", "main")
+        (repo / "a.txt").write_text("edited on main\n")
+        assert resolve_slice_diff_range(395, str(repo), base="main") == (
+            f"{merge_base}...395-slice.foo"
+        )
 
 
 class TestResolveSliceDiffRange:
@@ -550,6 +631,45 @@ class TestRunGitTimeout:
         assert [r for r in caplog.records if r.levelname == "WARNING"] == []
 
 
+class TestIsAncestor:
+    """``is_ancestor`` answers yes/no from exits 0/1 and raises when git cannot answer."""
+
+    @staticmethod
+    def _repo_with_two_commits(repo: Path) -> tuple[str, str]:
+        first = run_test_git(repo, "rev-parse", "HEAD").strip()
+        (repo / "second.txt").write_text("second\n")
+        run_test_git(repo, "add", "second.txt")
+        run_test_git(repo, "commit", "-q", "-m", "second")
+        return first, run_test_git(repo, "rev-parse", "HEAD").strip()
+
+    def test_older_commit_is_an_ancestor(self, temp_git_repo: Path) -> None:
+        first, second = self._repo_with_two_commits(temp_git_repo)
+        assert is_ancestor(first, second, cwd=str(temp_git_repo)) is True
+
+    def test_newer_commit_is_not_an_ancestor(self, temp_git_repo: Path) -> None:
+        first, second = self._repo_with_two_commits(temp_git_repo)
+        assert is_ancestor(second, first, cwd=str(temp_git_repo)) is False
+
+    def test_missing_object_raises_with_stderr(self, temp_git_repo: Path) -> None:
+        missing = "0" * 40
+        with pytest.raises(AncestryUnknownError) as raised:
+            is_ancestor(missing, "HEAD", cwd=str(temp_git_repo))
+
+        assert raised.value.result is not None
+        assert raised.value.result.returncode not in (0, 1)
+        assert raised.value.result.stderr.strip() in str(raised.value)
+        assert (raised.value.ancestor, raised.value.descendant) == (missing, "HEAD")
+
+    def test_git_that_cannot_answer_raises_without_a_result(self) -> None:
+        with (
+            patch("squadron.review.git_utils.run_git", return_value=None),
+            pytest.raises(AncestryUnknownError, match="timed out or could not run") as raised,
+        ):
+            is_ancestor("a", "b", cwd=".")
+
+        assert raised.value.result is None
+
+
 class TestNormalizeDiffSpec:
     """``--diff`` specs become explicit ranges; bare refs gain merge-base semantics."""
 
@@ -716,12 +836,12 @@ class TestAssertReviewableScope:
         """
         self._branch_with(repo, "app.py", "x = 2\n")
 
-        real = _changed_paths
+        real = changed_paths
 
         def fail_only_filtered(diff, cwd, patterns):
             return None if patterns else real(diff, cwd, patterns)
 
-        with patch("squadron.review.git_utils._changed_paths", side_effect=fail_only_filtered):
+        with patch("squadron.review.git_utils.changed_paths", side_effect=fail_only_filtered):
             with caplog.at_level("WARNING", logger="squadron.review.git_utils"):
                 with pytest.raises(EmptyScopeError) as exc_info:
                     assert_reviewable_scope("main...HEAD", str(repo), ["[bad"])
@@ -751,7 +871,7 @@ class TestAssertReviewableScope:
         """With no exclusions the filtered command is identical — reuse, don't respawn."""
         self._branch_with(repo, "app.py", "x = 2\n")
 
-        with patch("squadron.review.git_utils._changed_paths", return_value=["app.py"]) as mock_changed:
+        with patch("squadron.review.git_utils.changed_paths", return_value=["app.py"]) as mock_changed:
             assert assert_reviewable_scope("main...HEAD", str(repo), None) == ["app.py"]
 
         assert mock_changed.call_count == 1
@@ -800,3 +920,124 @@ class TestExtractDiffPathsIsBounded:
             assert extract_diff_paths("main...HEAD", ".", None) == ["app.py"]
 
         assert mock_run.call_args.kwargs["timeout"] == GIT_COMMAND_TIMEOUT_SECONDS
+
+
+class TestSliceMergeGrepPattern:
+    """The shared ERE both the review resolver and slice-ranges use."""
+
+    @pytest.mark.parametrize(
+        ("message", "expected"),
+        [
+            ("Merge slice 303: x", True),
+            ("Merge branch '303-slice.foo' into main", True),
+            ("303-slice.foo", True),
+            ("Merge slice 3033: x", False),
+            ("Merge slice 1303: x", False),
+            ("Merge branch '3033-slice.foo'", False),
+        ],
+    )
+    def test_matches_only_the_exact_slice_number(self, message: str, expected: bool) -> None:
+        result = subprocess.run(
+            ["grep", "-E", slice_merge_grep_pattern(303)],
+            input=message,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert (result.returncode == 0) is expected
+
+
+class TestParseSliceBranch:
+    def test_plain_branch_line(self) -> None:
+        assert parse_slice_branch("  303-slice.foo\n") == "303-slice.foo"
+
+    def test_strips_current_branch_marker(self) -> None:
+        assert parse_slice_branch("* 303-slice.foo\n") == "303-slice.foo"
+
+    def test_strips_other_worktree_marker(self) -> None:
+        # git marks a branch checked out in another worktree with "+ ".
+        assert parse_slice_branch("+ 303-slice.foo\n") == "303-slice.foo"
+
+    def test_first_branch_wins(self) -> None:
+        assert parse_slice_branch("  303-slice.a\n  303-slice.b\n") == "303-slice.a"
+
+    @pytest.mark.parametrize("stdout", ["", "\n", "   \n"])
+    def test_empty_output_is_none(self, stdout: str) -> None:
+        assert parse_slice_branch(stdout) is None
+
+
+class TestParseForkPoint:
+    def test_returns_created_from_sha(self) -> None:
+        reflog = "bbb222 commit: more work\naaa111 branch: Created from main\n"
+        assert parse_fork_point(reflog) == "aaa111"
+
+    def test_ignores_reset_and_checkout_entries(self) -> None:
+        reflog = (
+            "ccc333 branch: Reset to HEAD~1\n"
+            "ddd444 checkout: moving from main to 303-slice.x\n"
+            "aaa111 branch: Created from main\n"
+        )
+        assert parse_fork_point(reflog) == "aaa111"
+
+    def test_no_creating_entry_is_none(self) -> None:
+        assert parse_fork_point("ccc333 branch: Reset to HEAD~1\n") is None
+
+    def test_empty_output_is_none(self) -> None:
+        assert parse_fork_point("") is None
+
+
+class TestCheckoutRoot:
+    def test_a_checkout_a_subdirectory_and_a_symlink_to_it_have_one_root(
+        self, temp_git_repo: Path, tmp_path: Path
+    ) -> None:
+        subdirectory = temp_git_repo / "sub"
+        subdirectory.mkdir()
+        link = tmp_path / "link"
+        link.symlink_to(subdirectory)
+
+        roots = {checkout_root(path) for path in (temp_git_repo, subdirectory, link)}
+
+        assert roots == {temp_git_repo.resolve()}
+
+    def test_a_worktree_has_its_own_root(self, temp_git_repo: Path) -> None:
+        worktree = temp_git_repo / "trees" / "other"
+        run_test_git(temp_git_repo, "worktree", "add", "-q", "-b", "other", str(worktree))
+
+        assert checkout_root(worktree) == worktree.resolve()
+
+    def test_outside_a_repository_it_is_the_directory_itself(self, tmp_path: Path) -> None:
+        directory = tmp_path / "plain"
+        directory.mkdir()
+        link = tmp_path / "link"
+        link.symlink_to(directory)
+
+        assert checkout_root(link) == directory.resolve()
+        assert find_git_root(str(directory)) is None
+
+    def test_outside_a_repository_nothing_is_warned_about(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        checkout_root(tmp_path)
+
+        assert not caplog.records
+
+    def test_a_refusal_inside_a_repository_is_warned_about(
+        self, temp_git_repo: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        # Git's own switch for its tests: every repository counts as another user's.
+        monkeypatch.setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+        subdirectory = temp_git_repo / "sub"
+        subdirectory.mkdir()
+
+        assert checkout_root(subdirectory) == subdirectory.resolve()
+
+        assert "dubious ownership" in caplog.text
+        assert str(subdirectory) in caplog.text
+
+    def test_without_git_there_is_no_answer(
+        self, temp_git_repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("PATH", "")
+
+        assert checkout_root(temp_git_repo) is None
+        assert find_git_root(str(temp_git_repo)) is None

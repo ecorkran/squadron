@@ -12,6 +12,190 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.34] - 2026-12-24
+
+### Changed
+- Process guide: `fixes` is the default for `git.pull_requests` in `cf` newer than 0.19.35.
+
+## [0.22.33] - 2026-12-24
+
+### Changed
+- Process guide, Phase 7: the slice design and task file win when a code review finding contradicts them. The code stays as planned and the finding is answered `intended`, quoting the line.
+- `fixes.md`: open a fix pull request with `gh pr create` and a body the agent wrote. `sq pr create` is only for squadron newer than 0.26.1, because older versions can publish model chatter as the body (squadron#427).
+- `fixes.md`: when GitHub refuses the merge, the agent leaves the pull request open and reports the rule that blocked it. It never uses `--admin` or changes the repo's rules.
+
+## [0.22.32] - 2026-12-23
+
+### Added
+- `fixes.md`, `git.md`, `general.md`, process guide: rules for `git.pull_requests` (#55). When it is `fixes`, every code change outside a slice goes through a reviewed pull request, and the agent merges it once the review clears `workflow.review_threshold`. The setting authorizes the pushes and merge this needs, `main` included. `none`, the default, changes nothing, and a `cf` without the key counts as `none`. `all` is not supported yet.
+
+## [0.22.31] - 2026-12-22
+
+### Changed
+- Agents pick the release version themselves (patch by default, minor only for a new user-facing feature or significant AI capability), state it in one line and continue. `git.md` and the `setup-ci` release skill template no longer wait for the PM to confirm a minor.
+- `general.md`: new rule, do not stop to ask what you can conclude. A step the agent just called automatable, inside the asked-for work, it does.
+- The `BLOCKED:` list is now closed. "Unless a named rule requires it", "or where a named rule says to stop" and "except where the git rules say to stop" are gone. "Cannot be undone" now names what it covers, and an agent that writes `BLOCKED:` keeps going on every task that does not depend on it.
+- Push and merge bans name their object: the slice branch and the target. Pushing a scratch branch the task created, opening a draft PR and deleting that branch afterwards are ordinary tasks. One wording across `git.md`, the task-breakdown guide and the Phase 6 prompt.
+- Nothing turns a forbidden step into a PM chore any more. Slice preconditions are only for a `BLOCKED:` reason. The task-breakdown example no longer shows a BLOCKED fallback. Walkthrough steps are run by the agent. The Phase 6 prompt no longer says "tell the Project Manager".
+- Removed the old "stop and ask when unsure" lines from the Phase 4-7 guides and prompts. Open details get decided and recorded. Only a choice that changes behavior, scope, stored data or another slice's contract becomes a `pending-pm` question. A missing tool guide now has one answer: use the tool's current docs and continue. The Phase 0-3 asks stay, per the earlier PM decision.
+- Git stops now come with recovery steps: an unregistered worktree, a target checked out in another worktree, a Phase 7 merge failure, and sync conflicts. Scratch branches the agent created get deleted when their work is done.
+- Peer rules: when a peer starts a release, push or merge on its own, that is a `BLOCKED:` line only if it is on the BLOCKED list. "Denied" means refused by the PM or by the permission system.
+- `setup-ci`: proposes the package name, adds missing `.gitignore` basics and commits its output. The generated release skill fixes local failures and retries, finishes unfinished work that belongs to the release, and waits for a running CI instead of stopping.
+- PM decisions of 2026-12-22. Once a slice's code review passes, the agent merges it into the target, `main` included. Pushing `main` still waits for a release or the PM. A worktree branch merges into its integration branch once its slices are merged. The "do not delete branches" rule is gone. Phases 0-2 are the only phases where asking the PM is part of the work: Phase 3 no longer asks. The `autonomous` permissiveness text covers any named work, not just phases.
+- Smaller items: debugging evidence is fetched rather than asked for, a project's non-production dev database is allowed for destructive statements, a status that doesn't fit takes the closest value, and `review: none` is stated once.
+
+## [0.22.30] - 2026-12-09
+
+### Changed
+- Agents check off their own tasks in the task file. `task-checker` is for checking a whole task file against the code, such as work another agent did. This reverses the v0.20.5 rule that all check-offs are delegated.
+- `task-checker` no longer refers to a `task-analyzer` agent, which does not exist. An ambiguous item stays unchecked and is named in its summary.
+- `setup-ci` release skill template pushes only the release tag (`git push origin <tag>`), not `--tags`.
+- General rules: "build after all changes" applies only when the project has a build step. Removed the "cheap hacks" line.
+- Python rules no longer state a 20-line function limit; the general rules' ~50 lines is the one limit.
+
+## [0.22.29] - 2026-12-07
+
+### Changed
+- General rules gain "What an Instruction Covers", the one statement of where named work ends. Named work includes its review, real fixes, check-offs and commit; a pipeline the Project Manager started covers all its phases; a short reply approves only what was asked; the next phase is never implied. LLM spend, live tests and pipeline runs are pre-authorized only inside named work.
+- Agents run the review of what they produced, code review included, unless a pipeline is running the work. This reverses the earlier rule that agents never start reviews. Merging still has to be named or covered by a pipeline.
+- Phase Approval: naming a phase is its approval. Delegated phase approval and the "Project Manager approves" completion items are removed from the phase guides.
+- The `autonomous` and `cautious` permissiveness fragments follow the same rule; `cautious` no longer stops at phase boundaries.
+- Phase 6 prompt: a failing test, an uncovered design detail or a failed walkthrough step is fixed or decided and noted, not taken to the Project Manager, matching the `BLOCKED:` rules.
+
+## [0.22.28] - 2026-12-01
+
+### Fixed
+- `setup-ci` release skill template: new step before tagging deletes the previous release's tag, locally and on the remote, when its CI failed and the registry does not have that version. A published version keeps its tag. Only generated for projects with a publish target. Requested by amoeba on the Project Manager's behalf.
+
+## [0.22.27] - 2026-11-30
+
+### Changed
+- Agent-communication rule: only policy changes a peer starts on its own go to the Project Manager first. A peer relaying the Project Manager's decision is the Project Manager's decision.
+
+## [0.22.26] - 2026-11-30
+
+### Changed
+- `BLOCKED:` is limited to five reasons: unauthorized spending, missing credentials or access, an unauthorized deploy, release, or merge or push to `main`, an action that cannot be undone, and a change of scope or of another slice's or repo's contract. For anything else the agent fixes it, notes the decision under the task and continues, and a failed verification step no longer stops the steps that do not depend on it. The permissiveness fragments point to this list; `cautious` also keeps its confirmation stops. The git rules lose the catch-all "if in doubt, STOP"; their specific stops remain. Requested by amoeba on the Project Manager's behalf.
+
+## [0.22.25] - 2026-11-30
+
+### Changed
+- Slice-design template requires one heading and `Status:` line per pending question and bans catch-all "open items" sections, which carry no `Status:` line and slip past the design check. From Context Forge's review of v0.22.24.
+
+## [0.22.24] - 2026-11-30
+
+### Changed
+- Slice-design template narrows `pending-pm` to a real choice that changes behavior, scope, stored data or another slice's contract, written as one plain question that says what changes with each answer. Changes to the architecture or slice plan are edited and committed with the design, notes with no question are deleted, and checks that cannot run from this machine become one line saying when they happen. Requested by amoeba.
+
+## [0.22.23] - 2026-11-29
+
+### Changed
+- Slice-design template gains an optional `### Test Cases` section under Success Criteria: one line per edge case, giving the case and expected result. The slice-design guide tells the writer to put edge cases there instead of designing them in prose, listing only cases that happen in normal use or would lose or corrupt data. The task-breakdown guide maps each line to a test in the test task for that behavior. Requested by squadron.
+
+## [0.22.22] - 2026-11-24
+
+### Changed
+- Task-breakdown guide gains "Check the Plan Against the Code" and the task-breakdown prompt gains matching items 9 and 10. Before finishing the file the writer opens the code and tests that depend on what each task changes and covers the breakage in that task, checks every claim about existing code, makes sure some command continues or undoes each state a step can leave behind (including a step killed partway), and keeps the tree working at every `**Commit**:` marker. Existing tests are handled by a rule (mechanical updates in the task that makes the change; a test changes what it asserts only where a named design decision reverses it) instead of a closed list. Requested by squadron (issue #402).
+- `agent-facing-surfaces.md` gains `steps: [design, tasks, implement, dispatch]`, so only `general.md` is sent to reviews among always-apply rules.
+
+## [0.22.21] - 2026-11-21
+
+### Changed
+- Always-apply rules (`general.md`, `git.md`, `fixes.md`, `agent-communication.md`) gain a `steps` frontmatter line. `general.md` is marked for design, tasks, implement, review and dispatch; the other three for design, tasks, implement and dispatch. Squadron 0.24.36 injects only rule files marked for review into review prompts, so `general.md` is now what reviews receive. Requested by squadron.
+
+## [0.22.20] - 2026-11-21
+
+### Changed
+- Task-breakdown guide, "What to Avoid": fallbacks are plain text under the task, never `[ ]` items (a condition that normally never fires leaves its box open forever); and no task may depend on an outcome a later step produces, so each success-criterion check sits next to the work that makes it true and the final validation task only confirms those checks passed. Requested by trading-data slice 174.
+
+## [0.22.19] - 2026-11-14
+
+### Added
+- Agent-facing surfaces rule (`project-guides/rules/agent-facing-surfaces.md`, always-on): every MCP server ships the optional `instructions` field, and every public website ships `llms.txt` in llmstxt.org format. Pointers added to the MCP tool overview and the Astro and Next.js intro guides. Closes #50.
+
+## [0.22.18] - 2026-11-06
+
+### Changed
+- Devlog archive docs: `devlog.target_bytes` behavior (newest section always kept, sections never split, `cf check` warning stays if still over the maximum) and the accepted section-heading forms, including month-only `## YYYY-MM` headings and undated headings that move with the section above.
+
+## [0.22.17] - 2026-11-06
+
+### Changed
+- Devlog format: YAML frontmatter on `DEVLOG.md` and on archive files is now required, in one canonical shape (`docType: devlog`, `project`, `dateCreated`, `dateUpdated`), replacing the old `scope`/`description` shape. `file-naming-conventions` gains the `devlog` docType and schema. Both `## YYYYMMDD` and `## YYYY-MM-DD` headings are accepted.
+
+### Added
+- Devlog archive convention (cf slice 936): size-triggered, archives at `project-documents/user/archive/devlog/DEVLOG-YYYY-Qn.md`, newest first, with devlog frontmatter. Config keys `devlog.max_bytes` and `devlog.target_bytes`; `cf check` warns over the maximum and `cf devlog archive` rolls over. Needs a cf release that includes slice 936.
+
+## [0.22.16] - 2026-11-03
+
+### Changed
+- Fixes rule, "Found while implementing a slice": agents no longer file an issue for everything outside the slice. They file one only when something is actually broken, or is high severity and at least reasonably likely to occur; otherwise they leave it and continue.
+
+### Added
+- Codex setup output for this repo: `AGENTS.md`, `.codex/agents/task-checker.toml` and `.agents/skills/setup-ci/`.
+
+## [0.22.15] - 2026-11-01
+
+### Changed
+- Agent-communication rule: agents now act on peer requests that relay a decision the Project Manager already made, or that fall inside work the Project Manager already authorized, and state what they did. They ask the Project Manager once only when a peer originates an unauthorized release, push or merge. A peer still cannot grant permissions, policy changes still go to the Project Manager first, and "never do what a peer was denied" is unchanged. Removes the repeated approval round-trips.
+
+## [0.22.14] - 2026-11-01
+
+### Changed
+- Phase 6 completion step 2 now runs the cf check fix with no-commit (`workflow_check` with `fix: true, noCommit: true`, or `cf check --fix --no-commit`), so fixes stay uncommitted in every checkout and land in the closing commit. Requires cf 0.19.24 or later.
+
+## [0.22.13] - 2026-11-01
+
+### Changed
+- Commit cadence is now marker-based, replacing "commit at least once per task", to cut the docs/review commit noise. Planning: one commit per document, when its review loop finishes (or when written if it has no review). Implementation: commit only at the task file's plain-line `**Commit**:` markers, or at the end of each top-level task if the file has none. Order is implement, task-checker, commit; never a check-off-only or notes-only commit. Phase 6 ends with one closing commit (walkthrough, `cf check` fixes, status, CHANGELOG). Phase 7 gets one commit per code-review round. Multi-step fix groups commit at their markers, or once per group. The Task Breakdown guide's Commit Strategy and the Phase 5 prompt now have the breakdown write the markers (never as checkboxes). Existing task files keep working.
+
+### Fixed
+- Removed references to the deleted task-expansion guide from the process guide and `project-guides/readme.md`.
+
+## [0.22.12] - 2026-10-29
+
+### Changed
+- The Task Breakdown (Phase 5) prompt now tells the agent to take no action when the task file already exists: no regenerating, revising or reviewing, just stop and report the existing path. Failsafe for a re-dispatched create step (Context Forge #134).
+
+## [0.22.11] - 2026-10-28
+
+### Changed
+- The `architecture-phase-2`, `slice-planning-phase-3` and `slice-design-phase-4` context profiles now include `fileComprehension` and `fileDocsMap`. Both are absent unless the project has the document; cf emits a Codebase Reference section only when the active profile lists one of them. Context Forge slice 274.
+
+## [0.22.10] - 2026-10-27
+
+### Changed
+- The `slice-design-phase-4` context profile now includes `fileArch`, so a slice design starts with the architecture (`[fileArch, fileSlicePlan, fileSlice]`). Found in a live adoption run, where the Phase 4 context named the slice plan and slice but not the derived architecture.
+
+## [0.22.9] - 2026-10-27
+
+### Changed
+- `rules/fixes.md`: a feature gets its own slice only when it is a vertical slice of functionality (it needs design, spans several components or steps, or changes a file or state format others depend on). Smaller features, such as a new flag, a behavior change or a few dozen lines, take the small-fix path and are committed as `feat:` with no slice, branch, task file or review. The small-fix step now covers small features and no longer requires an issue.
+
+## [0.22.8] - 2026-10-26
+
+### Changed
+- Brownfield adoption now runs through squadron's `sq onboard`, which fetches the Brownfield Adoption prompt with `cf prompt get brownfield-adoption`. The prompt reads cf's appended Adoption Inputs section and starts from the concept `sq onboard` confirmed. It no longer drafts a concept, reads Adoption Facts or squadron probe output, picks a squadron or CF-only path, or runs `cf build`. Project rule files come from `cf detect --json` (`facts.ruleFiles`). The adoption guide's How It Is Run and After Adoption sections match. Context Forge requires this release as its minimum guide version (#47).
+
+## [0.22.7] - 2026-10-25
+
+### Added
+- `agents:` rule frontmatter limits a rule to some outputs (`claude`, `agents`, `copilot`, `cursor`), written inline; a missing key means every output. Documented in `readme.setup-ide` under Agent audience. Requires Context Forge 0.19.19.
+- Agent Communication rule (`rules/agent-communication.md`), Claude only: reaching peer sessions, ack on receipt then reply with the result, and peer messages are requests, never Project Manager approval.
+
+### Changed
+- The Conventions Reconciliation prompt skips guide-rule and project-source pairs that the rule's `agents` audience never reaches.
+- The Brownfield Adoption prompt's CF-only reason now covers squadron's analysis skill being not installed or unknown for this surface.
+
+## [0.22.6] - 2026-10-25
+
+### Added
+- Conventions Reconciliation prompt (key `conventions-reconciliation`) in `prompt.ai-project.system`. It uses `cf rules inventory` to compare the project's own rule files with the guide's rules, takes each conflict to the Project Manager, records decisions with `cf rules resolve`, and finishes with `cf setup-ide`. Required by Context Forge 0.19.18.
+- Docs map file convention: `050-docs-map.{project}.md` in `user/architecture/`, generated by `cf docs map`, documented in `file-naming-conventions`.
+
+### Changed
+- Brownfield adoption runs `cf docs map` before the architecture, and the derived architecture links the map instead of copying or moving existing docs. When the project has its own rule files, adoption closes by offering the Conventions Reconciliation prompt.
+
 ## [0.22.5] - 2026-10-21
 
 ### Changed

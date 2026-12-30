@@ -5,6 +5,7 @@ evaluate_condition, retry loops, and core executor logic.
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
@@ -735,7 +736,7 @@ class TestDispatchArtifactPostCondition:
         cf_client = self._cf_client(200, "200-slice.stub.md", "200-tasks.stub.md")
 
         async def dispatch_execute(ctx: object) -> ActionResult:
-            (tmp_path / "200-slice.stub.md").write_text("# design")
+            (tmp_path / "200-slice.stub.md").write_text("---\ndocType: slice-design\n---\n\n# design")
             return make_action_result(True, "dispatch")
 
         dispatch_mock = MagicMock()
@@ -779,7 +780,7 @@ class TestDispatchArtifactPostCondition:
 
     @pytest.mark.asyncio
     async def test_absent_artifact_error_ends_with_final_text(self, tmp_path: Path) -> None:
-        """Slice 932 D7: the flag carries the agent's last words."""
+        """Slice 932 D7: the error carries the agent's last words; the run pauses on them (#406)."""
         from squadron.pipeline.executor import ExecutionStatus, execute_pipeline
 
         run_id = self._init_run(tmp_path, 203)
@@ -800,7 +801,7 @@ class TestDispatchArtifactPostCondition:
             _action_registry=self._registry(dispatch_mock),
         )
 
-        assert result.status == ExecutionStatus.FAILED
+        assert result.status == ExecutionStatus.PAUSED
         error = result.step_results[0].action_results[-1].error or ""
         assert error.endswith(f'; agent\'s final text: "{response}"')
 
@@ -1271,9 +1272,10 @@ class TestRevisionNumberStamping:
         assert frontmatter["revision_number"] == 5
 
     @pytest.mark.asyncio
-    async def test_malformed_target_logs_warning_and_dispatch_still_succeeds(
+    async def test_a_target_without_frontmatter_fails_the_dispatch_and_is_not_stamped(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
+        """#385: the damaged artifact stops the step; it never reaches the stamp or a review."""
         from squadron.pipeline.executor import ExecutionStatus, execute_pipeline
 
         run_id = self._init_run(tmp_path, 216)
@@ -1294,8 +1296,10 @@ class TestRevisionNumberStamping:
                 _action_registry=phase_action_registry(dispatch_mock),
             )
 
-        assert result.status == ExecutionStatus.COMPLETED
-        assert any("revision_number stamp failed" in rec.message for rec in caplog.records)
+        assert result.status == ExecutionStatus.FAILED
+        assert any("no readable YAML frontmatter" in rec.message for rec in caplog.records)
+        assert not any("revision_number stamp" in rec.message for rec in caplog.records)
+        assert design_path.read_text() == "# just a design doc, no frontmatter\n"
 
     @pytest.mark.asyncio
     async def test_cf_client_error_logs_warning_and_dispatch_still_succeeds(
@@ -1355,7 +1359,11 @@ class TestRevisionNumberStamping:
         # dispatch is accepted; second call (the stamp) sees no design_file
         # registered at all, so _expected_artifact_paths returns [].
         good_slices = cf_client.list_slices.return_value
-        empty_slices = [SliceEntry(index=218, name="stub", design_file=None, status="in_progress")]
+        empty_slices = [
+            SliceEntry(
+                index=218, name="stub", design_file=None, status="in_progress", retroactive=False
+            )
+        ]
         cf_client.list_slices.side_effect = [good_slices, empty_slices]
 
         with caplog.at_level("WARNING"):
@@ -1766,9 +1774,13 @@ class TestCfUnfinishedSlices:
 
         cf_client = MagicMock()
         cf_client.list_slices.return_value = [
-            SliceEntry(index=1, name="slice-a", design_file=None, status="complete"),
-            SliceEntry(index=2, name="slice-b", design_file="f.md", status="in_progress"),
-            SliceEntry(index=3, name="slice-c", design_file=None, status="not_started"),
+            SliceEntry(index=1, name="slice-a", design_file=None, status="complete", retroactive=False),
+            SliceEntry(
+                index=2, name="slice-b", design_file="f.md", status="in_progress", retroactive=False
+            ),
+            SliceEntry(
+                index=3, name="slice-c", design_file=None, status="not_started", retroactive=False
+            ),
         ]
 
         result = await _cf_unfinished_slices([], cf_client, {}, cwd=os.getcwd())
@@ -1823,8 +1835,12 @@ class TestEachExecution:
 
         cf_client = MagicMock()
         cf_client.list_slices.return_value = [
-            SliceEntry(index=1, name="slice-a", design_file=None, status="not_started"),
-            SliceEntry(index=2, name="slice-b", design_file=None, status="in_progress"),
+            SliceEntry(
+                index=1, name="slice-a", design_file=None, status="not_started", retroactive=False
+            ),
+            SliceEntry(
+                index=2, name="slice-b", design_file=None, status="in_progress", retroactive=False
+            ),
         ]
 
         pipeline = make_pipeline(
@@ -1910,7 +1926,9 @@ class TestEachExecution:
 
         cf_client = MagicMock()
         cf_client.list_slices.return_value = [
-            SliceEntry(index=42, name="my-slice", design_file=None, status="not_started"),
+            SliceEntry(
+                index=42, name="my-slice", design_file=None, status="not_started", retroactive=False
+            ),
         ]
 
         pipeline = make_pipeline(
@@ -1956,8 +1974,8 @@ class TestEachExecution:
 
         cf_client = MagicMock()
         cf_client.list_slices.return_value = [
-            SliceEntry(index=1, name="a", design_file=None, status="not_started"),
-            SliceEntry(index=2, name="b", design_file=None, status="not_started"),
+            SliceEntry(index=1, name="a", design_file=None, status="not_started", retroactive=False),
+            SliceEntry(index=2, name="b", design_file=None, status="not_started", retroactive=False),
         ]
 
         pipeline = make_pipeline(
@@ -2006,8 +2024,8 @@ class TestEachExecution:
 
         cf_client = MagicMock()
         cf_client.list_slices.return_value = [
-            SliceEntry(index=1, name="a", design_file=None, status="not_started"),
-            SliceEntry(index=2, name="b", design_file=None, status="not_started"),
+            SliceEntry(index=1, name="a", design_file=None, status="not_started", retroactive=False),
+            SliceEntry(index=2, name="b", design_file=None, status="not_started", retroactive=False),
         ]
 
         pipeline = make_pipeline(
@@ -2079,8 +2097,8 @@ class TestEachExecution:
 
         cf_client = MagicMock()
         cf_client.list_slices.return_value = [
-            SliceEntry(index=1, name="a", design_file=None, status="not_started"),
-            SliceEntry(index=2, name="b", design_file=None, status="not_started"),
+            SliceEntry(index=1, name="a", design_file=None, status="not_started", retroactive=False),
+            SliceEntry(index=2, name="b", design_file=None, status="not_started", retroactive=False),
         ]
         pipeline = make_pipeline(
             [
@@ -2370,6 +2388,19 @@ class TestPromptCheckpointInteractive:
         )
         assert decision.resolution == CheckpointResolution.EXIT
         assert decision.override_instructions is None
+
+    def test_non_interactive_warning_names_the_cause_not_a_bogus_switch(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        from squadron.pipeline.executor import _prompt_checkpoint_interactive
+
+        monkeypatch.setenv("SQUADRON_NO_INTERACTIVE", "0")
+        with caplog.at_level(logging.WARNING):
+            _prompt_checkpoint_interactive(
+                verdict=None, findings=[], run_id="run-abc", step_name="design"
+            )
+        assert "SQUADRON_NO_INTERACTIVE is set" in caplog.text
+        assert "=0" not in caplog.text
 
     def test_non_tty_stdin_returns_exit(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Pinned contract: a non-TTY resume (stdin from /dev/null) exits the checkpoint."""

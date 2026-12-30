@@ -1,0 +1,75 @@
+{
+ "case": "cal.com-ca11059",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: the helper returns the `safeParse` wrapper, and Google writes `{success, data}` as `credential.key`. This happens on any ordinary token refresh, with sharing off by default too, and the next `googleCredentialSchema.parse` throws, breaking the user's calendar connection; store `.data`."
+  ],
+  "1": [
+   "BLOCK",
+   "`prisma` is not imported, and `packages/prisma` sets `globalThis.prisma` only outside production, so in production every Salesforce client init can reject with `ReferenceError`, with no flag gating it. The same block also hands jsforce the old access token and `instance_url`, and overwrites the stored key with only the schema fields."
+  ],
+  "2": [
+   "BLOCK",
+   "Both computed keys become `\"[object Object]\"`, so in sync mode (opt-in env vars) every expiry and other field except `access_token` is stripped. Zoom then stores a `NaN` expiry and Salesforce loses `instance_url`."
+  ],
+  "3": [
+   "BLOCK",
+   "The literal `\"refresh_token\"` is spread over the real Office 365 token whenever the response omits it (always in sync mode, occasionally in normal mode), and Zoom stores it in sync mode. The stored credential is destroyed, so leave the field absent."
+  ],
+  "4": [
+   "BLOCK",
+   "In sync mode the helper returns a raw `Response` with no `ok` check, which Google, HubSpot and both Zoho services cannot consume: refreshes fail or a junk key is saved. Only sync-enabled installs are affected, but the new feature does not work for them."
+  ],
+  "5": [
+   "BLOCK",
+   "Zoho Bigin passes `credential.id` as `userId`, so in sync mode the parent app is asked for a different user's tokens, which risks cross-account token exposure. Pass `credential.userId`."
+  ],
+  "6": [
+   "BLOCK",
+   "`appStoreMetadata` is keyed by directory name, so the webhook (sharing enabled) returns 404 for `google-calendar`, `office365-calendar`, `lark-calendar`, `msteams` and `zoom`. Zoom also sends `zoomvideo` to the sync endpoint although its slug is `zoom`."
+  ],
+  "7": [
+   "FIX",
+   "In sync mode the token request carries no secret or signature, so the parent endpoint cannot authenticate Cal.com through headers or the body. If it is reachable by others and has no protection of its own, they could request users' tokens."
+  ],
+  "8": [
+   "FIX",
+   "With sharing enabled, the webhook leaves `invalid: true` set after syncing fresh keys, so a repaired credential stays flagged. Bad bodies or ciphertext also return 500, and keys are stored unvalidated; the method check and timing-safe compare are cheap to add at the same time."
+  ],
+  "9": [
+   "SKIP",
+   "The flag does evaluate to the key string, but it is only used for truthiness in server code and nothing logs or serializes it."
+  ],
+  "10": [
+   "SKIP",
+   "Typing improvement with no behavior effect of its own; the concrete bugs it would have caught are covered above."
+  ],
+  "11": [
+   "FIX",
+   "When a refreshed token fails validation on Office 365 or other users of the helper, the zod issues are discarded and Office 365's previous `console.error` is gone, so failures are hard to diagnose. Log the issues without token values."
+  ],
+  "12": [
+   "SKIP",
+   "Missing tests only, with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.20802690000000001,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: the helper returns the `safeParse` wrapper, and Google writes `{success, data}` as `credential.key`. This happens on any ordinary token refresh, with sharing off by default too, and the next `googleCredentialSchema.parse` throws, breaking the user's calendar connection; store `.data`.\nF2: BLOCK \u2014 `prisma` is not imported, and `packages/prisma` sets `globalThis.prisma` only outside production, so in production every Salesforce client init can reject with `ReferenceError`, with no flag gating it. The same block also hands jsforce the old access token and `instance_url`, and overwrites the stored key with only the schema fields.\nF3: BLOCK \u2014 Both computed keys become `\"[object Object]\"`, so in sync mode (opt-in env vars) every expiry and other field except `access_token` is stripped. Zoom then stores a `NaN` expiry and Salesforce loses `instance_url`.\nF4: BLOCK \u2014 The literal `\"refresh_token\"` is spread over the real Office 365 token whenever the response omits it (always in sync mode, occasionally in normal mode), and Zoom stores it in sync mode. The stored credential is destroyed, so leave the field absent.\nF5: BLOCK \u2014 In sync mode the helper returns a raw `Response` with no `ok` check, which Google, HubSpot and both Zoho services cannot consume: refreshes fail or a junk key is saved. Only sync-enabled installs are affected, but the new feature does not work for them.\nF6: BLOCK \u2014 Zoho Bigin passes `credential.id` as `userId`, so in sync mode the parent app is asked for a different user's tokens, which risks cross-account token exposure. Pass `credential.userId`.\nF7: BLOCK \u2014 `appStoreMetadata` is keyed by directory name, so the webhook (sharing enabled) returns 404 for `google-calendar`, `office365-calendar`, `lark-calendar`, `msteams` and `zoom`. Zoom also sends `zoomvideo` to the sync endpoint although its slug is `zoom`.\nF8: FIX \u2014 In sync mode the token request carries no secret or signature, so the parent endpoint cannot authenticate Cal.com through headers or the body. If it is reachable by others and has no protection of its own, they could request users' tokens.\nF9: FIX \u2014 With sharing enabled, the webhook leaves `invalid: true` set after syncing fresh keys, so a repaired credential stays flagged. Bad bodies or ciphertext also return 500, and keys are stored unvalidated; the method check and timing-safe compare are cheap to add at the same time.\nF10: SKIP \u2014 The flag does evaluate to the key string, but it is only used for truthiness in server code and nothing logs or serializes it.\nF11: SKIP \u2014 Typing improvement with no behavior effect of its own; the concrete bugs it would have caught are covered above.\nF12: FIX \u2014 When a refreshed token fails validation on Office 365 or other users of the helper, the zod issues are discarded and Office 365's previous `console.error` is gone, so failures are hard to diagnose. Log the issues without token values.\nF13: SKIP \u2014 Missing tests only, with no behavior effect."
+}

@@ -1,0 +1,69 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "A delegated admin can grant admin roles they do not hold, up to realm-admin. An all-clients MAP_ROLES, MAP_ROLES_COMPOSITE or MAP_ROLES_CLIENT_SCOPE grant also covers realm-management, and RolePermissions (lines 308, 398, 437) returns true on these checks without calling checkAdminRoles.",
+   "description": "An admin holds Users:map-roles and Clients:map-roles for all resources. They add realm-management's realm-admin role to their own user: canMapRole calls canMapRoles(realm-management), gets true, and the role is assigned. Severity: important.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:91"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "All-clients grants stop applying to any client that has its own per-client permission, even for unrelated scopes. hasPermission evaluates only the client's resource, which has no type, so DefaultPolicyEvaluator never loads policies bound to the \"Clients\" resource.",
+   "description": "Group A has manage on all clients. Someone adds a configure permission on client X for user B. Group A now gets 403 when managing X, while other clients still work. Severity: important.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:214"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A per-client deny on view is ignored when the admin has view on all clients. canView(client) returns true from the no-argument canView(), which checks the \"Clients\" resource, before looking at the specific client; ClientsResource.getClients short-circuits the same way.",
+   "description": "All-clients VIEW is granted to an admin, plus a negative VIEW permission on a sensitive client. The admin can still list and read that client, although the same kind of deny does work for manage and for users. Severity: important.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:77"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Client permission checks can throw a NullPointerException (HTTP 500) instead of allowing or denying. getResourceTypeResource returns null when admin permissions are disabled on a realm that still has the permissions client, or when the realm was initialized before the \"Clients\" type existed (init returns early), and findByResource dereferences it.",
+   "description": "Enable admin permissions on a realm, then disable it. A view-clients admin opens a client: getAccess calls canManage(client), which reaches findByResource(server, null) and returns 500. Severity: important.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:219"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Token exchange to another client returns HTTP 500 when FGAP V2 is enabled with the legacy token-exchange feature. AbstractTokenExchangeProvider calls clients().canExchangeTo, which now throws UnsupportedOperationException; the inherited V1 code returned false.",
+   "description": "With features token-exchange and admin-fine-grained-authz:v2, a client requests an exchange with another client as audience. It gets a server error instead of 403 \"Client not allowed to exchange\". Severity: important.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:148"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An admin with only all-clients MANAGE can create and change client scopes but cannot properly view them or list clients by that grant alone. The no-argument canView() checks VIEW only, so canViewClientScopes, canList and requireView ignore MANAGE, unlike canView(ClientScopeModel).",
+   "description": "Such an admin can POST a client scope, but GET default-default-client-scopes returns 403 and the client-scope list is returned in its reduced form. Without query-clients or query-users, GET /clients is also 403. Severity: important.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:86"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Deleting a client under FGAP V2 leaves its authorization resource and permissions behind. The removal listener now runs only for V1, and V2 has no cleanup of its own for the new per-client resources.",
+   "description": "Create a permission on client X, then delete X. The permission remains and points at a resource for a client that no longer exists; a client later recreated with the same internal id would inherit it. Severity: nit.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/AdminPermissions.java:77"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "getClientsWithPermission never returns individual client ids in V2. findByType(\"Clients\") finds only the all-clients resource, because per-client resources have no type, so the result is {\"Clients\"} or empty.",
+   "description": "The only current caller, AvailableRoleMappingResource, reaches this only with V1 enabled, so nothing fails today. A V2 caller doing realm.getClientById(\"Clients\").getRolesStream() would get a NullPointerException. Severity: nit.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:125"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Client resources in a permission have no readable name. getResourceName handles only the Users type, so Clients resources fall through to getDisplayName(), which is not set for them.",
+   "description": "Listing the resources of a Clients permission (PolicyResourceService) returns a null or unhelpful displayName where Users permissions show a username or \"All users\". Severity: nit.",
+   "category": null,
+   "location": "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:325"
+  }
+ ],
+ "cost_usd": 0.6060054,
+ "duration_seconds": 125.08194494247437
+}

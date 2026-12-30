@@ -1,0 +1,131 @@
+{
+ "review": "r07",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Existing CLAUDE.md safety check is not gated by target, so `copilot` would prompt about and back up CLAUDE.md",
+   "description": "The design adds a Copilot check \"parallel to claude's `isManagedClaudeMd` block\". It never says the existing block must become Claude-only.\n\nIn `packages/cli/src/commands/setup-ide.ts:66-90` that block runs for every valid target. Once `copilot` is valid, a project with an unmanaged `CLAUDE.md` behaves wrongly:\n- `cf setup-ide copilot` warns \"CLAUDE.md already exists and will be overwritten\".\n- It aborts the Copilot setup if the user declines.\n- Otherwise it writes `CLAUDE.md.bak`.\n\nThis contradicts lines 17 and 55 (existing Claude users untouched, no changes to `CLAUDE.md`). State that the existing block is wrapped in `target === 'claude'`. Add a test line: `cf setup-ide copilot` with an unmanaged `CLAUDE.md` gives no prompt and no `CLAUDE.md.bak`.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:110"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Declining the overwrite prompt still propagates files to every worktree",
+   "description": "The sequence has no branch for a declined prompt. In the code, `setupIdeAction` prints \"Aborted.\" and returns normally (`setup-ide.ts:78-81`). The command handler then calls `propagateToWorktrees` unconditionally (`setup-ide.ts:194-195`).\n\nFor Copilot, a user who answers \"N\" would have their unmanaged root `AGENTS.md` and `.github/` files copied over each worktree's versions, with no backup. The signature is declared unchanged with a `void` return (line 87), so the caller cannot detect the abort.\n\nHave the action signal completion or abort, and skip propagation on abort. Add the case to Test Coverage.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:98-102"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Unmanaged `.github/instructions/` and `.github/prompts/` files are overwritten with no check or backup",
+   "description": "The safety check covers only `.github/copilot-instructions.md` and `AGENTS.md`. The script also writes generically named files such as `typescript.instructions.md`, `testing.instructions.md` and `commit.prompt.md`. An existing Copilot user may well already have files with those names, and existing-repo adoption is a first-class path in the parent architecture.\n\n- **Root:** a collision silently destroys the user's file. The slice plan requires that \"existing unmanaged files prompts before overwriting\" (plan line 214).\n- **Worktrees:** propagation copies whole directories (line 30), including user-authored files, over the versions on each worktree's branch.\n- **Marker:** line 65 says all generated files carry the marker, but nothing reads it in these two directories.\n\nExtend the check to every output file that already exists, and propagate only managed files. Add both collision cases to Test Coverage.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:98-100"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Skill source path is wrong: skills are directories containing `SKILL.md`",
+   "description": "The layout maps `.claude/skills/commit.md` and `.claude/skills/review-pr.md` to prompt files, \"one file per skill\". The only skill in the repository is `.claude/skills/analyze/SKILL.md`. No flat skill files exist, and neither `commit` nor `review-pr` exists.\n\nA backend that globs `skills/*.md` would emit no prompt files. One that names output by basename would emit `SKILL.prompt.md` for every skill, each overwriting the last. Specify `skills/<name>/SKILL.md` \u2192 `.github/prompts/<name>.prompt.md`, and use the real skill as the example and test fixture.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:46-48"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Source of the Copilot content is ambiguous, and `.claude/` does not exist for the target user",
+   "description": "The layout says instruction and prompt files come \"from `.claude/rules/\u2026`\" and \"from `.claude/skills/\u2026`\". Those are outputs of `cf setup-ide claude`. The driving user has no Claude subscription, and `cf init --ide copilot` on a fresh directory never runs the Claude target.\n\nA backend reading `.claude/` would find nothing and produce no instructions or prompts, which fails the plan's fresh-directory criterion (plan line 212). Name the actual inputs as the guide directory's own sources (for example `project-guides/rules/`), and state that the backend never reads `.claude/`. Add a test that runs `copilot` with no `.claude/` present.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:36-49"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Rule classification and the `applyTo: \"**\"` default contradict each other",
+   "description": "Line 32 says a rule with no `paths` gets `applyTo: \"**\"`. Line 83 equates \"no `paths`\" with \"alwaysApply\" and says such files must not become instruction files at all. Under line 83 the default is never used. Under line 32 those rules become the unordered, workspace-wide instruction files that lines 59-61 prohibit.\n\nThe slice plan requires the translator to handle omitted paths (plan line 200). Define the classification in one place: which frontmatter field marks a rule always-on, and what happens to a rule with neither that field nor `paths`.\n\nThe test fixture should use real rule files. Their formatting varies: `python.md` indents list items by one space, while `typescript.md` uses two spaces and has a trailing space after `paths:`.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:83"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Skill-to-prompt frontmatter translation is not specified",
+   "description": "The slice plan lists the prompt frontmatter fields: `name`, `description`, `argument-hint`, `agent`, `model` and `tools` (plan line 191). The design specifies translation only for rules and reduces skills to \"translate skills \u2192 `.github/prompts/`\".\n\nThe real skill's frontmatter contains `name`, `description` and `disable-model-invocation`. The last is not among the prompt fields in the plan or the tool guide. State which fields are copied, dropped or defaulted, in a short table like the `applyTo` section.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:114"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Existing installations fail until guides are updated, and the design gives no delivery order or recovery command",
+   "description": "Anyone who upgrades the CLI with guides already installed has a `setup-ide` script without the `copilot` case.\n- `cf setup-ide copilot` then ends with \"setup-ide exited with code N. Check the output above\" (`setup-ide.ts:98-102`), with no hint to run `cf guides update`.\n- `cf init --ide copilot` skips the guides install when guides are present (`init.ts:92-93`). It reduces the IDE failure to a warning and still prints \"Your project is ready\" (`init.ts:113-120`).\n\nThe design calls this \"a clear error\" and says the two repos must be \"released in sync\", but it defines no order. State that the guides change ships first and the submodule pointer is then updated here. Make the Copilot failure message name `cf guides update`, and add a test line for an outdated guides installation.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:133"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "End-to-end check of `cf init --ide copilot` is handed to a person",
+   "description": "This check is marked \"manual verification\", with CI covering only target validation. Nothing in it needs a person. An agent can set `CONTEXT_FORGE_DATA_DIR` to a temporary directory (supported at `packages/core/src/storage/storagePaths.ts:9`) and run `cf init --ide copilot` in an empty temporary directory.\n\nIt can then assert that `AGENTS.md`, `.github/copilot-instructions.md`, `.github/instructions/*.instructions.md` and `.github/prompts/*.prompt.md` exist. `HOME` should also be redirected, because init installs commands under `~/.claude/commands`. Replace the manual note with that command sequence.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:129"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "No test covers the translation output",
+   "description": "The slice plan has a success criterion that path-to-`applyTo` translation is correct (plan line 216) and rates translation correctness as a risk (plan line 220). Every listed test covers CLI behavior: guides check, prompts, propagation and target validation. None checks the generated content, which is the main deliverable.\n\nAdd lines for:\n- A multi-path rule producing a comma-separated `applyTo`.\n- A rule without `paths`.\n- A skill producing a prompt file.\n- The managed marker appearing in the first 20 lines of each generated file.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:121-129"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Managed-marker helper is defined two ways and duplicates an existing function",
+   "description": "Line 29 defines `isManagedCopilot(filePath)`. Line 109 defines `isManagedCopilotFiles(projectPath)`, which checks two files at once. A single project-level boolean cannot say which file is unmanaged, but step 4 needs that to back up the right one.\n\nNeither helper is needed. `isManagedClaudeMd(filePath)` (`setup-ide.ts:27-31`) already takes any path and contains nothing specific to Claude. Cut both new helpers, rename the existing one to something like `isManagedFile`, and call it per file. The project rules in `CLAUDE.md` also say not to duplicate logic.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:109"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Required tool guide reference is missing",
+   "description": "The slice plan makes it a success criterion that `project-documents/user/tool-guides/copilot-vscode/setup-ide.md` is \"referenced in slice design\" and promoted if needed (plan line 218). The design never mentions it.\n\nThe file exists and is the source for the `applyTo`, prompt-field and `AGENTS.md` behavior the design relies on. Add the reference and state whether promotion is needed.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:71-83"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Worktree propagation needs to create `.github/` first",
+   "description": "The existing Claude branch copies `CLAUDE.md` to the worktree root, which always exists. Copying `.github/copilot-instructions.md` the same way throws `ENOENT` when the worktree has no `.github/` directory. That is the usual state on first setup in a repo without one. Create the directory before copying, and cover it in the propagation test.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:89"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "`propagateToWorktrees` is private and has no existing tests",
+   "description": "The planned test names this function directly, but it is not exported (`setup-ide.ts:127`). `setup-ide.test.ts` has no worktree cases, and its `fs` mock does not cover `mkdirSync` or `readdirSync`. Either export the function or test it through the command with a real temporary directory.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:127"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Help text scope conflicts with \"No changes to init.ts\"",
+   "description": "Line 34 asks for help text listing both targets. The `setup-ide` help already derives from `VALID_TARGETS` (`setup-ide.ts:167`), so it updates automatically. The `init --ide` help is hardcoded as \"IDE target for setup (default: claude)\" (`init.ts:44`) and would need an edit. Either allow that one-line change or limit line 34 to `setup-ide`. The command tables in `README.md:154` and `packages/cli/README.md:122` also list only `claude`.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:117"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "`cf init --ide copilot` still installs Claude slash commands",
+   "description": "With `init.ts` unchanged, `installCommandsAction()` runs for every target and writes to `~/.claude/commands` (`init.ts:101`, `commandInstaller.ts:92`). A Copilot-only user gets Claude commands in their home directory. The plan's criterion for this flow lists git init, project create, guide install and setup-ide, but not command installation (plan line 212). State that this is accepted for now.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:33"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "Custom agents item leaves scope open",
+   "description": "\"Defer implementation unless the instruction + prompt layer lands cleanly\" sits under \"Not included\" but permits inclusion. The plan's non-goals call agents a follow-up (plan line 207). Drop the condition. The design also promises to document the mapping but does not; one line pointing to the tool guide would be enough.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:54"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "Identical always-on content will load twice in Copilot",
+   "description": "The tool guide says VS Code treats both `AGENTS.md` and `.github/copilot-instructions.md` as always-on, and that it also recognizes `CLAUDE.md`. Writing the same compiled rules to both doubles their context cost, and projects using both targets may load them a third time. The slice plan mandates both files, so this is a tradeoff to record rather than a departure.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:61"
+  }
+ ]
+}

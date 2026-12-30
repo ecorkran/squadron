@@ -1,0 +1,299 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Async legacy writes use the request context and get cancelled when the response is sent",
+      "description": "Each goroutine wraps the incoming request `ctx` in `context.WithTimeoutCause(ctx, 10s, ...)`: Create at `:51`, Delete at `:110`, Update at `:135` and DeleteCollection at `:163`. A derived context still inherits the parent's cancellation. `net/http` and the k8s apiserver handler chain cancel the request context once the handler returns, and that happens right after these methods return. So the 10s timeout almost never applies. The legacy `Create`/`Update`/`Delete`/`DeleteCollection` calls race against an already-cancelled context and will often fail, which makes legacy storage drift from unified storage.\n\nFix: use `context.WithoutCancel(ctx)` as the parent, which keeps request values and logger but drops cancellation. For example: `ctx, cancel := context.WithTimeoutCause(context.WithoutCancel(ctx), 10*time.Second, ...)`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:50-57",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Legacy write failures are silently swallowed",
+      "description": "The old code logged legacy failures, for example `log.WithValues(\"object\", created).Error(err, \"unable to create object in legacy storage\")`. The new goroutines only pass `errObjectSt != nil` / `err != nil` into a histogram label (`:56`, `:113`, `:140`, `:166`). There is no log line, no object name and no error text. Together with the cancellation bug above, legacy and unified storage can diverge with nothing to debug from. Each goroutine should call `log.Error(err, \"unable to <op> object in legacy storage\")`.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:55-56",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Update passes the raw `objInfo` to legacy instead of the object that was stored",
+      "description": "The previous version wrapped the update in `&updateWrapper{upstream: objInfo, updated: obj}` (`pkg/apiserver/rest/dualwriter.go:128-144`). That made legacy receive exactly the object unified storage had persisted. Mode 1 and mode 2 still do this (`dualwriter_mode2.go:298`, `:313`).\n\nNow the original `objInfo` is reused in a goroutine. Legacy will call `UpdatedObject` again against its own old object, and for PATCH/apply that is a patcher that recomputes the result. This has three problems:\n- The result can differ from what unified storage stored.\n- Preconditions and resourceVersion from the unified write get applied to legacy.\n- The patcher is used after the request has finished and concurrently with response serialization.\n\nRestore the `updateWrapper{upstream: objInfo, updated: res}` pattern.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:139",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Wrong metric recorded on several paths",
+      "description": "- `:45`: a storage Create failure records `recordLegacyDuration`. It should be `recordStorageDuration`.\n- `:129`: a storage Update failure also records `recordLegacyDuration`.\n- `:166`: the legacy DeleteCollection goroutine records `recordStorageDuration`. It should be `recordLegacyDuration`.\n- `:106`: a successful Delete passes `name` as the `kind` label instead of `options.Kind`. That puts the wrong value in the label and gives `dual_writer_storage_duration_seconds` unbounded cardinality, one series per object name.\n\nThese skew the dashboards used to judge whether a mode-3 migration is healthy.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:45",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Delete puts the base logger in the context instead of the enriched one",
+      "description": "`ctx = klog.NewContext(ctx, d.Log)` drops the `name`/`kind`/`method` values built on the line before. Every other method uses `klog.NewContext(ctx, log)`. Downstream storage logs for Delete will be missing those fields.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:97",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Goroutines share request-owned objects after the handler returns",
+      "description": "The Create goroutine passes the same `obj` pointer to `d.Legacy.Create` that was given to `d.Storage.Create`. Storage implementations often mutate the input or return it as `created`, and the apiserver serializes `created` while the goroutine runs. Legacy create paths can also mutate the object, for example by setting the UID or resourceVersion. That is a likely data race. Pass `obj.DeepCopyObject()`, or the returned `created`, to the background write.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:50-57",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unit tests never check the async legacy write, and some test names are misleading",
+      "description": "Legacy and storage share one `mock.Mock` (`ls := legacyStoreMock{m, l}; us := storageMock{m, s}`). Each expectation therefore satisfies both stores, and nothing checks that `Legacy.*` was called. Since the legacy calls run in goroutines, the tests can't observe them at all without a sync point such as `Eventually` or `AssertNumberOfCalls`.\n\nSpecific problems:\n- `TestMode3_Create`'s error case only sets `setupLegacyFn`, which actually serves the *storage* call. The case passes by accident and reads as if legacy failure were being tested.\n- The test name \"error when listing an object in the unified store is not implemented\" (`:145`) describes the old TODO, not the behaviour under test.\n- \"creating an object only in the unified store\" is wrong: mode 3 writes to both stores.\n\nUse separate mocks per store and assert the legacy call eventually happens, including the timeout/error path.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3_test.go:15-82",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Integration tests can't catch legacy write failures in mode 3",
+      "description": "The new mode-3 cases run `doPlaylistTests` with `FlagKubernetesPlaylists`, which sends legacy `/api/playlists` reads through the k8s API. In mode 3, k8s reads come only from unified storage. So the \"legacy api still works\" checks (`:522-536`, `getFromBothAPIs`) read unified storage and never touch the legacy SQL store. They would pass even if every async legacy write failed, which is the bug described in the first finding. Add a check that reads the legacy store directly after a short wait or poll.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/tests/apis/playlist/playlist_test.go:132-144",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`TestMode3_Get` shadows the package-level registry",
+      "description": "This change removed the local `p := prometheus.NewRegistry()` from `TestMode1_Get` so it uses the shared `p` (`dualwriter_mode1_test.go:27`). The new `TestMode3_Get` adds the same kind of local shadow back, and the other mode-3 tests don't. Drop it for consistency, along with the `prometheus` import if nothing else uses it.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3_test.go:116",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`Delete` has no doc comment",
+      "description": "Every other overridden method in this file has a doc comment. `Delete` should say that it deletes from Storage synchronously and from LegacyStorage asynchronously. The Create and Update comments should also mention that the legacy write is now asynchronous.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:94",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Get now forwards caller options; List is implemented",
+      "description": "`Get` used to drop the caller's options (`&metav1.GetOptions{}`) and now passes `options` through. `List` replaces the old stub that returned `nil, nil` with a real read from unified storage, plus logging and metrics. The `go.work.sum` additions are checksum-only.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:63-92",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Async legacy writes use the request context and get cancelled when the response is sent",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:50-57",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Legacy write failures are silently swallowed",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:55-56",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Update passes the raw `objInfo` to legacy instead of the object that was stored",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:139",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Wrong metric recorded on several paths",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:45",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Delete puts the base logger in the context instead of the enriched one",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:97",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Goroutines share request-owned objects after the handler returns",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:50-57",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Unit tests never check the async legacy write, and some test names are misleading",
+      "location": "pkg/apiserver/rest/dualwriter_mode3_test.go:15-82",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Integration tests can't catch legacy write failures in mode 3",
+      "location": "pkg/tests/apis/playlist/playlist_test.go:132-144",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`TestMode3_Get` shadows the package-level registry",
+      "location": "pkg/apiserver/rest/dualwriter_mode3_test.go:116",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "`Delete` has no doc comment",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:94",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Get now forwards caller options; List is implemented",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:63-92",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr90045",
+    "diff": "9125a45ce8d6e99a78455eecce3d110865c55279...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:27:29.447657",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 10,
+  "injected": [],
+  "files_read": [
+    "pkg/apiserver/rest/dualwriter_mode3.go",
+    "pkg/apiserver/rest/dualwriter_mode1_test.go",
+    "pkg/apiserver/rest/metrics.go",
+    "pkg/apiserver/rest/dualwriter_mode2.go",
+    "pkg/apiserver/rest/storage_mocks_test.go",
+    "pkg/tests/apis/playlist/playlist_test.go",
+    "pkg/apiserver/rest/dualwriter.go"
+  ],
+  "searches": [
+    "grep ^var p |p\\s*=\\s*prometheus|func \\(m \\*?dualWriterMetrics\\) record|func \\(d \\*?dualWriterMetrics\\)|exampleList|updatedObjInfoObj in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr90045/pkg/apiserver/rest",
+    "grep updateWrapper|WithoutCancel in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr90045/pkg/apiserver/rest",
+    "grep /api/playlists|legacy|Legacy in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr90045/pkg/tests/apis/playlist/playlist_test.go"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 32103,
+  "diff_chars_injected": 32103,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 11,
+    "in_fences": 0,
+    "in_section": 11,
+    "surviving": 11
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 11,
+  "prompt_tokens": 188347,
+  "cached_tokens": 163483,
+  "cache_write_tokens": 24854,
+  "completion_tokens": 6968,
+  "reasoning_tokens": null,
+  "duration_seconds": 68.93453333398793,
+  "cost_usd": 0.37280009999999997,
+  "cost_basis": "provider"
+}

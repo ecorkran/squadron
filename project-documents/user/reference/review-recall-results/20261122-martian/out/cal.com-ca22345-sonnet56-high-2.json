@@ -1,0 +1,199 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Returned fragments with a top-level `OR` are not parenthesized",
+      "description": "`getBaseConditions()` adds parentheses only when both authorization and filter conditions exist. With no filters, it returns `authConditions` as is. For org and team scope with members, that is `(team clause) OR (user clause)` (lines 171-174 and 204-207).\n\nA caller would naturally write ``WHERE ${base} AND \"createdAt\" >= ${from}``. SQL reads this as `team OR (user AND date)`, so the added restriction silently skips team bookings. If the caller's extra clause is what narrows access, rows leak past it. The removed `findMany` combined the caller's `where` safely, so this duty has now moved to every caller.\n\nThe same unwrapped `OR` can come from:\n- `getAuthorizationConditions()`, at lines 137 and 139.\n- `getFilterConditions()`, when only `eventTypeId` is set (lines 105-107 and 119-122).\n\nNo current caller is affected. To fix it, wrap each `OR` expression in its own parentheses where it is built, or wrap every value these public methods return. Then add a test that appends an `AND` clause and checks the rows returned.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:72-80",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Constructor's public options type accepts combinations that silently return nothing",
+      "description": "`InsightsBookingServicePublicOptions` replaces the discriminated union in the constructor signature (line 58) with a flat type where `teamId` is optional for every scope. `{ scope: \"team\", userId, orgId }` now compiles. It then fails `safeParse` at line 62, `options` becomes `null`, and every query is scoped to `1=0`. The caller sees empty insights with no error or log.\n\nThis fails closed, but it turns a compile-time error into a silent runtime one. If callers need a looser input type, for example for unvalidated request data, type it as `unknown` or log the validation error. Otherwise keep `InsightsBookingServiceOptions`.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:29-34",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tests compare SQL text and rarely run it",
+      "description": "Most assertions compare the generated `Prisma.Sql` with a hand-written copy of the same template (lines 273, 295-299, 332-343, 385, 407, 430). They break on harmless formatting changes and can't show that the SQL selects the right rows.\n\nOnly the user-scope test at lines 480-491 runs a query. The new `= ANY(...)` array binding and the `OR` grouping for org and team scope never reach the database. No test checks that a booking outside the org or team is excluded.\n\nThe empty-member branches (lines 166 and 200) and the team outside the org (line 186) are also untested. The `Caching` tests were removed, although both caches remain (lines 84 and 91).\n\nSeed bookings both inside and outside each scope, run the query, and assert on the returned IDs.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:295-343",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Condition joining is repeated, with a branch that never runs",
+      "description": "The same `reduce` appears at lines 119-122, 171-174 and 204-207, differing only in `AND` or `OR`. None passes an initial value, so `index` starts at 1 and `if (index === 0) return condition;` never runs.\n\nA single helper would remove the repetition and could apply the parentheses from the first finding consistently, including to a lone condition. For example, it could use `Prisma.join(conditions.map((c) => Prisma.sql`(${c})`), \" AND \")` and wrap the result.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:119-122",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unreachable fallbacks in `getBaseConditions` would drop authorization",
+      "description": "`getAuthorizationConditions()` returns `Promise<Prisma.Sql>`, which is always truthy. The `else if (filterConditions)` and final `else` branches therefore can't run. The first of them would return filters with no authorization at all if that contract ever changed.\n\nReduce this to: return the combined clause when filters exist, and otherwise return the parenthesized authorization clause.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:74-80",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Values are bound as parameters and column names match the view",
+      "description": "All user, team, organization and event type IDs are interpolated through `Prisma.sql`, with no `Prisma.raw` or string concatenation. The referenced columns (`userId`, `teamId`, `eventTypeId`, `eventParentId`, `isTeamBooking`) exist on `BookingTimeStatusDenormalized` in `schema.prisma`. Invalid options and non-admin users still resolve to `1=0`.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:105-201",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Returned fragments with a top-level `OR` are not parenthesized",
+      "location": "packages/lib/server/service/insightsBooking.ts:72-80",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Constructor's public options type accepts combinations that silently return nothing",
+      "location": "packages/lib/server/service/insightsBooking.ts:29-34",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Tests compare SQL text and rarely run it",
+      "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:295-343",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Condition joining is repeated, with a branch that never runs",
+      "location": "packages/lib/server/service/insightsBooking.ts:119-122",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unreachable fallbacks in `getBaseConditions` would drop authorization",
+      "location": "packages/lib/server/service/insightsBooking.ts:74-80",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Values are bound as parameters and column names match the view",
+      "location": "packages/lib/server/service/insightsBooking.ts:105-201",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345",
+    "diff": "ef0d5fb0fd4d6be99f3fc203a367d6f9957c1489...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T22:02:17.237974",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 9,
+  "injected": [],
+  "files_read": [
+    "packages/lib/server/service/insightsBooking.ts",
+    "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts",
+    "packages/prisma/migrations/20250505135207_create_booking_time_status_denormalized/migration.sql"
+  ],
+  "searches": [
+    "grep InsightsBookingService|insightsBookingService|InsightsBooking\\b|getBaseConditions|insightsBooking in .",
+    "grep BookingTimeStatusDenormalized in .",
+    "grep findAllByTeamIds|findUniqueByUserIdAndTeamId in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345/packages/lib/server/repository/membership.ts",
+    "grep findAllByParentId|findByIdAndParentId in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345/packages/lib/server/repository/team.ts",
+    "grep Prisma\\.sql|Prisma\\.join|Prisma\\.empty in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345/packages",
+    "grep view BookingTimeStatusDenormalized in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345/packages/prisma/schema.prisma"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 17894,
+  "diff_chars_injected": 17894,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 10,
+  "prompt_tokens": 100413,
+  "cached_tokens": 82111,
+  "cache_write_tokens": 18294,
+  "completion_tokens": 5812,
+  "reasoning_tokens": null,
+  "duration_seconds": 40.04704008297995,
+  "cost_usd": 0.140361,
+  "cost_basis": "provider"
+}

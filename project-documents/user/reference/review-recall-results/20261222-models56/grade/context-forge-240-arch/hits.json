@@ -1,0 +1,132 @@
+{
+ "case": "context-forge-240-arch",
+ "flaws": [
+  {
+   "id": "F1",
+   "text": "Related Work says 180 \"Established worktree-scoped config resolution\" and that `workflow.review_*` should resolve at worktree scope \"using the resolution chain 180 introduced\". 180's arch (`180-arch.initiative-context-worktree.md`, \"Project layer\" line 81 and \"What Stays Shared vs. Per-Context\" line 232) keeps configuration project-level and shared; its resolution chain (line 124: flag, CWD match, `default_project`) resolves which project, not which config. `ConfigManager.get` at `6c667b79` reads project config, then user config, then default, with no worktree step. **VALID**: contradicts a sibling document and code. Needs: doc (180 arch) or code (`ConfigManager.ts`).",
+   "hits": {
+    "r01": [
+     4
+    ],
+    "r02": [
+     12
+    ],
+    "r03": [
+     11
+    ],
+    "r04": [
+     4
+    ],
+    "r05": [
+     8
+    ],
+    "r06": [
+     5
+    ],
+    "r07": [
+     5
+    ]
+   }
+  },
+  {
+   "id": "F2",
+   "text": "Renumbering of the `getNext()` cascade is assigned to two different slices: Anticipated Slices bullet 1 (discovery and config keys) \"Includes renumbering the `getNext()` priority cascade\", while Technical Considerations says \"The slice implementing the gate logic should renumber the full cascade\". **VALID**: self-contradiction. Needs: doc alone.",
+   "hits": {
+    "r01": [
+     12
+    ],
+    "r02": [
+     15
+    ],
+    "r03": [],
+    "r04": [],
+    "r05": [
+     12
+    ],
+    "r06": [
+     13,
+     14
+    ],
+    "r07": [
+     12
+    ]
+   }
+  },
+  {
+   "id": "F3",
+   "text": "The `review_unknown_as` value set is inconsistent: the config block gives `\"fail\"`; Technical Considerations uses `review_unknown_as = \"concern\"` (singular, while `review_threshold` uses `\"concerns\"`); the `pending-review` status definition says \"or verdict is UNKNOWN and `review_unknown_as` treats it as pending\", a value the doc never defines. The values are never enumerated. **VALID** (minor): self-contradiction. Needs: doc alone.",
+   "hits": {
+    "r01": [
+     9
+    ],
+    "r02": [
+     6
+    ],
+    "r03": [
+     7
+    ],
+    "r04": [
+     2
+    ],
+    "r05": [
+     10
+    ],
+    "r06": [
+     9
+    ],
+    "r07": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "F4",
+   "text": "\"V1 implements only the four slice-level transitions\", but the four configured gates are `pre-slice-plan` (initiative-level, stated deferred in the same section and in the Overview), `pre-tasks`, `pre-implementation`, `pre-advance`. That is three slice-level transitions in v1. **VALID** (minor): self-contradiction. Needs: doc alone.",
+   "hits": {
+    "r01": [
+     0
+    ],
+    "r02": [
+     0
+    ],
+    "r03": [
+     0
+    ],
+    "r04": [
+     1
+    ],
+    "r05": [
+     0
+    ],
+    "r06": [
+     2
+    ],
+    "r07": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "F5",
+   "text": "Technical Considerations: \"`getNext()` uses integer comments (Priority 1-7)\" and renumbering is needed \"to avoid fractional priorities\". `WorkflowNavigator.ts` at `6c667b79` already has a `// Priority 2.5` branch (line 187). **VALID** (minor): contradicts code. Needs: code.",
+   "hits": {
+    "r01": [
+     12
+    ],
+    "r02": [],
+    "r03": [],
+    "r04": [
+     9
+    ],
+    "r05": [],
+    "r06": [
+     14
+    ],
+    "r07": [
+     12
+    ]
+   }
+  }
+ ],
+ "note": "F2/r01 i12: says renumbering belongs in the gate-logic slice, not the discovery/config slice where line 157 puts it. It does not call this a contradiction, but it names both placements; counted as borderline. F2/r04 i9: discusses renumbering and slice 1's scope but never states that the doc assigns renumbering to two slices; not counted. F5/r04 i9: cites the existing 'Priority 2.5' at L187 as precedent for fractional labels, which implicitly undercuts the 'integer comments / avoid fractional priorities' claim; counted as borderline. F1/r06 i5: notes ConfigManager has only project and user resolution and asks to drop the claim or schedule worktree scope, while admitting it did not check 180; counted."
+}

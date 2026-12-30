@@ -296,3 +296,34 @@ async def test_a_model_that_finishes_early_is_unaffected(tmp_path: Path) -> None
     assert msgs[-1].content == "final answer"
     # Nowhere near the cap, so tools were still on offer throughout.
     assert client.chat.completions.create.call_count <= 4
+
+
+@pytest.mark.asyncio
+async def test_over_budget_first_message_gets_one_tool_round_then_finalizes(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Slice 268 D4: an embedded revise prompt can exceed the budget by itself."""
+    caplog.set_level(logging.WARNING)
+    (tmp_path / "a.txt").write_text("content\n")
+    read_call = tool_chunk(0, "call_1", "read_file", json.dumps({"path": "a.txt"}))
+    client = _make_client(_async_stream(read_call), _async_stream(text_chunk("done")))
+    agent = OpenAICompatibleAgent(
+        name="bot",
+        client=client,
+        model=_MODEL,
+        system_prompt=None,
+        allowed_tools=["read_file"],
+        cwd=str(tmp_path),
+        max_tool_iterations=5,
+        max_history_chars=100,
+    )
+
+    long_prompt = Message(sender="human", recipients=["bot"], content="x" * 500)
+    msgs = [m async for m in agent.handle_message(long_prompt)]
+
+    first, second = client.chat.completions.create.call_args_list
+    assert first.kwargs.get("tools")
+    assert not second.kwargs.get("tools")
+    assert any("max_history_chars" in r.getMessage() for r in caplog.records)
+    assert any("history budget has been exceeded" in str(e.get("content")) for e in agent._history)  # pyright: ignore[reportPrivateUsage]
+    assert msgs[-1].content == "done"

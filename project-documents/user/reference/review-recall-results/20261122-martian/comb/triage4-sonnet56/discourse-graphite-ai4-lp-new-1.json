@@ -1,0 +1,65 @@
+{
+ "case": "discourse-graphite-ai4",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "decisions": {
+  "0": [
+   "DROP",
+   "This is not a syntax error. The compiled template puts a newline and more code after `end if`, so Ruby takes the next output statement as the modifier's condition. That condition is truthy, so both branches still render and at most some whitespace moves; `<%- end %>` would be cosmetic tidying."
+  ],
+  "1": [
+   "BLOCK",
+   "`raw_html` posts skip sanitization, and unescaped feed content (when feed polling is enabled) is rendered with `{{{cooked}}}` on the main forum. A hostile or compromised feed item, or a later edit of an imported post by its author, can store script that runs for every reader."
+  ],
+  "2": [
+   "BLOCK",
+   "The URL is interpolated unescaped into a quoted attribute, and a URL containing `'onmouseover='\u2026` passes the guard. With embedding configured, anyone who spoofs the Referer and supplies a URL on the embeddable host that returns 200 (a query string is enough) can create a post with stored XSS."
+  ],
+  "3": [
+   "FIX",
+   "Protocol-relative `//cdn\u2026` links and images in imported content are rewritten to broken paths on the source host, and path-relative URLs stay relative. This affects only imported posts."
+  ],
+  "4": [
+   "BLOCK",
+   "`i.content.scrub` raises on items without `<content>`, which is normal for description-only RSS 2.0, so with polling enabled the whole import fails every hour. `TopicRetriever` also runs the poll inline, so the same error stops the HTTP fallback for embeds."
+  ],
+  "5": [
+   "FIX",
+   "If the process dies between `setnx` and `expire`, that URL is never retrieved again for non-staff users. The window is very small and applies only to embed retrieval."
+  ],
+  "6": [
+   "FIX",
+   "With no redirect validation, a redirect on the embeddable host can send the server-side fetch to an arbitrary or internal host. The Disqus import also passes XML-supplied links to `Kernel#open` before any scheme check, so a `|cmd` link would execute."
+  ],
+  "7": [
+   "SKIP",
+   "HTML escaping prevents breaking out of the JavaScript string, and the referer host is already checked. At worst, an odd referer breaks the resize script."
+  ],
+  "8": [
+   "SKIP",
+   "The loose origin check can only affect the iframe's height, from an origin that is a textual prefix of the forum URL. A missing `#discourse-comments` element is an integration mistake."
+  ],
+  "9": [
+   "SKIP",
+   "`top_topics` won't rerun where it has already been applied, and `topic_embeds` is a new table. Losing data would need a schema that is out of step with the migration records."
+  ],
+  "10": [
+   "FIX",
+   "The admin-run Disqus import silently loses the `-c` category option and the original thread dates. One dead or nil thread link now aborts the whole import."
+  ]
+ },
+ "cost_usd": 0.16218870000000002,
+ "raw_output": "F1: DROP \u2014 This is not a syntax error. The compiled template puts a newline and more code after `end if`, so Ruby takes the next output statement as the modifier's condition. That condition is truthy, so both branches still render and at most some whitespace moves; `<%- end %>` would be cosmetic tidying.\nF2: BLOCK \u2014 `raw_html` posts skip sanitization, and unescaped feed content (when feed polling is enabled) is rendered with `{{{cooked}}}` on the main forum. A hostile or compromised feed item, or a later edit of an imported post by its author, can store script that runs for every reader.\nF3: BLOCK \u2014 The URL is interpolated unescaped into a quoted attribute, and a URL containing `'onmouseover='\u2026` passes the guard. With embedding configured, anyone who spoofs the Referer and supplies a URL on the embeddable host that returns 200 (a query string is enough) can create a post with stored XSS.\nF4: FIX \u2014 Protocol-relative `//cdn\u2026` links and images in imported content are rewritten to broken paths on the source host, and path-relative URLs stay relative. This affects only imported posts.\nF5: BLOCK \u2014 `i.content.scrub` raises on items without `<content>`, which is normal for description-only RSS 2.0, so with polling enabled the whole import fails every hour. `TopicRetriever` also runs the poll inline, so the same error stops the HTTP fallback for embeds.\nF6: FIX \u2014 If the process dies between `setnx` and `expire`, that URL is never retrieved again for non-staff users. The window is very small and applies only to embed retrieval.\nF7: FIX \u2014 With no redirect validation, a redirect on the embeddable host can send the server-side fetch to an arbitrary or internal host. The Disqus import also passes XML-supplied links to `Kernel#open` before any scheme check, so a `|cmd` link would execute.\nF8: SKIP \u2014 HTML escaping prevents breaking out of the JavaScript string, and the referer host is already checked. At worst, an odd referer breaks the resize script.\nF9: SKIP \u2014 The loose origin check can only affect the iframe's height, from an origin that is a textual prefix of the forum URL. A missing `#discourse-comments` element is an integration mistake.\nF10: SKIP \u2014 `top_topics` won't rerun where it has already been applied, and `topic_embeds` is a new table. Losing data would need a schema that is out of step with the migration records.\nF11: FIX \u2014 The admin-run Disqus import silently loses the `-c` category option and the original thread dates. One dead or nil thread link now aborts the whole import."
+}

@@ -1,0 +1,25 @@
+{
+ "case": "keycloak-greptile-ai1",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`UsernameForm.java:47` calls `isConditionalPasskeysEnabled()`, but the only declaration takes a `UserModel`, so the services module does not compile and every user of the change is affected. Make the helper take no arguments; this must be done together with F2."
+  ],
+  "1": [
+   "BLOCK",
+   "With `user != null` in the helper (`UsernamePasswordForm.java:161`), `fillContextForm` is skipped on the initial login page and on failed-login pages where no user is set. In realms with passkeys enabled (PASSKEYS feature plus realm policy), this removes passwordless passkey login from the normal sign-in path."
+  ],
+  "2": [
+   "SKIP",
+   "This only asks for an extra test of a failed passkey attempt during re-authentication. It identifies no behaviour defect."
+  ]
+ },
+ "cost_usd": 0.11692820000000001,
+ "raw_output": "F1: BLOCK \u2014 `UsernameForm.java:47` calls `isConditionalPasskeysEnabled()`, but the only declaration takes a `UserModel`, so the services module does not compile and every user of the change is affected. Make the helper take no arguments; this must be done together with F2.\nF2: BLOCK \u2014 With `user != null` in the helper (`UsernamePasswordForm.java:161`), `fillContextForm` is skipped on the initial login page and on failed-login pages where no user is set. In realms with passkeys enabled (PASSKEYS feature plus realm policy), this removes passwordless passkey login from the normal sign-in path.\nF3: SKIP \u2014 This only asks for an extra test of a failed passkey attempt during re-authentication. It identifies no behaviour defect."
+}

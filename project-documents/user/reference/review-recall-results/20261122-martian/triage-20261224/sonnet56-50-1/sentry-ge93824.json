@@ -1,0 +1,50 @@
+{
+ "case": "sentry-ge93824",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "True: spawn-context `SpawnProcess` isn't a subclass of `multiprocessing.Process`, so `kill()` at `flusher.py:254` never runs, whereas the old code killed unconditionally. On a hang in the production consumer (default path), the old process stays alive beside its replacement, which can duplicate segments, hide a hung replacement through the shared health values, and leak a process on each restart."
+  ],
+  "1": [
+   "FIX",
+   "When `next_step.join` or an earlier stuck process uses up the shutdown timeout, the `break` skips the remaining processes, so they are never terminated (this matters once F1's `isinstance` check is fixed at line 346). The stop flag and daemon status limit the harm to hung flushers during shutdown or rebalance."
+  ],
+  "2": [
+   "FIX",
+   "An operator passing `--flusher-processes -1` gets an unexplained `KeyError` at startup, and `0` silently means one process per shard. Only explicit misconfiguration triggers either, since the CLI default is 1."
+  ],
+  "3": [
+   "FIX",
+   "`time.sleep` is monkeypatched to a no-op, so the new wait does nothing and `step.join()` can stop the flusher thread before it emits the segment. This makes `test_basic` flaky in CI, with no production effect."
+  ],
+  "4": [
+   "SKIP",
+   "This is a missing-test-coverage observation with no behavior effect of its own; the defect it points to is covered by F1."
+  ],
+  "5": [
+   "SKIP",
+   "The docstring is inaccurate when `max_processes` is below the shard count, but this is documentation only."
+  ],
+  "6": [
+   "FIX",
+   "`wait_produce` is tagged `shards` while the sibling flusher metrics use `shard`, so grouping or filtering by `shard` silently misses that timer. This affects only observability."
+  ],
+  "7": [
+   "SKIP",
+   "The unused method, redundant guard and inaccurate comment are cleanup with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.1023248,
+ "raw_output": "F1: BLOCK \u2014 True: spawn-context `SpawnProcess` isn't a subclass of `multiprocessing.Process`, so `kill()` at `flusher.py:254` never runs, whereas the old code killed unconditionally. On a hang in the production consumer (default path), the old process stays alive beside its replacement, which can duplicate segments, hide a hung replacement through the shared health values, and leak a process on each restart.\nF2: FIX \u2014 When `next_step.join` or an earlier stuck process uses up the shutdown timeout, the `break` skips the remaining processes, so they are never terminated (this matters once F1's `isinstance` check is fixed at line 346). The stop flag and daemon status limit the harm to hung flushers during shutdown or rebalance.\nF3: FIX \u2014 An operator passing `--flusher-processes -1` gets an unexplained `KeyError` at startup, and `0` silently means one process per shard. Only explicit misconfiguration triggers either, since the CLI default is 1.\nF4: FIX \u2014 `time.sleep` is monkeypatched to a no-op, so the new wait does nothing and `step.join()` can stop the flusher thread before it emits the segment. This makes `test_basic` flaky in CI, with no production effect.\nF5: SKIP \u2014 This is a missing-test-coverage observation with no behavior effect of its own; the defect it points to is covered by F1.\nF6: SKIP \u2014 The docstring is inaccurate when `max_processes` is below the shard count, but this is documentation only.\nF7: FIX \u2014 `wait_produce` is tagged `shards` while the sibling flusher metrics use `shard`, so grouping or filtering by `shard` silently misses that timer. This affects only observability.\nF8: SKIP \u2014 The unused method, redundant guard and inaccurate comment are cleanup with no behavior effect."
+}

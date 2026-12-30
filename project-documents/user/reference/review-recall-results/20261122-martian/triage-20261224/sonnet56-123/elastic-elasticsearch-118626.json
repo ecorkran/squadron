@@ -1,0 +1,30 @@
+{
+ "case": "elastic-elasticsearch-118626",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`check$java_lang_System$exit(Class<?>, int)` has no `$$`, so it takes the instance branch and throws on the `int` second argument, which makes `lookupMethodsToInstrument` fail during entitlement initialization. This breaks every node run with `es.entitlements.enabled=true` (off by default), so rename it in the bridge interface and both implementations, including the `super.` call."
+  ],
+  "1": [
+   "SKIP",
+   "It's true that no unit test parses the real interface, but a missing test has no behavior effect; the defect it would have caught is F1."
+  ],
+  "2": [
+   "SKIP",
+   "The test does now reach the instance path and still passes because the message substring matches both errors, but this only affects test coverage, not behavior."
+  ],
+  "3": [
+   "SKIP",
+   "A name ending in `$$` does yield an empty method name, but it takes a malformed, developer-authored checker name that doesn't exist in the repository, so nothing currently goes unenforced."
+  ]
+ },
+ "cost_usd": 0.1114751,
+ "raw_output": "F1: BLOCK \u2014 `check$java_lang_System$exit(Class<?>, int)` has no `$$`, so it takes the instance branch and throws on the `int` second argument, which makes `lookupMethodsToInstrument` fail during entitlement initialization. This breaks every node run with `es.entitlements.enabled=true` (off by default), so rename it in the bridge interface and both implementations, including the `super.` call.\nF2: SKIP \u2014 It's true that no unit test parses the real interface, but a missing test has no behavior effect; the defect it would have caught is F1.\nF3: SKIP \u2014 The test does now reach the instance path and still passes because the message substring matches both errors, but this only affects test coverage, not behavior.\nF4: SKIP \u2014 A name ending in `$$` does yield an empty method name, but it takes a malformed, developer-authored checker name that doesn't exist in the repository, so nothing currently goes unenforced."
+}

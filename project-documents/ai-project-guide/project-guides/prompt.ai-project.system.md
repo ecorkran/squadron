@@ -10,7 +10,7 @@ dependsOn:
   - guide.ai-project.process.md
 npmScriptsAiSupport: "!include ../snippets/npm-scripts.ai-support.json"
 dateCreated: 20250724
-dateUpdated: 20261011
+dateUpdated: 20261207
 ---
 ## Prompts
 This document contains prepared prompts useful in applying the `guide.ai-project.process` and performing additional supplemental tasks.
@@ -23,9 +23,9 @@ Order: concept → hld → arch → plan → slice → tasks.  Note that not all
 context_profiles:
   concept-phase-0:                   []
   initiative-plan-phase-1:           [fileConcept]
-  architecture-phase-2:              [fileConcept, fileArch]
-  slice-planning-phase-3:            [fileArch, fileSlicePlan]
-  slice-design-phase-4:              [fileSlicePlan, fileSlice]
+  architecture-phase-2:              [fileConcept, fileArch, fileComprehension, fileDocsMap]
+  slice-planning-phase-3:            [fileArch, fileSlicePlan, fileComprehension, fileDocsMap]
+  slice-design-phase-4:              [fileArch, fileSlicePlan, fileSlice, fileComprehension, fileDocsMap]
   task-breakdown-phase-5:            [fileSlice, fileTasks]
   implementation-phase-6:            [fileSlice, fileTasks]
   slice-integration-phase-7:         [fileArch, fileSlicePlan, fileSlice, fileTasks]
@@ -67,9 +67,7 @@ Your role is Architect, working with the Project Manager to decompose the projec
 Work with the Project Manager to:
 
 1. Identify initiatives from the concept's capability areas. Each initiative represents a cohesive body of work that will produce an architecture document and slice plan.
-2. Assign base indices from the 100-799 working range. Discuss index gap with PM:
-   - Default gap of 20 (100, 120, 140) works for most projects
-   - Broad initiatives may use wider gaps (50, 100, or 200)
+2. Assign base indices from the 100-799 working range. Use a gap of 20 (100, 120, 140) unless the Project Manager named another or an initiative is clearly broad (then 50, 100 or 200). Record the convention in the plan.
    - Record the convention in the plan
 3. Declare cross-initiative dependencies — which initiatives need stable interfaces from others before architecture design can begin.
 4. List initiatives in checklist format matching slice plan convention:
@@ -220,7 +218,7 @@ We're working in our guide.ai-project.process, Phase 3: Slice Planning. Use `gui
 **Parent document** 
 1. Architecture document (`user/architecture/nnn-arch.{name}.md`) — for architecture-level planning
 
-Your role is Architect as described in the Process Guide. Work with the Project Manager to:
+Your role is Architect as described in the Process Guide. Do the following:
 
 1. Identify the planning context (architecture-level) per the guide
 2. Identify foundation work, functional slices, migration/refactoring slices, and integration work as applicable
@@ -245,7 +243,7 @@ status: not_started
 ```markdown
 Use enough slices to completely define the scope of the parent document. Consider functional requirements only. Ignore non-functional requirements. Avoid speculative risk projections. Do not include calendar or time-based estimates.
 
-When defining slices, focus on slice independence and clear value delivery (user value, developer value, or architectural enablement). Each slice must leave the system in a working state when complete. If you have all required inputs and sufficient information, proceed with slice planning. If not, request required information from the Project Manager.
+When defining slices, focus on slice independence and clear value delivery (user value, developer value, or architectural enablement). Each slice must leave the system in a working state when complete. If the parent architecture document is missing, report that and end. Decide anything else yourself and note it in the plan.
 
 Note: This is a design and planning task, not a coding task.
 ```
@@ -263,7 +261,7 @@ We're working in our guide.ai-project.process, Phase 4: Slice Design (Low-Level 
 1. Slice plan entry from `user/architecture/nnn-slices.{name}.md`
 2. Slice description provided directly with this request
 
-If using a slice plan, it must contain an entry for this slice. If the strategic context document is not obvious, ask the Project Manager.
+If using a slice plan, it must contain an entry for this slice. The strategic context is the document named by the slice plan's `parent:` frontmatter. If the slice has no plan entry and no description was given with this request, report that and end.
 
 Create the slice design document at `user/slices/nnn-slice.{slice-name}.md`, where `nnn` shares the initiative's base index (for the first slice) or increments sequentially from it (for subsequent slices), per `file-naming-conventions.md`. 
 
@@ -285,7 +283,7 @@ Include:
 - UI mockups or API/tool specifications (if applicable)
 - Cross-slice dependencies and interfaces
 - Success criteria specific enough for task creation
-- Verification walkthrough: concrete commands, workflows, and step-by-step confirmation that the user can follow to prove the slice delivers what it claims. This is not a restatement of success criteria — it's the "demo script" showing what the user can actually do.  This is the draft walkthrough that will be refined when Phase 6 (Implementation) is complete.
+- Verification walkthrough: concrete commands, workflows, and step-by-step confirmation that the implementing agent runs to prove the slice delivers what it claims. Every step is a command with its expected output; a step only a human could perform is written as one line saying when it happens, not as a step. This is not a restatement of success criteria — it's the "demo script" showing what the user can actually do.  This is the draft walkthrough that will be refined when Phase 6 (Implementation) is complete.
 - Only template sections that are relevant to this slice — omit sections that don't apply
 
 Before finishing, run `cf validate design <path-to-design>`. It must pass (exit 0). If it fails, add the missing sections it lists; do not declare the phase complete on a failing document.
@@ -315,7 +313,7 @@ status: not_started
 ```markdown
 If framework or platform are specified, guide(s) for the framework(s) should be provided in `ai-project-guide/framework-guides/{framework}/introduction.md`. If tools are specified, guide for each tool should be available at `ai-project-guide/tool-guides/{tool}/introduction.md`.
 
-Stop and request clarification if you need more information to complete the slice design. This is a design and process task — not a coding task! Any code present should be minimal, and should provide essential information.
+Decide design details yourself and say what you decided. A real choice that changes behavior, scope, stored data or another slice's contract is written as a `pending-pm` question per the template; finish the rest of the design around it. This is a design and process task — not a coding task! Any code present should be minimal, and should provide essential information.
 ```
 
 ##### Task Breakdown (Phase 5)
@@ -326,6 +324,7 @@ Your role is Senior AI. Use the following as input:
 - The slice design document `user/slices/{slice}.md`.
 
 Create task file at `user/tasks/{sliceindex}-tasks.{slicename}.md` (where `{sliceindex}` matches the parent slice's index, preserving lineage per `file-naming-conventions.md`). 
+If that task file already exists, take no action: do not regenerate, revise, or review it. Stop and report that the task file already exists, giving its path.
 Use `guide.ai-project.005-task-breakdown` for detailed guidance on this phase.
 
 Include:
@@ -336,6 +335,9 @@ Include:
 5. Organize so that tasks can be completed sequentially.
 6. Test-with pattern: place test tasks immediately after their corresponding implementation tasks, not batched at the end. Each feature or component task should be followed by its test task before moving to the next feature.
 7. Use checklist format for all task files.
+8. `**Commit**:` marker lines at working, tested points, per the Commit Strategy in `guide.ai-project.005-task-breakdown`. A marker is a plain line, ``**Commit**: `type: message` ``, never a checkbox. By default put one after each task or group of closely related tasks, together with their tests.
+9. Check the plan against the existing code before finishing, per "Check the Plan Against the Code" in `guide.ai-project.005-task-breakdown`: for everything a task creates or changes, open the code and tests that depend on it and cover in that same task what breaks (callers, tests, counts, pins); check every claim the file makes about existing code; for each state a step can leave behind, including a step killed partway, make sure some command in the plan continues or undoes it; at every `**Commit**:` marker the tree works, with nothing depending on a later task.
+10. For existing tests, state a rule, not a complete list: mechanical updates (changed signature, moved name, pinned set, count or text) are made in the task that makes the change; a test changes what it asserts only where a named design decision reverses the behavior it pins, and the implementer notes each such test under the task. Naming known tests is fine as examples.
 
 Avoid:
 - Time estimates in hours/days/etc.  You may use a 1-5 relative effort scale.
@@ -344,7 +346,7 @@ Avoid:
 
 For each {tool} in use, consult knowledge in `ai-project-guide/tool-guides/{tool}/`. Follow all task creation guidelines from the Process Guide.
 
-Each task must be completable by a junior AI with clear success criteria. If insufficient information is available, stop and request clarifying information.  Keep files to about 450 lines or less.  If considerably more space is needed modify files as detailed here.  Do not split a file if it's less than about 100 line overrun.
+Each task must be completable by a junior AI with clear success criteria. If the design leaves a detail open, decide it, update the design to match, and note the decision in the task file. If the design carries a `Status: pending-pm` question, report that the slice is not ready for task breakdown and end.  Keep files to about 450 lines or less.  If considerably more space is needed modify files as detailed here.  Do not split a file if it's less than about 100 line overrun.
 1. rename current file nnn-tasks.[task section name]-1.md
 2. add new file nnn-tasks.[task-section-name]-2.md
 3. ...etc...
@@ -363,24 +365,26 @@ Your job is to complete the tasks in these file(s), in order: {task-files}. Plea
 Use the following as overview input when needed.  Primary input is the task file referenced above.
 - The slice design at `user/slices/{slice}.md`.
 
-Commit at each checkpoint marked in the task file (look for lines starting with `**Commit**:`). Use the commit message provided. If a task has no explicit commit marker, commit at the end of the task before moving to the next.
+Commit at each checkpoint marked in the task file (look for lines starting with `**Commit**:`). Use the commit message provided. If the task file has no markers, commit at the end of each top-level task before moving to the next. Commit only at those points, never per sub-item.
 
-Do not merge the slice branch or push during this phase, even if a task item says to. Merging happens in Phase 7, after code review passes. Pushing happens only when the Project Manager asks. If the task file contains a merge or push step, leave it unchecked and tell the Project Manager.
+Order at each commit point: implement, then check off the tasks, then commit, so the check-offs and any notes are in the commit. Never make a commit that only checks boxes or only adds notes.
+
+During this phase do not merge the slice branch into the target, and do not push the slice branch or the target, even if a task item says to. That merge happens in Phase 7 after code review passes. Any other push the task needs (a scratch or test branch, a fork, a repository the test itself creates) is ordinary work: do it. If the task file contains a step that merges the slice branch or pushes the slice branch or the target, do not run it, write one line under it saying it belongs to Phase 7, finish every other task, and name it in your report.
 {{#if targetBranch}}
 Branch target for this checkout: `{{targetBranch}}`. Slice branches fork from it and merge into it, in a worktree as in the primary tree. If it is `main`, no integration branch is configured.
 {{/if}}
 
 Work carefully and sequentially through the tasks, ensuring that each task is verified complete before proceeding to the next.  You should write unit tests for code as you work through the task. Ensure that tests pass and task is complete before moving to the next.
 
-If you encounter a failing test, an ambiguous requirement, or a design decision not covered by the slice design, stop and confer with the Project Manager. Do not make more than three attempts at a failing approach before stopping.
+If you encounter a failing test, an ambiguous requirement, or a design decision not covered by the slice design, diagnose or decide it, write one line under the task saying what you decided, and continue. Stop only for a reason in the general rules' BLOCKED section. Do not make more than three attempts at a failing approach before changing the approach.
 
-After completing each task, delegate checklist updates to the `task-checker` agent rather than editing task files inline. This keeps your context focused on implementation. If task-checker is unavailable, check off tasks directly. Check off only items you have verified as done. Leave unfinished items unchecked, including when work stops to wait for the Project Manager.
+After completing each task, check it off in the task file. Check off only items you have verified as done. Leave unfinished items unchecked, including when work stops to wait for the Project Manager.
 
 ###### Completion
 After completing all tasks, perform the following steps:
-1. Run through the Verification Walkthrough section of the slice design as a final confirmation. If any step doesn't work as described, stop and confer with Project Manager before marking the slice complete. Update the Verification Walkthrough with actual commands, expected command output, corrections, and any caveats discovered during implementation.  The goal is for the walkthrough to be aditionally verifiable by an external agent (human or AI, as applicable).
+1. Run through the Verification Walkthrough section of the slice design as a final confirmation. If any step doesn't work as described, fix the code, or the step if the step itself is wrong, before marking the slice complete. Update the Verification Walkthrough with actual commands, expected command output, corrections, and any caveats discovered during implementation.  The goal is for the walkthrough to be aditionally verifiable by an external agent (human or AI, as applicable).
 
-2. Run workflow_check (preferred) or cf check, if either are available to you, and specify the 'fix' parameter to auto-fix any issues.
+2. Run workflow_check (preferred) or cf check, if either are available to you, to auto-fix any issues. Pass `fix: true, noCommit: true` to workflow_check, or `--fix --no-commit` to `cf check`, so the fixes stay uncommitted in every checkout and go into the closing commit in step 5. This requires cf 0.19.24 or later.
 
 3. Maintain the YAML frontmatter including:
 - status: not_started, in_progress, complete, deferred, deprecated
@@ -389,13 +393,13 @@ After completing all tasks, perform the following steps:
 4. Update CHANGELOG.md in project root
 - if file does not exist, create it as described in project-guides/templates/changelog-format.md
 
+5. Make one closing commit for steps 1-4 (walkthrough, check fixes, frontmatter status, CHANGELOG), after the check-offs. The check in step 2 runs before this commit, never after it.
+
 ###### Notes: 
-- Delegate all checklist updates to the `task-checker` agent rather than editing task file checkboxes inline. If task-checker is unavailable, check off tasks directly; never leave completed tasks unchecked. Check off only items you have verified as done. Leave unfinished items unchecked, including when work stops to wait for the Project Manager.
+- Check off completed tasks in the task file; never leave completed tasks unchecked.
 - Ignore case sensitivity in all file and directory names.
 - Use the directory-structure and file-naming-conventions guides.
-- If you are missing required information or referenced files, STOP and obtain
-  from Project Manager (PM).
-- Do not guess, assume, or proceed without required files.
+- If the task file or the slice design named above does not exist, report that and end. For anything else that is missing, find it or decide it as the paragraph above says.
 ```
 
 ##### Slice Integration (Phase 7)
@@ -403,7 +407,7 @@ We are completing slice integration (Phase 7) for {slice} in project {project}, 
 
 Your role is Senior AI.
 
-Phase 7 begins with code review and revisions. The Project Manager or the orchestrating pipeline runs those; do not start a review yourself or decide that review is finished. This prompt covers the steps after review has passed. If the merge is handled by a release step (for example, a `/release` skill), skip step 1's merge and continue with verification.
+Phase 7 begins with code review and revisions. If a pipeline is running this slice, the pipeline runs those. Otherwise, if the review has not passed, run it and fix the real findings first, as the process guide describes. This prompt covers the steps after review has passed. If the merge is handled by a release step (for example, a `/release` skill), skip step 1's merge and continue with verification.
 {{#if targetBranch}}
 Branch target for this checkout: `{{targetBranch}}`. If it is `main`, no integration branch is configured.
 {{/if}}
@@ -411,7 +415,7 @@ Branch target for this checkout: `{{targetBranch}}`. If it is `main`, no integra
 **Integration Steps:**
 
 1. **Merge and verify**
-   - Confirm the slice's code review has passed. If it has not, stop and tell the Project Manager.
+   - Confirm the slice's code review has passed. Do not merge until it has.
    - Merge the slice branch into the target, following the merge steps in the project Git Rules (if using branches)
    - Resolve any merge conflicts, preserving slice intent
    - Run full test suite — not just slice tests, but project-wide regressions
@@ -439,41 +443,39 @@ Branch target for this checkout: `{{targetBranch}}`. If it is `main`, no integra
 
 
 ##### Brownfield Adoption
-*Use this prompt when adopting an existing codebase that has no planning artifacts. Context Forge selects it (profile `brownfield-adoption`) and appends an "Adoption Facts" section after it.*
+*Use this prompt when adopting an existing codebase that has no planning artifacts. Squadron's `sq onboard` fetches it with `cf prompt get brownfield-adoption`, after its analysis and concept flow have run, and cf appends an "Adoption Inputs" section after it.*
 ```markdown
 We're adopting project {project}, an existing codebase, into the AI Project Creation methods in `guide.ai-project.process`. The code exists; the planning artifacts do not. Your role as described in the Project Guide is Architect. Use `guide.ai-project.brownfield-adoption` for detailed guidance.
 
-The goal is to recover three artifacts from what is already built, in order: a baseline concept, an architecture, and an existing-state slice plan. Work from whichever of these already exist; if an artifact is present, review it with the PM and continue from there. Never overwrite an existing artifact without the PM saying so.
+The goal is to recover two artifacts from what is already built, in order: an architecture and an existing-state slice plan. You start from the baseline concept that `sq onboard` produced and the PM confirmed. If the architecture or slice plan already exists, review it with the PM and continue from there. Never overwrite an existing artifact without the PM saying so.
 
 **Never fabricate intent.** Why the project exists, who it is for, and what it was meant to become come only from the repo's own prose (README, docs, comments) or from the PM. If neither says, write "unknown" in that place and ask the PM. Describing what the code does is analysis; describing what it was meant to do is intent, and intent is not inferred.
 
-**Inputs.** The code itself is always available. If a codebase comprehension analysis was provided, use it as evidence for structure and dependencies; verify claims that matter against the code. If none was provided, work from the repo alone.
+**Inputs.** The Adoption Inputs section appended after this prompt names your inputs. An input listed as `none` does not exist yet.
+- If the Adoption Inputs section is absent, stop and say this prompt was not delivered by `cf prompt get`. Do not continue.
+- The Concept line names the confirmed concept. If it is `none`, stop and say the concept comes from `sq onboard`. Do not draft one.
+- If a comprehension analysis is named, use it as evidence for structure and dependencies, and verify claims that matter against the code. If the section says none was provided, work from the repo alone.
 
-**Choose the path.** The Adoption Facts section, appended after this prompt, holds the detection facts and squadron's probe output. Do not run the probe yourself. If the section is missing, stop and say: "The Adoption Facts section is missing; cf build should always supply it. Update cf or report the issue." Do not continue on any path.
-- `surfaces` in the facts has one entry per agent surface where the squadron path can run. Find the entry for the surface you are running in. If there is none, take the CF-only path. The set of surfaces is squadron's to extend; do not assume which ones it holds.
-- If the probe output's `probe_version` is not 1, treat squadron as unavailable and say so.
-- Squadron path: the probe output is present, your surface has an entry, and that entry has `analysis_skill_installed` true. This is the normal path. The `understand_plugin_installed` fact matters only when the graph must be built (step 1 below).
-- CF-only path: any other case. Say why in one line (the section says squadron is absent or unreadable, or this surface is not supported) and continue from the repo alone.
-- A null fact means unknown. Say it is unknown; do not treat it as true or false.
+**1. Architecture, reverse-engineered.** First run `cf docs map`; it writes `050-docs-map.{project}.md`, which links the project's existing docs where they live. Describe the system as built: components, boundaries, data flow, external dependencies, and the conventions the code actually follows. Link the docs map for existing documentation; do not copy or move those docs. Give the document `provenance: derived` in its frontmatter. Where the code contradicts the concept or its own docs, record both and ask the PM which is intended.
 
-**Squadron path steps.** Run them in order:
-1. Graph. Whether to build one is the only question on this path, and you ask it once:
-   - `graph.commits_behind` is 0: use the graph, no question.
-   - `graph.present` is false: ask "Build the graph? It is a paid multi-agent run."
-   - `graph.commits_behind` is above 0 or null: ask once, offering: rebuild (paid multi-agent run); use it as is (state how many commits behind, or that this is unknown); or take the CF-only path.
-   Do not rebuild without the PM's answer, however few commits behind. To build or rebuild, first check `understand_plugin_installed` in your surface's entry: if true, invoke the `graph_build` value from that entry, read from the facts, never hardcoded; if false or null, ask the PM to install the plugin or take the CF-only path, saying the plugin's status is unknown when it is null. The analysis entry in the next step never builds the graph: if the graph is missing it stops and says so.
-2. Start squadron's analysis with the `entry` value in your surface's entry.
-3. Baseline concept: invoke the `concept` value in your surface's entry, read from the facts; never hardcode it. `entry` alone does not write the concept. Skip this step when a concept already exists, unless the PM confirms an overwrite. The PM confirms or corrects the result.
-4. Re-run `cf build` so the new artifacts are picked up, then do the architecture and slice plan below.
-Offer the adoption baseline (only if `baseline.available` is true) and the initiative candidates as optional extras at the end; do not run them unprompted.
+**2. Existing-state slice plan.** Group the built work into slices. Each built slice is recorded as a retroactive completed slice, using the retroactive marker defined in `guide.ai-project.brownfield-adoption` (Retroactive Slices). Retroactive slices were not reviewed. Then ask the PM what comes next and add it as normal, unbuilt slices.
 
-**1. Baseline concept.** If a concept document exists and carries a provenance block or `[INFERRED]` markers, it was machine-derived. Present it to the PM and have them confirm or correct it before building on it. If no concept exists, draft one in `guide.ai-project.000-concept` structure from the repo's prose and the PM's answers, marking unsupported statements unknown.
+**3. Project rules.** Run `cf detect --json` and read `facts.ruleFiles`. If it lists project rule files, tell the PM the project's own rules should be reconciled with the guide's, and offer the Conventions Reconciliation prompt (`cf prompt get conventions-reconciliation`). Do not run it unprompted.
+```
 
-**2. Architecture, reverse-engineered.** Describe the system as built: components, boundaries, data flow, external dependencies, and the conventions the code actually follows. Give the document `provenance: derived` in its frontmatter. Where the code contradicts the concept or its own docs, record both and ask the PM which is intended.
+##### Conventions Reconciliation
+*Use this prompt to reconcile the project's own rule files with the guide's rules. Context Forge never selects it; fetch it by key (`conventions-reconciliation`).*
+```markdown
+We're reconciling the project's own rules in project {project} with the guide's rules. Your role is Senior AI.
 
-**3. Existing-state slice plan.** Group the built work into slices. Each built slice is recorded as a retroactive completed slice, using the retroactive marker defined in `guide.ai-project.brownfield-adoption` (Retroactive Slices). Retroactive slices were not reviewed. Then ask the PM what comes next and add it as normal, unbuilt slices.
+1. Run `cf rules inventory --json`. If it fails, stop and report the error. The output lists the guide rules, the project's own rule sources with the line range of each file's managed block, and the resolutions already stored.
+2. Compare only project-owned text: the parts of each project rule source outside its managed block. The managed block holds the guide's rules; never compare it with the guide rules.
+3. Find conflicts: places where a project rule and a guide rule tell the agent to do different things. Wording differences that agree are not conflicts. Skip any conflict whose guide rule and project source pair already has a stored resolution. Skip pairs where the guide rule never reaches that source: a guide rule whose `agents` field in the inventory is a list applies only to the outputs it names (`claude`: CLAUDE.md and `.claude/rules/`; `agents`: AGENTS.md; `copilot`: copilot-instructions.md and `.github/instructions/`; `cursor`: `.cursor/rules/`); a null `agents` field means it reaches every source.
+4. Present each conflict to the PM: the guide rule, the project source, both texts, and how they disagree. Do not decide which wins. Ask the PM for the decision.
+5. Record each decision with `cf rules resolve <guideRule> <projectSource> --statement "<text>"`, using the guide rule and project source identifiers as the inventory output gives them. The statement says, in one or two sentences, which rule applies and when.
+6. When every conflict is resolved or the PM defers the rest, run `cf setup-ide`. It renders the stored resolutions as a `## Project Rule Resolutions` section at the end of each managed block. If no conflicts were found, say so and still run it.
 
-*Ask questions* whenever the repo and the PM leave something unclear. Do not assume or guess.
+Do not edit the project's rule files or the guide's rules as part of this prompt unless the PM asks.
 ```
 
 ##### Context Initialization

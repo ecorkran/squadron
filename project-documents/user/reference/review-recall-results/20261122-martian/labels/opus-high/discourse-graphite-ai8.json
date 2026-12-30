@@ -1,0 +1,4 @@
+{
+ "reply": "{\"findings\": {\"1\": {\"effect\": \"wrong_result\", \"trigger\": \"edge\", \"certainty\": \"certain\", \"introduced\": \"yes\"}, \"2\": {\"effect\": \"crash\", \"trigger\": \"rare\", \"certainty\": \"likely\", \"introduced\": \"yes\"}, \"3\": {\"effect\": \"wrong_result\", \"trigger\": \"edge\", \"certainty\": \"certain\", \"introduced\": \"yes\"}, \"4\": {\"effect\": \"degraded\", \"trigger\": \"edge\", \"certainty\": \"certain\", \"introduced\": \"yes\"}, \"5\": {\"effect\": \"wrong_result\", \"trigger\": \"normal\", \"certainty\": \"certain\", \"introduced\": \"no\"}, \"6\": {\"effect\": \"none\", \"trigger\": \"normal\", \"certainty\": \"speculative\", \"introduced\": \"yes\"}, \"7\": {\"effect\": \"none\", \"trigger\": \"normal\", \"certainty\": \"speculative\", \"introduced\": \"yes\"}, \"8\": {\"effect\": \"crash\", \"trigger\": \"edge\", \"certainty\": \"likely\", \"introduced\": \"yes\"}}}",
+ "cost_usd": 0.15828430000000002
+}

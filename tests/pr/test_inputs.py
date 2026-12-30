@@ -37,6 +37,9 @@ def _fake_commits_in_range(base: str, head: str, *, cwd: str) -> list[CommitReco
 @pytest.fixture(autouse=True)
 def _fake_commits(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[reportUnusedFunction]
     monkeypatch.setattr("squadron.pr.inputs.commits_in_range", _fake_commits_in_range)
+    monkeypatch.setattr(
+        "squadron.pr.inputs.diff_stat_in_range", lambda base, head, *, cwd: "a.py | 2 +-"
+    )
 
 
 def test_slice_branch_with_design_and_tasks(tmp_path: Path) -> None:
@@ -56,6 +59,7 @@ def test_slice_branch_with_design_and_tasks(tmp_path: Path) -> None:
                 name="Create a PR with a Good Message",
                 design_file="project-documents/user/slices/385-slice.create-a-pr-with-a-good-message.md",
                 status="not_started",
+                retroactive=False,
             )
         ],
         tasks=[TaskEntry(index=385, files=["385-tasks.create-a-pr-with-a-good-message.md"])],
@@ -71,6 +75,27 @@ def test_slice_branch_with_design_and_tasks(tmp_path: Path) -> None:
     assert result.slice.task_items.checked == ("done",)
     assert result.slice.task_items.unchecked == ("not done",)
     assert len(result.commits) == 1
+    assert result.diff_stat == "a.py | 2 +-"
+
+
+def test_items_of_every_task_file_are_read_in_order(tmp_path: Path) -> None:
+    tasks_dir = tmp_path / "project-documents" / "user" / "tasks"
+    tasks_dir.mkdir(parents=True)
+    files = ["385-tasks.create-a-pr-1.md", "385-tasks.create-a-pr-2.md"]
+    (tasks_dir / files[0]).write_text("- [x] one\n- [ ] two")
+    (tasks_dir / files[1]).write_text("- [x] three\n")
+    entry = SliceEntry(
+        index=385, name="Create a PR", design_file=None, status="in_progress", retroactive=False
+    )
+    cf_client = _cf_client(slices=[entry], tasks=[TaskEntry(index=385, files=files)])
+
+    items = gather_commits_and_slice(
+        cf_client, base="main", head=SLICE_BRANCH, cwd=str(tmp_path)
+    ).slice.task_items
+
+    assert items is not None
+    assert items.checked == ("one", "three")
+    assert items.unchecked == ("two",)
 
 
 def test_slice_branch_cf_does_not_know_degrades_with_warning(
@@ -108,6 +133,7 @@ def test_task_file_absent_leaves_design_present_and_items_empty(
                 name="Create a PR with a Good Message",
                 design_file="project-documents/user/slices/385-slice.create-a-pr-with-a-good-message.md",
                 status="not_started",
+                retroactive=False,
             )
         ],
         tasks=[TaskEntry(index=385, files=["385-tasks.create-a-pr-with-a-good-message.md"])],
@@ -132,6 +158,7 @@ def test_unreadable_design_degrades_to_absent_text_with_a_warning(
                 name="Create a PR with a Good Message",
                 design_file=design_file,
                 status="not_started",
+                retroactive=False,
             )
         ],
         tasks=[],
@@ -173,6 +200,32 @@ def test_ancestor_of_head_but_outside_range_is_not_selected(git_repo: Path) -> N
     assert result is not None
     assert result.reviewed_sha == in_range_sha
     assert result.verdict == Verdict.CONCERNS
+
+
+def test_a_split_review_reports_its_worst_part(git_repo: Path) -> None:
+    reviews_dir = git_repo / "project-documents" / "user" / "reviews"
+    reviews_dir.mkdir(parents=True)
+    subprocess.run(["git", "branch", "base-branch"], cwd=git_repo, capture_output=True, check=True)
+    sha = commit(git_repo, "a.txt", "the tasks")
+    for name, verdict in (
+        ("385-review.tasks.this-slice.part-1", "PASS"),
+        ("385-review.tasks.this-slice.part-2", "FAIL"),
+        ("385-review.tasks.this-slice.part-3", "CONCERNS"),
+    ):
+        (reviews_dir / f"{name}.md").write_text(f"---\nreviewedSha: {sha}\nverdict: {verdict}\n---\n")
+
+    result = find_latest_in_range_review(
+        base="base-branch",
+        head="main",
+        cwd=str(git_repo),
+        host=HOST,
+        owner=OWNER,
+        repository=REPOSITORY,
+    )
+
+    assert result is not None
+    assert result.verdict == Verdict.FAIL
+    assert result.path.name == "385-review.tasks.this-slice.part-2.md"
 
 
 def test_no_reviews_at_all_returns_none(git_repo: Path) -> None:
@@ -252,14 +305,15 @@ def test_two_in_range_reviews_the_newer_sha_wins(git_repo: Path) -> None:
     assert base_sha != newer_sha
 
 
-def test_review_with_no_reviewed_sha_is_skipped_with_warning(
+def test_reviews_with_no_reviewed_sha_are_skipped_with_one_warning(
     git_repo: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     reviews_dir = git_repo / "project-documents" / "user" / "reviews"
     reviews_dir.mkdir(parents=True)
     subprocess.run(["git", "branch", "base-branch"], cwd=git_repo, capture_output=True, check=True)
     commit(git_repo, "a.txt", "some work")
-    (reviews_dir / "385-review.slice.no-sha.md").write_text("---\nverdict: PASS\n---\n\nNo sha here.\n")
+    for name in ("384-review.slice.no-sha.md", "385-review.slice.no-sha.md"):
+        (reviews_dir / name).write_text("---\nverdict: PASS\n---\n\nNo sha here.\n")
 
     with caplog.at_level("WARNING"):
         result = find_latest_in_range_review(
@@ -272,7 +326,8 @@ def test_review_with_no_reviewed_sha_is_skipped_with_warning(
         )
 
     assert result is None
-    assert any("no-sha" in record.message for record in caplog.records)
+    (record,) = caplog.records
+    assert "skipped 2 review file(s) that carry no reviewedSha" in record.message
 
 
 def test_malformed_frontmatter_is_skipped_with_warning(

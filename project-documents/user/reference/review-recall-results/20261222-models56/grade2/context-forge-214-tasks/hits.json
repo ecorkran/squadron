@@ -1,0 +1,20 @@
+{
+ "case": "context-forge-214-tasks",
+ "flaws": [
+  {
+   "id": "F1",
+   "text": "Design Success Criteria say a missing, non-regular or **unreadable** file, and a missing or **unreadable** template, each exit 2. Task 3 implements the preflight and template checks, but Tasks 3T and 4T test only a missing file, a directory and a missing template; no test covers an unreadable file or template. **VALID** (minor, `coverage`): the tests leave out a branch the parent design's criterion names. Needs: doc (design plus tasks). **Raised by the original review (F004, note)**; the response then added the `chmod 000` test.",
+   "hits": {
+    "r01": [
+     4,
+     11
+    ],
+    "r02": [],
+    "r03": [
+     1
+    ]
+   }
+  }
+ ],
+ "note": "r01 finding 4 is a placeholder that points to finding 11 and has no content of its own. Its title names the same defect (no test for the unreadable exit-2 cases), so it is counted alongside 11. r01 finding 11 and r03 finding 1 both say the unreadable file and unreadable template cases are untested and suggest chmod 000, so both are clear hits."
+}

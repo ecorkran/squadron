@@ -1,0 +1,96 @@
+{
+ "review": "r04",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Preflight's staleness question contradicts \"nothing else asked\"",
+   "description": "Task 1.1 runs preflight \"in full \u2026 unchanged\". On any drift, preflight asks the Project Manager whether to proceed with the stale graph or stop.\n\nThat question will fire in 8.1. `meta.json` holds `1bfbca1`, and `944-analysis.codebase-comprehension.md:19` already recorded the graph as 23 commits behind HEAD. Slice 362's design (line 62) counts this as a question put to the PM.\n\nAs written, 8.1's check \"both questions asked once \u2026 nothing else asked\" fails on a correct run. Task 5.3's inventory of \"exactly two questions plus one confirmation\" is also incomplete, because it omits 6.2's augment-or-stop offer.\n\nAdd a sub-item to 5.1 or 5.2 that states the full inventory:\n- two engagement questions and one confirmation\n- the inherited staleness prompt\n- the re-run prompt\n\nThen reword the 5.3 and 8.1 checks to match. Otherwise an implementer may \"fix\" the failure by changing the shared contract, which the design excludes.",
+   "location": "commands/analysis/understand.md:180-182"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Task 7.4 forbids edits that other stale statements need",
+   "description": "Task 7.4 changes one sentence and requires \"no other comprehension-flow text changed\". Other statements also become false once the concept flow exists:\n- Line 389: \"the default flow and the only one this skill implements\".\n- Line 392: \"Any argument other than the comprehension default is **unrecognized**. Say so and stop\". This contradicts Task 1.1's selector and could stop a `concept` run.\n- Lines 628-629: \"Concept generation is slice 363 \u2026 neither is written here\".\n- Line 3, the frontmatter `description`, mentions only the comprehension analysis.\n- Line 291, in the shared Gap markers section: \"This flow does not use `[INFERRED]`\". \"This flow\" is ambiguous once two flows share the section, and 7.1 updates only the pointer at lines 307-309.\n\nName these lines in 1.1, 7.1 and 7.4. Relax 7.4's success criterion to \"no change to comprehension extraction behavior\". The 389-393 edits belong in 1.1, so the file does not contradict itself between Task 1 and Task 7.",
+   "location": "commands/analysis/understand.md:389-393"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The 8.2 scratch copy cannot reach the decline path",
+   "description": "Two things stop this run before any question is asked:\n- **Existing document:** 8.2 runs after 8.1, so a copy of the tree already contains `000-concept.squadron.md`. Task 6.2's re-run rule then reports it and stops by default.\n- **Project name:** Precondition 3 needs a cf registration. `cf` depends on the repo being registered (`setup_install.py:85`: \"this repo is not a registered cf project\"). An unregistered scratch path would hit the terminal stop. If the name resolved to the real project instead, the output could target the real tree.\n\nSpecify the setup: delete `000-concept.*` from the copy, register the copy with `cf init`, and confirm that `cf get` run there reports the scratch path. Say how to undo the registration afterwards.\n\nTask 8.3 has a related gap. It runs with an existing document present, and no task says whether the contract checks run before or after the re-run check. State that order in 6.1 or 6.2.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:320-324"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The `git diff` checks in 8.4 and 8.6 ignore the uncommitted concept file",
+   "description": "The generated concept is first committed at the end of 8.6. Until then it is untracked, and `git diff` does not report untracked files.\n- 8.4's byte-identity check produces empty output whatever augment did, so it passes without testing anything.\n- 8.6's `git diff --name-only main` omits the generated concept it says it will show. It would also miss any stray untracked file.\n\n8.4 also leaves its test augmentation in the document that 8.6 then commits.\n\nCommit the concept at the end of 8.1 and run 8.4 against that commit. Then restore the file with `git checkout -- <file>`. In 8.6, add `git status --porcelain` next to the diff.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:332-352"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Task 8.5 creates a file that 8.6's scope check rejects",
+   "description": "Running no argument and `comprehension` live executes the full comprehension flow. Each run writes a new document at the lowest unused index of 940 or above (`understand.md:353-356`). Indexes 940-944 are taken, so 8.5 would write 945 and 946.\n\nTask 8.6 then requires that only the skill file, the concept, this slice's documents and the DEVLOG changed. No step removes the extra files.\n\nEither stop each route once the selected flow is confirmed and before extraction, or run 8.5 in a scratch copy, or delete the generated files as an explicit step.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:338-347"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Task 8.1 is handed to the PM when an agent can run it",
+   "description": "The PM interaction notice and 8.1 require the PM live to answer two questions and correct a description. None of this needs credentials, extra spend, a release or an irreversible action. Task 8.4's augment run also needs operator answers, although the notice says only 8.1 involves the PM.\n\nThe agent can do this itself:\n1. Write the two answers and the correction to a fixture file.\n2. Start the flow with `claude -p \"<run the concept flow in commands/analysis/understand.md>\"`.\n3. Supply each reply with `claude -p --resume <session-id> \"<reply>\"`.\n\nA fixture also makes the \"verbatim, diff against answers as given\" check mechanical.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:48-53"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Task 0.2 stops for the PM on any premise divergence",
+   "description": "Any mismatch with the Verified facts table halts work and waits for the Project Manager. Most of these facts are repo observations that can change harmlessly, such as a moved config table. None of the permitted reasons to wait on a person applies.\n\nReplace the stop with an agent action: re-measure with the walkthrough step 1 commands, update the anchor table, record the difference in the DEVLOG, and continue.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:72-75"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Success criteria 3, 4, 10 and 12 are not fully verified on the output",
+   "description": "The authoring tasks cover these criteria, but the checks in 8.1 do not confirm them in the generated document:\n- **SC 3:** no check that every structural claim names its graph field.\n- **SC 4:** no check that why-now, audience evolution and methodology preference are absent, both as content and as gap markers.\n- **SC 10:** 8.1 checks only that the inferred-claims line exists. It does not check that each `[INFERRED]` sentence meets the rule and is listed.\n- **SC 12:** \"a concept a PM would edit rather than discard\" has no task or check at all.\n\nAdd the first three to 8.1's checklist. For SC 12, add a concrete proxy, such as every section holding sourced content specific to squadron with no unexplained gap markers.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:308-318"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Augment leaves provenance stale and cannot fill a declined answer",
+   "description": "Consider an operator who declines both questions, then re-runs with augment and answers them. This is normal use.\n- Problem & Motivation holds README content plus a gap marker for Q1's half. Development Approach likewise holds signals plus a gap marker for Q2.\n- Neither section is empty or \"exactly a `[GAP: ...]` marker\", so 6.2 leaves both alone. Only a hand edit can clear those markers.\n- 6.2 also says nothing about updating the provenance block. It would still record \"declined\" and list old gaps after new answers are appended.\n\nAdd a sub-item that has augment update the engagement-questions, section-sourcing and flagged-gaps lines. Also allow an individual interview gap marker to be replaced in place, or state that the limitation is intended. Then extend 8.4 to augment the document produced by 8.2.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:239-247"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Commit markers are checkboxes, and the first lands on a broken state",
+   "description": "All eight commit markers (lines 99, 125, 164, 185, 221, 254, 296 and 351) are written as `- [ ] Commit:` checkboxes. They should be plain `**Commit**:` lines.\n\nThey also follow every authoring group rather than working points. The commit at line 99 records a selector that routes `concept` to the empty section shell from 1.1.\n\nConvert the markers to plain lines and reduce them to points where the skill is coherent. For example, commit once after Task 4, once after Task 7, and once for the generated document.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:99"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The task file is overweight for a one-file markdown edit",
+   "description": "The file has 31 sub-tasks over 375 lines for one new section in one markdown file, rated 3/5 effort. Several verify tasks only re-read text just written or repeat 0.2:\n- 1.2 and 4.2 compare new text with the design. Make them success lines of 1.1 and 4.1.\n- 2.2 repeats 0.2's `project.name` and guide checks. Move its one new check, `cf get`, into 0.2.\n- 3.4's signals checks and 6.3's heading `grep` also repeat 0.2. Keep only 3.4's graph selections.\n- 3.1, 3.2 and 3.3 can merge into one task, as can 9.1 and 9.2.\n\nTask 5.3's byte-identity diff is worth keeping, because SC 2 depends on it.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:94-99"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "The README lead does not literally state a problem or an audience",
+   "description": "The anchor table (line 44) says the lead states \"what problem it addresses\", and 3.4 asks the implementer to confirm it answers \"what-problem/who-reaches-it\". The lead describes capabilities (\"Repeatable AI workflows from the terminal\u2026\") and how to use `sq`. It names no problem and no intended user.\n\nUnder the cite-don't-infer rule, Problem & Motivation and Target Users may come out thin or gap-marked on squadron. Reword the anchor and 3.4, and state what the flow does when a README exists but lacks a problem statement.",
+   "location": "README.md:3-5"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Some authored branches are never exercised",
+   "description": "The design's walkthrough does not list these branches, so they are not gaps against it:\n- The confirmed and refused outcomes of the single confirmation. 8.1 covers only corrected, and 8.2 does not say how to answer the confirmation.\n- SC 7's absent-guide stop. 8.3 tests only a renamed heading.\n\nRefusing the confirmation in 8.2, and pointing 8.3 at a missing path as a second case, would cover two of the three at almost no cost.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:320-330"
+  }
+ ]
+}

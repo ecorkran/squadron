@@ -1,0 +1,35 @@
+{
+ "case": "keycloak-ke40940",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "`getSubGroupsCount()` returns null when the delegate is missing, violating the SPI\u2019s non-null contract and leaving the representation\u2019s count null."
+  ],
+  "F2": [
+   "KEEP",
+   "The test does not wait for the reader thread to finish, so the assertion can pass before an in-flight read records an exception."
+  ],
+  "F3": [
+   "DROP",
+   "`GroupUtils` contains neither a reference to the removed helper nor a `StringUtil` import."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  3,
+  4,
+  5,
+  6
+ ],
+ "cost_usd": 0.0413134
+}

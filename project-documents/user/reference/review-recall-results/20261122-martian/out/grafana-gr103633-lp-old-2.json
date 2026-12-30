@@ -1,0 +1,188 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Denial key uses an unescaped `_` delimiter with request-supplied strings",
+      "description": "`name` and `parent` are joined with `_` without escaping. `name=\"a_b\", parent=\"c\"` and `name=\"a\", parent=\"b_c\"` both produce `ns.perm_<uid>_<action>_a_b_c`. Underscores are normal in UIDs; the fixtures use `some_dashboard` and `some_folder_1` (`service_test.go:42`, `:451`). The result is a false denial of a different resource for the same user within 30s. Encode the tuple unambiguously, for example by JSON-encoding the parts. Building the key from `userPermCacheKey` would also remove the duplicated prefix logic.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"Denial cache key concatenates fields without a delimiter, so different tuples can collide\" (pkg/services/authz/rbac/cache.go#userPermDenialCacheKey)\n\n`userPermDenialCacheKey` joins `name` and `parent` with `_`, the same separator used between the other fields. Tuples whose values contain underscores can therefore produce the same key. For example, `(name=\"a_b\", parent=\"\")` and `(name=\"a\", parent=\"b\")` both yield `...perm_<uid>_<action>_a_b_`. A collision would cause a denial recorded for one resource to be applied to another for the same user and action, denying access that should be allowed. Using a delimiter that cannot appear in these values, or hashing the tuple, would avoid this.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/cache.go:30-32",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Denial cache key ignores identity type, so anonymous and render requests share denial entries",
+      "description": "`userPermDenialCacheKey` takes namespace, UID, action, name and folder, but not identity type. Anonymous and render identities both use ID `\"0\"` (`pkg/services/user/identity.go:296-298`, `pkg/services/authn/clients/render.go:48-50`). The render identity can also carry `TypeRenderService` (`render.go:44-47`). So `anonymous:0` and `render:0` produce the same key for the same resource.\n\nThis gives wrong answers within the 30s TTL:\n- An anonymous request for `dashboards:read` on dashboard X is denied and writes a denial entry (`service.go:153-155`). A render request for X then hits that entry in the check at `service.go:116-121`, which runs before any identity logic. The render identity is denied even though `getRendererPermissions` (`service.go:442-450`) grants `dashboards:read` to all dashboards. This breaks rendering.\n- A render identity is denied a write action it never receives. That entry then denies an anonymous identity that does hold the permission on the same resource.\n\nNo test covers this. `TestService_CacheCheck` (`service_test.go:893-996`) only uses `user:` subjects. Fix by including identity type in the key, and add a test where an anonymous denial does not affect a render check.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/cache.go:30-32",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A cached denial overrides a newer allow for the same resource",
+      "description": "`Check` consults the denial cache before the permission cache. Denial entries are written only on the DB path (`service.go:153-155`). The permission cache, however, is refreshed by any DB-path read for the same user and action, regardless of resource (`service.go:406`). Sequence:\n1. t0: a `Check` for dashboard X is denied, writing a denial entry that lives 30s.\n2. t0+10: the grant on X is added. A `Check` for Y or a `List` takes the DB path and refreshes `dashboards:read`, which now includes X.\n3. t0+15: `Check` for X still returns denied from the denial entry. `List` now includes X.\n\nBefore this diff, the fast path would have allowed the request, so `Check` and `List` now disagree for up to 30s. `List` never consults the denial cache (`service.go:180-192`). Either check the allow cache first and consult denials only on a miss, or invalidate denial entries when the permission cache is repopulated.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:116-137",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Dead test branch after removing the only cache-hit case",
+      "description": "The removed case was the only one with `cacheHit: true`. The `cacheHit` field and the `if tc.cacheHit` branches (lines 367-369, 388-392) are now unreachable. The \"should return error if store fails\" case never sets `fakeStore.err`, so it does not test an error path. Remove the dead branch, or add a cache-hit case that exercises the new behavior.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service_test.go:333-395",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Fast-path error is discarded silently and repeated on the slow path",
+      "description": "`if err == nil` drops any error from `getCachedIdentityPermissions`, including DB failures from `GetUserIdentifiers`, without logging. The slow path then repeats the same lookup, so a DB failure costs two identical queries per request. The slow path does log its own failures, so the first failure is never recorded. Log at debug level, or avoid the duplicate lookup.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:123-136",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "In-process client caching disabled without explanation; NoopCache undocumented",
+      "description": "The in-process client previously had a 30s client-side cache and now uses `NoopCache`. This is probably intended now that the server caches, but nothing says so. A future change could re-add the client cache without knowing the server already covers it. The exported `NoopCache` type at `pkg/services/authz/rbac.go:239` has no doc comment, and its receiver is named `lc`, which does not match the type.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac.go:101-105",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Denial key uses an unescaped `_` delimiter with request-supplied strings",
+      "location": "pkg/services/authz/rbac/cache.go:30-32",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Denial cache key ignores identity type, so anonymous and render requests share denial entries",
+      "location": "pkg/services/authz/rbac/cache.go:30-32",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "A cached denial overrides a newer allow for the same resource",
+      "location": "pkg/services/authz/rbac/service.go:116-137",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Dead test branch after removing the only cache-hit case",
+      "location": "pkg/services/authz/rbac/service_test.go:333-395",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Fast-path error is discarded silently and repeated on the slow path",
+      "location": "pkg/services/authz/rbac/service.go:123-136",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "In-process client caching disabled without explanation; NoopCache undocumented",
+      "location": "pkg/services/authz/rbac.go:101-105",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "e1285b747878f75e0e1248bec2e80263ab046fbe...HEAD"
+  },
+  "timestamp": "2026-12-15T09:45:03.295968",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 12,
+  "injected": [],
+  "files_read": [
+    "pkg/services/authz/rbac/service.go",
+    "pkg/services/authz/rbac.go",
+    "pkg/services/authz/rbac/cache.go",
+    "pkg/services/authz/rbac/service_test.go",
+    "pkg/services/user/identity.go",
+    "pkg/services/authn/clients/render.go"
+  ],
+  "searches": [
+    "grep NoopCache|noopCache|NewNoop|ErrNotFound in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg",
+    "list_files **/grafana/authlib*/cache/*.go in /Users/manta/go/pkg/mod/github.com/grafana",
+    "grep TypeRenderService|TypeAnonymous|\"render:|\"anonymous:|NewTypeID\\(types\\.TypeAnonymous|NewTypeID\\(types\\.TypeRenderService in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg",
+    "grep RegisterRBACAuthZService\\(|NewLocalCache\\(|cache\\.NewRedis|NewRemoteCache|authzCache|cache\\.Cache in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/services/authz",
+    "grep RegisterRBACAuthZService\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 15,
+  "prompt_tokens": 319907,
+  "cached_tokens": 241561,
+  "cache_write_tokens": 78332,
+  "completion_tokens": 53772,
+  "reasoning_tokens": null,
+  "duration_seconds": 235.95215912372805,
+  "cost_usd": 0.04693571,
+  "cost_basis": null
+}

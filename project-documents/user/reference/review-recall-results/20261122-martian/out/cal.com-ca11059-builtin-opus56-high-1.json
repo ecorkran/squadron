@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Google Calendar connections break after their first token refresh, for every install, even with credential sync off. `parseRefreshTokenResponse` returns the whole zod safeParse result (`{ success, data }`), and that wrapper is saved as the credential key.",
+   "description": "A user's Google access token expires and is refreshed. The DB key becomes `{success: true, data: {...}}`. The next `new GoogleCalendarService(credential)` runs `googleCredentialSchema.parse(credential.key)`, which throws a ZodError because access_token, refresh_token etc. are missing at the top level. The calendar stays broken until the user reconnects it.",
+   "category": null,
+   "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:97"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Every Salesforce operation fails in production. `getClient` now calls `prisma.credential.update`, but this file never imports `prisma`; it only type-checks because of the `declare global` in packages/prisma, and `globalThis.prisma` is set only when NODE_ENV is not production.",
+   "description": "With NODE_ENV=production, a booking is made for a host with Salesforce installed. The token refresh succeeds, then `prisma` throws `ReferenceError: prisma is not defined`. `this.conn` rejects, so no contact or event is created, and the rejection can go unhandled if nothing awaits `conn`. It works in dev, which hides the bug.",
+   "category": null,
+   "location": "packages/app-store/salesforce/lib/CalendarService.ts:96"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A valid Office 365 refresh token can be replaced by the literal string \"refresh_token\", even with credential sync off. When a refresh response has no refresh_token, the helper fills in this placeholder, and Office365 CalendarService spreads it over the stored credentials.",
+   "description": "Microsoft returns only access_token and expires_in, which `refreshTokenResponseSchema` allows because refresh_token is optional. `{...o365AuthCredentials, ...tokenResponse.data}` saves refresh_token: \"refresh_token\". At the next expiry Microsoft rejects the refresh with invalid_grant and the user must reconnect the calendar.",
+   "category": null,
+   "location": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:26"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Security: with credential sync enabled, Zoho Bigin asks the parent app for the wrong user's token. `refreshOAuthTokens` expects a user id as its third argument, but `credentialId` is passed and sent as `calcomUserId`.",
+   "description": "Credential id 42 belongs to user 7. On refresh, the sync endpoint receives calcomUserId=42 and returns user 42's Zoho token, or an error if no such user exists. User 7's bookings and attendee contacts would then be written to user 42's CRM account. Team credentials (userId null) are also wrongly sent to the endpoint.",
+   "category": null,
+   "location": "packages/app-store/zoho-bigin/lib/CalendarService.ts:93"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "With credential sync enabled, token expiry and every other field except access_token are silently dropped. `z.string().toString()` evaluates to \"[object Object]\", so both computed keys are the same literal key and zod strips the real fields.",
+   "description": "The sync endpoint returns {access_token, expires_in: 3600} for Zoom. `newTokens.expires_in` is undefined, so expiry_date becomes NaN and is stored as null. The next call fails with \"Zoom credential keys parsing error\" until the credential is replaced. Office365 keeps its old expires_in and refreshes on every call, and Salesforce loses instance_url.",
+   "category": null,
+   "location": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:8"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "With credential sync enabled, Google Calendar, Zoho CRM, Zoho Bigin and HubSpot can never refresh a token. `refreshOAuthTokens` returns a raw fetch `Response`, but Google and both Zoho services read `.data` (axios/gaxios shape) and HubSpot treats the Response itself as the token object.",
+   "description": "With sync on, a Google token expires. `res.data` is undefined, `token.access_token` throws a TypeError, and the catch block swallows it and returns the client with the expired token. In Zoho, `tokenInfo.data.error` throws the same way. In HubSpot, `accessToken` and `expiresIn` are undefined, so a serialized Response with a NaN expiry overwrites the stored key and the refresh token is lost.",
+   "category": null,
+   "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:94"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The credential webhook returns 404 for the most common apps, such as Google Calendar, Zoom, Office 365, Lark and MS Teams. `appStoreMetadata` is keyed by directory name (`googlecalendar`, `zoomvideo`, `office365video`), but it is indexed with the app slug (`google-calendar`, `zoom`, `msteams`).",
+   "description": "The parent app posts appSlug: \"google-calendar\". The App row is found, but `appStoreMetadata[\"google-calendar\"]` is undefined, so the response is 404 \"App not found\" and no credential is stored. Posting \"googlecalendar\" fails earlier because no App row has that slug.",
+   "category": null,
+   "location": "apps/web/pages/api/webhook/app-credential.ts:50"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "With credential sync enabled, Zoom refreshes ask the parent app for an app slug that does not exist. The code sends \"zoomvideo\" (the directory name), while the app's slug is \"zoom\" and every other integration sends its real slug.",
+   "description": "A Zoom token expires with sync on. The endpoint receives appSlug=zoomvideo, although the credential was synced under the slug \"zoom\". An endpoint that looks up tokens by Cal.com slug finds nothing and returns an error, so Zoom meeting creation fails.",
+   "category": null,
+   "location": "packages/app-store/zoomvideo/lib/VideoApiAdapter.ts:92"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "With credential sync enabled, Webex and Lark reject the documented sync response, which should contain only the access token and expiry. Webex still validates with the strict `webexRefreshedTokenSchema`, and Lark (larkcalendar/lib/CalendarService.ts:84) still requires `code === 0` and a nested `data` object.",
+   "description": "The endpoint returns {access_token, expires_in}. Webex validation fails on the missing scope, token_type, refresh_token and refresh_token_expires_in and rejects with \"Invalid refreshed tokens were returned\". Lark's `handleLarkError` throws because `code` is undefined. Neither integration works once its token expires.",
+   "category": null,
+   "location": "packages/app-store/webex/lib/VideoApiAdapter.ts:88"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Pushing fresh keys does not revive a credential that was marked invalid. The webhook's update sets only `key` and leaves `invalid: true` in place, and availability checks skip invalid credentials.",
+   "description": "A Google refresh fails with invalid_grant and the credential is marked invalid. The parent app re-authorizes and posts new keys, and the webhook returns 200. `getCalendarsEvents` still filters the credential out, so busy times are ignored and the user can be double-booked.",
+   "category": null,
+   "location": "apps/web/pages/api/webhook/app-credential.ts:78"
+  }
+ ],
+ "cost_usd": 0.6211293999999999,
+ "duration_seconds": 76.18141007423401
+}

@@ -1,0 +1,63 @@
+{
+ "case": "cal.com-ca8330",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The zero-length check compares distinct Day.js objects, and the strict `isAfter` check lets a slot start at the override\u2019s exclusive end."
+  ],
+  "F2": [
+   "KEEP",
+   "The working-hours check uses the slot\u2019s start for both bounds, so it does not reject a slot that runs past closing time."
+  ],
+  "F3": [
+   "KEEP",
+   "Both checks reject a slot outside any same-day range, even when it fits entirely within another range."
+  ],
+  "F4": [
+   "KEEP",
+   "A slot accepted by a date override returns before the busy-time check, so it can overlap an existing booking."
+  ],
+  "F5": [
+   "KEEP",
+   "Extracting the shifted hour and minute discards a midnight rollover and can place the override on the wrong invitee day."
+  ],
+  "F6": [
+   "DROP",
+   "The selected-slots pass checks temporary reservations after the per-host schedule filters have already run; it does not need to recheck working hours or overrides."
+  ],
+  "F7": [
+   "KEEP",
+   "The slot builder accepts overrides without a timezone and silently uses Day.js\u2019s default zone instead of the supplied organizer zone, which can shift the resulting slots."
+  ],
+  "F8": [
+   "DROP",
+   "Subtracting the organizer\u2019s offset correctly converts the stored organizer-local clock time to a UTC instant."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  6,
+  8,
+  9,
+  10
+ ],
+ "cost_usd": 0.0937769
+}

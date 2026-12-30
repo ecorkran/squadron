@@ -1,0 +1,23 @@
+{
+ "case": "discourse-graphite-ai7",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "All five rules change light-theme colors, darkening the mobile modal hint and reducing contrast for the desktop author link, both group member names, and the mobile topic-map heading."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "cost_usd": 0.042434
+}

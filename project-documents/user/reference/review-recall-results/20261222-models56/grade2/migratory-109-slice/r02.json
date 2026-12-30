@@ -1,0 +1,187 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Cohesion template gives zero-neighbor agents a non-zero force",
+   "description": "With `counts[i] == 0` the masked sum is zero, so `center_of_mass` is 0 and line 118 yields `(0 - self_positions) * w`, which is not zero. Line 172 says the masked reduction \"produces zero force\", and the current guard (`flocking.py:34-35`, `if len(neighbors) == 0: continue`) returns zero. Isolated agents are common in normal use, so each one is pulled toward the origin. Line 246 calls AlignmentForce \"structurally identical\" to this template, so it would copy the error. The snippet also uses undefined names: `counts` should be `neighbor_data.counts` and `self_positions` should be `state.positions[eval_indices]`. Fix: multiply by a per-row `counts > 0` mask, or write only rows with neighbors.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:114-118"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Profile-weight construction is a per-agent Python loop, contrary to the defining constraint",
+   "description": "Line 133 is a comprehension over every active agent, run inside each force call. Line 136 says it runs \"not per-agent\", which is wrong: it is n Python iterations per force per tick. This contradicts line 198 (\"No Python-level per-agent loops in any BulkForce.__call__ ... the defining constraint\"), the O(1) claim at line 19, and architecture:102 (\"no Python-level per-agent branching\"). Deferring it (\"precompute per tick if needed\") does not fix it. Fix: build one table per profile (P iterations, P is 1\u20133 in practice) and gather with `profile_indices`, e.g. `np.array([p.cohesion_weight for p in profiles])[state.profile_indices[eval_indices]]`. `tick.py:60-63` has the same per-agent comprehension for `max_speeds`; say whether it is in scope.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:129-136"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Verification step 4 fails on the design's own code, and the existing check cannot detect per-agent Python",
+   "description": "The pattern `for.*eval_indices` matches line 133 (`for pi in state.profile_indices[eval_indices]`). If that code lands in flocking.py or herding.py, the step \"should return no matches\" fails on the design's own example. The existing guard `tests/test_herding.py:118-126` only asserts `source.count(\"for \") <= 1`, so a per-agent comprehension passes. Line 201 (\"verify it uses array operations only\") therefore has no working check. Fix: count profile lookups. Pass `profiles` as a list subclass that counts `__getitem__`, and assert the count is O(P), not O(n). Then remove the per-agent comprehension (see the finding above).",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:220-225"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "MomentumForce vectorization leaves the stationary guard unspecified; the division form gives NaN",
+   "description": "The current code returns zero when `speed < 1e-10` (`herding.py:36-38`), and `tests/test_herding.py:93-100` pins it. Line 125 says \"broadcast multiply\" without a formula. If the rewrite keeps `heading * speed * weight` with `heading = velocity / speed`, a zero-velocity agent gets 0/0 = NaN. That NaN enters total forces, then velocities and positions, and persists. Writing `velocity * momentum_weight[:, None]` avoids division and matches the original for all speeds. State that formula and add a Test Case: zero-velocity agent gives zero force, finite output.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:125"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "LeadershipForce zero-sum guard is not designed; herding configs hit it every tick",
+   "description": "The Handling section covers only `counts == 0`. The current code also returns zero when `leadership_sum < 1e-10` (`herding.py:79-81`). The vectorized `weights = leadership / sum` gives NaN on those rows. This is normal use: the server never assigns per-agent leadership (`state.py:85` defaults to 0.0; no server caller sets it), and LeadershipForce is registered whenever a profile has `leadership_weight > 0` (`force_builder.py:28, 50`). So every agent takes the zero-sum path every tick in a herding config. `tests/test_herding.py:202-215` pins zero force here, and line 248 does not mention the guard. Padded entries also gather the last agent's leadership (index -1) unless masked before the sum. Fix: state a per-row guard (`np.where(sum > 1e-10, ...)` with a safe denominator) and the pre-sum mask. Add the all-zero-leadership case to Test Cases.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:170-172"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Separation padding aliases the last agent; the \"never dereferenced\" claim is false",
+   "description": "Line 80 says `-1` padding is \"never dereferenced thanks to mask\", but the gather at line 111 reads every entry, and `-1` reads `positions[n-1]`. Whenever the last agent has fewer neighbors than the row width, its padding points at itself: `diff = 0`, `dist = 0`, and `diff / dist_sq` is 0/0 = NaN. The distance mask at line 123 prevents this only if applied with `np.where` before the division. Multiplicative masking, or masking after the division, lets NaN into velocities. Fix: state that padding is masked before any division (`np.where(mask, dist_sq, 1.0)`), correct line 80, and add a Test Case: last agent with padding gives a finite force.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:80"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "`build_neighbor_data` is unspecified and may add a per-agent loop",
+   "description": "Step 3 is \"a single pass to pad, mask, and self-exclude\" with no mechanism. A row-by-row loop adds n Python iterations per tick, the same order as the loops removed, and the O(1) claim at line 19 does not count it. A vectorized builder exists: `np.concatenate` the raw lists, `np.repeat` row ids from the lengths, cumulative-sum offsets, one scatter into the padded array, and self-exclusion as a comparison against `eval_indices[row]`. Specify that. Also specify the empty `eval_indices` case (see the NOTE below), and whether the builder runs when no neighbor-consuming force is registered (`force_builder.py:53-62`, repulsor-only configs).",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:96-101"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Padded layout scales with the densest agent, which conflicts with the tens-of-thousands goal; the NFRs are not restated",
+   "description": "`max_neighbors` is set by the single densest agent (line 82). The indices array is n \u00d7 max \u00d7 8 bytes, and the gather at line 111 is n \u00d7 max \u00d7 2 \u00d7 8 bytes. At `entity_capacity: 10000` (`config/default.yaml:13`) with a densest agent of 5,000 neighbors, that is about 400 MB of indices and 800 MB of gather per force, per tick, before the mask. The design's own clustering scenario (line 17) drives this. Architecture:36 requires \"tens of thousands of agents at full behavioral fidelity on a single CPU process\". This slice also touches the tick path, and the design does not restate that NFR or tick determinism (architecture:34). The bit-exact pins are in `tests/test_tick.py:76-98`. Line 148 says memory \"matters\" at 100K+, which is an order of magnitude off. It also says CSR \"would sit behind the same NeighborData interface\", which is false: every force indexes `neighbor_data.indices` and `.mask` directly (lines 111\u2013118), so a CSR switch rewrites all five. The brute-force query is also O(n) per agent (`brute_force.py:36-39`), so slice 105 is needed anyway. This slice adds a second quadratic-memory term on top. Fix: restate the NFRs with targets, bound the memory (flat neighbor arrays with `np.bincount` have O(total neighbors) memory and the same vectorization), and correct the interface claim.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:146-148"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Per-tick padded allocation contradicts the \"uniform shape\" and \"no dynamic allocation\" constraints",
+   "description": "Line 146 calls the padded array \"GPU-compatible (uniform tensor shape)\" and line 180 calls it \"GPU-ready\". The shape `(n_active, max_neighbors)` changes every tick, and each force allocates its own `(n, max, 2)` gather. Architecture:102 requires \"no dynamic allocation\" for GPU offload, and architecture:88 flags per-tick allocation as GC pressure at tens of thousands. The design says nothing about allocation. Fix: state an allocation policy (reused capacity buffers, or per-tick scratch with a stated cost), or drop the GPU-ready claims at lines 27 and 180, since nothing in this slice verifies them.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:146"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The Overview misattributes the overrun mechanism, and the success claim is unmeasured",
+   "description": "Line 23 says overruns come from \"Python-level per-agent loops whose inner cost scales with neighbor count\", and the plan (`100-slices` line 37) says O(n \u00d7 k). The code has no Python loop over neighbors. Each force loops once over agents (`flocking.py:30, 65, 114`; `herding.py:34, 70`), and the neighbor work is NumPy. The cost jump with clustering comes from the `continue` guards (`flocking.py:34-35, 68-69, 117-118`; `herding.py:74-75`) skipping work for isolated agents. Line 19's \"regardless of ... clustering density\" is false for the padded layout, whose work is O(n \u00d7 max_k). The per-agent `query_radius` loop (`tick.py:49-52`) stays, so the 50 ms budget may still be missed. No artifact in the repo backs \"~10\u201315 ms over\" or \"~58\u201360 ms\" (line 215). Fix: profile the pre-change tick by phase (query, build, each force, integrate) on the default config, record the numbers, and restate the mechanism.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:17-23"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The live-overrun check is handed to a person and cannot be reproduced as written",
+   "description": "\"Let run for 5+ minutes \u2026 verify no tick overruns \u2026 Compare against the pre-slice behavior\" asks a person to watch and compare, with no baseline step and no measurement. The bare name `--config default` resolves through `$XDG_CONFIG_HOME/migratory/` and `~/.migratory/` before the repo's `config/` (`__main__.py:19-27`), so an existing installation can run a different config. Overruns appear only as WARNING lines \"overran budget\" (`src/migratory_server/tick.py:85-90`). The run also writes `test_output.log` into the working directory (`config/default.yaml:16-18`). The agent can run this itself: on the pre-change commit and the post-change commit, run `python -m migratory_server --config config/default.yaml` in the background for 330 s, then count \"overran budget\" lines in each log. Name those commands in the step.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:211-215"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Steps 7\u20138 cannot run \"one at a time\"; the tree breaks until every force converts",
+   "description": "Line 254 says the interface change can land early \"then rewrite forces one at a time\". `tick()` calls every force with the same argument (`tick.py:56-57`). Once tick passes `NeighborData`, each unconverted list-based force fails on first access (`flocking.py:31`, `neighbor_lists[list_idx]`, which raises TypeError on a dataclass). No intermediate state passes the suite, so the one-at-a-time order is not runnable. Fix: land the protocol, tick, and all five forces in one change, or keep a temporary adapter that rebuilds lists for unconverted forces and delete it at the end.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:250-254"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "The batch-query interface is assigned to slice 105, which the plan does not give it",
+   "description": "Line 45 says the batch query is \"105's scope\", and line 184 says \"when slice 105 introduces a batch query\". The plan entry for 105 (line 34) covers only a spatial hash behind \"the existing query interface\", with no batch variant. Architecture:48 says \"the batch-query variant will be defined during slice design\", and no plan entry owns it. Either this slice takes the batch interface (line 184 calls it the natural integration point), or the plan must give it to 105. Decide which, and amend the plan if needed.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:45"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Slice 103 is designed against the list protocol with per-agent loops, and the plan does not order it after 109",
+   "description": "Line 178 says future forces (predator-prey, territorial) consume NeighborData, and line 179 calls this the template \"without Python loops\". The predator-prey design (`103-slice.predator-prey-dynamics.md:399, 452-453, 515-516`) is written for `(state, neighbor_lists, \u2026)` with inline self-exclusion. Its line 644-645 plans \"one Python loop over active agents\". The plan's 103 entry depends only on 101 (`100-slices` line 28), so 103 can land before 109. Then its forces break when 109 changes the protocol, and 103 reintroduces the loops this slice removes. Fix: add 109 to 103's dependencies in the plan (or land 109 first), and state in this doc that 103 must adopt the NeighborData contract.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:176-180"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "NeighborData is index-only, which blocks aggregate neighbors without a second breaking change",
+   "description": "The `indices` field, and every force's `state.positions[neighbor_data.indices]`, assume each neighbor is an individual agent index. Architecture:100 says the spatial query interface \"must be designed from the start to accommodate heterogeneous neighbor types, or aggregate support will require a breaking change.\" Slice 108 (`100-slices` line 52) evaluates forces against aggregates \"presented through the spatial query interface\". This slice makes one protocol break now, and 108 would make a second. Fix: give NeighborData a neighbor-kind field or a separate aggregate block now, or record that 108 will change the protocol and why that is accepted.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:68-77"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "Callers and tests are not enumerated; four tests pin the self-exclusion this slice removes",
+   "description": "Line 194 moves self-exclusion into the builder, and line 38 says to update \"all callers and tests\", but no sites are named. Force-level exclusion tests: `tests/test_flocking.py:99`, `:202`, `:281`, and `tests/test_herding.py:217`. They will test the builder, not the force, and must move. A test that builds NeighborData by hand from a raw list containing self gives wrong output: `test_flocking.py:99-112` expects 10\u00b7w, and self-inclusion gives 5\u00b7w. Dozens of list-building sites in `test_flocking.py` and `test_herding.py` (e.g. `test_flocking.py:58`, `test_herding.py:63`) must change. `test_forces.py:33, 44, 52, 62, 71, 80` pass `[]`. `repulsor.py:20` has a stale protocol example. No type checker covers the engine: `pyproject.toml:31-33` limits mypy strict to `migratory.environment`, so the NeighborData type change is unchecked. Fix: list the sites, require tests to build NeighborData through `build_neighbor_data`, and move the four self-exclusion tests to builder tests.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:194"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "The design carries more machinery than the slice needs",
+   "description": "Cuts, largest first:\n1. Retained loop reference implementations for all five forces, plus an old-tick copy (lines 236, 258, 260). That keeps five duplicate force modules and the pre-change pipeline in tests. Capture golden outputs once from the pre-change code, including N-tick trajectories, and assert against stored arrays. This meets the equivalence requirement at fixed inputs with no duplicate logic.\n2. `mask` is derivable from `counts` (line 81). Keep one. That removes an invariant the forces must maintain.\n3. Equivalence is restated three times (lines 190, 217\u2013218, 258). State it once.\n4. The nine-step order (lines 242\u2013252) is plan-level detail. Keep the one dependency that matters: builder before forces.\n5. Value (lines 21\u201327) restates the architecture's principle and the GPU vision. Two sentences suffice.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:236-260"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "Empty `active_indices` regresses for direct callers and has no Test Case",
+   "description": "With an empty `eval_indices`, `max()` over counts raises. The current tick returns zeros, and `tick.py:42-45` accepts an empty array. The server is safe: `simulation.py:103` guards `count > 0` and passes no `active_indices` (`simulation.py:104-110`). Add a Test Case: empty active set gives zero forces and no error.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:193"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "Edge cases have no expected results, and there is no Test Cases section",
+   "description": "Lines 193 and 259 list edge cases with no expected outputs. Each should be one line in a Test Cases section with its expected result. The normal-use cases (all-zero leadership, zero-velocity agent, last agent with padding) are missing; their lines are in the findings above.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:193"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "COO rejection rests on a stale performance claim",
+   "description": "\"`np.add.at` (which has poor performance)\" predates NumPy 1.25, which made `ufunc.at` much faster. The project requires numpy>=1.26 (`pyproject.toml:11`). `np.bincount(weights=...)` is the usual scatter-add and avoids padding. Re-evaluate COO or flat with bincount before rejecting it (see the scaling finding).",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:145"
+  },
+  {
+   "i": 20,
+   "severity": "NOTE",
+   "title": "MomentumForce is grouped with the \"neighbor-dependent\" forces",
+   "description": "Line 35 and line 190 call all five forces \"neighbor-dependent\", but line 125 says MomentumForce \"does not use neighbors at all\", and `herding.py:19-22` ignores the neighbor argument. Reword to \"five forces that take a neighbor list\".",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:35"
+  },
+  {
+   "i": 21,
+   "severity": "NOTE",
+   "title": "Stale protocol docs and a parameter-name collision",
+   "description": "`repulsor.py:20` documents a `neighbor_lists` signature that this change makes wrong, and the design does not list it. The new BulkForce parameter `neighbors: NeighborData` (line 161) shares a name with `Force`'s `neighbors: NDArray` (`forces.py:20`) with a different type. Update the docstring and state whether the parameter name is kept.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:164"
+  },
+  {
+   "i": 22,
+   "severity": "NOTE",
+   "title": "Architecture's minimal spatial contract includes squared distances; the design does not record the divergence",
+   "description": "Architecture:48 says the query returns \"indices and squared distances\". `BruteForceQuery.query_radius` returns indices only (`brute_force.py:39`). Leaving the interface unchanged is fine for this slice, but since `build_neighbor_data` consumes the results, note the divergence and whether distances move to 105.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:43"
+  },
+  {
+   "i": 23,
+   "severity": "NOTE",
+   "title": "Clean-start walk: `pytest tests/` needs an installed package, and no step installs it",
+   "description": "`migratory` is a src-layout package (`pyproject.toml:25-26`) with no `pythonpath` setting (`pyproject.toml:28-29`). From a clean checkout, `python -m pytest tests/` fails to import unless the package is installed. Setup is the implementer's job, but the walk should name the install as step one.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:207"
+  },
+  {
+   "i": 24,
+   "severity": "NOTE",
+   "title": "Integration tests have no stated tolerance",
+   "description": "Line 258 asserts `np.allclose(atol=1e-12)`, which also keeps NumPy's default `rtol=1e-5`. The N-tick integration test at line 260 has no tolerance. N-tick flocking can amplify 1e-16 differences through close encounters. State the tolerance per test.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:258-260"
+  },
+  {
+   "i": 25,
+   "severity": "NOTE",
+   "title": "Provides names slice 104, but the frontmatter does not",
+   "description": "Line 178 names \"territorial\" consumers, which is slice 104, but the frontmatter `interfaces` (line 7) lists only 103 and 105. Add 104 or drop the mention.",
+   "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:7"
+  }
+ ]
+}

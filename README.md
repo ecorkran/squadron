@@ -2,6 +2,8 @@
 
 Repeatable AI workflows from the terminal: structured reviews, customizable YAML pipelines, and context handoffs between agents. It runs on your existing Claude and ChatGPT subscriptions or on any API model.
 
+**AI agents:** read [the overview for agents](docs/AGENT-OVERVIEW.md), or run `sq overview` to print it.
+
 ```bash
 sq review slice 120 -v --model {model-alias}
 ```
@@ -9,17 +11,28 @@ sq review slice 120 -v --model {model-alias}
 
 ## What Squadron does
 
-**Structured reviews.** Point `sq` at an architecture doc, a slice design, a task plan, or a diff. You get back a verdict (PASS, CONCERNS, or FAIL) plus specific findings ranked by severity. Each review type runs from a purpose-built template, so the output has the same shape on every run and with any model. Once you've fixed the findings, `sq review resolve` checks them against the actual diff and records whether they were really addressed. → [Reviews](#reviews)
+**Structured reviews.** Reviews a design, task plan, code change or pull request and returns a verdict with findings. Architecture documents work too. The verdict is PASS, CONCERNS, or FAIL, and the findings are ranked by severity. Each review type runs from a purpose-built template, so the output has the same shape on every run and with any model. → [Reviews](#reviews)
 
-**Customizable pipelines.** A pipeline is a YAML file that chains steps into one command: design, review, revise, judge, implement, commit, summarize. Loops run until a review passes. Judges settle disagreements. Checkpoints stop for a human when a gate fails. Every step names its own model, so a cheap model can draft while a strong one reviews. Squadron ships pipelines for each phase of a project. Copy any of them and change it, or write your own. → [Pipelines](#pipelines-sq-run)
+**Customizable pipelines.** Runs a multi-step workflow of agents, reviews and revisions from one command. A pipeline is a YAML file of steps: design, review, revise, judge, implement, commit, summarize. Loops run until a review passes. Judges settle disagreements. Checkpoints pause the run when a gate fails. Every step names its own model, so a cheap model can draft while a strong one reviews. Squadron ships pipelines for each phase of a project. Copy any of them and change it, or write your own. → [Pipelines](#pipelines-sq-run)
 
-**Handoffs between sessions and tools.** `/sq:summary` saves a project-aware summary of the current session. `/sq:summary --restore` loads it into a fresh one. Use it to reset a long session without losing the thread, or to carry work from Claude Code to Codex and back. → [Summaries and handoffs](#summaries-and-handoffs)
+**Handoffs between sessions and tools.** Saves a summary of the current session, or loads a saved one into a new session. `/sq:summary` saves, and `/sq:summary --restore` loads. Use it to reset a long session without losing the thread, or to carry work from Claude Code to Codex and back. → [Summaries and handoffs](#summaries-and-handoffs)
 
 **Your accounts, any model.** Claude runs through the Claude Agent SDK on your Claude subscription. GPT-6 runs through the Codex agent on your ChatGPT subscription. OpenAI, Gemini, OpenRouter, and local models work with API keys. Any step of any workflow can use any of them. → [Connecting providers](#connecting-providers)
 
 **Same commands everywhere.** Every command works from a plain shell (`sq review`), from Claude Code (`/sq:review`), and from Codex (`$sq-review`). All three run the same CLI command and write the same artifacts. → [Claude Code and Codex](#claude-code-and-codex)
 
-It also opens and reviews pull requests, installs skill packs, and reports environment problems with `sq doctor`.
+Squadron also does these:
+
+- **Watch a run** (`/sq:monitor`). Watches a running pipeline until it stops, then fixes the review findings that matter.
+- **Open a pull request** (`sq pr`). Shows a pull request, or opens one described from the branch's own documents and commits.
+- **Set up a project** (`/sq:onboard`). Sets up a project for squadron and Context Forge, one step at a time.
+- **Report usage** (`sq stats`). Reports the tokens, time and cost that runs and reviews spent.
+- **Compare document writers** (`sq replay`). Compares models by having each redo a past slice design or task breakdown.
+- **Compare code writers** (`sq benchmark`). Compares models by having each redo the code of completed slices, then ranks them.
+- **Analyze a codebase** (`/sq:analysis`). Audits a codebase for technical debt, or writes planning documents from its knowledge graph.
+- **Check the setup** (`sq doctor`). Shows which providers, tools and commands squadron can use on this machine.
+
+It installs skill packs too. → [Skill packs](#skill-packs-sq-skills)
 
 ## Install
 
@@ -28,11 +41,17 @@ uv tool install squadron-ai     # or: pipx install squadron-ai
 sq setup                        # installs Context Forge (cf) and the /sq: and /cf: commands, then checks providers
 ```
 
-`sq setup` is interactive and safe to re-run. Squadron drives its project workflow through Context Forge (the `cf` CLI). `cf` ships on npm, not PyPI, so `sq setup` installs it for you. Then, in each project you want to work on:
+`sq setup` is interactive and safe to re-run. Squadron drives its project workflow through Context Forge (the `cf` CLI). `cf` ships on npm, not PyPI, so `sq setup` installs it for you.
 
-```bash
-cf init           # installs the AI project guides and IDE config
+`sq-mcp`, an MCP server that offers squadron's pipelines as tools, is installed with squadron; [docs/MCP.md](docs/MCP.md) says how to register it.
+
+Then set up each project you want to work on. Open it in Claude Code and run:
+
 ```
+/sq:onboard       # Codex: $sq-onboard
+```
+
+That is the one command for every project. It works out whether the project is new or already has code, and takes you through the matching setup one step at a time, asking before each choice. You do not need to run `cf init` yourself: the setup runs it for you. More under [Setting up a project](#setting-up-a-project).
 
 Other install routes (one-line script, development checkout) are under [Other install options](#other-install-options).
 
@@ -76,16 +95,16 @@ $ sq models list
 ┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Alias           ┃ Profile      ┃ Model ID                           ┃
 ┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ fable           │ sdk          │ claude-fable-5-1                   │
-│ opus            │ sdk          │ claude-opus-5-5                    │
-│ sonnet          │ sdk          │ claude-sonnet-5-5                  │
-│ haiku           │ sdk          │ claude-haiku-4-5-20251001          │
-│ sol             │ openai-oauth │ gpt-6.1-sol                        │
+│ fable           │ sdk          │ claude-fable-5-2                   │
+│ opus            │ sdk          │ claude-opus-5-6                    │
+│ sonnet          │ sdk          │ claude-sonnet-5-6                  │
+│ haiku           │ sdk          │ claude-haiku-5-5                   │
+│ sol             │ openai-oauth │ gpt-6.2-sol                        │
 │ luna            │ openai-oauth │ gpt-6-luna                         │
 │ gpt54           │ openai       │ gpt-5.4                            │
 │ gemini-flash    │ gemini       │ gemini-3.8-flash                   │
 │ kimi27          │ openrouter   │ moonshotai/kimi-k2.7-code          │
-│ deepseek4-flash │ openrouter   │ deepseek/deepseek-v4.1-flash       │
+│ deepseek4-flash │ openrouter   │ deepseek/deepseek-v4.1-flash-1214  │
 │ …               │              │                                    │
 └─────────────────┴──────────────┴────────────────────────────────────┘
 ```
@@ -97,14 +116,14 @@ To add your own aliases, put them in `~/.config/squadron/models.toml`. Only `pro
 ```toml
 [aliases.deepseek4-flash]
 profile = "openrouter"
-model = "deepseek/deepseek-v4.1-flash"
-max_output_tokens = 384000
+model = "deepseek/deepseek-v4.1-flash-1214"
+max_output_tokens = 131072
 private = true
 cost_tier = "cheap"
 
 [aliases.deepseek4-flash.pricing]
-input = 0.12
-output = 0.48
+input = 0.035
+output = 0.22
 ```
 
 Custom provider profiles go in `~/.config/squadron/providers.toml`.
@@ -156,30 +175,6 @@ Templates are YAML files. Adding a review type means writing a new one. See [doc
 
 Re-running a review writes the new result to the same file. The previous version moves to `reviews/archive/`, so nothing is lost and the live directory holds only the current review for each slice and type.
 
-### Recording that findings were addressed
-
-A review is a fact about the code at one moment. After you fix what it found, the file still says `verdict: FAIL`, and it should. Editing it would make the record meaningless. So squadron writes a second record instead:
-
-```bash
-sq review resolve 120 -v --model {model-alias}
-```
-
-It looks at what changed since the review was written, settles every finding it can with deterministic checks, and asks a judge model only about the rest. A judge claiming it fixed a file the diff never touched gets overruled. Result:
-
-- `ADDRESSED`: every CONCERN-or-worse finding was settled and checked against the real diff (exit 0)
-- `UNADDRESSED`: at least one finding demonstrably wasn't fixed (exit 1)
-- `UNKNOWN`: the check couldn't run or couldn't be trusted. It never counts as a pass (exit 1)
-
-It writes `120-resolution.{type}.{slice}-r1.md` next to the review and never touches the review itself. Each later run writes the next revision (`-r2`, `-r3`, ...). Resolutions are an audit trail, so they're never overwritten or archived.
-
-```bash
-sq review resolve 120 code         # pick one when the slice has several reviews
-sq review resolve 120 --no-judge   # deterministic checks only, no model call
-sq review resolve 120 --since v1.4 # measure from a ref you choose
-```
-
-`sq review resolve` is the manual, after-the-fact check. Inside a pipeline loop, use the `findings-addressed` gate instead. It runs the same checks every round and writes one `{index}-gate.findings-addressed.{name}-r{n}.md` per round, so a three-round loop leaves three gate files and one current review. See the `findings-addressed-cycle` pipeline.
-
 ### Options
 
 ```bash
@@ -194,9 +189,9 @@ The default output shows the verdict and finding headings. `-v` adds full findin
 
 ```bash
 sq pipelines list                              # every pipeline, grouped by source
-sq run P4 152                                  # design slice 152, revise until the review passes
+sq run P4 152                                  # design slice 152, revise until the review is CONCERNS or better
 sq run P456 152 --model {model-alias}          # design → tasks → implement → devlog
-sq run P4 152 -p review-model={model-alias}    # override any pipeline param
+sq run P4 152 -p review-model={model-alias}    # override any param (review-model: the revise-loop reviews)
 sq run P4 152 --dry-run                        # show the plan without running it
 sq pipelines show P4                           # the YAML a pipeline name runs, and where it lives
 sq runs list                                   # running runs, and paused, failed and batch runs you can resume
@@ -209,19 +204,20 @@ A pipeline is plain YAML. Here's the built-in `P4`, lightly trimmed:
 
 ```yaml
 name: P4
-description: Design a slice (phase 4), then revise until the review passes; checkpoint if it never does
+description: Design a slice (phase 4), then revise until the review is CONCERNS or better; checkpoint if it never does
 
 params:
   slice: required
-  model: sonnet
-  review-model: deepseek4-flash
+  model: opus-high
+  review-model: haiku-xhigh
+  first-review-model: haiku-xhigh-x2   # the first draft's review; the loop uses review-model
   max-revisions: "2"
 
 steps:
   - design:
       phase: 4
       model: "{model}"
-      review: { template: slice, model: "{review-model}" }
+      review: { template: slice, model: "{first-review-model}" }
   - loop:
       max: "{max-revisions}"
       until: review.pass
@@ -233,8 +229,10 @@ steps:
         - review: { template: slice, model: "{review-model}", slice: "{slice}" }
   - summary:
       template: minimal-sdk
-      emit: [stdout, clipboard, file]
+      emit: [stdout, file, clipboard-optional]
 ```
+
+`review-model` (and `sq review --model`) also takes a recipe name, such as the shipped `haiku-sol-luna`: several reviewers, then comb models that drop findings that are wrong or are not behavior defects, merged into one review. The shipped `sonnet-high-behavior` (one Sonnet 5.6 review at high effort, with findings outside the behavior categories kept out of the verdict) is the default code review of `P6`, `implement`, `implement-plan`, `P56`, `P456` and the `review` pipeline, and of `sq review code` on a diff. To have Claude Code's own `/code-review` do the review instead, name the shipped `claude-code-review`, or give a reviewer in your own recipe `command: code-review`; neither is a default anywhere. The shipped `haiku-xhigh-x2` (`haiku-xhigh` twice, duplicates merged) is the first review of each design and task file in `P4`, `P5`, `P45`, `P456` and `P56`. Add your own in `project-documents/user/recipes/`; see [Recipe reviews](docs/PIPELINES.md#recipe-reviews).
 
 The building blocks are phase steps (`design`, `tasks`, `implement`), `dispatch` (send a prompt to a model), `review`, `gate` (decide from a review or a judge), `loop` (with `until`, `accept_if`, and an exhaustion policy), `each` (fan out over a list), `summary`, `compact`, and `devlog`. Loops can commit each round, so you can see the revision history in git.
 
@@ -250,7 +248,9 @@ The building blocks are phase steps (`design`, `tasks`, `implement`), `dispatch`
 
 To change a built-in, copy it into either directory under the same name. Your copy shadows the original. Give it a new name to keep both. `sq pipelines list` shows which source each pipeline came from. `sq run my-pipeline --validate` checks a file before you run it.
 
-**Inside an agent session,** `/sq:run P4 152` (Claude Code) or `$sq-run P4 152` (Codex) drives the pipeline step by step from the session itself.
+**Inside an agent session,** `/sq:run P4 152` (Claude Code) or `$sq-run P4 152` (Codex) drives the pipeline step by step from the session itself. At a checkpoint a review triggered, it fixes the findings that are valid and important and continues; it stops only at an `always` checkpoint, or for one of the five `BLOCKED` reasons.
+
+**Watching a run from a session.** `/sq:monitor` (Codex: `$sq-monitor`) waits for the pipeline running in this repository to stop, reads its reviews, fixes the findings that are valid and important, drops the rest with a reason each, and saves a `/sq:summary`. When the run pauses or fails it clears the stop and resumes the run: it waits out a usage limit, answers an agent's question, accepts a loop that is not converging unless a split is advised, and resumes a failed or orphaned run once. It leaves a run stopped only for one of the five `BLOCKED` reasons (unauthorized spending, missing credentials, an unauthorized deploy, release or merge or push to `main`, an action that cannot be undone, a change of scope or contract). With no run going it picks up the one paused run in the repository. Give it a run id when more than one run is going.
 
 [docs/PIPELINES.md](docs/PIPELINES.md) is the full authoring guide: YAML grammar, every step type, model resolution, and judge-gated cycles.
 
@@ -263,7 +263,7 @@ $sq-summary              # Codex: same thing
 $sq-summary --restore
 ```
 
-The summary knows the project, slice, and phase from Context Forge. It's saved under `~/.config/squadron/runs/summaries/` and copied to the clipboard. Since every tool reads the same store, you can summarize in Claude Code and `--restore` in Codex, or the other way around. Add a key after `--restore` to load a specific older summary instead of the latest.
+The summary knows the project, slice, and phase from Context Forge. It's saved under `~/.config/squadron/runs/summaries/`. To also copy it to the clipboard, run `sq config set summary.clipboard true`, or pass `--clipboard` for one summary. Since every tool reads the same store, you can summarize in Claude Code and `--restore` in Codex, or the other way around. Add a key after `--restore` to load a specific older summary instead of the latest.
 
 Choose what the summary keeps:
 
@@ -284,6 +284,7 @@ sq stats runs --slice 175          # one row per run, with a total across them
 sq stats slice 175                 # planned effort against what git and the runs show
 sq stats slices --since 20260901   # completed slices grouped by planned effort
 sq stats producers --phase design  # observed results per producer model config
+sq stats defects . ../context-forge  # lines later changed by fix commits, per writer model
 /sq:stats reviews --slice 175      # Claude Code; $sq-stats in Codex
 ```
 
@@ -292,6 +293,8 @@ Every pipeline LLM step (dispatch, summary, compact, review) records what it spe
 `sq stats slice` and `sq stats slices` compare the effort a slice was planned at with what happened. Planned effort is a rank from 1 to 5, not a quantity, so `slices` shows the median and range of each measure per level, never a ratio. Everything comes from existing records: the slice plan and task files, git history, review artifacts, and run state. `span` is the wall-clock time between a slice's first and last commit and includes idle time. `recorded spend` is what pipeline runs and standalone reviews recorded; work done interactively in a Claude Code session is recorded nowhere, so it is a floor. A task group needs the task file to prescribe its commit subjects, and one whose subject was reworded shows `marker not found`.
 
 `sq stats producers` reports, per model config and phase, the first-round verdicts, revise rounds, how often the result was accepted or failed, and the cost per accepted artifact, each with its n. It is observational: configs saw different slices, so slice difficulty is a confound, and rows below `metrology.min_evidence_n` show `below floor` instead of a cost ratio. Treat it as a lead, not a verdict.
+
+`sq stats defects [PATHS]...` reads git history only: no model call, no network, nothing written. For each fix commit (a subject starting with `fix`, `fixes`, `fixed`, `bugfix` or `hotfix`) it blames the lines the fix changed and charges each one to the writer named in the `Co-Authored-By` trailer of the commit that wrote it; commits without a trailer are the `(no trailer)` row. Only source files outside tests count. The rate is lines fixed within `--window-days` (default 30) of being written, per 1,000 lines, over commits at least that old, so models used at different times compare over the same age of code. It is observational, like `producers`: models got different work at different times.
 
 The cost column says where each figure came from:
 
@@ -342,10 +345,14 @@ What it allows: those commands run **outside Codex's sandbox without a prompt**,
 sq review pr 42 -v --model {model-alias}          # review a PR (number, owner/repo#n, URL, or branch)
 sq review pr 42 --post --dry-run                  # preview the review comment
 sq review pr 42 --post                            # post it; re-posting updates the same comment
+sq review pr 42 --post --inline                   # also open each placeable concern as a review thread
+sq review pr 42 --post --from pr-42-review.code.json --drop F002   # post a saved --json review, minus F002
+sq review pr 42 --judge                           # sort the findings into block, fix, skip or drop; posts nothing
+sq review pr 42 --post --judge                    # post the sorted review; only a block makes it FAIL
 sq pr create --dry-run                            # open a PR from this branch, built from its slice, tasks, and commits
 ```
 
-The same commands run from Claude Code (`/sq:review pr 42`, `/sq:pr create`) and Codex (`$sq-review pr 42`, `$sq-pr create`). `sq pr create` uses the project's integration branch (or `main`) as the base. It never pushes for you. If the branch isn't pushed, it prints the `git push` to run and stops. Full flags: [docs/COMMANDS.md](docs/COMMANDS.md#pr).
+The same commands run from Claude Code (`/sq:review pr 42`, `/sq:pr create`) and Codex (`$sq-review pr 42`, `$sq-pr create`). `sq pr create` uses the project's integration branch (or `main`) as the base. If the head branch isn't on the host, or the host copy is behind, it pushes it first. It never pushes `main`, the base or the integration branch, and never force-pushes. Full flags: [docs/COMMANDS.md](docs/COMMANDS.md#pr).
 
 PR reviews save to the project's reviews directory, or to `review.external_reviews_dir` when the PR belongs to a different repository. `--reviews-dir` overrides both.
 
@@ -400,7 +407,19 @@ It needs the `understand-anything` plugin to build the graph first, with the plu
 
 The skill's flows and other requirements are in [`commands/analysis/understand.md`](commands/analysis/understand.md).
 
-`sq probe --json` reports what is installed and the graph's state; see [`sq probe`](docs/COMMANDS.md#probe).
+### Setting up a project
+
+Run `/sq:onboard` (Codex: `$sq-onboard`) in any project, new or existing. It looks at the project and picks the path:
+
+| The project is | What `/sq:onboard` does |
+|---|---|
+| New, or has little code | Runs `/cf:onboard`, which registers the project and starts the concept conversation |
+| Existing code, no plan (brownfield) | Asks whether to adopt it, registers it, builds a knowledge graph, writes a codebase comprehension document, runs the concept conversation, then hands you Context Forge's adoption prompt |
+| Already planned | Registers it if needed, then runs `cf next` |
+
+It does one step at a time and asks before each choice, so you can stop and run it again later; it picks up where the project stands. The brownfield path needs the `understand-anything` plugin above and the analysis skill pack (`sq skills install analysis`); it installs the skill pack if it is missing, and tells you how to install the plugin.
+
+You do not need to run `cf init` or `/cf:onboard` first. Notes you already keep under `project-documents/user/` are fine and do not change the path. `sq onboard` in a shell is a read-only report of where the project stands. See [`sq onboard`](docs/COMMANDS.md#onboard).
 
 ## Exit codes
 
@@ -410,11 +429,7 @@ The skill's flows and other requirements are in [`commands/analysis/understand.m
 | 1 | Error, or a review that ran but couldn't be saved |
 | 2 | FAIL |
 
-CONCERNS exits 0, so CI can gate on FAIL without failing on warnings. A review whose file couldn't be written exits 1 even though you saw the output, because tools read the file. `sq review resolve` exits 0 for `ADDRESSED` and 1 otherwise.
-
-## Agent management (experimental)
-
-Squadron still has agent lifecycle commands (`sq serve`, `sq spawn`, `sq task`, `sq agents list`, `sq shutdown`). They're no longer a main feature and are moving to the Amoeba project. They need the daemon: `sq serve`.
+CONCERNS exits 0, so CI can gate on FAIL without failing on warnings. A review whose file couldn't be written exits 1 even though you saw the output, because tools read the file.
 
 ## Other install options
 
@@ -448,7 +463,7 @@ git config core.hooksPath .githooks   # tracked pre-commit hook (sq setup does t
 ```
 
 ```bash
-uv run pytest
+uv run scripts/test-parallel
 uv run pyright
 uv run ruff check
 uv run ruff format
@@ -463,6 +478,7 @@ The tracked hook runs `cf validate frontmatter` on staged markdown. `sq doctor` 
 - **[docs/PIPELINES.md](docs/PIPELINES.md)**: pipeline authoring guide
 - **[docs/TEMPLATES.md](docs/TEMPLATES.md)**: review templates and how to write new ones
 - **[docs/EVENTS.md](docs/EVENTS.md)**: bind your own Python callables to squadron's lifecycle events
+- **[docs/MCP.md](docs/MCP.md)**: squadron's pipelines as tools for an AI agent, in Claude Code, Codex and Cursor
 - **[docs/CHEATSHEET.html](docs/CHEATSHEET.html)**: one-page printable quick reference (download and open in a browser)
 
 ## License

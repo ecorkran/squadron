@@ -1,0 +1,41 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Following this new instruction can stop Keycloak pods from starting. The Operator adds `--optimized` whenever `spec.image` is set, so enabling `rolling-updates` in the CR on an image built without it fails the build-time option check. The Operator code never reads this feature, so 'Otherwise, the Operator will fail' is also untrue.",
+   "description": "A user has `spec.image: my-keycloak` built without rolling-updates and copies the documented CR with `features.enabled: [rolling-updates]` and `strategy: Recreate`. The Operator scales the cluster down, then starts pods with KC_FEATURES=rolling-updates and `start --optimized`. Picocli.validateConfig throws 'The following build time options have values that differ from what is persisted: kc.features' and the pods crash-loop. Without the feature, the Recreate strategy would have worked.",
+   "category": null,
+   "location": "docs/guides/operator/advanced-configuration.adoc:448"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Running the documented command as written can drop a deployment's other features and rebuild the installed server without them. The macro now always appends `--features=rolling-updates`. That CLI value overrides `features` from keycloak.conf or KC_FEATURES, and the `metadata` and `check` subcommands are not skipped by Picocli.shouldSkipRebuild.",
+   "description": "keycloak.conf has `features=token-exchange` and the server is already built. The admin runs `kc.sh update-compatibility metadata --file=/path/to/file.json --features=rolling-updates` as documented. kc.sh's pre-build step sees changed build options and re-augments the installation with only rolling-updates persisted. The next `kc.sh start --optimized` runs without token-exchange or refuses to start because of the mismatch.",
+   "category": null,
+   "location": "docs/guides/templates/kc.adoc:53"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Users with an option mistake are told the feature is not enabled instead of what is wrong, and get exit code 4 instead of 2. The feature check runs before validateConfig(), which reports unknown options and build-time mismatches. UpdateCompatibilityMetadata.java:46 has the same ordering.",
+   "description": "On an image built with `--features=token-exchange`, the user runs `kc.sh update-compatibility check --file=f.json --optimized --features=rolling-updates`. QuarkusProfileConfigResolver prefers the persisted value, so the command prints \"The preview feature 'rolling-updates' is not enabled\" and exits 4, although the user passed the feature. The real problem, that the build option differs from the persisted one, is never shown. A typo such as `--feature=rolling-updates` is hidden the same way.",
+   "category": null,
+   "location": "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/cli/command/UpdateCompatibilityCheck.java:46"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The exit code table says code 4 means 'Rolling Upgrade is not possible', but nothing has been compared at that point. The command returns 4 as soon as it sees the feature is disabled, for both `metadata` and `check`.",
+   "description": "A pipeline author reads codes 3 and 4 as the same 'not possible' result and maps both to a recreate upgrade. Leaving out `--features=rolling-updates` then causes a full shutdown on every change, even when a rolling upgrade was possible, and the configuration mistake goes unnoticed.",
+   "category": null,
+   "location": "docs/guides/server/update-compatibility.adoc:133"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The exit codes this change redefines are not tested, although the guide tells users to rely only on them. testFeatureNotEnabled checks only the message, and only for `metadata`; testWrongVersions also checks only the message.",
+   "description": "RECREATE_UPGRADE_EXIT_CODE was 4 while the guide documented 3, and no test caught it. If the codes drift again, or the feature check is removed from UpdateCompatibilityCheck, these tests still pass while users' automation takes the wrong upgrade path.",
+   "category": null,
+   "location": "quarkus/tests/integration/src/test/java/org/keycloak/it/cli/dist/UpdateCommandDistTest.java:49"
+  }
+ ],
+ "cost_usd": 0.9811286,
+ "duration_seconds": 97.70829606056213
+}

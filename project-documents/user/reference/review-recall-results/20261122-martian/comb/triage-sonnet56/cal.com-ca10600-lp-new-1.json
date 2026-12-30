@@ -1,0 +1,50 @@
+{
+ "case": "cal.com-ca10600",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A POST to the credentials callback with a valid email, a valid backup code and any non-empty `totpCode` skips the password check (`next-auth-options.ts:121`) and logs in through the new branch. A leaked backup-code file plus the email address is then a full account takeover."
+  ],
+  "1": [
+   "MENTION",
+   "The non-atomic read-modify-write is real. Replaying a code concurrently needs someone who already has a usable code and can log in with it anyway, and losing an update needs two different codes used at nearly the same moment, so the harm is far-fetched."
+  ],
+  "2": [
+   "FIX",
+   "Pressing Escape or clicking the overlay on the backup-code step skips `onEnable()`, so 2FA is on at the server while the switch can still read off. A reload or navigation then loses the codes, which cannot be shown again."
+  ],
+  "3": [
+   "MENTION",
+   "The success toast does fire even if `writeText` rejects. Rejection on a direct button click is rare, and the codes remain on screen with a download option."
+  ],
+  "4": [
+   "FIX",
+   "Codes are lowercase hex and compared exactly in both login and disable, while the placeholder is uppercase and the text input does not turn off auto-capitalisation. A user typing a valid code with a capital letter, for example one auto-capitalised on mobile, is rejected during account recovery."
+  ],
+  "5": [
+   "MENTION",
+   "`backupCodes` is absent from the type-level omit list, but no current select puts it in `ctx.user`, so there is no behaviour effect."
+  ],
+  "6": [
+   "MENTION",
+   "The default export in `BackupCode.tsx` is misnamed `TwoFactor`; this is naming only."
+  ],
+  "7": [
+   "DROP",
+   "`EnableTwoFactorModal.tsx` has no remaining `TextField` reference; the only former use is now `PasswordField`."
+  ]
+ },
+ "cost_usd": 0.16039640000000002,
+ "raw_output": "F1: FIX \u2014 A POST to the credentials callback with a valid email, a valid backup code and any non-empty `totpCode` skips the password check (`next-auth-options.ts:121`) and logs in through the new branch. A leaked backup-code file plus the email address is then a full account takeover.\nF2: MENTION \u2014 The non-atomic read-modify-write is real. Replaying a code concurrently needs someone who already has a usable code and can log in with it anyway, and losing an update needs two different codes used at nearly the same moment, so the harm is far-fetched.\nF3: FIX \u2014 Pressing Escape or clicking the overlay on the backup-code step skips `onEnable()`, so 2FA is on at the server while the switch can still read off. A reload or navigation then loses the codes, which cannot be shown again.\nF4: MENTION \u2014 The success toast does fire even if `writeText` rejects. Rejection on a direct button click is rare, and the codes remain on screen with a download option.\nF5: FIX \u2014 Codes are lowercase hex and compared exactly in both login and disable, while the placeholder is uppercase and the text input does not turn off auto-capitalisation. A user typing a valid code with a capital letter, for example one auto-capitalised on mobile, is rejected during account recovery.\nF6: MENTION \u2014 `backupCodes` is absent from the type-level omit list, but no current select puts it in `ctx.user`, so there is no behaviour effect.\nF7: MENTION \u2014 The default export in `BackupCode.tsx` is misnamed `TwoFactor`; this is naming only.\nF8: DROP \u2014 `EnableTwoFactorModal.tsx` has no remaining `TextField` reference; the only former use is now `PasswordField`."
+}

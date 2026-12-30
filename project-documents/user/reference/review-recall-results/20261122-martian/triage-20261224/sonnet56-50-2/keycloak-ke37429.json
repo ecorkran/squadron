@@ -1,0 +1,50 @@
+{
+ "case": "keycloak-ke37429",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Both UIs use default i18next interpolation, and `setUserProfileServerError` passes the parameters into `t()`, so `{0}` and the `choice` syntax show literally. Anyone who breaks a multivalued size limit in the account or admin UI sees this; restore `{{0}}`, `{{1}}` and `{{2}}` in both `js/` English files."
+  ],
+  "1": [
+   "BLOCK",
+   "The `lt` login and account bundles now hold Italian text, so Lithuanian users get Italian instructions during OTP setup, where the change replaced Lithuanian text."
+  ],
+  "2": [
+   "FIX",
+   "The `zh_CN` account `totpStep1` is in Traditional Chinese with Taiwanese wording, so Simplified Chinese users of that account theme see mismatched text; the login bundle already has suitable wording."
+  ],
+  "3": [
+   "FIX",
+   "`[^}]*` replaces the whole `choice` block, markup included, before sanitizing, so HTML in a translation of `error-invalid-multivalued-size` or `linkExpirationFormatter.timePeriodUnit*` passes the new build-time check. It takes a bad translation to trigger it, but it is a real hole in the HTML guard."
+  ],
+  "4": [
+   "FIX",
+   "`</?a[^>]*>` also matches `<audio>`, `<applet>`, `<abbr>` and similar, which are stripped before sanitizing when they match the English tag, and always for English files. This lets disallowed tags through the build-time check, and tightening the pattern is a small change."
+  ],
+  "5": [
+   "FIX",
+   "Anchors are compared by position, so a translation that legitimately reorders links fails the build, and the error names neither key nor file. This affects only contributors and CI."
+  ],
+  "6": [
+   "SKIP",
+   "This is build-time only, and no current bundle has a digit locale. A missing English sibling would still fail the build loudly, with the path in the exception."
+  ],
+  "7": [
+   "SKIP",
+   "This only asks for more test coverage and has no behaviour effect; tests for the F4 and F5 gaps can come with those fixes."
+  ]
+ },
+ "cost_usd": 0.246886,
+ "raw_output": "F1: BLOCK \u2014 Both UIs use default i18next interpolation, and `setUserProfileServerError` passes the parameters into `t()`, so `{0}` and the `choice` syntax show literally. Anyone who breaks a multivalued size limit in the account or admin UI sees this; restore `{{0}}`, `{{1}}` and `{{2}}` in both `js/` English files.\nF2: BLOCK \u2014 The `lt` login and account bundles now hold Italian text, so Lithuanian users get Italian instructions during OTP setup, where the change replaced Lithuanian text.\nF3: FIX \u2014 The `zh_CN` account `totpStep1` is in Traditional Chinese with Taiwanese wording, so Simplified Chinese users of that account theme see mismatched text; the login bundle already has suitable wording.\nF4: FIX \u2014 `[^}]*` replaces the whole `choice` block, markup included, before sanitizing, so HTML in a translation of `error-invalid-multivalued-size` or `linkExpirationFormatter.timePeriodUnit*` passes the new build-time check. It takes a bad translation to trigger it, but it is a real hole in the HTML guard.\nF5: FIX \u2014 `</?a[^>]*>` also matches `<audio>`, `<applet>`, `<abbr>` and similar, which are stripped before sanitizing when they match the English tag, and always for English files. This lets disallowed tags through the build-time check, and tightening the pattern is a small change.\nF6: FIX \u2014 Anchors are compared by position, so a translation that legitimately reorders links fails the build, and the error names neither key nor file. This affects only contributors and CI.\nF7: SKIP \u2014 This is build-time only, and no current bundle has a digit locale. A missing English sibling would still fail the build loudly, with the path in the exception.\nF8: SKIP \u2014 This only asks for more test coverage and has no behaviour effect; tests for the F4 and F5 gaps can come with those fixes."
+}

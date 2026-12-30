@@ -1,0 +1,51 @@
+{
+ "case": "ClickHouse-ClickHouse-73546",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "True: after a Keeper session expiry, the missing processing node is now read at the wrong index in `resetProcessing` and both `setProcessedImpl`s, so it throws `LOGICAL_ERROR` where this case should be tolerated, aborting the commit of the remaining files. In Unordered mode, an already-existing processed node is also misreported and only logged as a warning."
+  ],
+  "1": [
+   "BLOCK",
+   "A read error after some chunks now returns `{}`, so the insert succeeds with a partial file, which is then marked retriable and can be inserted again on each retry (default 10). Direct `SELECT` silently returns partial results."
+  ],
+  "2": [
+   "BLOCK",
+   "In Ordered mode a file that fails to read is no longer requeued, so the same iterator can commit a later file and advance the max processed path past it. The failed file is then treated as `Processed` and permanently lost despite `loading_retries`."
+  ],
+  "3": [
+   "FIX",
+   "With several processing threads, the shared counter now rises when files start and can pass the limit before any `==` check sees it. `max_processed_files_before_commit` is then ignored and the commit is delayed; a single thread is unaffected."
+  ],
+  "4": [
+   "FIX",
+   "On any failed insert, `resetProcessing` zeroes `processed_rows` and the start time before they are logged, so the queue log and trace message report wrong values."
+  ],
+  "5": [
+   "FIX",
+   "With `MULTI_READ` and an empty processed node, `setProcessingImpl` adds a not-exists check that always fails and loops forever. No current code path found in the finding creates such a node, so the trigger is rare."
+  ],
+  "6": [
+   "FIX",
+   "In the list-and-delete race (`after_processing=delete`), the destructor still sees `processing_id_version` and marks the reset file `Failed` with \"Unprocessed exception\" in local status. Clearing the ID in `resetProcessing` also avoids a stale cleanup attempt."
+  ],
+  "7": [
+   "SKIP",
+   "The leftover declaration of `setProcessedImpl(bool)` is true but unused and has no behavior effect."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.3200628,
+ "raw_output": "F1: BLOCK \u2014 True: after a Keeper session expiry, the missing processing node is now read at the wrong index in `resetProcessing` and both `setProcessedImpl`s, so it throws `LOGICAL_ERROR` where this case should be tolerated, aborting the commit of the remaining files. In Unordered mode, an already-existing processed node is also misreported and only logged as a warning.\nF2: BLOCK \u2014 A read error after some chunks now returns `{}`, so the insert succeeds with a partial file, which is then marked retriable and can be inserted again on each retry (default 10). Direct `SELECT` silently returns partial results.\nF3: BLOCK \u2014 In Ordered mode a file that fails to read is no longer requeued, so the same iterator can commit a later file and advance the max processed path past it. The failed file is then treated as `Processed` and permanently lost despite `loading_retries`.\nF4: FIX \u2014 With several processing threads, the shared counter now rises when files start and can pass the limit before any `==` check sees it. `max_processed_files_before_commit` is then ignored and the commit is delayed; a single thread is unaffected.\nF5: FIX \u2014 On any failed insert, `resetProcessing` zeroes `processed_rows` and the start time before they are logged, so the queue log and trace message report wrong values.\nF6: FIX \u2014 With `MULTI_READ` and an empty processed node, `setProcessingImpl` adds a not-exists check that always fails and loops forever. No current code path found in the finding creates such a node, so the trigger is rare.\nF7: FIX \u2014 In the list-and-delete race (`after_processing=delete`), the destructor still sees `processing_id_version` and marks the reset file `Failed` with \"Unprocessed exception\" in local status. Clearing the ID in `resetProcessing` also avoids a stale cleanup attempt.\nF8: SKIP \u2014 The leftover declaration of `setProcessedImpl(bool)` is true but unused and has no behavior effect."
+}

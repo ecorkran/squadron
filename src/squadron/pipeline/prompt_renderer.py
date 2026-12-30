@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shlex
 from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from squadron.models.aliases import UnknownModelAliasError
@@ -22,23 +24,31 @@ from squadron.pipeline.commit_plan import (
     REVIEW_TEMPLATE_PARAM,
     SLICE_PARAM,
     SUBJECT_PARAM,
+    CommitSubject,
 )
 from squadron.pipeline.compaction_templates import (
     load_compaction_template,
     render_instructions,
 )
+from squadron.pipeline.dispatch_keys import DISPATCH_IO_KEYS
+from squadron.pipeline.emit import clipboard_enabled, resolve_optional_clipboard
 from squadron.pipeline.executor import (
-    CHECKPOINT_KEY_ACCEPT,
-    CHECKPOINT_KEY_EXIT,
-    CHECKPOINT_KEY_OVERRIDE,
     resolve_placeholders,
 )
+from squadron.pipeline.fix_prompt_args import FixRenderError, fix_commit_args, fix_context_args
+from squadron.pipeline.guarded_commit import GUARDED_PARAM
 from squadron.pipeline.intelligence.pools.models import PoolNotFoundError
 from squadron.pipeline.loop_commit import round_commit_params
+from squadron.pipeline.loop_rules import is_merge_loop
+from squadron.pipeline.merge_loop_render import CHECKS_INSTRUCTION, merge_loop_actions
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError
+from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.steps import StepTypeName, get_step_type
-from squadron.pipeline.steps.branch import WHEN_PARAM
+from squadron.pipeline.steps.branch import ACCEPT_PARAM, WHEN_PARAM
+from squadron.pr.tasks import block_reasons_sentence
 from squadron.providers.profiles import is_sdk_profile
+from squadron.recipes.model_ref import RecipeRef, ReviewModelError, resolve_review_model_ref
+from squadron.recipes.recipe_search import production_recipe_dirs
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -58,6 +68,10 @@ _ROUND_KEY = "round"
 # ---------------------------------------------------------------------------
 # Data models
 # ---------------------------------------------------------------------------
+
+
+class PromptOnlyUnsupportedError(ValueError):
+    """A step uses a feature that only ``sq run`` can carry out (slice 949 D9)."""
 
 
 @dataclass
@@ -177,7 +191,16 @@ def _render_dispatch(
 
     SDK profiles: in-session path (model_switch, no command).
     Non-SDK profiles: emits a ``sq _dispatch-run`` command for the harness.
+
+    The file and reply keys (slice 949) need ``sq run``: the harness cannot read the
+    files, hand a reply between steps or write the output files, so rendering them
+    would silently drop them.
     """
+    if unsupported := [key for key in DISPATCH_IO_KEYS if key in config]:
+        raise PromptOnlyUnsupportedError(
+            f"dispatch step uses {', '.join(unsupported)}, which prompt-only mode cannot "
+            "honor; run the pipeline with `sq run`"
+        )
     action_model = str(config["model"]) if config.get("model") else None
 
     if action_model is None:
@@ -186,7 +209,8 @@ def _render_dispatch(
             instruction="Execute the work using the assembled context",
         )
 
-    model_id, profile = resolver.resolve(action_model)
+    resolved = resolver.resolve_full(action_model)
+    model_id, profile = resolved.model_id, resolved.profile
 
     if is_sdk_profile(profile):
         return ActionInstruction(
@@ -203,11 +227,15 @@ def _render_dispatch(
         if k not in _DISPATCH_INTERNAL_PARAM_KEYS
     ]
     param_str = (" " + " ".join(extra_params)) if extra_params else ""
+    # The command carries the resolved id, not the alias, so the alias's effort rides
+    # along explicitly or the CLI dispatch would drop it (slice 420 D4).
+    effort_str = f" --effort {resolved.effort.value}" if resolved.effort is not None else ""
     command = (
         f"sq _dispatch-run"
         f" --prompt-file {{tmp_path}}"
         f" --model {shlex.quote(model_id)}"
         f" --profile {shlex.quote(profile or '')}"
+        f"{effort_str}"
         f"{param_str}"
     )
 
@@ -219,14 +247,35 @@ def _render_dispatch(
     )
 
 
+def _is_recipe_name(name: str, cwd: str) -> bool:
+    """Whether *name* classifies as a recipe. Unknown names are left to the resolver
+    (``profile_source=True`` stops classification judging them); a broken recipe or a
+    name that is both is logged and also left to it, since ``sq review`` refuses it."""
+    try:
+        ref = resolve_review_model_ref(
+            name,
+            profile_source=True,
+            search_dirs=production_recipe_dirs(Path(cwd)),
+            template=None,
+            has_diff=False,
+            explicit_profile=None,
+            no_tools=False,
+        )
+    except ReviewModelError as exc:
+        _logger.warning("review action: %s", exc)
+        return False
+    return isinstance(ref, RecipeRef)
+
+
 def _render_review(
     config: dict[str, object],
     params: dict[str, object],
     resolver: ModelResolver,
     *,
     verbosity: int = 0,
+    cwd: str = ".",
 ) -> ActionInstruction:
-    """Build instruction for a review action."""
+    """Build instruction for a review action; ``cwd`` is where the rendered command runs."""
     template_name = str(config.get("template", ""))
     review_model_alias = config.get("model")
     review_model_id: str | None = None
@@ -235,6 +284,10 @@ def _render_review(
     alias_str: str | None = None
     if review_model_alias is not None:
         alias_str = str(review_model_alias)
+    if alias_str is not None and _is_recipe_name(alias_str, cwd):
+        # A recipe has no single model; its name is the display model (slice 434, D2).
+        review_model_id = alias_str
+    elif alias_str is not None:
         try:
             review_model_id, _ = resolver.resolve(alias_str)
         except (
@@ -284,24 +337,30 @@ def _render_checkpoint(
     trigger = str(config.get("trigger", "on-concerns"))
     run_id = str(params.get("run_id", "{run_id}"))
 
-    _OPTIONS = (
-        f"  [{CHECKPOINT_KEY_ACCEPT}] Accept   — proceed; review findings become instructions"
-        " for next dispatch\n"
-        f"  [{CHECKPOINT_KEY_OVERRIDE}] Override — enter custom instructions; proceed with those\n"
-        f"  [{CHECKPOINT_KEY_EXIT}] Exit     — stop pipeline; resume with: sq run --resume {run_id}\n"
-        "Note: in prompt-only mode, you are the executor."
-        " Choose an option and act accordingly."
+    # In prompt-only mode the session agent is the executor, so a verdict checkpoint is
+    # its decision, not a question for a person (audit 2026-12-22 F06). An `always`
+    # checkpoint is the pipeline author asking for a person, so it still stops.
+    act = (
+        "Accept: the review's findings become the instructions for the next dispatch. "
+        "Then continue. Exit only when going on needs "
+        f"{block_reasons_sentence()}; say which. After an Exit the run resumes with: "
+        f"{resume_command(run_id)}"
     )
+    opening = f"Checkpoint ({trigger}). You are the executor; do not stop to ask."
 
     if trigger == "never":
         instruction = "Skip checkpoint (never pause)"
     elif trigger == "always":
-        instruction = f"Always pause for user decision.\n{_OPTIONS}"
+        instruction = (
+            f"Checkpoint ({trigger}). The pipeline's author asked for a person's decision "
+            "here: stop, present the review findings if there are any, and wait. "
+            f"The run resumes with: {resume_command(run_id)}"
+        )
     elif trigger == "on-fail":
-        instruction = f"If review verdict is FAIL:\n{_OPTIONS}"
+        instruction = f"{opening} If the review verdict is FAIL, take {act}"
     else:
         # on-concerns (default) and any unknown trigger
-        instruction = f"If review verdict is CONCERNS or FAIL:\n{_OPTIONS}"
+        instruction = f"{opening} If the review verdict is CONCERNS or FAIL, take {act}"
 
     return ActionInstruction(
         action_type=ActionType.CHECKPOINT,
@@ -320,8 +379,14 @@ def _render_commit(
     ``plan`` param as the fallback, exactly as ``CommitAction`` reads its merged
     params. ``round`` is set only for a loop-round commit. A commit with no subject
     renders its explicit paths and message; ``sq _commit`` accepts or refuses it
-    exactly as the action does.
+    exactly as the action does. A guarded ``commit`` step (#292) needs ``sq run``: its
+    HEAD check needs the commit the run started on, which the harness does not record.
     """
+    if config.get(GUARDED_PARAM):
+        raise PromptOnlyUnsupportedError(
+            "a commit step's guards need the commit the run started on, which prompt-only "
+            "mode does not record; run the pipeline with `sq run`"
+        )
     args = ["sq", "_commit"]
     subject = config.get(SUBJECT_PARAM)
     if subject is not None:
@@ -355,7 +420,7 @@ def _render_branch(
     config: dict[str, object],
     params: dict[str, object],
 ) -> ActionInstruction:
-    """Build instruction for a branch action: ``sq _branch enter|merge --slice N``."""
+    """Build instruction for a branch action: ``sq _branch enter|update|merge --slice N``."""
     op = config.get("op")
     if op is None:
         raise ValueError("branch action has no 'op'; cannot render it")
@@ -366,10 +431,20 @@ def _render_branch(
     when = config.get(WHEN_PARAM)
     if when is not None:
         args += ["--when", str(when).lower()]
+    accept = config.get(ACCEPT_PARAM)
+    if accept is not None:
+        args += ["--accept", str(accept)]
     return ActionInstruction(
         action_type=ActionType.BRANCH,
         instruction=f"{str(op).capitalize()} the slice branch",
         command=shlex.join(args),
+    )
+
+
+def _render_checks(config: dict[str, object], params: dict[str, object]) -> ActionInstruction:
+    """Build instruction for a checks action: ``sq _checks``, which takes no options."""
+    return ActionInstruction(
+        action_type=ActionType.CHECKS, instruction=CHECKS_INSTRUCTION, command="sq _checks"
     )
 
 
@@ -442,7 +517,9 @@ def _render_summary(
 
     emit_destinations: list[str] | None = None
     if isinstance(emit_raw, list):
-        emit_list = cast(list[object], emit_raw)
+        emit_list = resolve_optional_clipboard(
+            cast(list[object], emit_raw), clipboard_enabled(os.getcwd())
+        )
         emit_destinations = [str(e) for e in emit_list] or None
 
     return ActionInstruction(
@@ -483,14 +560,45 @@ def _render_compact(
     )
 
 
+def _render_fix_context(
+    config: dict[str, object],
+    params: dict[str, object],
+) -> ActionInstruction:
+    """Build instruction for a fix-context action: ``sq _fix-prompt …`` (slice 423 D9)."""
+    try:
+        args = fix_context_args(config)
+    except FixRenderError as exc:
+        raise PromptOnlyUnsupportedError(str(exc)) from exc
+    return ActionInstruction(
+        action_type=ActionType.FIX_CONTEXT,
+        instruction="Check the fix may start; its stdout is the assembled context for the dispatch",
+        command=shlex.join(args),
+    )
+
+
+def _render_fix_commit(context_config: dict[str, object], cwd: str | None) -> ActionInstruction:
+    """Build instruction for the fix commit: ``sq _commit --subject fix …`` (slice 423 D9)."""
+    try:
+        args = fix_commit_args(context_config, cwd)
+    except FixRenderError as exc:
+        raise PromptOnlyUnsupportedError(str(exc)) from exc
+    return ActionInstruction(
+        action_type=ActionType.COMMIT,
+        instruction="Commit the fix from the final JSON report",
+        command=shlex.join(args),
+    )
+
+
 # Map action type -> builder function signature
 _BUILDERS: dict[str, object] = {
+    ActionType.FIX_CONTEXT: _render_fix_context,
     ActionType.CF_OP: _render_cf_op,
     ActionType.DISPATCH: _render_dispatch,
     ActionType.REVIEW: _render_review,
     ActionType.CHECKPOINT: _render_checkpoint,
     ActionType.COMMIT: _render_commit,
     ActionType.BRANCH: _render_branch,
+    ActionType.CHECKS: _render_checks,
     ActionType.COMPACT: _render_compact,
     ActionType.SUMMARY: _render_summary,
     ActionType.DEVLOG: _render_devlog,
@@ -504,6 +612,7 @@ def _build_action_instruction(
     resolver: ModelResolver,
     *,
     verbosity: int = 0,
+    cwd: str = ".",
 ) -> ActionInstruction:
     """Dispatch to the appropriate builder for an action type."""
     builder = _BUILDERS.get(action_type)
@@ -515,7 +624,7 @@ def _build_action_instruction(
 
     # Builders that need the resolver
     if action_type == ActionType.REVIEW:
-        return builder(config, params, resolver, verbosity=verbosity)  # type: ignore[operator]
+        return builder(config, params, resolver, verbosity=verbosity, cwd=cwd)  # type: ignore[operator]
 
     if action_type in (ActionType.DISPATCH, ActionType.SUMMARY):
         return builder(config, params, resolver)  # type: ignore[operator]
@@ -537,19 +646,27 @@ def render_step_instructions(
     resolver: ModelResolver,
     run_id: str,
     verbosity: int = 0,
+    cwd: str,
 ) -> StepInstructions:
     """Expand a step into executable instruction objects.
 
     Uses existing step type ``expand()`` to get the action sequence,
-    then generates an ``ActionInstruction`` for each action.
+    then generates an ``ActionInstruction`` for each action. ``cwd`` is the working
+    directory; a fix step's commit reads HEAD and the branch there.
     """
     from squadron.pipeline.steps import bootstrap_step_types
 
     bootstrap_step_types()
 
     step_type_impl = get_step_type(step.step_type)
-    actions = step_type_impl.expand(step)
-    if not actions and step.step_type in EXECUTOR_ONLY_STEP_TYPES:
+    if is_merge_loop(step):
+        try:
+            actions = merge_loop_actions(step, resolve_placeholders(step.config, params))
+        except ValueError as exc:
+            raise PromptOnlyUnsupportedError(str(exc)) from exc
+    else:
+        actions = step_type_impl.expand(step)
+    if not actions and not is_merge_loop(step) and step.step_type in EXECUTOR_ONLY_STEP_TYPES:
         _logger.warning(
             "step '%s' (%s) is not rendered in prompt-only mode: it produces no instructions, "
             "so the work inside it will not happen",
@@ -560,13 +677,30 @@ def render_step_instructions(
     # Inject run_id into params so renderers (e.g. checkpoint) can reference it.
     render_params = {**params, "run_id": run_id}
 
+    resolved: list[tuple[str, dict[str, object]]] = [
+        (action_type, resolve_placeholders(action_config, render_params))
+        for action_type, action_config in actions
+    ]
+    fix_context_config: dict[str, object] = {}
+    for action_type, config in resolved:
+        if action_type == ActionType.FIX_CONTEXT:
+            fix_context_config = config
     instructions: list[ActionInstruction] = []
-    for action_type, action_config in actions:
-        resolved_config = resolve_placeholders(action_config, render_params)
-        instruction = _build_action_instruction(
-            action_type, resolved_config, render_params, resolver, verbosity=verbosity
+    for action_type, resolved_config in resolved:
+        if action_type == ActionType.COMMIT and resolved_config.get(SUBJECT_PARAM) == CommitSubject.FIX:
+            # The fix commit's issue and destination are the fix-context action's.
+            instructions.append(_render_fix_commit(fix_context_config, cwd))
+            continue
+        instructions.append(
+            _build_action_instruction(
+                action_type,
+                resolved_config,
+                render_params,
+                resolver,
+                verbosity=verbosity,
+                cwd=cwd,
+            )
         )
-        instructions.append(instruction)
 
     return StepInstructions(
         run_id=run_id,

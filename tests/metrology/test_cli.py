@@ -13,6 +13,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+import typer
+from typer.core import TyperGroup
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
@@ -339,3 +341,41 @@ class TestFailureModes:
             result = runner.invoke(app, ["metrology", "list", "--cwd", str(capture_project.root)])
         assert result.exit_code != 0
         assert "store error" in result.output.lower()
+
+
+class TestMetrShorthand:
+    """``sq metr`` is a hidden second mount of the metrology group (slice 948 D7)."""
+
+    def test_help_lists_the_same_subcommands(self) -> None:
+        full = runner.invoke(app, ["metrology", "--help"])
+        short = runner.invoke(app, ["metr", "--help"])
+        assert full.exit_code == 0 and short.exit_code == 0, short.output
+        assert short.output.split("Commands")[1] == full.output.split("Commands")[1]
+
+    def test_list_output_matches(self, capture_project: CaptureProject, cli_store: Path) -> None:
+        with _budget(10):
+            runner.invoke(
+                app,
+                [
+                    "metrology",
+                    "sample",
+                    str(capture_project.review_index),
+                    "--type",
+                    capture_project.review_type,
+                    "--verdict",
+                    "PASS",
+                    "--cwd",
+                    str(capture_project.root),
+                ],
+            )
+        full = runner.invoke(app, ["metrology", "list", "--cwd", str(capture_project.root)])
+        short = runner.invoke(app, ["metr", "list", "--cwd", str(capture_project.root)])
+        assert short.exit_code == 0, short.output
+        assert short.output == full.output
+
+    def test_root_help_shows_metrology_and_hides_metr(self) -> None:
+        """Read the registration, not ``--help`` text: CI forces colour, which breaks text parsing."""
+        root = typer.main.get_command(app)
+        assert isinstance(root, TyperGroup)
+        assert root.commands["metrology"].hidden is False
+        assert root.commands["metr"].hidden is True

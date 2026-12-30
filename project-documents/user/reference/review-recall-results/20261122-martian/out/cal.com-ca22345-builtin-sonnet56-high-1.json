@@ -1,0 +1,41 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Adding a restriction to the returned SQL can return rows that ignore it, because org and team conditions come back as `(A) OR (B)` with no outer parentheses. getBaseConditions() returns this unchanged when there are no filters; line 206 and the eventTypeId filter at line 106 are also bare ORs.",
+   "description": "For org or team scope with no filters, a caller writes `WHERE ${await service.getBaseConditions()} AND status = 'accepted'`. SQL parses this as `teamBranch OR (userBranch AND status = 'accepted')`, so team bookings of every status and date are returned. The same happens to date-range predicates, and to getFilterConditions() when only eventTypeId is set.",
+   "category": null,
+   "location": "packages/lib/server/service/insightsBooking.ts:173"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An org with no child teams gets no personal (non-team) bookings in org scope. User IDs are fetched only when `teamsFromOrg.length > 0`, although `teamIds` always includes the org itself.",
+   "description": "An owner of an org with accepted members but no sub-teams queries scope \"org\". `userIdsFromOrg` is [], so only `teamId = ANY([orgId]) AND isTeamBooking = true` is emitted and members' personal bookings are missing from the results.",
+   "category": null,
+   "location": "packages/lib/server/service/insightsBooking.ts:158"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The service's membership lookups ignore the Prisma client passed to its constructor. MembershipRepository.findUniqueByUserIdAndTeamId here, and findAllByTeamIds at lines 159 and 190, use the global client, while the TeamRepository calls use `this.prisma`.",
+   "description": "A caller passes a read-only replica or a transaction client. Team lookups use it but the authorization and member-list queries go to the global client, so they put load on the primary or miss rows not yet committed in the transaction.",
+   "category": null,
+   "location": "packages/lib/server/service/insightsBooking.ts:212"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A team-scope service built without `teamId` now type-checks and silently returns no rows. The new InsightsBookingServicePublicOptions type makes `teamId` optional for every scope, and the failed Zod parse becomes `1=0`.",
+   "description": "`new InsightsBookingService({ prisma, options: { scope: \"team\", userId, orgId } })` compiles. safeParse fails, `options` becomes null, and every query returns empty with no error, where the previous constructor type rejected this at compile time.",
+   "category": null,
+   "location": "packages/lib/server/service/insightsBooking.ts:29"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The change deletes the whole \"Caching\" describe block, but getAuthorizationConditions() and getFilterConditions() still cache their results. Nothing in this test file now checks that behaviour.",
+   "description": "A later edit that breaks memoization, for example one that rebuilds conditions on every call or caches the wrong field, would pass this test file unnoticed.",
+   "category": null,
+   "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:436"
+  }
+ ],
+ "cost_usd": 0.1384288,
+ "duration_seconds": 37.2025580406189
+}

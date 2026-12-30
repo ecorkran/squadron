@@ -1,0 +1,204 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Denial cache key can collide and deny the wrong request",
+      "description": "`userPermDenialCacheKey` joins the user, action, name and parent with `_`, and leaves out the identity type. A denial for one request can therefore be served to a different one, through `service.go:116-121`, for up to 30s.\n\n- **Anonymous and renderer:** both produce identifier `\"0\"` (`pkg/services/user/identity.go:295-298`). If an anonymous request is denied `dashboards:read` on a dashboard, a renderer request for the same name and folder gets the same key. It is denied, even though `getRendererPermissions` grants it `*`.\n- **Delimiter ambiguity:** `_` is valid in resource and folder UIDs. `name=\"a_b\", parent=\"c\"` and `name=\"a\", parent=\"b_c\"` produce the same key.\n\nInclude the identity type in the key, and use a separator that cannot appear in a UID, or encode each part.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/cache.go:30-31",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Every denied check for a new resource now queries the database",
+      "description": "`Check` uses the cached permission set only when it allows the request. Otherwise it calls `getIdentityPermissions`, and the `permCache` reads have been removed from `getUserPermissions` (`service.go:379-380`) and `getAnonymousPermissions` (`service.go:423-424`).\n\nThe denial cache only helps when the same name and folder are asked for again. A user checking N different resources they cannot access now causes N permission queries, where one cached set used to answer all of them. `singleflight` only merges queries that run at the same time.\n\nIf the aim is for new grants to show up quickly, consider limiting the database fallback, for example by refreshing at most once per short interval for each user and action.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:131-139",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The deny-cache test passes without the deny cache",
+      "description": "The comment says \"Allow access to the dashboard to prove this is not checked\", but the cached value is `map[string]bool{\"dashboards:uid:dash1\": false}`. `checkPermission` reads that as not granted. The database fallback also denies, because `setupService` uses a `fakeStore` with no permissions. Removing the denial-cache lookup would leave this test green. Set the value to `true`.\n\nRelated gaps in the tests:\n- No test checks that a database-evaluated denial is written to `permDenialCache` (`service.go:153-155`).\n- No test covers the key collisions described above.\n- The only cache-hit case in `TestService_getUserPermissions` was removed. The `cacheHit` field and its branches (`service_test.go:337`, `367-369`, `388-389`) are now dead code.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service_test.go:981-982",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Cache lookup errors are treated as cache misses",
+      "description": "`getCachedIdentityPermissions` can fail for real reasons, such as a `GetUserIdentifiers` database error or an unsupported identity type. `Check` (line 124) and `List` (`service.go:181-186`) treat any error as a miss and do not log it. The fallback then repeats the lookup, so a failing or unknown user costs two queries. The error still reaches the caller from the second attempt. Falling back only on `cache.ErrNotFound` would avoid the repeat.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:123-124",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The permission cache metric no longer measures only hits and misses",
+      "description": "`permissionCacheUsage{\"false\"}` is now incremented when the permissions were cached but did not allow the request. It is also incremented for every renderer request in `Check` and `List` (`service.go:184`), which never uses this cache. Denial-cache hits are counted under the same `\"true\"` label as permission-cache hits (`service.go:118`). This makes the hit rate hard to interpret.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:137",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`NoopCache` is exported and undocumented",
+      "description": "The type is only used inside this package, so it can be unexported. Its receiver name `lc` does not match the type. A short comment at `rbac.go:101-105` should explain why client-side caching is off for the in-process client while the remote client keeps it.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac.go:239-251",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Denial cache key can collide and deny the wrong request",
+      "location": "pkg/services/authz/rbac/cache.go:30-31",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Every denied check for a new resource now queries the database",
+      "location": "pkg/services/authz/rbac/service.go:131-139",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "The deny-cache test passes without the deny cache",
+      "location": "pkg/services/authz/rbac/service_test.go:981-982",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Cache lookup errors are treated as cache misses",
+      "location": "pkg/services/authz/rbac/service.go:123-124",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "The permission cache metric no longer measures only hits and misses",
+      "location": "pkg/services/authz/rbac/service.go:137",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "`NoopCache` is exported and undocumented",
+      "location": "pkg/services/authz/rbac.go:239-251",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633",
+    "diff": "e1285b747878f75e0e1248bec2e80263ab046fbe...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:56:01.086391",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 16,
+  "injected": [],
+  "files_read": [
+    "pkg/services/authz/rbac/service.go",
+    "pkg/services/authz/rbac/cache.go",
+    "pkg/services/authz/rbac.go",
+    "pkg/services/authz/rbac/service_test.go",
+    "pkg/services/authz/rbac/mapper.go",
+    "pkg/services/user/identity.go"
+  ],
+  "searches": [
+    "grep permCache|permDenialCache|getUserPermissions\\(|getAnonymousPermissions\\(|getIdentityPermissions\\(|NoopCache|newRBACClient|permissionCacheUsage in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg",
+    "grep RegisterRBACAuthZService|rbac\\.NewService|NewRemoteCache|NewMemcache|cache\\.NewRemoteCache in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg",
+    "grep github.com/grafana/authlib(/authz)?  in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/go.mod",
+    "grep newResourceTranslation|func newMapper|folderSupport|func \\(t translation\\) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/services/authz/rbac/mapper.go",
+    "list_files github.com/grafana/authlib@v0.0.0-20250325095148-d6da9c164a7d/{authz/client.go,cache/*.go,types/*.go} in /Users/manta/go/pkg/mod",
+    "list_files **/authlib@v0.0.0-20250325095148-d6da9c164a7d/authz/client.go in /Users/manta",
+    "grep NewTypeID\\([^)]*(TypeAnonymous|TypeRenderService)|TypeRenderService, \"|TypeAnonymous, \" in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg",
+    "grep func (\\([^)]*\\) )?(GetUID|GetSubject)\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/services/user/identity.go"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 1,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 16281,
+  "diff_chars_injected": 16281,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 17,
+  "prompt_tokens": 283106,
+  "cached_tokens": 249473,
+  "cache_write_tokens": 33619,
+  "completion_tokens": 9048,
+  "reasoning_tokens": null,
+  "duration_seconds": 81.86030962504447,
+  "cost_usd": 0.25083859999999997,
+  "cost_basis": "provider"
+}

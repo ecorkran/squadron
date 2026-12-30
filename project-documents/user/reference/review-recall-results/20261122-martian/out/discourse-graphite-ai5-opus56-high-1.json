@@ -1,0 +1,201 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Server-rendered header loses its layout because `.panel` is not a flex child there",
+      "description": "The change removes `float: left` from `.title` and `float: right` from `.panel`, and relies on `.contents` being their flex parent. That is true in the Ember template (`header.hbs:2-6`). It is not true in `app/views/application/_header.html.erb:3-19`, where `.title` and `.panel` sit inside an extra `<div class=\"row\">`.\n\nIn that partial, `.row` is the only flex item, so `order(3)` has no effect on `.panel`. `margin-left: auto` also does nothing useful on an auto-width block. The results are:\n- **Desktop:** `.row` shrinks to fit its content, and `.span13` (`desktop/discourse.scss:496-499`) takes 59.8% of that shrunken width. The \"Log in\" button ends up against or over the logo instead of at the right edge.\n- **Mobile:** nothing floats `.title` any more, so the button drops below the logo.\n\nThis partial is rendered by `layouts/no_ember.html.erb:22`, which is used for account activation, password reset, invites and OAuth pages. It is also rendered by the `<noscript>` block in `layouts/application.html.erb:40`.\n\nTo fix it, remove the `.row` wrapper from the partial so `.title` and `.panel` are direct children of `.contents`. Alternatively, make `.row` a full-width flex container within `.d-header`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/header.scss:35-40",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Header icons can wrap onto several lines when the topic title is long",
+      "description": "`.panel` is now a flex item with the default `flex-shrink: 1`. In the docked header, its sibling `.extra-info-wrapper` contains a `white-space: nowrap` title (`desktop/topic-post.scss:532-538`), so its flex base size is the full title width. Titles can be up to 255 characters by default.\n\nWhen the title is wider than the available space, the browser shrinks both items in proportion to their base sizes. `.panel` contains only floated content (`.icons`, `.icons > li` and `.login-button`), so its automatic minimum width is about one icon. It can therefore shrink, and the floated icons wrap inside the fixed 60px header.\n\nBefore this change, the floated panel kept its natural width and only the title was truncated. Add `flex-shrink: 0` (with prefixes) to `.panel`, and probably to `.title` as well, so that only `.extra-info-wrapper` shrinks.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/header.scss:35-40",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Small-action edit and delete buttons no longer align to the right edge",
+      "description": "`.small-action` is now a flex container, but `.small-action-desc` has no `flex-grow` or width, so it shrinks to fit its content. The edit and delete buttons are inside `.small-action-desc` (`small-action.hbs:4-9`) and use `float: right` (`topic-post.scss:306-310`).\n\nThey now float to the right edge of the shrunken box, directly beside the description text. Previously the description was a full-width block, so they sat at the right edge of the 755px row (`desktop/topic-post.scss:730-731`). Their position now varies with the length of each description.\n\nAdd `flex: 1` with prefixes to `.small-action-desc`. Adding `min-width: 0` as well would stop wide custom-message content from overflowing the row.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/topic-post.scss:279-280",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Mobile custom messages now overlap the small-action icon",
+      "description": "The left padding on `.small-action-desc` drops from `4em` to `1.5%`. The mobile stylesheet still has `.custom-message { margin-left: -40px; }` (`mobile/topic-post.scss:520-522`), which was there to cancel out most of the old `4em` indent.\n\nThe description now starts just after the 45px icon column, so the negative margin pulls the message text back over the icon. The icon is also vertically centred now, and the mobile `.topic-avatar` has `z-index: 999` (`mobile/topic-post.scss:474-478`), so it paints on top of the text. This affects any small action with a message body, such as a moderator's note on a split topic.\n\nRemove the `-40px` override from the mobile stylesheet as part of this change.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/topic-post.scss:280",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`align-items` mixin has an invalid prefix and lacks the old Firefox one",
+      "description": "`-ms-align-items` is not a property any IE version recognises. IE10 uses `-ms-flex-align`, which is already on the line above.\n\n`-moz-box-align` is missing, although the `flexbox` mixin emits `display: -moz-box` and the `order` mixin emits `-moz-box-ordinal-group`. Old Firefox versions that use the `-moz-box` fallback would therefore ignore the requested alignment. Replace `-ms-align-items` with `-moz-box-align`. Line 120 also has trailing whitespace.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/foundation/mixins.scss:117-123",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Server-rendered header loses its layout because `.panel` is not a flex child there",
+      "location": "app/assets/stylesheets/common/base/header.scss:35-40",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Header icons can wrap onto several lines when the topic title is long",
+      "location": "app/assets/stylesheets/common/base/header.scss:35-40",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Small-action edit and delete buttons no longer align to the right edge",
+      "location": "app/assets/stylesheets/common/base/topic-post.scss:279-280",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Mobile custom messages now overlap the small-action icon",
+      "location": "app/assets/stylesheets/common/base/topic-post.scss:280",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`align-items` mixin has an invalid prefix and lacks the old Firefox one",
+      "location": "app/assets/stylesheets/common/foundation/mixins.scss:117-123",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5",
+    "diff": "53963048419d79170560938c003ae9ed1172f8ee...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:21:54.896781",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 32,
+  "injected": [],
+  "files_read": [
+    "app/assets/stylesheets/common/base/header.scss",
+    "app/assets/stylesheets/common/base/topic-post.scss",
+    "app/assets/stylesheets/common/base/topic.scss",
+    "app/assets/stylesheets/common/components/badges.css.scss",
+    "app/assets/stylesheets/common/foundation/mixins.scss",
+    "app/assets/stylesheets/desktop/header.scss",
+    "app/assets/stylesheets/mobile/header.scss",
+    "app/assets/stylesheets/desktop/topic-post.scss",
+    "app/assets/stylesheets/mobile/topic-post.scss",
+    "app/assets/javascripts/discourse/templates/header.hbs",
+    "app/views/application/_header.html.erb",
+    "app/assets/javascripts/discourse/templates/components/small-action.hbs",
+    "app/assets/javascripts/discourse/templates/components/header-extra-info.hbs",
+    "app/assets/javascripts/discourse/components/small-action.js.es6",
+    "app/assets/javascripts/discourse/templates/components/home-logo.hbs",
+    "app/assets/javascripts/discourse/components/home-logo.js.es6",
+    "app/assets/stylesheets/common/base/discourse.scss",
+    "app/assets/stylesheets/mobile/topic.scss",
+    "app/views/layouts/no_ember.html.erb",
+    "app/views/layouts/application.html.erb",
+    "app/assets/stylesheets/desktop/discourse.scss"
+  ],
+  "searches": [
+    "grep small-action|extra-info|topic-avatar|flex|valign-helper|d-header|autoprefix in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5",
+    "grep autoprefixer|bourbon|compass|sass in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5",
+    "grep \\.contents|\\.title\\b|time-gap|clearfix|small-action|topic-statuses in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5/app/assets/stylesheets",
+    "list_files **/{home-logo,post-small-action,time-gap}* in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5/app",
+    "grep d-header|application/header|_header|render.*header|class=.*\\bspan13\\b|include_crawler_content|no_js|no_ember in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5/app",
+    "grep \\.span13|\\.row\\b|\\.wrap\\b|\\.span\\d|\\.panel\\b|site-text-logo|site-logo|logo-small|logo-big in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5/app/assets/stylesheets",
+    "grep import in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5/app/assets/stylesheets",
+    "list_files app/views/layouts/* in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5",
+    "grep max_topic_title_length|large-width:|medium-width: in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5",
+    "grep -webkit-inline-flex|-webkit-flex|-ms-flex|-moz-box|box-align in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 3645,
+  "diff_chars_injected": 3645,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 33,
+  "prompt_tokens": 182807,
+  "cached_tokens": 129830,
+  "cache_write_tokens": 52967,
+  "completion_tokens": 9513,
+  "reasoning_tokens": null,
+  "duration_seconds": 75.20562566700391,
+  "cost_usd": 0.6403249,
+  "cost_basis": "provider"
+}

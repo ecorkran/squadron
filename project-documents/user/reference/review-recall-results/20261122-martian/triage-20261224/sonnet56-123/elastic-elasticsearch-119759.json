@@ -1,0 +1,25 @@
+{
+ "case": "elastic-elasticsearch-119759",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `TestSnapshotCases.java:21,24` set the v6 constants to `\"5\"` and `\"5_custom_analyzer\"`, so all four v6 classes load v5 fixtures on every run, including the two existing v6 tests that used to pass `\"6\"`. v6 restore and mount coverage is silently lost while the tests can still pass; point them at `6` and `6_custom_analyzer` and run them."
+  ],
+  "1": [
+   "FIX",
+   "Confirmed: the client uses strict deprecation mode, but both `recover` methods now set `PERMISSIVE` and the default consumer does nothing. A new warning on restore or mount in the basic-mapping tests would now pass unnoticed; this affects test coverage only."
+  ],
+  "2": [
+   "SKIP",
+   "True that neither phase queries `content` or calls `_analyze`, but this is a request for additional test coverage with no defect in existing behaviour."
+  ]
+ },
+ "cost_usd": 0.11464650000000001,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `TestSnapshotCases.java:21,24` set the v6 constants to `\"5\"` and `\"5_custom_analyzer\"`, so all four v6 classes load v5 fixtures on every run, including the two existing v6 tests that used to pass `\"6\"`. v6 restore and mount coverage is silently lost while the tests can still pass; point them at `6` and `6_custom_analyzer` and run them.\nF2: FIX \u2014 Confirmed: the client uses strict deprecation mode, but both `recover` methods now set `PERMISSIVE` and the default consumer does nothing. A new warning on restore or mount in the basic-mapping tests would now pass unnoticed; this affects test coverage only.\nF3: SKIP \u2014 True that neither phase queries `content` or calls `_analyze`, but this is a request for additional test coverage with no defect in existing behaviour."
+}

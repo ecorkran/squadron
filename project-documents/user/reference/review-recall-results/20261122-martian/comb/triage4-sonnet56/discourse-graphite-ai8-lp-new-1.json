@@ -1,0 +1,55 @@
+{
+ "case": "discourse-graphite-ai8",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`floor(user_count/limit)+1` is one page too many whenever the count is an exact multiple of 50. Admins can then page to an empty last page, and the same happens after removing the only member on the final page."
+  ],
+  "1": [
+   "BLOCK",
+   "The public Members tab calls `findMembers()` once with `limit` 50 and has no paging controls. Any non-automatic group with more than 50 members, previously listed in full, is now silently truncated."
+  ],
+  "2": [
+   "BLOCK",
+   "`Group#add` pushes without a membership check against the unique index, and the selector keeps earlier names after a successful add. Adding a further member on that same admin page resubmits the old names, raises `RecordNotUnique` (500), and names after the duplicate are never added."
+  ],
+  "3": [
+   "BLOCK",
+   "On Rails 4.1.8, `group.users.delete` on this has_many :through bulk-deletes the join rows without decrementing the custom `user_count` counter cache on `GroupUser#group`. Every admin removal leaves the stored count too high, and it is not reset for non-automatic groups."
+  ],
+  "4": [
+   "FIX",
+   "On an existing non-automatic group, `addMembers` is the form's first submit button, so pressing Enter in the name field runs it instead of Save. This affects admins only, and can add any names left in the selector."
+  ],
+  "5": [
+   "FIX",
+   "A failed admin add or remove (422 or 500) shows nothing, because the promises are dropped with no rejection handler. A failed page request also leaves `offset` out of step with the list shown."
+  ],
+  "6": [
+   "DROP",
+   "`{{each x in xs itemView=\"...\"}}` is valid in this Ember version, and the codebase already uses it in `topic-list.hbs` and `share.hbs`."
+  ],
+  "7": [
+   "DROP",
+   "With the `each member in members` keyword form, the item view keeps the parent controller context and only adds `member` as a keyword. `automatic` therefore resolves to the group's flag."
+  ],
+  "8": [
+   "DROP",
+   "Rails 4.1.8 association `delete` accepts Integer or String ids and looks up the records itself, so it does not raise `AssociationTypeMismatch`."
+  ]
+ },
+ "cost_usd": 0.16128989999999999,
+ "raw_output": "F1: FIX \u2014 `floor(user_count/limit)+1` is one page too many whenever the count is an exact multiple of 50. Admins can then page to an empty last page, and the same happens after removing the only member on the final page.\nF2: BLOCK \u2014 The public Members tab calls `findMembers()` once with `limit` 50 and has no paging controls. Any non-automatic group with more than 50 members, previously listed in full, is now silently truncated.\nF3: BLOCK \u2014 `Group#add` pushes without a membership check against the unique index, and the selector keeps earlier names after a successful add. Adding a further member on that same admin page resubmits the old names, raises `RecordNotUnique` (500), and names after the duplicate are never added.\nF4: BLOCK \u2014 On Rails 4.1.8, `group.users.delete` on this has_many :through bulk-deletes the join rows without decrementing the custom `user_count` counter cache on `GroupUser#group`. Every admin removal leaves the stored count too high, and it is not reset for non-automatic groups.\nF5: FIX \u2014 On an existing non-automatic group, `addMembers` is the form's first submit button, so pressing Enter in the name field runs it instead of Save. This affects admins only, and can add any names left in the selector.\nF6: FIX \u2014 A failed admin add or remove (422 or 500) shows nothing, because the promises are dropped with no rejection handler. A failed page request also leaves `offset` out of step with the list shown.\nF7: DROP \u2014 `{{each x in xs itemView=\"...\"}}` is valid in this Ember version, and the codebase already uses it in `topic-list.hbs` and `share.hbs`.\nF8: DROP \u2014 With the `each member in members` keyword form, the item view keeps the parent controller context and only adds `member` as a keyword. `automatic` therefore resolves to the group's flag.\nF9: DROP \u2014 Rails 4.1.8 association `delete` accepts Integer or String ids and looks up the records itself, so it does not raise `AssociationTypeMismatch`."
+}

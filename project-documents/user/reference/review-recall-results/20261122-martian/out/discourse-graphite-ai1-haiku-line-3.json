@@ -1,0 +1,105 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Second `self.downsize` definition silently overrides the first, breaking the width/height signature",
+      "description": "The diff adds `def self.downsize(from, to, dimensions, opts={})` at line 149, but the original `def self.downsize(from, to, max_width, max_height, opts={})` at line 145 is kept. Ruby keeps only the last definition of a method, so the width/height version is dead code. Any caller that still passes `(from, to, max_width, max_height)` now has `max_height` bound to `opts`, and `opts[:allow_animation]` then fails on an Integer. The new `\"80%\"` call in `uploads_controller.rb:66` works only because it takes the new single-dimension form. Either remove one definition or rename the new one, and check every existing `downsize` caller for the four-argument form.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/models/optimized_image.rb:149",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Upload size limit is hardcoded to 10 MB, ignoring the `max_*_size_kb` site settings",
+      "description": "The `Discourse.SiteSettings['max_' + type + '_size_kb']` lookup is replaced with `10 * 1024`, so the `type` argument no longer affects the client-side size check. The same change appears at `utilities.js:246` (the 413 handler, which previously read `max_image_size_kb`) and at `app/controllers/uploads_controller.rb:55`, where the API download limit changes from `SiteSetting.max_image_size_kb.kilobytes` to `10.megabytes`. Admins can no longer tune these limits, and the error message reports 10 MB regardless of configuration. If the intent is a fixed cap, say so in the change and keep the settings-driven path for the other limits.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/lib/utilities.js:182",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Second `self.downsize` definition silently overrides the first, breaking the width/height signature",
+      "location": "app/models/optimized_image.rb:149",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Upload size limit is hardcoded to 10 MB, ignoring the `max_*_size_kb` site settings",
+      "location": "app/assets/javascripts/discourse/lib/utilities.js:182",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai1",
+    "diff": "c3290c1d85eabd86f9f839931bdf2a043474f844...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:48:13.719872",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": "CONCERNS",
+  "diff_chars": 3917,
+  "diff_chars_injected": 3917,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 2,
+    "in_fences": 0,
+    "in_section": 2,
+    "surviving": 2
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 4812,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 2725,
+  "completion_tokens": 2622,
+  "reasoning_tokens": null,
+  "duration_seconds": 13.476188041968271,
+  "cost_usd": 0.00221815,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

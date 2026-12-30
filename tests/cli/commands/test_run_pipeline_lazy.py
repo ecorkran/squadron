@@ -28,11 +28,12 @@ from squadron.pipeline.executor import (
     ExecutionStatus,
     LazySessionConnectError,
     PipelineResult,
-    _step_needs_sdk,
+    _step_sdk_candidate,
     execute_pipeline,
 )
 from squadron.pipeline.models import ActionContext, ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.resolver import ModelResolver
+from squadron.pipeline.state import StateManager
 from squadron.pipeline.usage_capture import UsageCapture
 
 # ---------------------------------------------------------------------------
@@ -72,7 +73,7 @@ def _make_classification(
         action_type="dispatch",
         resolved_alias="sonnet",
         resolved_model_id="claude-sonnet-4-5",
-        profile="sdk" if step_class == StepClass.SDK_REQUIRED else "minimax",
+        profile="sdk" if step_class == StepClass.SDK_REQUIRED else "minimax31-flash",
         classification=step_class,
         rationale="test",
     )
@@ -106,41 +107,41 @@ def _sdk_base_patches(
 
 
 # ---------------------------------------------------------------------------
-# T10 — _step_needs_sdk unit tests
+# T10 — _step_sdk_candidate unit tests
 # ---------------------------------------------------------------------------
 
 
-class TestStepNeedsSdk:
-    """Unit tests for the _step_needs_sdk helper."""
+class TestStepSdkCandidate:
+    """Unit tests for the _step_sdk_candidate helper."""
 
     def _make_resolver(self, config_default: str | None = None) -> ModelResolver:
         return ModelResolver(config_default=config_default)
 
-    def test_returns_true_for_sdk_alias(self) -> None:
+    def test_returns_the_alias_for_sdk_alias(self) -> None:
         step = StepConfig(step_type="dispatch", name="s", config={"model": "sonnet"})
         resolver = self._make_resolver()
-        assert _step_needs_sdk(step, resolver, {}) is True
+        assert _step_sdk_candidate(step, resolver, {}) == "sonnet"
 
-    def test_returns_false_for_non_sdk_alias(self) -> None:
-        step = StepConfig(step_type="dispatch", name="s", config={"model": "minimax"})
+    def test_returns_none_for_non_sdk_alias(self) -> None:
+        step = StepConfig(step_type="dispatch", name="s", config={"model": "minimax31-flash"})
         resolver = self._make_resolver()
-        assert _step_needs_sdk(step, resolver, {}) is False
+        assert _step_sdk_candidate(step, resolver, {}) is None
 
-    def test_returns_false_for_pool_candidate(self) -> None:
+    def test_returns_none_for_pool_candidate(self) -> None:
         step = StepConfig(step_type="dispatch", name="s", config={"model": "pool:review"})
         resolver = self._make_resolver()
-        assert _step_needs_sdk(step, resolver, {}) is False
+        assert _step_sdk_candidate(step, resolver, {}) is None
 
-    def test_returns_false_for_non_persistent_step_type(self) -> None:
+    def test_returns_none_for_non_persistent_step_type(self) -> None:
         # review steps use one-shot path, not persistent session
         step = StepConfig(step_type="review", name="s", config={"model": "sonnet"})
         resolver = self._make_resolver()
-        assert _step_needs_sdk(step, resolver, {}) is False
+        assert _step_sdk_candidate(step, resolver, {}) is None
 
-    def test_returns_false_for_checkpoint_step(self) -> None:
+    def test_returns_none_for_checkpoint_step(self) -> None:
         step = StepConfig(step_type="checkpoint", name="s", config={})
         resolver = self._make_resolver()
-        assert _step_needs_sdk(step, resolver, {}) is False
+        assert _step_sdk_candidate(step, resolver, {}) is None
 
 
 # ---------------------------------------------------------------------------
@@ -174,7 +175,7 @@ class TestMidRunSessionHook:
     async def test_no_sdk_steps_no_session_constructed(self) -> None:
         """Pipeline with only non-SDK steps: _connect_lazy_session never called."""
         definition = _make_definition(
-            steps=[StepConfig(step_type="dispatch", name="s1", config={"model": "minimax"})]
+            steps=[StepConfig(step_type="dispatch", name="s1", config={"model": "minimax31-flash"})]
         )
         resolver = ModelResolver()
         action_registry = self._make_action_registry()
@@ -225,6 +226,34 @@ class TestMidRunSessionHook:
             )
 
         mock_connect.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_lazy_session_opens_at_the_first_steps_alias_effort(self) -> None:
+        """The first SDK step's alias effort is what the lazy connect is given (#216)."""
+        from squadron.core.models import Effort
+
+        definition = _make_definition(
+            steps=[StepConfig(step_type="dispatch", name="s1", config={"model": "sonnet"})]
+        )
+        with (
+            patch("squadron.pipeline.executor.model_effort", return_value=Effort.high) as reader,
+            patch(
+                "squadron.pipeline.executor._connect_lazy_session",
+                new_callable=AsyncMock,
+                return_value=MagicMock(),
+            ) as mock_connect,
+        ):
+            await execute_pipeline(
+                definition,
+                {},
+                resolver=ModelResolver(),
+                cf_client=self._make_cf_client(),
+                pool_policy=PoolClassificationPolicy.LAZY,
+                _action_registry=self._make_action_registry(),
+            )
+
+        reader.assert_called_once_with("sonnet")
+        assert mock_connect.await_args.kwargs["effort"] is Effort.high
 
     @pytest.mark.asyncio
     async def test_multiple_sdk_steps_reuse_same_session(self) -> None:
@@ -334,7 +363,7 @@ class TestDispatchActionGuard:
         """Non-SDK profile with no session routes to agent path (not blocked by guard)."""
         from squadron.pipeline.actions.dispatch import DispatchAction
 
-        ctx = self._make_context(sdk_session=None, model="minimax")
+        ctx = self._make_context(sdk_session=None, model="minimax31-flash")
         action = DispatchAction()
         with patch.object(action, "_dispatch_via_agent", new_callable=AsyncMock) as mock_agent:
             mock_agent.return_value = ActionResult(
@@ -442,6 +471,34 @@ class TestLazyConnectFailureUX:
         # The printed message should mention the triggering step name.
         printed = " ".join(str(a) for call in mock_rprint.call_args_list for a in call[0])
         assert "my-step" in printed
+
+    @pytest.mark.asyncio
+    async def test_a_fresh_runs_message_names_the_run_it_saved(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        import typer
+
+        with (
+            _PATCH_RESOLVE_EXEC_MODE,
+            patch("squadron.cli.commands.run.load_pipeline", return_value=_make_definition()),
+            patch("squadron.cli.commands.run.validate_pipeline", return_value=[]),
+            patch("squadron.cli.commands.run.any_step_needs_context_forge", return_value=False),
+            patch(
+                "squadron.pipeline.run_session.classify_pipeline",
+                return_value=self._make_lazy_classification(),
+            ),
+            patch(
+                "squadron.cli.commands.run.execute_pipeline",
+                new_callable=AsyncMock,
+                side_effect=LazySessionConnectError("step1", RuntimeError("auth failed")),
+            ),
+        ):
+            with pytest.raises(typer.Exit):
+                await _run_pipeline_sdk("test-pipeline", {}, runs_dir=tmp_path)
+
+        (saved,) = StateManager(runs_dir=tmp_path).list_runs()
+        printed = " ".join(capsys.readouterr().out.split())
+        assert f"Resume with: sq run --resume {saved.run_id}" in printed
 
 
 # ---------------------------------------------------------------------------

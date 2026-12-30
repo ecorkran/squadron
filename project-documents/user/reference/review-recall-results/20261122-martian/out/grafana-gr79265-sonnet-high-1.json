@@ -1,0 +1,275 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Rejected devices are cached, so the limit is only enforced on their first request",
+      "description": "`tagDeviceUI` calls `a.localCache.SetDefault(key, ...)` at line 87, before `CreateOrUpdateDevice` runs. When the store returns `ErrDeviceLimitReached`, the cache entry stays. `TagDevice` still returns the error once, and `Authenticate` in `client.go:44-47` rejects that request. For the next 29 minutes, the same device ID hits the cache at line 83 and `tagDeviceUI` returns `nil`. That device is then authenticated as anonymous without being stored or counted. The limit therefore blocks a device once, and later requests get through.\n\nThe fix is to remove the cache entry when `CreateOrUpdateDevice` fails, or to set it only after success. The new tests don't catch this, because none of them call `TagDevice` with a limit set.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/impl.go:80-98",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Device limit can be bypassed by omitting the device-ID header",
+      "description": "`TagDevice` returns `nil` when `X-Grafana-Device-Id` is empty. The limit is applied only inside `CreateOrUpdateDevice`. A client that sends no header is never counted or rejected, so the limit does not cap anonymous access. If the limit is meant to be a licensing or capacity control, this gap should be closed or documented explicitly.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/impl.go:118-122",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The limit check is not atomic and can be exceeded under concurrency",
+      "description": "`CreateOrUpdateDevice` runs `CountDevices` and then does the upsert in separate sessions with no lock or transaction. Concurrent new devices can all see `count < limit` and all insert, so the limit can be exceeded. This may be acceptable as a soft limit, but it should be documented. The SQL could also be made conditional.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:108-118",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Raw sentinel error returned from the authn client",
+      "description": "`Authenticate` returns the bare `anonstore.ErrDeviceLimitReached` (an `fmt.Errorf` value). The authn pipeline will probably treat it as a generic failure and show a 401 or 500 with no clear message. Other authn errors use `errutil` with a status and message ID. Wrap it in a proper user-facing error, such as a 403 or 429, with a specific message.\n\n`ErrDeviceLimitReached` is also returned from `updateDevice` when zero rows are affected. That includes devices that don't exist and devices that haven't been updated in 30 days, so the error name and its doc comment are slightly misleading. It should be declared with `errors.New`.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/client.go:44-47",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tagging moved from an async goroutine to the synchronous auth path",
+      "description": "The old code tagged devices in a goroutine with its own 2-minute timeout and a panic guard. Now `TagDevice` runs inline on the request context. For uncached devices this adds a COUNT query plus an upsert to every anonymous login. DB errors, slowness, and request cancellation can now affect authentication. This is probably needed to return the limit error, but it should be limited to the limit-enforcing case. Otherwise the non-limit failures should keep the old async, best-effort behavior.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/client.go:44",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Expiration constant duplicated in three places",
+      "description": "`anonymousDeviceExpiration` is defined in `anonstore/database.go` and again in `api/api.go:18`. `anonimpl/impl.go:25` still has its own `thirtyDays`, which is the same value. The PR renamed one copy but didn't consolidate them. Export one constant from `anonstore` and use it in all three packages.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:16",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test coverage is thin for the new behavior",
+      "description": "Only one test covers the limit: a new device is rejected at the limit. These cases are missing:\n- An existing device is still updated at the limit. This is the main purpose of `updateDevice`.\n- An expired device is rejected.\n- The limit at `count == limit - 1`.\n- `Authenticate` and `TagDevice` propagate the limit error, and a repeat request from a rejected device is rejected again (the cache bug above).\n\nThe test name `TestIntegrationBeyondDeviceLimit` also doesn't follow the `TestIntegrationAnonStore_*` naming used in the file.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database_test.go:51-72",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Stale wire provider and an inconsistent store construction path",
+      "description": "`ProvideAnonymousDeviceService` now builds its own `AnonDBStore`. `wire.go` still registers `anonstore.ProvideAnonDBStore` and binds `AnonStore`, so the wire set has a provider whose new `int64` parameter nothing supplies. Remove the stale provider and binding, or keep injecting the store and supply the limit another way. As it stands the service no longer takes the `AnonStore` interface, which makes it harder to substitute in tests.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/server/wire.go:374-375",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Frontend config field is typed as `undefined`",
+      "description": "`anonymousDeviceLimit = undefined;` makes TypeScript infer the field type as `undefined`, not `number | undefined` as declared on `GrafanaConfig`. Use `anonymousDeviceLimit: number | undefined = undefined;`. The backend DTO sends `int64` and returns `0` when no limit is set, so the frontend `undefined` default and the `0` from the server mean different things.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/grafana-runtime/src/config.ts:97",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Closure re-prepends the query argument",
+      "description": "`args = append([]interface{}{query}, args...)` runs inside the `WithDbSession` closure. It copies the existing pattern in `CreateOrUpdateDevice`. If the session callback were ever retried, the query would be prepended twice. Build the argument slice once outside the closure.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:84",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Rejected devices are cached, so the limit is only enforced on their first request",
+      "location": "pkg/services/anonymous/anonimpl/impl.go:80-98",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Device limit can be bypassed by omitting the device-ID header",
+      "location": "pkg/services/anonymous/anonimpl/impl.go:118-122",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The limit check is not atomic and can be exceeded under concurrency",
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:108-118",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Raw sentinel error returned from the authn client",
+      "location": "pkg/services/anonymous/anonimpl/client.go:44-47",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Tagging moved from an async goroutine to the synchronous auth path",
+      "location": "pkg/services/anonymous/anonimpl/client.go:44",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Expiration constant duplicated in three places",
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:16",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test coverage is thin for the new behavior",
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database_test.go:51-72",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Stale wire provider and an inconsistent store construction path",
+      "location": "pkg/server/wire.go:374-375",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Frontend config field is typed as `undefined`",
+      "location": "packages/grafana-runtime/src/config.ts:97",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Closure re-prepends the query argument",
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:84",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr79265",
+    "diff": "318e2f2ea486c4b138ea1bfc56e49b13765c0193...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:19:16.341062",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 6,
+  "injected": [],
+  "files_read": [
+    "pkg/services/anonymous/anonimpl/anonstore/database.go",
+    "pkg/services/anonymous/anonimpl/impl.go",
+    "pkg/services/anonymous/anonimpl/client.go"
+  ],
+  "searches": [
+    "grep ProvideAnonDBStore|anonstore\\.AnonStore|ProvideAnonymousDeviceService in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr79265/pkg",
+    "grep anonstore|ProvideAnonymousDeviceService|anonimpl in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr79265/pkg/server",
+    "grep thirtyDays|anonymousDeviceExpiration in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr79265/pkg/services/anonymous"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 14673,
+  "diff_chars_injected": 14673,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 10,
+    "in_fences": 0,
+    "in_section": 10,
+    "surviving": 10
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 7,
+  "prompt_tokens": 62534,
+  "cached_tokens": 43764,
+  "cache_write_tokens": 18764,
+  "completion_tokens": 4499,
+  "reasoning_tokens": null,
+  "duration_seconds": 36.080790292005986,
+  "cost_usd": 0.1253593,
+  "cost_basis": "provider"
+}

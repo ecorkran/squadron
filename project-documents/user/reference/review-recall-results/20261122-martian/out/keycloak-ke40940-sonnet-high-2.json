@@ -1,0 +1,179 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "getSubGroupsCount() now returns null, which the GroupModel contract forbids",
+      "description": "`GroupModel#getSubGroupsCount()` is documented as \"Never returns `null`\" (`server-spi/.../GroupModel.java:296`). The new code returns `null` when `modelSupplier.get()` returns `null`, which happens when the group was deleted concurrently. This turns a loud failure (an NPE) into a silent contract violation.\n\nThe null flows into `GroupUtils.populateSubGroupCount` (`GroupUtils.java:90`), which calls `representation.setSubGroupCount(null)`. For a deleted group, the client then gets a representation with no count. `GroupSearchTest` (lines 130 and 144) uses a null count to mean \"not requested\", so the two cases are now indistinguishable.\n\nThe neighbouring methods (`getSubGroupsStream(...)` at lines 256, 262 and 268) still call `modelSupplier.get()` without a null check. The class now handles a missing group in one method and not in the others.\n\nTwo options:\n- Handle a missing group consistently across the adapter. This could mean `getDelegateForUpdate()`-style behaviour, which throws `IllegalStateException(\"Not found in database\")`. It could also mean returning `0L`.\n- Fix the race at the caller by skipping groups that no longer exist.\n\nIf `null` stays, update the Javadoc.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:272-276",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Concurrency test is not deterministic and can pass without exercising the race",
+      "description": "`createMultiDeleteMultiReadMulti` has several weaknesses:\n- The reader thread is never joined. It is a non-daemon thread started with `new Thread(...).start()`. After `deletedAll.set(true)`, the assertion runs while the reader may still be mid-call. An exception from that last in-flight call is added after the assertion and is lost.\n- If the reader thread dies, the test never notices. If the reader hasn't completed a single iteration, it still passes.\n- The reader busy-loops with no pacing against the server and has no timeout. If the deleting thread throws, `deletedAll` is never set, so the reader spins forever. `deletedAll.set(true)` should go in a `finally` block, and the thread should be joined with a timeout.\n- The test never checks that the reader ran at least once or that the groups were actually deleted. Only exceptions on one request type are asserted.\n- Only the brief representation (`groups(null, 0, Integer.MAX_VALUE, true)`) is read. The `getSubGroupsCount` path changed in `GroupAdapter` is hit only if the count is requested. The test doesn't show that the fix is what makes it pass.\n\nUse an `ExecutorService` or `CompletableFuture`, join the reader, and rethrow or collect its failures.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:117-158",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Minor style issues in the new test",
+      "description": "- Line 117 is a whitespace-only line with trailing spaces.\n- `groupUuuids` has a triple \"u\".\n- `Matchers.empty()` uses the class import `org.hamcrest.Matchers`, but the file otherwise uses static imports (`is`, `contains`, `anEmptyMap`, and so on). Use `import static org.hamcrest.Matchers.empty`.\n- There is a blank line inside the `catch` block.\n- `created` is a single-use local.\n- `IntStream.forEach` with a lambda that calls `fail` and mutates an outer list is more awkward than a plain `for` loop.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:117",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Dead private method removed from GroupUtils",
+      "description": "I grepped for `groupMatchesSearchOrIsPathElement`. The only remaining match is the separate private method in `ModelToRepresentation`, so the removed method was unused. `GroupUtils.java` no longer references `StringUtil`, and I found no leftover import.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/utils/GroupUtils.java",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "@Override added to CachedGroup.getRealm",
+      "description": "`CachedGroup` implements `InRealm`, which declares `String getRealm()`, so the annotation is correct.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedGroup.java:61",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "getSubGroupsCount() now returns null, which the GroupModel contract forbids",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:272-276",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Concurrency test is not deterministic and can pass without exercising the race",
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:117-158",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Minor style issues in the new test",
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:117",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "pass",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Dead private method removed from GroupUtils",
+      "location": "services/src/main/java/org/keycloak/utils/GroupUtils.java",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "pass",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "@Override added to CachedGroup.getRealm",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedGroup.java:61",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke40940",
+    "diff": "63f36054a61abae5f72a9ebad457dd326c20e8d3...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:24:28.593089",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 10,
+  "injected": [],
+  "files_read": [
+    "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java",
+    "services/src/main/java/org/keycloak/utils/GroupUtils.java",
+    "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedGroup.java",
+    "server-spi/src/main/java/org/keycloak/models/GroupModel.java"
+  ],
+  "searches": [
+    "grep groupMatchesSearchOrIsPathElement in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke40940",
+    "grep getSubGroupsCount\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke40940",
+    "grep class LazyModel in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke40940/model/infinispan",
+    "grep setSubGroupCount|getSubGroupCount in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke40940",
+    "grep getRealm in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke40940/model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/InRealm.java",
+    "grep import static org.hamcrest.Matchers|Matchers\\. in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke40940/tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 5626,
+  "diff_chars_injected": 5626,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 11,
+  "prompt_tokens": 91886,
+  "cached_tokens": 78786,
+  "cache_write_tokens": 13090,
+  "completion_tokens": 3843,
+  "reasoning_tokens": null,
+  "duration_seconds": 32.01309800002491,
+  "cost_usd": 0.09910189999999999,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,35 @@
+{
+ "case": "google-gemini-gemini-cli-9177",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True: `runCommand` uses the real `HOME`, and the final uninstall is not in a `finally`, so a failed run of this integration test leaves `test-extension`, a copy of the test directory, in the developer's or runner's `~/.gemini/extensions`, where later CLI runs load it. It also removes any existing extension of that name, which is unlikely to matter; only people running integration tests are affected."
+  ],
+  "1": [
+   "FIX",
+   "True: `rig.cleanup()` keeps the directory when `KEEP_OUTPUT` is set, but the unconditional `rmSync` at line 52 deletes it anyway, so anyone debugging a passing run of this test loses its files."
+  ],
+  "2": [
+   "SKIP",
+   "True but latent: the only caller that reads stdin (`install`) passes `'y\\n'`, and `list`, `update` and `uninstall` never read it, so nothing hangs today."
+  ],
+  "3": [
+   "SKIP",
+   "This is duplication in test-helper code, a structural preference with no behavior effect."
+  ],
+  "4": [
+   "SKIP",
+   "The name overstates the test and the uninstall is unchecked, but a failed or no-op update prints nothing that would normally contain `0.0.2`, so the update assertion still catches the regression."
+  ]
+ },
+ "cost_usd": 0.1233875,
+ "raw_output": "F1: FIX \u2014 True: `runCommand` uses the real `HOME`, and the final uninstall is not in a `finally`, so a failed run of this integration test leaves `test-extension`, a copy of the test directory, in the developer's or runner's `~/.gemini/extensions`, where later CLI runs load it. It also removes any existing extension of that name, which is unlikely to matter; only people running integration tests are affected.\nF2: FIX \u2014 True: `rig.cleanup()` keeps the directory when `KEEP_OUTPUT` is set, but the unconditional `rmSync` at line 52 deletes it anyway, so anyone debugging a passing run of this test loses its files.\nF3: SKIP \u2014 True but latent: the only caller that reads stdin (`install`) passes `'y\\n'`, and `list`, `update` and `uninstall` never read it, so nothing hangs today.\nF4: SKIP \u2014 This is duplication in test-helper code, a structural preference with no behavior effect.\nF5: SKIP \u2014 The name overstates the test and the uninstall is unchecked, but a failed or no-op update prints nothing that would normally contain `0.0.2`, so the update assertion still catches the regression."
+}

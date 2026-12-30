@@ -1,0 +1,15 @@
+{
+ "case": "elastic-elasticsearch-133945",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "This only asks for missing tests and shows no behavior defect. The new size at `DefaultIVFVectorsReader.java:197` is clamped to between 1 and `numCentroids`, and the iterator refills the queue from the remaining children and parents, so a small buffer does not cap how many centroids can be visited."
+  ]
+ },
+ "cost_usd": 0.059883099999999995,
+ "raw_output": "F1: SKIP \u2014 This only asks for missing tests and shows no behavior defect. The new size at `DefaultIVFVectorsReader.java:197` is clamped to between 1 and `numCentroids`, and the iterator refills the queue from the remaining children and parents, so a small buffer does not cap how many centroids can be visited."
+}

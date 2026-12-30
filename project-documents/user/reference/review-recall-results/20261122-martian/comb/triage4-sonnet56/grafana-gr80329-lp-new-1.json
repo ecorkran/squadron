@@ -1,0 +1,25 @@
+{
+ "case": "grafana-gr80329",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "On every install with annotation `max_age` or `max_annotations_to_keep` set (both off by default), each batch, including the final empty one, writes two Error lines, and the ticker now runs every minute. The \"to clean\" lines also dump up to a batch of IDs; drop these calls to Debug without the ID list, including the orphaned-tag ones."
+  ],
+  "1": [
+   "FIX",
+   "If an admin sets `cleanupjob_batchsize` above 65,535 (default 100) and that many rows match on Postgres or MySQL, the placeholder DELETE exceeds the bind-parameter limit. Cleanup then errors every cycle without progress, where the old `LIMIT` subquery worked, so chunk the IDs or clamp the setting."
+  ],
+  "2": [
+   "SKIP",
+   "True that `err` is always nil on the three \"to clean\" lines, but it is only a redundant log field with no behavior effect, and F1's cleanup of those same lines covers it."
+  ]
+ },
+ "cost_usd": 0.08474830000000001,
+ "raw_output": "F1: FIX \u2014 On every install with annotation `max_age` or `max_annotations_to_keep` set (both off by default), each batch, including the final empty one, writes two Error lines, and the ticker now runs every minute. The \"to clean\" lines also dump up to a batch of IDs; drop these calls to Debug without the ID list, including the orphaned-tag ones.\nF2: FIX \u2014 If an admin sets `cleanupjob_batchsize` above 65,535 (default 100) and that many rows match on Postgres or MySQL, the placeholder DELETE exceeds the bind-parameter limit. Cleanup then errors every cycle without progress, where the old `LIMIT` subquery worked, so chunk the IDs or clamp the setting.\nF3: SKIP \u2014 True that `err` is always nil on the three \"to clean\" lines, but it is only a redundant log field with no behavior effect, and F1's cleanup of those same lines covers it."
+}

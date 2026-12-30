@@ -1,0 +1,224 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Returned SQL fragments are not parenthesized, so composing them with AND/OR changes meaning",
+      "description": "`getBaseConditions` wraps the combined result in parentheses (line 73), but returns single fragments bare: `return authConditions;` (line 75) and `return filterConditions;` (line 77). For org and team scope, the auth fragment is a top-level `A OR B` built at lines 171-174 and 204-207 with no outer parentheses. `getAuthorizationConditions` (line 83) and `getFilterConditions` (line 90) expose the same unwrapped shape publicly.\n\nAny caller that composes these fragments with a bare `AND` gets the wrong precedence. For example, `WHERE \"deletedAt\" IS NULL AND ${await service.getBaseConditions()}` becomes `(\"deletedAt\" IS NULL AND A) OR B`, so rows matching only the second OR branch bypass the caller's predicate. There is no such caller in the repo today. The only consumer is the integration test, which places the fragment directly in `WHERE` (test lines 481-484), so this is latent. The fix is to parenthesize at the public boundary, for example `Prisma.sql\\`(${x})\\`` in each public getter.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:68-81",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Hand-written public options type duplicates the zod schema and loosens it",
+      "description": "`InsightsBookingServicePublicOptions` restates the shape of `insightsBookingServiceOptionsSchema` by hand and makes `teamId` optional for every scope. The constructor at line 58 now accepts `scope: \"team\"` without `teamId` at compile time. The zod check at lines 62-63 still catches this at runtime, but it sets `this.options = null`, which silently returns `1=0` for every call. That is fail-closed, but the caller gets no error.\n\nSuggested fix: `z.input<typeof insightsBookingServiceOptionsSchema>`. It gives the unvalidated input type without a second copy of the shape, and it keeps `teamId` required for team scope.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:29-34",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The constructor now accepts a loose public options type but still assigns it to the discriminated-union `options` field",
+      "description": "The constructor parameter changed from `options: InsightsBookingServiceOptions` to `options: InsightsBookingServicePublicOptions`, which has `scope: \"user\" | \"org\" | \"team\"` and an optional `teamId`. The field `private options: InsightsBookingServiceOptions | null` is still typed as the discriminated union derived from `insightsBookingServiceOptionsSchema`. If the assignment `this.options = options` compiles at all, it depends on how TypeScript narrows the union, and the schema is not visible in this diff. Confirm that the project type-checks. If it does not, the public type should be parsed through the zod schema before it is stored.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts#InsightsBookingService",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Caching tests were removed, and caching is still untested",
+      "description": "The deleted \"Caching\" describe block asserted that a second call returns the same value as the first. That would pass with or without caching, so the removal loses little verification. The cache itself (fields at lines 49-50, getters at 83-94) remains with no test that the underlying build runs only once.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:83-94",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unrelated change to `isOrgOwnerOrAdmin`",
+      "description": "The `[OWNER, ADMIN] as const` `.includes` check was replaced with `===` comparisons. The behavior is identical, but the change is outside the SQL conversion and the diff gives no reason for it. The `membership.role &&` check on line 216 is now redundant.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:217",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Public API break: `findMany` removed and getter return types changed",
+      "description": "`InsightsBookingService.findMany` is removed, and `getAuthorizationConditions` and `getFilterConditions` now return `Prisma.Sql` instead of Prisma where-inputs. Only the integration test in the repo imports this class, so nothing else breaks here, but any external consumer of the class will need to migrate.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:68",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Duplicate import and duplicated constant in the test file",
+      "description": "Lines 1-2 import from `@prisma/client` twice, once as `import type` and once as a value import. `NOTHING_CONDITION` (line 10) duplicates the unexported production constant, so the test pins the literal `1=0`. Merging the imports and asserting on behavior rather than the literal would both be cleaner.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:1-10",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "SQL is parameterized, and the column names match the schema",
+      "description": "Every user-controlled value (IDs, user ID arrays, team ID arrays) goes through `Prisma.sql` interpolation. Arrays use `ANY(${array})` as one bound parameter. No SQL is built by string concatenation. The quoted identifiers `\"userId\"`, `\"teamId\"`, `\"isTeamBooking\"`, `\"eventTypeId\"`, and `\"eventParentId\"` exist on the `BookingTimeStatusDenormalized` view (`packages/prisma/schema.prisma:1682-1708`, no `@map`). The view is defined in `packages/prisma/migrations/20250505135207_create_booking_time_status_denormalized/migration.sql:1-11`.\n\nEmpty arrays are handled. The org `teamIds` always contains `orgId`, and the user-ID arrays are guarded by length checks at lines 166 and 200. Compared with the old Prisma objects, the `1=0` fallback matches the old `id = -1` (no row matches), the user scope is the same, and the OR/AND structure is preserved.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:105-111",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Returned SQL fragments are not parenthesized, so composing them with AND/OR changes meaning",
+      "location": "packages/lib/server/service/insightsBooking.ts:68-81",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Hand-written public options type duplicates the zod schema and loosens it",
+      "location": "packages/lib/server/service/insightsBooking.ts:29-34",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "The constructor now accepts a loose public options type but still assigns it to the discriminated-union `options` field",
+      "location": "packages/lib/server/service/insightsBooking.ts#InsightsBookingService",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Caching tests were removed, and caching is still untested",
+      "location": "packages/lib/server/service/insightsBooking.ts:83-94",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Unrelated change to `isOrgOwnerOrAdmin`",
+      "location": "packages/lib/server/service/insightsBooking.ts:217",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Public API break: `findMany` removed and getter return types changed",
+      "location": "packages/lib/server/service/insightsBooking.ts:68",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Duplicate import and duplicated constant in the test file",
+      "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:1-10",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "SQL is parameterized, and the column names match the schema",
+      "location": "packages/lib/server/service/insightsBooking.ts:105-111",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "c3cc54b013f7a8fafc9a5a50aea756c29ab3a2bc...HEAD"
+  },
+  "timestamp": "2026-12-07T15:29:13.396605",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 9,
+  "injected": [],
+  "files_read": [
+    "packages/lib/server/service/insightsBooking.ts",
+    "packages/prisma/migrations/20250505135207_create_booking_time_status_denormalized/migration.sql",
+    "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts"
+  ],
+  "searches": [
+    "grep getBaseConditions|findMany\\(|getAuthorizationConditions|getFilterConditions|InsightsBookingService\\b|buildFilterConditions|buildAuthorizationConditions in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22345",
+    "grep InsightsBookingService|insightsBooking\" in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22345",
+    "grep model BookingTimeStatusDenormalized|BookingTimeStatusDenormalized in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22345/packages/prisma",
+    "grep BookingTimeStatusDenormalized in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22345/packages/prisma/schema.prisma",
+    "grep class Sql\\b in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22345/node_modules"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 11,
+  "prompt_tokens": 186084,
+  "cached_tokens": 138526,
+  "cache_write_tokens": 47544,
+  "completion_tokens": 32795,
+  "reasoning_tokens": null,
+  "duration_seconds": 146.07013874995755,
+  "cost_usd": 0.02913936,
+  "cost_basis": null
+}

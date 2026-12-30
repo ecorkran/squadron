@@ -66,3 +66,19 @@ async def test_user_template_review_sends_the_criterion() -> None:
 
     assert result.system_prompt is not None
     assert NO_INVENTED_GATES_CRITERION in result.system_prompt
+
+
+def test_a_blocked_stop_a_hand_off_or_a_manual_check_is_not_a_finding() -> None:
+    """Audit 2026-12-22 F05: reviewers asked for these and revise rounds wrote them in."""
+    flat = " ".join(NO_INVENTED_GATES_CRITERION.split())
+    for asked in ("`BLOCKED:` stop", "hand-off to the Project Manager", "manual check"):
+        assert asked in flat
+
+
+def test_the_exemption_is_the_five_reasons_not_any_rule_the_reviewer_was_given() -> None:
+    from squadron.pr.tasks import block_reasons_sentence
+
+    flat = " ".join(NO_INVENTED_GATES_CRITERION.split())
+    assert "unless a rule you were given names it as required" not in flat
+    assert block_reasons_sentence() in flat
+    assert "even when a rule you were given asks for one" in flat

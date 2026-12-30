@@ -1,0 +1,217 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`UsernameForm` calls a no-argument `isConditionalPasskeysEnabled()` that doesn't exist, so the module won't compile",
+      "description": "`UsernameForm.authenticate` calls `isConditionalPasskeysEnabled()` with no arguments. The only declaration is `protected boolean isConditionalPasskeysEnabled(UserModel user)` at `UsernamePasswordForm.java:160`. A repo-wide grep finds no zero-argument overload. `services` therefore fails to compile, and none of the new integration tests can run. The call should be `isConditionalPasskeysEnabled(context.getUser())`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernameForm.java:47",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The new check is reversed and turns off passkey login when no user has been identified yet",
+      "description": "The old code set up the passkey data only when no user was selected yet: `context.getUser() == null && webauthnAuth != null && webauthnAuth.isPasskeysEnabled()`. The new helper returns `webauthnAuth != null && webauthnAuth.isPasskeysEnabled() && user != null`. That is true only when a user is already set.\n\nBoth call sites now skip the passkey setup on a normal first visit to the login page:\n- `authenticate` at line 115\n- `challenge(ctx, error, field)` at line 137\n\nSo the passkey conditional UI, the `webauth` form and the challenge auth note are missing when nobody is logged in yet. The tests expect the opposite. For example, `PasskeysUsernamePasswordFormTest#webauthnLoginWithExternalKey` and the first part of `webauthnLoginWithExternalKey_reauthentication` open a fresh login page and check `//form[@id='webauth']`.\n\nThe intended rule seems to be: show passkeys when no user is identified yet, or when the identified user actually has a passkey. Something like:\n```java\nreturn webauthnAuth != null && webauthnAuth.isPasskeysEnabled()\n        && (user == null || user.credentialManager().isConfiguredFor(webauthnAuth.getCredentialType()));\n```",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java:160-162",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Re-authentication shows the passkey UI to users who have no passkey",
+      "description": "Even with the reversal fixed, the helper never checks whether the identified user has a passwordless credential. If passkeys are on for the realm, every re-authenticating user gets the passkey UI. For a user with only a password it's a dead end, and it reveals that the realm uses passkeys.\n\nIn `UsernameForm` (line 47) the same problem stops the screen from being skipped. Any re-authenticating user would see the username form instead of passing straight through, even without a passkey. The test comment in `reauthenticationOfUserWithoutPasskey` says the UI should be hidden \"as this user does not have passkey\". But that test turns passkeys off for the whole realm (`setWebAuthnPolicyPasskeysEnabled(Boolean.FALSE)`), so it never checks this case (see the test finding below).",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java:160-162",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The new tests don't cover the case they describe and catch exceptions too broadly",
+      "description": "- `reauthenticationOfUserWithoutPasskey` is described as \"passkeys feature enabled, but passkeys is not enabled for the realm\". That only re-tests the `isPasskeysEnabled()` short-circuit. Nothing tests a realm with passkeys on and a user without a passkey, which is the case the code needs to get right.\n- No test covers `UsernameForm` with passkeys on and `prompt=login` and a user without a passkey. That's where the skip-screen behavior changes.\n- The \"element is absent\" checks use `try { assertThat(findElement(...), nullValue()); fail(...); } catch (Exception nsee) {}`. This works only because `AssertionError` isn't an `Exception`, and it hides any unexpected runtime exception. The file and its sibling tests already use `Assert.assertThrows(NoSuchElementException.class, () -> driver.findElement(...))`, so these checks should use that too.\n- Minor: there's a \"Succesful\" typo in a comment, and `PasskeysUsernamePasswordFormTest` now mixes `Matchers.nullValue()` with a static `nullValue()` import.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/webauthn/passwordless/PasskeysUsernamePasswordFormTest.java#reauthenticationOfUserWithoutPasskey",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`AuthenticatorUtils` repeats existing logic and now depends on the `browser` package",
+      "description": "`setupReauthenticationInUsernamePasswordFormError` reads `USER_SET_BEFORE_USERNAME_PASSWORD_AUTH` and calls `Boolean.parseBoolean` itself. That repeats `AbstractUsernameFormAuthenticator#isUserAlreadySetBeforeUsernamePasswordAuth` (`AbstractUsernameFormAuthenticator.java:257-260`). To make this work, the constant went from `protected` to `public`, so the general `util` package now depends on the browser authenticator class.\n\nA cleaner option is a static helper on `AbstractUsernameFormAuthenticator`, or moving the constant into `AuthenticatorUtils`. Then the protected method and the util read the note in one place.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/util/AuthenticatorUtils.java:124-133",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Missing `@Override` on `shouldShowWebAuthnAuthenticators`",
+      "description": "This method overrides `WebAuthnAuthenticator#shouldShowWebAuthnAuthenticators` but has no `@Override`. Every other override in the class has one. Without it, a later rename of the base method would quietly leave this as an unused method. Also, the new hook `shouldShowWebAuthnAuthenticators` and the existing `shouldDisplayAuthenticators` have nearly the same names but different jobs. A short Javadoc on each would make the difference clear.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnConditionalUIAuthenticator.java:64-67",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Signing in with another user's passkey during re-authentication is still blocked",
+      "description": "Passkeys are now offered while `context.getUser()` is set. I checked whether someone re-authenticating could switch accounts by using a different user's passkey. `WebAuthnAuthenticator#action` still compares the passkey's user ID with the user already in context and returns `WEBAUTHN_ERROR_DIFFERENT_USER` when they don't match. The error path in `WebAuthnConditionalUIAuthenticator#createErrorResponse` now also keeps the re-authentication form state (username hidden, registration off).",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnAuthenticator.java:198-211",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`UsernameForm` calls a no-argument `isConditionalPasskeysEnabled()` that doesn't exist, so the module won't compile",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernameForm.java:47",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The new check is reversed and turns off passkey login when no user has been identified yet",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java:160-162",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Re-authentication shows the passkey UI to users who have no passkey",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java:160-162",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "The new tests don't cover the case they describe and catch exceptions too broadly",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/webauthn/passwordless/PasskeysUsernamePasswordFormTest.java#reauthenticationOfUserWithoutPasskey",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`AuthenticatorUtils` repeats existing logic and now depends on the `browser` package",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/util/AuthenticatorUtils.java:124-133",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Missing `@Override` on `shouldShowWebAuthnAuthenticators`",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnConditionalUIAuthenticator.java:64-67",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "pass",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Signing in with another user's passkey during re-authentication is still blocked",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnAuthenticator.java:198-211",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-greptile-ai1",
+    "diff": "139eae61c24f6eb61cece0d2d50a92c1286f5b54...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:25:01.213580",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 9,
+  "injected": [],
+  "files_read": [
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernameForm.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnAuthenticator.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnConditionalUIAuthenticator.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/AbstractUsernameFormAuthenticator.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnPasswordlessAuthenticator.java"
+  ],
+  "searches": [
+    "grep isConditionalPasskeysEnabled in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-greptile-ai1",
+    "grep shouldDisplayAuthenticators|shouldShowWebAuthnAuthenticators|isUserAlreadySetBeforeUsernamePasswordAuth|USER_SET_BEFORE_USERNAME_PASSWORD_AUTH in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-greptile-ai1/services/src/main/java"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 35663,
+  "diff_chars_injected": 35663,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 10,
+  "prompt_tokens": 220578,
+  "cached_tokens": 201738,
+  "cache_write_tokens": 18826,
+  "completion_tokens": 5799,
+  "reasoning_tokens": null,
+  "duration_seconds": 64.10017854196485,
+  "cost_usd": 0.30865240000000005,
+  "cost_basis": "provider"
+}

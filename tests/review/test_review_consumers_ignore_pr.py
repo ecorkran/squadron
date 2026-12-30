@@ -4,10 +4,9 @@ Two glob families read the reviews directory, and 383 puts a differently-named
 artifact in it for the first time (D4).
 
 ``{index}-review.*`` consumers cannot match a PR artifact **by construction**:
-``locate_review`` builds its pattern from an ``int``, and metrology capture
-guards with ``target.isdigit()`` before globbing. Any non-numeric stem — the
-``pr-`` forms from slice 926 or the older ``github.com-`` form — cannot
-satisfy either. That is a property of how the globs are
+metrology capture guards with ``target.isdigit()`` before globbing. Any
+non-numeric stem — the ``pr-`` forms from slice 926 or the older
+``github.com-`` form — cannot satisfy it. That is a property of how the glob is
 built rather than a convention anyone follows, so these tests pin it — the
 failure they guard against is a future refactor that starts building the
 pattern from a string.
@@ -25,7 +24,6 @@ import pytest
 from squadron.metrology.capture import MetrologyTargetError, resolve_target
 from squadron.metrology.identity import read_review_frontmatter
 from squadron.review.persistence import REVIEWS_DIR
-from squadron.review.resolution_evidence import ResolutionError, locate_review
 
 _SLICE_REVIEW = """---
 docType: review
@@ -100,33 +98,6 @@ def both_reviews(tmp_path: Path, pr_name: str) -> Path:
     (reviews / _SLICE_NAME).write_text(_SLICE_REVIEW, encoding="utf-8")
     (reviews / pr_name).write_text(_PR_REVIEW, encoding="utf-8")
     return tmp_path
-
-
-class TestResolveSelectsTheSliceReview:
-    def test_locate_review_finds_the_slice_not_the_pr(self, both_reviews: Path) -> None:
-        """``sq review resolve 42`` with both present."""
-        found = locate_review(42, None, str(both_reviews))
-
-        assert found.name == _SLICE_NAME
-
-    def test_it_is_unambiguous_despite_two_code_reviews_of_42(self, both_reviews: Path) -> None:
-        """The PR artifact does not even register as a competing candidate.
-
-        ``locate_review`` raises on an ambiguous index. If the PR review could
-        match, this call would raise instead of resolving — so a passing
-        assertion here is the proof that the glob excludes it, not merely that
-        the slice sorted first.
-        """
-        found = locate_review(42, "code", str(both_reviews))
-
-        assert found.name == _SLICE_NAME
-
-    def test_the_pr_review_is_unreachable_by_index_at_all(self, both_reviews: Path) -> None:
-        """No index resolves to it, including the PR's own number."""
-        (both_reviews / REVIEWS_DIR / _SLICE_NAME).unlink()
-
-        with pytest.raises(ResolutionError):
-            locate_review(42, None, str(both_reviews))
 
 
 class TestMetrologyCaptureSelectsTheSliceReview:

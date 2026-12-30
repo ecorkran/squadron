@@ -220,6 +220,8 @@ These are prompt instructions, so they are not enforceable the way a code path i
 accepts that: the CLI is still the only thing that writes, its own refusals still hold, and the
 instructions close the gap between "the CLI refused" and "the session worked around it."
 
+**Reversed 2026-12-22 (Project Manager):** the "squadron does not push" part of D3 no longer holds. `sq pr create` now pushes the head branch itself when the host lacks it or holds an ancestor of it, never with force; it refuses to push `main`, the host's default branch, the integration branch or the base, and refuses a host copy with commits the local branch lacks. The no-retry rule is narrowed to match: a refusal that made no pull request may be re-run.
+
 ### D4 — Provider profile inside a session is documented from observation, not decided here
 
 385's walkthrough recorded that the `sdk` profile could not be exercised from inside the Claude

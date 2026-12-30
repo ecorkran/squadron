@@ -1,0 +1,255 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Old local recovery codes stay valid after new codes are saved to user storage",
+      "description": "When `updateCredential` succeeds in the user storage, the method only logs and returns. It does not remove a recovery-codes credential already held in Keycloak's own storage.\n\nBefore this change, setup always went through `RecoveryAuthnCodesCredentialProvider.createCredential`, which deletes the previous credential first (`RecoveryAuthnCodesCredentialProvider.java:39-40`). The new user-storage branch skips that cleanup.\n\nThe leftover codes can still be used:\n- `UserCredentialManager.isValid` (`UserCredentialManager.java:66-79`) tries the user storage first, then every local credential provider.\n- A code the user storage rejects is therefore checked against the old local set and accepted if it is the next unused code there.\n\nThis affects a federated user who has local codes and whose provider later gains recovery-code support. If they regenerate codes because the old ones leaked, the leaked ones keep working. Remove any locally stored credentials of this type when `userStorageCreated` is true.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:125-130",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Using the last code calls local-storage removal on a user-storage credential",
+      "description": "`getCredential` can now return a credential owned by the user storage. When all its codes are used, the unchanged code below still calls `removeStoredCredentialById(recoveryCodeCredentialModel.getId())`, which only acts on Keycloak's own store (`UserCredentialManager.java:114-117`).\n\n- **Null ID:** `RecoveryAuthnCodesCredentialModel.createFromValues` never sets an ID, and the PR's own storage provider returns such a model (`BackwardsCompatibilityUserStorage.java:237-242`). The null reaches `em.find(..., null, ...)` at `JpaUserFederatedStorageProvider.java:602`. JPA rejects a null primary key with `IllegalArgumentException`, so the login fails even though the last code was correct.\n- **Non-null ID:** no matching local row exists, so the call does nothing and the exhausted credential stays in the user storage.\n\nCheck where the credential came from. For user-storage credentials, use `disableCredentialType(RecoveryAuthnCodesCredentialModel.TYPE)`, as `CredentialDeleteHelper.java:63-69` does, or skip the removal.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/RecoveryAuthnCodesFormAuthenticator.java:80-88",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Login form throws if the user storage returns no credential or an exhausted one",
+      "description": "The new code wraps the lookup in an `Optional` but calls `.get()` on it unconditionally at line 19. Line 21 does the same with `getNextRecoveryAuthnCode().get()`. Both can be empty for user-storage credentials:\n\n- **No credential returned:** `configuredFor` relies on the provider's `isConfiguredFor`, while this bean relies on `getCredentials`. `CredentialInputUpdater.getCredentials` is a default method that returns an empty stream (`CredentialInputUpdater.java:50-52`). A provider that supports the type but does not override it passes the first check and fails here.\n- **All codes used:** exhausted user-storage credentials are not removed (see the previous finding). If the user abandons the setup step after their last code, and the provider still reports the type as configured, the next login reaches line 21 with an empty list.\n\nEither case raises `NoSuchElementException` while rendering the page, so the user sees a server error rather than a usable message. Handle the empty cases explicitly, and document that providers supporting this type must implement `getCredentials`.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/forms/login/freemarker/model/RecoveryAuthnCodeInputLoginBean.java:17-21",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test covers only the first successful login, and the test storage never consumes codes",
+      "description": "`testRecoveryKeysSetupAndLogin` sets up codes and logs in once with code 0. It does not cover:\n- a wrong code being rejected\n- a second login asking for the next code\n- reuse of an already used code\n- using the last code\n- regenerating codes when local ones already exist\n\nThe test storage could not support most of these. `BackwardsCompatibilityUserStorage.isValid` (`BackwardsCompatibilityUserStorage.java:326-340`) accepts any code from the list, in any order, and never removes it. Codes are therefore reusable, and the form always asks for code 1. This differs from the local provider, which accepts only the next code and then consumes it (`RecoveryAuthnCodesCredentialProvider.java:105-112`).\n\nMake the test storage consume codes in order, then add tests for these cases. The exhaustion and regeneration tests would expose the first two findings.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/federation/storage/BackwardsCompatibilityUserStorageTest.java:241-269",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The data passed to user storage providers is not documented",
+      "description": "Custom providers now receive an `updateCredential` call whose challenge response is a JSON array of the raw, unhashed codes. The Javadoc says only that the credential is created in user storage or locally.\n\nProvider authors need to know the format, that the values are plaintext and should be hashed before storage, and that they must consume codes themselves. The generation time and user label in `credentialModel` are also not passed on, so they are lost for user-storage credentials.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:112-123",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test storage handles recovery codes incompletely",
+      "description": "`supportsCredentialType` now includes recovery codes, but `disableCredentialType` (lines 217-224) and `getDisableableCredentialTypesStream` (lines 255-264) still handle only OTP. A request to disable recovery codes is logged as unsupported and leaves them in place.\n\n`getCredentials` (lines 231-252) also uses `myUser` without the null check that `isConfiguredFor` and `isValid` have. In addition, the ID generated at line 195 is dropped when the model is rebuilt at line 237.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:110-120",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Small cleanups in the new code",
+      "description": "- The credential provider is looked up at line 116 even when the user storage handles the request. It could move into the `else` branch.\n- The provider ID is now a string literal instead of `RecoveryAuthnCodesCredentialProviderFactory.PROVIDER_ID`. This matches the existing `\"keycloak-otp\"` usage at line 93, but the two values can drift apart.\n- `configureBrowserFlowWithRecoveryAuthnCodes` and `enterRecoveryCodes` in `BackwardsCompatibilityUserStorageTest.java:123-143` and `:476-483` are near copies of the helpers in `RecoveryAuthnCodesAuthenticatorTest.java:123-148` and `:299-306`, including the `delayed-suthenticator-config` typo.\n- The final `testAppHelper.logout()` at `BackwardsCompatibilityUserStorageTest.java:264` is not asserted, unlike the logout in the setup helper at line 433.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:116",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "User-storage lookup with local fallback is correct and shared",
+      "description": "`getCredential` filters user-storage credentials by type and queries local storage only if none is found. The authenticator and the login form bean both use it, so they resolve the same credential. For non-federated users, `getFederatedCredentialsStream` returns an empty stream (`UserCredentialManager.java:130-146`), so their existing behavior is unchanged.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "server-spi/src/main/java/org/keycloak/models/utils/RecoveryAuthnCodesUtils.java:56-62",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Old local recovery codes stay valid after new codes are saved to user storage",
+      "location": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:125-130",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Using the last code calls local-storage removal on a user-storage credential",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/RecoveryAuthnCodesFormAuthenticator.java:80-88",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Login form throws if the user storage returns no credential or an exhausted one",
+      "location": "services/src/main/java/org/keycloak/forms/login/freemarker/model/RecoveryAuthnCodeInputLoginBean.java:17-21",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test covers only the first successful login, and the test storage never consumes codes",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/federation/storage/BackwardsCompatibilityUserStorageTest.java:241-269",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "The data passed to user storage providers is not documented",
+      "location": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:112-123",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Test storage handles recovery codes incompletely",
+      "location": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:110-120",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Small cleanups in the new code",
+      "location": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:116",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "User-storage lookup with local fallback is correct and shared",
+      "location": "server-spi/src/main/java/org/keycloak/models/utils/RecoveryAuthnCodesUtils.java:56-62",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke38446",
+    "diff": "77c379efc3a0bcadb2c7dc035c8a0bc1ce524fe6...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:49:44.736263",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 25,
+  "injected": [],
+  "files_read": [
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/RecoveryAuthnCodesFormAuthenticator.java",
+    "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java",
+    "services/src/main/java/org/keycloak/authentication/requiredactions/RecoveryAuthnCodesAction.java",
+    "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java",
+    "model/storage/src/main/java/org/keycloak/credential/UserCredentialManager.java",
+    "server-spi/src/main/java/org/keycloak/models/credential/RecoveryAuthnCodesCredentialModel.java",
+    "services/src/main/java/org/keycloak/credential/RecoveryAuthnCodesCredentialProvider.java",
+    "server-spi/src/main/java/org/keycloak/models/utils/RecoveryAuthnCodesUtils.java",
+    "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/federation/storage/BackwardsCompatibilityUserStorageTest.java",
+    "services/src/main/java/org/keycloak/forms/login/freemarker/model/RecoveryAuthnCodeInputLoginBean.java",
+    "services/src/main/java/org/keycloak/services/resources/account/AccountCredentialResource.java",
+    "services/src/main/java/org/keycloak/authentication/requiredactions/util/CredentialDeleteHelper.java",
+    "server-spi/src/main/java/org/keycloak/credential/CredentialInputUpdater.java",
+    "model/jpa/src/main/java/org/keycloak/storage/jpa/JpaUserFederatedStorageProvider.java",
+    "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/UserAdapter.java",
+    "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/forms/RecoveryAuthnCodesAuthenticatorTest.java"
+  ],
+  "searches": [
+    "grep RecoveryAuthnCodesCredentialModel|RecoveryAuthnCodesUtils|getFederatedCredentialsStream|getCredentials\\(RealmModel in .",
+    "list_files **/RecoveryAuthnCodes*.java in .",
+    "grep updateCredential\\(|supportsCredentialType\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke38446/federation",
+    "grep recovery-authn-codes|keycloak-otp\" in .",
+    "grep createUserStorageCredentialRepresentation|getCredentials\\(|isConfiguredFor\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke38446/services/src/main/java",
+    "grep removeStoredCredential|removeCredentialEntity|em\\.find\\(FederatedUserCredentialEntity in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke38446/model",
+    "grep static .*revertFlows|\"delayed-authenticator\"|int getRecoveryAuthnCodeToEnterNumber|RecoveryAuthnCodeInputLoginBean\\( in .",
+    "grep removeStoredCredentialById|getStoredCredentialsByTypeStream in .",
+    "grep removeStoredCredential|removeCredentialEntity in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke38446/model/jpa/src/main/java"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 33382,
+  "diff_chars_injected": 33382,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 8,
+    "in_fences": 0,
+    "in_section": 8,
+    "surviving": 8
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 26,
+  "prompt_tokens": 359076,
+  "cached_tokens": 266419,
+  "cache_write_tokens": 92647,
+  "completion_tokens": 9119,
+  "reasoning_tokens": null,
+  "duration_seconds": 74.61396529199556,
+  "cost_usd": 0.9783710000000001,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,203 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "The check that clears the login cache doesn't match what the cache holds",
+      "description": "`update()` (line 91) gets `original` from `getById()`, which returns a wrapper from `createOrganizationAwareIdentityProviderModel`. That wrapper's `isEnabled()` returns false whenever the linked organization is disabled (lines 436-444). But the cached ID lists are filled from `idpDelegate.getForLogin`, which looks only at the IdP's own `enabled`/`linkOnly`/`hideOnLogin`/`BROKER_PUBLIC` fields and ignores whether the organization is enabled.\n\nHow it goes wrong:\n1. An org has a public, enabled IdP, and the org is disabled.\n2. An admin sets `hideOnLogin=true` (or `linkOnly=true`, or removes `BROKER_PUBLIC`) on that IdP. `original` fails the login check because the org is disabled, and `updated` fails it because of the new flag, so the first early return (line 405) skips clearing the cache. The IdP's ID stays in the cached lists.\n3. Nothing clears the login cache when the org is enabled again: `cacheKeyForLogin` is used only in this class and the test.\n4. `getForLogin` reloads each cached ID through `getById` (line 246), and `OrganizationAwareIdentityProviderBean` (lines 75 and 80) only re-checks `isEnabled()`. So the IdP now appears on the login page even though `hideOnLogin` or `linkOnly` is set.\n\nIt's also inconsistent: `remove()` (line 100) checks the unwrapped `idpDelegate.getByAlias`, while `update()` checks the wrapped model.\n\nThere is a second gap. For `ORG_ONLY` with a null `organizationId`, the delegate query filters only on `BROKER_PUBLIC=true` (`JpaIdentityProviderStorageProvider.java:247-253` adds an org-ID condition only when that option is present). So adding or removing `BROKER_PUBLIC` on a realm-level IdP changes the `ORG_ONLY` result. But the login check returns true for any realm-level IdP regardless of `BROKER_PUBLIC`, so the cache isn't cleared. Step 4 of the test hides this, because it links the org right afterwards.\n\nSuggested fix:\n- Check the unwrapped stored model, e.g. `idpDelegate.getById(model.getInternalId())`, instead of the org-aware wrapper.\n- Also clear the cache when `BROKER_PUBLIC` changes.\n- As a safety net, apply `getLoginPredicate()` to the models reloaded on the cached path (lines 244-252). They are already in memory, so this costs almost nothing.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:403-418",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`getForLogin` copies `getByOrganization` almost line for line",
+      "description": "The new `getForLogin` repeats `getByOrganization` (lines 167-211) almost exactly: the invalid-key check, building or merging the `IdentityProviderListQuery`, the `addRevisioned` revision choice, and the reload-by-ID loop that falls back to the delegate. Only the cache key, the search key and the delegate call differ. Two copies of subtle cache-revision logic will drift apart when one gets fixed. A private helper taking `(cacheKey, searchKey, Supplier<Stream<IdentityProviderModel>> loader)` would remove the duplication.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:213-255",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The new test leaks cleanup, leaves responses open, and only checks that cache entries exist",
+      "description": "- **Cleanup does nothing:** `getCleanup().addCleanup(testRealm().identityProviders().get(\"alias\")::remove)` (lines 381 and 425) registers removal of an IdP literally named `\"alias\"`, not `\"idp-alias-\" + i`. The 21 IdPs it creates are never cleaned up. This repeats an existing bug at line 303.\n- **Unclosed responses:** the `Response` objects returned by `addIdentityProvider(...)` (lines 386 and the step 4 call) are never closed.\n- **Missing scenarios:** the test only checks whether cache entries exist and how big they are. It doesn't cover:\n  - removing an IdP that *is* available for login (the new invalidation in `remove()`);\n  - toggling `linkOnly` or `BROKER_PUBLIC` on an IdP linked to an org;\n  - the disabled-org case from the first finding;\n  - what `getForLogin` actually returns after a change, as opposed to whether the cache entry is null.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:381",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`remove()` now always queries the database",
+      "description": "`idpDelegate.getByAlias(alias)` now runs unconditionally, even when a `CachedIdentityProvider` is available on the else branch. Deletes are rare, so this isn't a real cost, but you could reuse `cached.getIdentityProvider()` when it's present. Separately, if the alias doesn't exist and the cache key is invalid, `registerIDPInvalidation(null)` still throws an NPE (line 366). That bug predates this change.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:100",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Changing `getLoginPredicate()` in the SPI also changes the base login bean",
+      "description": "`IdentityProviderBean.federatedProviderPredicate()` (`IdentityProviderBean.java:225-227`) uses `getLoginPredicate()` directly. So when organizations are off, a user's linked IdPs that are tied to an org but not public are now hidden; before, they were shown. This is probably intended and matches the `REALM_ONLY` query, but it's a visible behaviour change in a public SPI that the PR doesn't mention. The Javadoc for `getForLogin` (lines 151-152) and `LoginFilter` also still list only enabled, link-only and hide-on-login as the conditions, with no mention of the public-broker rule for org IdPs.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "server-spi/src/main/java/org/keycloak/models/IdentityProviderStorageProvider.java:252-256",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Cache keys, clearing on create/remove, and the bean's `isEnabled` re-check",
+      "description": "- **Cache keys:** `cacheKeyForLogin` is unique per realm and per `FetchMode`, and the null `organizationId` maps to an empty-string search key without colliding with real IDs.\n- **Clearing on create/remove:** these clear the cache only for IdPs that qualify for login, which correctly saves work.\n- **Org linking:** linking or unlinking an org goes through `IdentityProviderStorageProvider.update` (`JpaOrganizationProvider.java:342` and `:371`), so the org-ID comparison catches it.\n- **Bean `isEnabled` re-check:** re-checking `isEnabled()` in the bean correctly handles an org being disabled after the list was cached.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/organization/forms/login/freemarker/model/OrganizationAwareIdentityProviderBean.java:74-82",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The check that clears the login cache doesn't match what the cache holds",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:403-418",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`getForLogin` copies `getByOrganization` almost line for line",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:213-255",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "The new test leaks cleanup, leaves responses open, and only checks that cache entries exist",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:381",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "`remove()` now always queries the database",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:100",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Changing `getLoginPredicate()` in the SPI also changes the base login bean",
+      "location": "server-spi/src/main/java/org/keycloak/models/IdentityProviderStorageProvider.java:252-256",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Cache keys, clearing on create/remove, and the bean's `isEnabled` re-check",
+      "location": "services/src/main/java/org/keycloak/organization/forms/login/freemarker/model/OrganizationAwareIdentityProviderBean.java:74-82",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke32918",
+    "diff": "1ce9ed9e5f512474bfa7e1bd784089083ce4ae3e...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:20:37.210777",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 15,
+  "injected": [],
+  "files_read": [
+    "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java",
+    "server-spi/src/main/java/org/keycloak/models/IdentityProviderStorageProvider.java",
+    "model/jpa/src/main/java/org/keycloak/organization/jpa/JpaOrganizationProvider.java",
+    "model/jpa/src/main/java/org/keycloak/organization/jpa/OrganizationAdapter.java",
+    "services/src/main/java/org/keycloak/organization/forms/login/freemarker/model/OrganizationAwareIdentityProviderBean.java",
+    "services/src/main/java/org/keycloak/forms/login/freemarker/model/IdentityProviderBean.java",
+    "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java"
+  ],
+  "searches": [
+    "grep getLoginPredicate|getForLogin\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke32918",
+    "grep identityProviders\\(\\)\\.(update|remove)|setOrganizationId in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke32918/model",
+    "grep public IdentityProviderModel\\(IdentityProviderModel model\\) in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke32918/server-spi/src/main/java/org/keycloak/models/IdentityProviderModel.java",
+    "grep class CachedIdentityProvider|getIdentityProvider\\(\\)|new IdentityProviderModel in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke32918/model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/CachedIdentityProvider.java",
+    "grep public boolean remove\\(OrganizationModel|removeIdentityProvider\\(|setEnabled in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke32918/model",
+    "grep addCleanup|organizations\\(\\)\\.getAll|class OrganizationCacheTest|@Before in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke32918/testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java",
+    "grep ORGANIZATION_ID|BROKER_PUBLIC in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke32918/model/jpa/src/main/java/org/keycloak/models/jpa/JpaIdentityProviderStorageProvider.java"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 23352,
+  "diff_chars_injected": 23352,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 16,
+  "prompt_tokens": 406501,
+  "cached_tokens": 359931,
+  "cache_write_tokens": 46550,
+  "completion_tokens": 11514,
+  "reasoning_tokens": null,
+  "duration_seconds": 118.24157000001287,
+  "cost_usd": 0.6758615000000001,
+  "cost_basis": "provider"
+}

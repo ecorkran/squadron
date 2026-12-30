@@ -1,0 +1,315 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Backup-code login can skip the password check entirely",
+      "description": "The password is only verified when `totpCode` is empty (`if (user.password && !credentials.totpCode)`, line 121). That was tolerable only because a non-empty `totpCode` was then validated in the 2FA block.\n\nThe new branch at line 131 runs first whenever `backupCode` is present, and it never looks at `totpCode`. A direct POST to the credentials callback with the victim's email, any junk `totpCode` and one valid `backupCode` therefore does the following:\n- skips password verification at line 121\n- skips the identity-provider guards at lines 113 and 117\n- skips TOTP validation, because the `else if` at line 157 is not reached\n- returns an authenticated user\n\nA single leaked static code, for example from the downloaded `cal-backup-codes.txt`, becomes enough for account takeover. The UI clears `totpCode` when switching modes, but that is no protection on the server.\n\nVerify the password whenever `backupCode` is supplied, regardless of `totpCode`. Alternatively, reject requests that contain both.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/features/auth/lib/next-auth-options.ts:131",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Backup code consumption is not atomic, so a code can be used more than once",
+      "description": "The code list is read at the start of `authorize`, checked in memory, then written back with an unconditional `prisma.user.update` keyed only on `id`.\n- Two concurrent logins with the same code both read the list before either write, so both succeed. This breaks the \"exactly once\" promise.\n- Two concurrent logins with different codes overwrite each other's list, which makes one consumed code valid again.\n\nMake the write conditional on the value that was read. For example, use `updateMany` with `where: { id: user.id, backupCodes: user.backupCodes }` and reject the login when `count` is 0. A table with one row per code would also work.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/auth/lib/next-auth-options.ts:147-156",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Dismissing the backup-codes step leaves the UI showing 2FA as disabled",
+      "description": "On success, `handleEnable` used to call `onEnable()`. It now only moves to `DisplayBackupCodes`, and `onEnable()` runs solely from the Close button (line 269).\n\nThe dialog can also be closed with Escape or an overlay click, because `DialogContent` does not block either. Those paths only call `onOpenChange`, which toggles the open state in `apps/web/pages/settings/security/two-factor-auth.tsx:64`. The server then has 2FA enabled, but `viewer.me` is not invalidated and the switch still reads \"disabled\".\n\nAn accidental dismissal can also cost the user their codes, since nothing in the UI shows them again after a reload. Handle dismissal on this step the same way as Close, or prevent outside and Escape dismissal while the codes are displayed.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:135",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Users who log in through an identity provider cannot use their backup codes",
+      "description": "The \"Lost access\" button was added only to `TwoFactorFooter`. When `totpEmail` is set, the page renders `ExternalTotpFooter` (line 182), which offers only Cancel.\n\nThe server blocks this case too. `next-auth-options.ts:113` throws `ThirdPartyIdentityProviderEnabled` for non-CAL users when `totpCode` is empty, before the backup-code branch is reached.\n\nThis state is reachable. A CAL user with 2FA who later signs in with Google or SAML is converted at `next-auth-options.ts:697-708`, then redirected to the TOTP login with `twoFactorEnabled` and the backup codes still in place. If they lose their authenticator, the codes they saved do not work.\n\nWhen fixing this, the server needs proof that the IdP step completed. Simply relaxing the guard at line 113 would widen the password-bypass issue above.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "apps/web/pages/auth/login.tsx:120-131",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests cover using a backup code",
+      "description": "The new tests only click the download, copy and close buttons. The file defers the core behaviour in a TODO: \"add more backup code tests, e.g. login + disabling 2fa with backup\". File and clipboard contents are also left as TODOs at lines 117 and 122.\n\nThese security-critical paths have no coverage:\n- login with a valid code\n- rejection of a reused code\n- rejection of an incorrect code\n- the password still being required alongside a backup code\n- disabling 2FA with a backup code\n\nA test posting `backupCode` with a junk `totpCode` and a wrong password would have caught the FAIL above.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "apps/web/playwright/login.2fa.e2e.ts:12",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Backup code comparison rejects uppercase input and stray whitespace",
+      "description": "Codes are generated as lowercase hex (`setup.ts:61`), and input is normalised only by removing dashes before an exact `indexOf` match. The input placeholder is `XXXXX-XXXXX` (`BackupCode.tsx:19`), which suggests uppercase, and mobile keyboards may capitalise the first letter. A correct code typed as `A1B2C-...`, or pasted with a space, is reported as incorrect to a user who is already locked out.\n\nThe same defect is at `apps/web/pages/api/auth/two-factor/totp/disable.ts:61`. Normalise with something like `.replace(/[\\s-]/g, \"\").toLowerCase()` in a shared helper.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/auth/lib/next-auth-options.ts:144",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Copy button reports success even when the clipboard write fails",
+      "description": "`navigator.clipboard.writeText(...)` returns a promise that is neither awaited nor caught, and the success toast fires immediately. If the write is rejected, the user is told \"Backup codes copied!\" and may close the dialog without having saved them.\n\nOn a self-hosted instance served over plain HTTP, `navigator.clipboard` is undefined, so the handler throws and gives no feedback. Await the write, show the success toast only once it resolves, and show an error toast otherwise.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:278-279",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The missing-codes message points to a feature that does not exist",
+      "description": "`missing_backup_codes` reads \"No backup codes found. Please generate them in your settings.\" Codes are only created in `setup.ts`, which rejects users who already have 2FA enabled (line 42). Anyone who enabled 2FA before this change must disable and re-enable it to get codes, and the settings page does not say so. The message is also shown at login, where a locked-out user cannot reach settings.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "apps/web/pages/auth/login.tsx:158",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Backup-code verification is duplicated across two handlers",
+      "description": "The key check, decrypt, `JSON.parse`, dash stripping and `indexOf` lookup are repeated almost verbatim at `next-auth-options.ts:131-145`. The copied log message in `disable.ts:50` even says \"cannot proceed with backup code login\" in the disable flow. A shared helper would keep normalisation and validation consistent.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "apps/web/pages/api/auth/two-factor/totp/disable.ts:47-64",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "BackupCode component is exported under the name TwoFactor",
+      "description": "The default export in `BackupCode.tsx` is `function TwoFactor`, apparently copied from `TwoFactor.tsx`. Both components then appear as `TwoFactor` in React DevTools and stack traces. Rename it to `BackupCode`.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "apps/web/components/auth/BackupCode.tsx:7",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Backup codes stay in memory after the dialog closes",
+      "description": "`resetState` clears the password, error and step, but not `backupCodes`, `backupCodesUrl`, `secret` or `dataUri`. The blob URL is revoked only if setup runs again (line 98), so the plaintext codes remain reachable through it until the page unloads. Revoke the URL and clear these values in `resetState`, and revoke on unmount as well.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:71-75",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Backup-code login can skip the password check entirely",
+      "location": "packages/features/auth/lib/next-auth-options.ts:131",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Backup code consumption is not atomic, so a code can be used more than once",
+      "location": "packages/features/auth/lib/next-auth-options.ts:147-156",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Dismissing the backup-codes step leaves the UI showing 2FA as disabled",
+      "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:135",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Users who log in through an identity provider cannot use their backup codes",
+      "location": "apps/web/pages/auth/login.tsx:120-131",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests cover using a backup code",
+      "location": "apps/web/playwright/login.2fa.e2e.ts:12",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Backup code comparison rejects uppercase input and stray whitespace",
+      "location": "packages/features/auth/lib/next-auth-options.ts:144",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Copy button reports success even when the clipboard write fails",
+      "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:278-279",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "The missing-codes message points to a feature that does not exist",
+      "location": "apps/web/pages/auth/login.tsx:158",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Backup-code verification is duplicated across two handlers",
+      "location": "apps/web/pages/api/auth/two-factor/totp/disable.ts:47-64",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "BackupCode component is exported under the name TwoFactor",
+      "location": "apps/web/components/auth/BackupCode.tsx:7",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Backup codes stay in memory after the dialog closes",
+      "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:71-75",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10600",
+    "diff": "a23cab01b20e33a0a8dee9c5d42f07da237335a7...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:27:58.761589",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 26,
+  "injected": [],
+  "files_read": [
+    "packages/features/auth/lib/next-auth-options.ts",
+    "apps/web/pages/auth/login.tsx",
+    "apps/web/components/settings/EnableTwoFactorModal.tsx",
+    "apps/web/components/settings/DisableTwoFactorModal.tsx",
+    "apps/web/pages/api/auth/two-factor/totp/disable.ts",
+    "apps/web/pages/api/auth/two-factor/totp/setup.ts",
+    "apps/web/playwright/login.2fa.e2e.ts",
+    "packages/ui/components/form/inputs/Input.tsx",
+    "apps/web/pages/settings/security/two-factor-auth.tsx",
+    "packages/ui/components/button/Button.tsx",
+    "packages/trpc/server/createContext.ts",
+    "apps/web/components/auth/TwoFactor.tsx",
+    "packages/trpc/server/routers/loggedInViewer/deleteMe.handler.ts",
+    "apps/web/pages/api/auth/two-factor/totp/enable.ts",
+    "packages/trpc/server/middlewares/sessionMiddleware.ts",
+    "packages/trpc/server/routers/viewer/teams/inviteMember/inviteMemberUtils.test.ts",
+    "packages/ui/components/dialog/Dialog.tsx"
+  ],
+  "searches": [
+    "grep twoFactorSecret|backupCodes|backup_code|lost_access|EnableTwoFactorModal|DisableTwoFactorModal|TwoFactorAuthAPI\\.disable in .",
+    "list_files packages/ui/components/button/Button.tsx in .",
+    "grep twoFactorEnabled|loginWithTotp in .",
+    "grep TwoFactorAuthAPI|async disable in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10600/apps/web/components",
+    "grep onPointerDownOutside|onInteractOutside|onEscapeKeyDown|DialogPrimitive\\.(Root|Content) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10600/packages/ui/components/dialog",
+    "grep createContextInner\\(|createInnerContext|CreateInnerContextOptions in .",
+    "grep TwoFactorAuthSection|components/security/ in .",
+    "grep backupCode|twoFactor|two-factor|\"/api/auth in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10600/apps/web/test"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 28845,
+  "diff_chars_injected": 28845,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 11,
+    "in_fences": 0,
+    "in_section": 11,
+    "surviving": 11
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 27,
+  "prompt_tokens": 212057,
+  "cached_tokens": 141572,
+  "cache_write_tokens": 70477,
+  "completion_tokens": 9356,
+  "reasoning_tokens": null,
+  "duration_seconds": 72.13516841689125,
+  "cost_usd": 0.7805907999999999,
+  "cost_basis": "provider"
+}

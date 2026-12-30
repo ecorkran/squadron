@@ -1,0 +1,26 @@
+{
+ "case": "mpv-player-mpv-15828",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "With default settings and no user scripts, the queued all-flags startup entry first runs in `open_demux_reentrant`'s `mp_idle` while `stop_play == 0`. `UPDATE_DVB_PROG` then aborts and restarts the first file, and built-in scripts such as `ytdl_hook` load only after `on_load`. The help and nothing-to-play exits also never run the handlers."
+  ],
+  "1": [
+   "BLOCK",
+   "Option sets from chained input commands or client API requests now apply only after `mp_process_input` or the dispatch pass. A following read such as `set aid 2; show-text ${aid}`, or the OSD shown after `set`, sees the old `current_track` and other derived state, which breaks set-then-read behaviour that scripts and key bindings rely on."
+  ],
+  "2": [
+   "SKIP",
+   "Missing tests have no behaviour effect of their own; the concrete defects are covered by F1 and F2."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.20093609999999998,
+ "raw_output": "F1: BLOCK \u2014 With default settings and no user scripts, the queued all-flags startup entry first runs in `open_demux_reentrant`'s `mp_idle` while `stop_play == 0`. `UPDATE_DVB_PROG` then aborts and restarts the first file, and built-in scripts such as `ytdl_hook` load only after `on_load`. The help and nothing-to-play exits also never run the handlers.\nF2: BLOCK \u2014 Option sets from chained input commands or client API requests now apply only after `mp_process_input` or the dispatch pass. A following read such as `set aid 2; show-text ${aid}`, or the OSD shown after `set`, sees the old `current_track` and other derived state, which breaks set-then-read behaviour that scripts and key bindings rely on.\nF3: SKIP \u2014 Missing tests have no behaviour effect of their own; the concrete defects are covered by F1 and F2."
+}

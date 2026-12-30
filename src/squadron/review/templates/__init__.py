@@ -9,8 +9,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import cast
 
-import yaml
-
+from squadron.core.yaml_file import load_yaml_file
 from squadron.providers.sdk.settings import REVIEW_SETTING_SOURCES
 from squadron.review.models import TemplateValidationError
 
@@ -22,6 +21,17 @@ class BuiltinReviewTemplate(StrEnum):
     TASKS = "tasks"
     CODE = "code"
     ARCH = "arch"
+
+
+class TemplateOutput(StrEnum):
+    """What a template's reply must contain. A review needs a verdict and findings; a
+    decisions template (e.g. the comb) writes its own line format, so no review recovery.
+    A groups template (the dedupe, slice 435 D5) answers with a JSON object; the review
+    path adds nothing to its system text or its prompt."""
+
+    REVIEW = "review"
+    DECISIONS = "decisions"
+    GROUPS = "groups"
 
 
 @dataclass
@@ -57,6 +67,14 @@ class ReviewTemplate:
     diff_exclude_patterns: list[str] | None = None
     tool_exclude_patterns: list[str] | None = None
     judge: dict[str, object] | None = None
+    # Opt-in write-time category normalization (402 D3). Only the code template sets it.
+    normalize_categories: bool = False
+    # The `input` and `against` documents are the subject of the review: always injected
+    # whole, whatever the run can read for itself (#382). Document templates set it.
+    inject_documents: bool = False
+    # The output must carry a Coverage section naming every heading of `input` (#382).
+    require_coverage: bool = False
+    output: TemplateOutput = TemplateOutput.REVIEW
 
     # Prompt construction — exactly one of these is set (validated at load time)
     prompt_template: str | None = None
@@ -117,10 +135,29 @@ def _resolve_setting_sources(raw: object) -> list[str]:
     return [str(source) for source in cast(list[object], raw)]
 
 
+def _resolve_bool(key: str, raw: object) -> bool:
+    """Absent → False; anything but a YAML bool is an error, never coerced."""
+    if raw is None:
+        return False
+    if not isinstance(raw, bool):
+        raise TemplateValidationError(f"{key} must be true or false, got {raw!r}")
+    return raw
+
+
+def _resolve_output(raw: object) -> TemplateOutput:
+    """Absent or null → review; any other value must name a TemplateOutput."""
+    if raw is None:
+        return TemplateOutput.REVIEW
+    try:
+        return TemplateOutput(raw)
+    except ValueError as exc:
+        valid = ", ".join(output.value for output in TemplateOutput)
+        raise TemplateValidationError(f"output must be one of {valid}, got {raw!r}") from exc
+
+
 def load_template(path: Path) -> ReviewTemplate:
     """Load a ReviewTemplate from a YAML file."""
-    with open(path, encoding="utf-8") as f:
-        raw = yaml.safe_load(f)
+    raw = load_yaml_file(path)
 
     if not isinstance(raw, dict):
         raise TemplateValidationError(f"Template file is not a YAML mapping: {path}")
@@ -179,6 +216,10 @@ def load_template(path: Path) -> ReviewTemplate:
             else None
         ),
         judge=dict(judge_raw) if isinstance(judge_raw, dict) else None,  # type: ignore[arg-type]
+        normalize_categories=_resolve_bool("normalize_categories", data.get("normalize_categories")),
+        inject_documents=_resolve_bool("inject_documents", data.get("inject_documents")),
+        require_coverage=_resolve_bool("require_coverage", data.get("require_coverage")),
+        output=_resolve_output(data.get("output")),
         prompt_template=(str(data["prompt_template"]) if "prompt_template" in data else None),
         prompt_builder=builder,
     )

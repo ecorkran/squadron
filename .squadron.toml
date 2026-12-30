@@ -1,0 +1,13 @@
+"metrology.audit_profile" = "sdk"
+"metrology.audit_model" = "claude-sonnet-5"
+"metrology.max_file_lines" = 300
+"metrology.max_function_lines" = 50
+"metrology.snapshot_exclude" = "commands/analysis/**, project-documents/ai-project-guide/**"
+# Must pass before a pipeline merges a slice.
+"checks.commands" = [
+  "uv run ruff format --check",
+  "uv run ruff check",
+  "uv run pyright",
+  "uv run scripts/test-parallel",
+]
+"checks.timeout_s" = 1800

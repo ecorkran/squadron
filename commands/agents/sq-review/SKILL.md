@@ -1,6 +1,6 @@
 ---
 name: sq-review
-description: Runs a squadron review — code, slice design, task plan, architecture, pull request, or a resolve check on whether an earlier review's findings were addressed. Use when the user asks for any of these to be reviewed, or asks whether review findings were handled.
+description: Reviews a design, task plan, code change or pull request and returns a verdict with findings. Also reviews architecture documents. Use when the user asks for any of these to be reviewed.
 ---
 
 # sq review
@@ -12,7 +12,7 @@ Run a review using squadron.
 The first word the user typed after `$sq-review` is the subcommand. The remainder is passed to the
 CLI unchanged.
 
-Valid subcommands: `code`, `slice`, `tasks`, `arch`, `resolve`, `pr`
+Valid subcommands: `code`, `slice`, `tasks`, `arch`, `pr`
 
 If the subcommand is missing or unrecognized, show the usage below and stop.
 
@@ -22,7 +22,6 @@ $sq-review code [NUMBER | FLAGS]     — code review
 $sq-review slice [NUMBER | FLAGS]    — slice design review
 $sq-review tasks [NUMBER | FLAGS]    — task plan review
 $sq-review arch [NUMBER | FLAGS]     — architecture review
-$sq-review resolve NUMBER [TYPE]     — were a review's findings addressed?
 $sq-review pr [TARGET | FLAGS]       — pull request review
 ```
 
@@ -52,6 +51,15 @@ them to run `sq install-commands --ide codex` from a terminal: it writes the Cod
 (`~/.codex/rules/squadron.rules`) that lets these `sq` commands run.
 The "Codex sandbox approval rule" section of squadron's README has the details. Do not
 suggest changing provider settings, API keys, or squadron config for this failure.
+
+---
+
+## In the background: `--background`
+
+Every subcommand accepts `--background`. Pass it only when the user asks for it, and not with `--max`, `--revise-model` or `--no-save`: those are refused. The review goes on when this session ends, and `sq review` prints a JSON object instead of a review:
+
+- `started` is `false`: show `failure.message` and stop.
+- `started` is `true`: tell the user the `run_id`. Then run `sq runs wait {run_id} --json`, and show the verdict and the file from `reviews`, or `failure.message` when `outcome` is `failed`. An `orphaned` review is started again, not resumed.
 
 ---
 
@@ -93,7 +101,7 @@ Optional flags:
 - `--rules PATH`: path to additional rules file
 - `--rules-dir DIR`: rules directory override
 - `--no-rules`: suppress all rule injection
-- `--model MODEL`: model override — accepts aliases (e.g., `opus`, `gpt4o`) or full model IDs. Aliases automatically set the correct profile. Run `sq models list` for available aliases.
+- `--model MODEL`: model override — accepts aliases (e.g., `opus`, `sol`) or full model IDs. Aliases automatically set the correct profile. Run `sq models list` for available aliases.
 - `--profile PROFILE`: provider profile (e.g., `openrouter`, `openai`, `local`, `sdk`). Resolved from model alias when omitted, defaults to `sdk`.
 
 For non-SDK providers, file contents and git diffs are automatically injected into the prompt so models can review actual content.
@@ -145,7 +153,7 @@ Required arguments:
 
 Optional: `--cwd DIR`, `--model MODEL`, `--profile PROFILE`, `-v`/`-vv` for verbosity, `--json`, `--no-save`.
 
-The `--model` flag accepts aliases (e.g., `opus`, `sonnet`, `gpt4o`) or full model IDs. Aliases automatically set the correct profile. Run `sq models list` to see available aliases. Users can add custom aliases in `~/.config/squadron/models.toml`.
+The `--model` flag accepts aliases (e.g., `opus`, `sonnet`, `sol`) or full model IDs. Aliases automatically set the correct profile. Run `sq models list` to see available aliases. Users can add custom aliases in `~/.config/squadron/models.toml`.
 
 The `--profile` flag routes the review through a specific provider (e.g., `openrouter`, `openai`, `local`, `sdk`). When omitted, the profile is resolved from the model alias or defaults to `sdk`.
 
@@ -191,7 +199,7 @@ Required arguments:
 
 Optional: `--cwd DIR`, `--model MODEL`, `--profile PROFILE`, `-v`/`-vv` for verbosity, `--json`, `--no-save`.
 
-The `--model` flag accepts aliases (e.g., `opus`, `sonnet`, `gpt4o`) or full model IDs. Aliases automatically set the correct profile. Run `sq models list` to see available aliases. Users can add custom aliases in `~/.config/squadron/models.toml`.
+The `--model` flag accepts aliases (e.g., `opus`, `sonnet`, `sol`) or full model IDs. Aliases automatically set the correct profile. Run `sq models list` to see available aliases. Users can add custom aliases in `~/.config/squadron/models.toml`.
 
 The `--profile` flag routes the review through a specific provider (e.g., `openrouter`, `openai`, `local`, `sdk`). When omitted, the profile is resolved from the model alias or defaults to `sdk`.
 
@@ -248,42 +256,6 @@ Show the review results. If the verdict is FAIL or CONCERNS, highlight the key f
 
 ---
 
-## Subcommand: resolve
-
-Record whether a prior review's findings were addressed by the work done since.
-
-Pass what the user typed after `$sq-review resolve` (the leading subcommand word removed) directly to:
-
-`sq review resolve {remainder}`
-
-Required arguments:
-- Positional: the slice number whose review to resolve (e.g. `305`)
-
-Optional arguments:
-- Positional: the review type (`code`, `slice`, `tasks`, `arch`). Omit it when the index has exactly one review; when several exist the CLI errors and lists them rather than guessing.
-
-Optional flags:
-- `--cwd DIR`: project directory override
-- `--model MODEL`: judge model override — accepts aliases (e.g. `opus`) or full model IDs
-- `--profile PROFILE`: provider profile (e.g. `openrouter`, `openai`, `local`, `sdk`)
-- `--no-judge`: run the deterministic screens only and never consult the judge
-- `--since REF`: git ref to measure from, overriding the review's `reviewedSha`
-- `-v`/`-vv`: verbosity level
-
-The CLI:
-- Locates `project-documents/user/reviews/{nnn}-review.{type}.{slice-name}.md`
-- Measures what changed since the review was authored
-- Writes `project-documents/user/reviews/{nnn}-resolution.{type}.{slice-name}-r{n}.md`, incrementing `{n}` — a resolution is never overwritten
-- **Never edits the review file.** The resolution is evidence about the review, not an amendment to its `verdict:`
-
-Exit codes: `0` for `ADDRESSED`, `1` for `UNADDRESSED` or `UNKNOWN`.
-
-Example: `sq review resolve 305 code -v`
-
-Show the resolution value, the per-finding table, and the artifact path. If the resolution is `UNADDRESSED` or `UNKNOWN`, highlight which findings are unsettled and why.
-
----
-
 ## Subcommand: pr
 
 Review a pull request's code over its fetched merge-base range.
@@ -319,14 +291,42 @@ Optional flags:
 - `--json`: output and save as JSON instead of markdown
 - `--no-save`: suppress review file save
 - `--post`: post the review to the pull request as one comment
+- `--inline`: with `--post`, also open each placeable `concern`/`fail` finding as a review thread
+  on its line (requires `--post`)
+- `--judge`: have a second model sort each `concern`/`fail` finding into block, fix, skip or
+  drop, reading the code. It prints the sort and saves it beside the review; with `--post`, the
+  sorted review is what is posted
+- `--judge-model ALIAS`: the model alias that sorts, in place of the built-in one (requires
+  `--judge`; a recipe is refused)
 - `--dry-run`: print the comment that `--post` would write, without writing it (requires
   `--post`)
+- `--from FILE`: use the review saved by `sq review pr --json` instead of running one (requires
+  `--post` or `--judge`; no review runs and the file is not changed)
+- `--drop IDS`: with `--from`, finding ids to leave out, comma-separated or
+  repeated (requires `--from`)
+- `--background`: start the review in a process of its own, print a JSON object about the start, and
+  return. The pull request must be named. Not with `--no-save`, `--from`, `--drop` or `--dry-run`
 
 `--post` writes to the host. Rules for running it from a session:
 - **Pass `--post` only when the operator typed it.** Never suggest adding it after a review, and
   never re-run a finished review with it.
-- **On a non-zero exit from `--post`, show the output and stop.** No retry.
+- **On a non-zero exit from `--post`, show the output.** Do not re-run the review to retry the
+  post: a re-run is a second paid review.
+- **Pass `--inline`, `--judge`, `--judge-model`, `--from` and `--drop` only when the operator
+  typed them.** `--inline` writes review threads to the pull request. A post that failed after the
+  summary was written leaves the summary there: show the output, and do not retry it.
+- **`--from` posts or sorts a review already saved by `--json`.** It runs no review.
+- **`--judge` gives each finding one of four answers,** printed on stderr with a reason. `BLOCK`:
+  fix before the merge. `FIX`: worth fixing, does not hold the merge. `SKIP`: true, not worth
+  anyone's time. `DROP`: wrong. `UNDECIDED` means the judge gave none: treat it as `FIX`.
+- **A sort without `--post` is for you and the operator.** Show the findings by answer, `BLOCK`
+  first, and the `Verdict:` line, which counts in place of the review's own verdict. Do not post it.
+  When the operator asks for fixes, fix the `BLOCK` and `FIX` findings, and leave `SKIP` and `DROP`
+  alone unless they name one.
+- **A failed judge posts nothing.** A review saved with `--json` is retried with the command the
+  output names, with no second review; a markdown review can only be retried by a new review.
+  Run either only when the operator asks for it.
 
-Example: `sq review pr 116 --model glm-5.3 --post`
+Example: `sq review pr 116 --model glm53 --post`
 
 Show the review results. If the verdict is FAIL or CONCERNS, highlight the key findings.

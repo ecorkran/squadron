@@ -1,0 +1,75 @@
+{
+ "case": "cal.com-ca10967",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "A Google Meet booking with no destination calendar (`null` or `[]`) reads `.integration` on `undefined` at `EventManager.ts:119`. It throws instead of falling back to Cal Video; the old code used `?.`."
+  ],
+  "1": [
+   "BLOCK",
+   "Every new booking with video now stores no `credentialId` on the video reference, so cancellation leaves the meeting behind. Location changes and the creation paths without `externalId` also save calendar references with missing IDs, which later updates and deletes rely on."
+  ],
+  "2": [
+   "BLOCK",
+   "A Google destination with no `credentialId` now writes to `primary` instead of the configured calendar, and the hangout-link patch gets an undefined `calendarId`. Several destinations on one credential all write to the first match."
+  ],
+  "3": [
+   "BLOCK",
+   "On collective bookings with several destinations, Office 365, Lark and CalDAV use element `[0]` with every member's credential. Members' events then fail or are never created, which defeats the multi-calendar support this change adds."
+  ],
+  "4": [
+   "BLOCK",
+   "When a reference has no `externalCalendarId` (legacy rows, or the gaps in F2), Google update now sends an undefined `calendarId`. Delete targets `primary` and treats a 404 as success, leaving the event in place."
+  ],
+  "5": [
+   "BLOCK",
+   "The slug condition is inverted for every organization created. Instances without billing get no slug, and billing instances claim it immediately."
+  ],
+  "6": [
+   "FIX",
+   "In a collective booking where neither the event type nor the organizer has a destination calendar, `?.push` on `null` silently drops all members' calendars. Members got no events before this change either."
+  ],
+  "7": [
+   "FIX",
+   "Cancelling a recurring collective booking repeats the deletes once per reference, yet only targets each booking's first calendar reference with the organizer's credentials, leaving members' events behind. The merge-on-reschedule path likewise deletes only the first old reference."
+  ],
+  "8": [
+   "FIX",
+   "Any exception reaching the `updateAllCalendarEvents` catch is now swallowed with no log, because `console.error` was removed. An unresolved credential also rejects outside this catch, since `Promise.all` is not awaited."
+  ],
+  "9": [
+   "FIX",
+   "A failed user load during booking loses the original error without logging it. Known Prisma errors send their raw message to the unauthenticated booker, and an empty dynamic user list is reported as a 500."
+  ],
+  "10": [
+   "FIX",
+   "Webhook subscribers that read `destinationCalendar` as an object or `null` now receive an array, with \"none\" sent as `[]` or `null` depending on the path. Keep the external shape compatible, or document the change and use one empty value."
+  ],
+  "11": [
+   "SKIP",
+   "This is duplication and structure only, with no behavior effect of its own."
+  ],
+  "12": [
+   "SKIP",
+   "Missing tests only; the underlying defects are covered by the findings above."
+  ]
+ },
+ "cost_usd": 0.2888393,
+ "raw_output": "F1: BLOCK \u2014 A Google Meet booking with no destination calendar (`null` or `[]`) reads `.integration` on `undefined` at `EventManager.ts:119`. It throws instead of falling back to Cal Video; the old code used `?.`.\nF2: BLOCK \u2014 Every new booking with video now stores no `credentialId` on the video reference, so cancellation leaves the meeting behind. Location changes and the creation paths without `externalId` also save calendar references with missing IDs, which later updates and deletes rely on.\nF3: BLOCK \u2014 A Google destination with no `credentialId` now writes to `primary` instead of the configured calendar, and the hangout-link patch gets an undefined `calendarId`. Several destinations on one credential all write to the first match.\nF4: BLOCK \u2014 On collective bookings with several destinations, Office 365, Lark and CalDAV use element `[0]` with every member's credential. Members' events then fail or are never created, which defeats the multi-calendar support this change adds.\nF5: BLOCK \u2014 When a reference has no `externalCalendarId` (legacy rows, or the gaps in F2), Google update now sends an undefined `calendarId`. Delete targets `primary` and treats a 404 as success, leaving the event in place.\nF6: BLOCK \u2014 The slug condition is inverted for every organization created. Instances without billing get no slug, and billing instances claim it immediately.\nF7: FIX \u2014 In a collective booking where neither the event type nor the organizer has a destination calendar, `?.push` on `null` silently drops all members' calendars. Members got no events before this change either.\nF8: FIX \u2014 Cancelling a recurring collective booking repeats the deletes once per reference, yet only targets each booking's first calendar reference with the organizer's credentials, leaving members' events behind. The merge-on-reschedule path likewise deletes only the first old reference.\nF9: FIX \u2014 Any exception reaching the `updateAllCalendarEvents` catch is now swallowed with no log, because `console.error` was removed. An unresolved credential also rejects outside this catch, since `Promise.all` is not awaited.\nF10: FIX \u2014 A failed user load during booking loses the original error without logging it. Known Prisma errors send their raw message to the unauthenticated booker, and an empty dynamic user list is reported as a 500.\nF11: FIX \u2014 Webhook subscribers that read `destinationCalendar` as an object or `null` now receive an array, with \"none\" sent as `[]` or `null` depending on the path. Keep the external shape compatible, or document the change and use one empty value.\nF12: SKIP \u2014 This is duplication and structure only, with no behavior effect of its own.\nF13: SKIP \u2014 Missing tests only; the underlying defects are covered by the findings above."
+}

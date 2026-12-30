@@ -1,0 +1,145 @@
+{
+  "verdict": "PASS",
+  "findings": [
+    {
+      "severity": "NOTE",
+      "title": "`bars.py` import trim may leave `UTC`, `time`, or `datetime` unresolved elsewhere in the module",
+      "description": "The hunk at `src/manta_trading/api_server/routes/bars.py` changes `from datetime import UTC, date, datetime, time` to `from datetime import date`. The only removed call sites visible in the diff are inside `_window_start_utc` and `_window_end_utc`, which moved to `windows.py`. If any other function in `bars.py` still references `datetime`, `time`, or `UTC`, the module raises `NameError` at call time. I could not read the rest of the file to rule this out.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Rename of `models/kalshi.py` may leave stale importers",
+      "description": "`src/manta_trading/api_server/models/kalshi.py` is renamed to `kalshi_catalog.py`, and the diff updates `routes/kalshi_catalog.py` and `test/unit/api_server/test_kalshi_models.py`. Any other module importing `manta_trading.api_server.models.kalshi` (for example a package `__init__.py` or a docs snippet) would now fail to import. The diff does not show a full repository search.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`kalshi_helpers.py` may keep imports that the removal left unused",
+      "description": "The diff removes `ensure_timescaledb` and `apply_kalshi_track`, which were the only visible users of `psycopg`, `ConnectionPool`, `TRACKS`, `apply_migrations`, and `Any` in that section. If the module-level imports for those names were not also removed, ruff `F401` will flag them. The import block is not in the diff, so this is unverified.",
+      "file_ref": null,
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "location": "test/integration/kalshi_helpers.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`_RecordingCursor` falls back to `str(query)` for composed statements",
+      "description": "The line `rendered = self.mogrify(query, params) if params else str(query)` returns the `repr` of a `sql.Composed` object when `params` is empty, not its SQL text. The current `_count`, `fetch_*`, and `market_context` paths always pass a non-empty params dict, so the branch is not reached today. If a parameterless composed query runs under this cursor, the \"no row fetch\" assertion would stop matching statement text and could pass for the wrong reason.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "test/load/test_188_kalshi_api_nfr.py#_RecordingCursor",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`bars.py` import trim may leave `UTC`, `time`, or `datetime` unresolved elsewhere in the module",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Rename of `models/kalshi.py` may leave stale importers",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "summary": "`kalshi_helpers.py` may keep imports that the removal left unused",
+      "location": "test/integration/kalshi_helpers.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`_RecordingCursor` falls back to `str(query)` for composed statements",
+      "location": "test/load/test_188_kalshi_api_nfr.py#_RecordingCursor",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-data-188",
+    "diff": "0c6060f80be38524eb02585c44a481a9b6cdf453...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:51:31.201776",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 105061,
+  "diff_chars_injected": 105061,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 54369,
+  "cached_tokens": 0,
+  "cache_write_tokens": 54367,
+  "completion_tokens": 18722,
+  "reasoning_tokens": null,
+  "duration_seconds": 75.60549962497316,
+  "cost_usd": 0.024776799999999998,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

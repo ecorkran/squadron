@@ -1,0 +1,40 @@
+{
+ "case": "discourse-graphite-ai2",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A logged-in user who can see the topic but has no `TopicUser` row (for example, from a forwarded link) gets a 500, because `tu` is nil. Recipients of these notification emails normally have a row, since the mailer calls `TopicUser.change`, so the trigger is uncommon."
+  ],
+  "1": [
+   "BLOCK",
+   "`save!` leaves `notifications_reason_id` null for users who never chose a level, including auto-tracked ones. The next time they read the topic past the auto-track threshold, `update_last_read` puts them back to tracking, silently undoing the unsubscribe or mute."
+  ],
+  "2": [
+   "BLOCK",
+   "This is a CSRF hole on an ungated GET: an image in a post pointing at the unsubscribe URL changes the notification level of every logged-in viewer, and each repeat can downgrade them to muted. Keep the email link working, but make the change require a confirmed non-GET request or a signed per-user token, with an idempotent target level."
+  ],
+  "3": [
+   "FIX",
+   "An email recipient who is logged out on a public forum is redirected to `/` and not unsubscribed. `login.js.es6` only honours `destination_url` when login is required, so logging in does not bring them back."
+  ],
+  "4": [
+   "FIX",
+   "Client-side navigation to the unsubscribe URL, such as a link clicked inside Discourse, loads only the topic JSON. The page then says notifications will stop although nothing changed; the trigger is uncommon because the link is mainly sent by email."
+  ],
+  "5": [
+   "SKIP",
+   "This is only a request for missing tests, with no behaviour effect of its own. The defects it would cover are triaged above."
+  ]
+ },
+ "cost_usd": 0.1406854,
+ "raw_output": "F1: FIX \u2014 A logged-in user who can see the topic but has no `TopicUser` row (for example, from a forwarded link) gets a 500, because `tu` is nil. Recipients of these notification emails normally have a row, since the mailer calls `TopicUser.change`, so the trigger is uncommon.\n\nF2: BLOCK \u2014 `save!` leaves `notifications_reason_id` null for users who never chose a level, including auto-tracked ones. The next time they read the topic past the auto-track threshold, `update_last_read` puts them back to tracking, silently undoing the unsubscribe or mute.\n\nF3: BLOCK \u2014 This is a CSRF hole on an ungated GET: an image in a post pointing at the unsubscribe URL changes the notification level of every logged-in viewer, and each repeat can downgrade them to muted. Keep the email link working, but make the change require a confirmed non-GET request or a signed per-user token, with an idempotent target level.\n\nF4: FIX \u2014 An email recipient who is logged out on a public forum is redirected to `/` and not unsubscribed. `login.js.es6` only honours `destination_url` when login is required, so logging in does not bring them back.\n\nF5: FIX \u2014 Client-side navigation to the unsubscribe URL, such as a link clicked inside Discourse, loads only the topic JSON. The page then says notifications will stop although nothing changed; the trigger is uncommon because the link is mainly sent by email.\n\nF6: SKIP \u2014 This is only a request for missing tests, with no behaviour effect of its own. The defects it would cover are triaged above."
+}

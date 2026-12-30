@@ -15,7 +15,12 @@ from rich import print as rprint
 from rich.markup import escape
 
 from squadron.integrations.context_forge import ContextForgeClient, ContextForgeError
-from squadron.pipeline.executor import evaluate_each_source, resolve_placeholders
+from squadron.pipeline.executor import (
+    evaluate_each_source,
+    explain_empty_source,
+    resolve_placeholders,
+)
+from squadron.pipeline.loop_resolve import RESOLVE_KEY
 from squadron.pipeline.models import StepConfig
 from squadron.pipeline.steps.utils import unpack_inner_steps
 
@@ -61,6 +66,8 @@ def _loop_line(config: dict[str, object]) -> str:
     line = f"max: {config.get('max')}, until: {until}, on_exhaust: {config.get('on_exhaust')}"
     if config.get("commit_each_iteration"):
         line += DRY_RUN_COMMIT_EACH_ITERATION_SUFFIX
+    if isinstance(resolve := config.get(RESOLVE_KEY), dict):
+        line += f", resolve notes with: {cast(dict[str, object], resolve).get('model')}"
     return line
 
 
@@ -78,6 +85,7 @@ def _render_each_header(
     )
     try:
         _, items = asyncio.run(evaluate_each_source(source, params, cf_client, cwd=cwd))
+        reason = None if items else asyncio.run(explain_empty_source(source, params, cf_client))
     except (ContextForgeError, ValueError, KeyError) as exc:
         # CLI boundary: a source that can't be evaluated is reported and fails the
         # preview, because the run itself would stop at the same point.
@@ -85,6 +93,8 @@ def _render_each_header(
         raise typer.Exit(1) from exc
     if not items:
         rprint(f"{pad}{DRY_RUN_NO_ITEMS_DISPLAY}")
+        if reason is not None:
+            rprint(f"{pad}{escape(reason)}")
     for item in items:
         rprint(f"{pad}- {escape(_item_label(item))}")
 

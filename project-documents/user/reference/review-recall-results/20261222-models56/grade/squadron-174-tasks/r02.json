@@ -1,0 +1,173 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Task 13 wires owner and heartbeat into `_run_pipeline_sdk`, but `init_run`, `execute_pipeline` and the finalize handler are all in `_run_pipeline`",
+   "description": "Task 13 (lines 199-203) says: \"In `_run_pipeline_sdk`: new runs build `RunOwner.current(...)` before `init_run(owner=...)`\u2026 the executor call sits inside the context manager on all three SDK paths.\"\n\nIn the code, `_run_pipeline_sdk` (run.py:299-409) has no `StateManager`, never calls `init_run`, and only calls `_run_pipeline(...)` (run.py:373). The `StateManager` (run.py:225), `init_run` (run.py:227), `execute_pipeline` (run.py:241) and the `except BaseException: finalize(failed)` handler (run.py:256-265) are all in `_run_pipeline`. `_run_pipeline` is also the runner for prompt-only-mode resume (run.py:1201, 1259), and that path must not heartbeat.\n\nDone as written, the step breaks existing tests that mock `_run_pipeline` with `AsyncMock` and call `_run_pipeline_sdk`:\n- `tests/cli/commands/test_run_pipeline.py:176-243`: with `run_id=\"run-existing-123\"`, `claim` would hit a missing file.\n- `tests/pipeline/test_sdk_wiring.py:129-174`\n- `tests/cli/commands/test_run_pipeline_lazy.py`\n- `tests/cli/commands/test_run_pipeline_sdk.py`\n\nThat contradicts Task 14's \"existing `sq run` / `--resume` / `--item` tests unchanged\". The test style Task 14 names (`tests/pipeline/test_cli_integration.py`) calls `_run_pipeline` directly, so it would never run the heartbeat.\n\nFix:\n- Add a liveness parameter to `_run_pipeline` (for example `owner: RunOwner | None` plus `claim: bool`). `_run_pipeline_sdk` sets it; the prompt-only resume path leaves it unset.\n- Pass the owner into `init_run` inside `_run_pipeline`, and wrap the `execute_pipeline` call there in `RunHeartbeat`.\n- Correct the design's \"Interfaces Required\" entry (design line 88), which makes the same wrong claim.",
+   "location": "src/squadron/cli/commands/run.py:225-267"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Claim refusal has no error type or handler, and placed inside `_run_pipeline`'s `try` it would mark another process's live run `failed`",
+   "description": "Task 11 says `claim` \"raises if the file is already `running` with a `LIVE` owner\" but names no exception type. No task catches it, so `sq run --resume <live-id>` (normal use) prints a traceback.\n\nWorse, if `RunHeartbeat` is entered inside `_run_pipeline`'s `try` (the natural place once the FAIL above is fixed), the refusal reaches `except BaseException: state_mgr.finalize(run_id, failed)`. The refused process then overwrites the live owner's file with `status: failed`, which is exactly what D13's \"two processes cannot own one run\" is meant to prevent.\n\nFix:\n- Name the error (for example `RunAlreadyOwnedError`).\n- Enter the claim before the `try`, or re-raise it ahead of the finalize.\n- Map it to a stderr line and exit 1.\n- In Task 14, add a test that the live run's file is unchanged after a refused claim.",
+   "location": "src/squadron/cli/commands/run.py:256-265"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "`scan_runs` does not exclude batch-report JSON, so the default prune would delete reports as \"unreadable\"",
+   "description": "`list_runs` skips `*.report.json` explicitly (state.py:518-520, using `REPORT_JSON_SUFFIX` from batch_report.py:36). Batch reports carry no `schema_version` (`BatchReport.to_json`, batch_report.py:299), so `_load_raw` raises `SchemaVersionError(None)` on them.\n\nTask 32 only says `scan_runs` uses `STATE_READ_ERRORS` and that \"`list_runs` keeps its behaviour\". Nothing says the new scan must skip reports, and Task 32's tests do not check it. If it does not skip them:\n- every report becomes an `UNREADABLE` candidate in the default prune set;\n- `apply_prune` deletes `{stem}.json`, which is the report itself.\n\nThat would delete reports belonging to paused and completed batch runs, which item resume needs. Fix: state the skip in Task 32 and add a `scan_runs` test that a run's `.report.json` is not returned as unreadable.",
+   "location": "src/squadron/pipeline/state.py:515-520"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Tasks 4\u20135 create a `state.py` \u2194 `executor.py` import cycle that the plan does not address",
+   "description": "`state.py` imports `ExecutionStatus, PipelineResult, StepResult` from `executor` at module level. That is why `executor.py` imports `StateManager` only inside functions (executor.py:661, 828, 1456).\n\nTask 4 puts `ActiveItem` in `state.py` and has `run_observer.py` import it, with `RunStateRecorder` backed by `StateManager`. Task 5 has the executor construct `ActiveItem(...)` at runtime and annotate with `RunObserver`. A module-level `from squadron.pipeline.run_observer import ...` in `executor.py` then loads executor \u2192 run_observer \u2192 state \u2192 executor, which is only partly initialised, and fails with an ImportError on `ExecutionStatus`. `StateManager.observer()` likewise has to import `RunStateRecorder` lazily.\n\nTask 4's success check (\"no import of `executor`\") does not catch the indirect cycle. Fix: say that the executor imports `RunObserver` under `TYPE_CHECKING` and `ActiveItem` inside the function, and that `state.py` imports `run_observer` inside `observer()`. Alternatively, put `ActiveItem` in `pipeline/models.py`.",
+   "location": "src/squadron/pipeline/state.py:25"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Task 5 does not say to pass the observer through `_execute_step` into `_execute_each_step`",
+   "description": "The `each` loop Task 5 targets (executor.py:1554) is in `_execute_each_step`. That function is reachable only through `_execute_step`, whose shared kwargs dict (`common`, executor.py:734-749) has no observer, and `execute_pipeline` does not call it directly.\n\nTask 5 says to call `observer.item_started` \"at each `each` item start\" but never says to add `observer` to the signatures of `_execute_step` and `_execute_each_step` and to `common`. `_execute_step` also serves loop and `each` bodies, so the plan should also say whether nested calls pass it on. Add that sub-item.",
+   "location": "src/squadron/pipeline/executor.py:704-753"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Tasks 15\u201316 do not say how `_read_turn` tells a foreground expiry apart, or how the drain gets past its `is_error` raise",
+   "description": "`_read_turn` raises `_BackgroundIdleTimeout` on any expiry of its timer (sdk_session.py:305-306). It also raises `ProviderAPIError` on an `is_error` `ResultMessage` before returning it (sdk_session.py:315-319).\n\nTask 15 adds `_ForegroundIdleTimeout` and Task 16 drains with `_read_turn(idle_s=INTERRUPT_DRAIN_TIMEOUT_S)` \"not re-raised as `ProviderAPIError`\". Neither says:\n- how `_read_turn` picks which exception to raise (for example a parameter for the expiry exception);\n- how the drain accepts the interrupted turn's `is_error` result;\n- that a drain-timer expiry arrives as `_BackgroundIdleTimeout` unless that is changed.\n\nAs written, the drain would raise `ProviderAPIError` on exactly the result it is waiting for. Add these choices to Task 15/16. \"Adjust to the Task 2 spike findings\" (line 243) is not a checkable success criterion.",
+   "location": "src/squadron/pipeline/sdk_session.py:288-319"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "An existing 932 test pins \"foreground turns get no timer\", and Task 17's rule forbids changing it",
+   "description": "`TestBackgroundIdleTimeout.test_slow_foreground_turn_has_no_timer` patches `get_typed_config` to return 0.05, sends a turn that is silent for 0.1 s, and asserts both success and `config.assert_not_called()`.\n\nAfter Task 15 the foreground read calls config and the 0.05 s bound fires, so this test fails. Task 17 says \"932 background-wait tests unchanged\", and Task 14/20 use the same wording. Name this test in Task 15/17 as reversed by D7: replace it with an assertion that the foreground read uses `pipeline.foreground_idle_timeout_s`.",
+   "location": "tests/pipeline/test_sdk_session.py:1083-1094"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Task 8 does not name the existing tests that pin schema v4 and reject v5",
+   "description": "`test_schema_v4_round_trips` asserts `state.schema_version == 4` after `init_run` (line 1213). `test_unsupported_schema_raises` asserts that versions 2 **and 5** raise `SchemaVersionError` (line 1219).\n\nTask 8 sets `_SCHEMA_VERSION = 5` and `{3, 4, 5}`, which fails both tests. The task file states no rule covering pin updates, and Task 8 names only new tests. Name both: change 1213 to 5, and change the bad versions to `(2, 6)`.",
+   "location": "tests/pipeline/test_state.py:1206-1233"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "The Task 22 commit is not a working point: callers and existing tests of `list_run_summaries`/`RunSummary` are left broken until Tasks 25\u201326",
+   "description": "Task 21 changes `list_run_summaries` to return `RunListing`, but `runs.py:27-28` passes the result straight into `render_run_listing(summaries, ...)`, which iterates it as a list (run_views.py:145-159). Task 25 updates that caller, so between the Task 22 commit and Task 25, `sq runs list` is broken.\n\nExisting tests that no stated rule covers:\n- `tests/pipeline/test_run_listing.py:100` builds `RunSummary` positionally with 7 fields.\n- `tests/cli/test_run_views.py:73-87` (`_summary`) builds it without the new fields.\n\nBoth break unless the new fields get `= None` defaults, which Task 21 does not specify (the design's contract shows none).\n\nThese existing tests also reverse in Task 21/22:\n- `tests/cli/test_runs_command.py:65` asserts a running run is absent from the default list.\n- `tests/pipeline/test_run_listing.py:152` asserts the per-run \"unavailable\" WARNING that D10 removes.\n\nTask 22 only mentions running-hidden tests in `test_run_listing.py`. Fix:\n- In Task 21, update `runs.py` to pass `listing.rows`, and give the new fields defaults.\n- In Task 22, name these four tests.",
+   "location": "src/squadron/cli/commands/runs.py:27-28"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "`init_run(owner=)` has no stated default, and about 84 existing callers omit it",
+   "description": "The design writes `init_run(pipeline_name, params, *, owner: RunOwner | None, ...)` with no default, and Task 11 copies it. `init_run(` appears 102 times across 20 files: 1 definition, 2 calls in `run.py` (lines 227 and 653, the prompt-only path), 1 doc reference in `executor.py`, and the rest in tests (49 in `test_state.py`, plus `run_listing_support.py:85`, `item_resume_support.py` and others). None pass `owner`. Specify `owner: RunOwner | None = None` in Task 11.",
+   "location": "src/squadron/pipeline/state.py:236-242"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Task 2 sends two pre-decided outcomes to the Project Manager",
+   "description": "\"If no `ResultMessage` arrives, stop and ask the Project Manager\" and \"if any does, stop and ask the Project Manager (D5 then requires a per-run lock)\" both hand already-decided outcomes to a person. The design decides both:\n- Risk Mitigation (design line 621): the decision \"narrows to 'always mark unusable' and the design is updated.\"\n- D5 (design line 244): \"`StateManager` gains a per-run `threading.Lock`.\"\n\nNeither needs money, credentials, a release or a scope change. Replace each stop with the action: update D7 in the slice design and Tasks 16\u201317 to \"always unusable\"; or add the per-run lock as a sub-item of Task 11, with a test.",
+   "location": "project-documents/user/tasks/174-tasks.run-liveness-stall-bounds-pruning-and-readable-listings.md:54-60"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Commit markers are checkboxes",
+   "description": "Every commit line is written as `- [ ] Commit: ...`. This is true at lines 112, 157, 187, 217, 264, 286, 306, 320, 344, 368, 386, 414, 456, 472, 493, 508 and 527. Commit markers must be plain `**Commit**:` lines, not checkboxes. Where they sit is otherwise fine, apart from the Task 22 point above.",
+   "location": "project-documents/user/tasks/174-tasks.run-liveness-stall-bounds-pruning-and-readable-listings.md:112"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "`resolve_pipeline -> PipelineInfo` needs the YAML parsed, which contradicts \"resolution without loading\"",
+   "description": "`PipelineInfo` requires `description`, and after Task 27 `params`, with no defaults. The only place it is built today parses the file with `PipelineSchema` (loader.py:172-182).\n\n`_search_dirs` returns bare paths with no `PipelineSource` (loader.py:127-142), so resolution also has to map each directory to a source. Task 29 says none of this. As written:\n- `resolve_pipeline` must load the file, which contradicts the design's \"resolution without loading\" (design line 474).\n- `sq pipelines show` cannot show a malformed pipeline, which is a main reason to read one.\n- `load_pipeline` would parse every file twice.\n\nSpecify either a slim result (path and source) or `PipelineInfo` with optional fields, plus the directory-to-source mapping. Also add a `show` test for an invalid YAML file.",
+   "location": "src/squadron/pipeline/loader.py:51-58"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Task 22a's seeding loses runs to the keep-10 auto-prune, and its 1.0 s bound is the target itself, not a margin",
+   "description": "Every `init_run` calls `self.prune(pipeline_name)`, which keeps only 10 completed or failed runs per pipeline. `run_listing_support.py:4-6` warns about this. Seeding \"a few hundred\" mixed runs through `StateManager` as Task 22a describes deletes most terminal runs, so the assertion \"row count equals the seeded readable count\" fails unless the seeding calls `init_run` for all runs before finalizing any, or spreads runs across many pipelines. Say which.\n\n`MAX_LISTING_S = 1.0` equals the design target, while the 199 measurement was 0.67 s for 188 runs. A few hundred runs on CI's 3.12/3.13 matrix and the hostile-env job leaves no clear margin, so \"generous enough for CI jitter\" is not shown. The design also says \"There is still no assertion on time in tests\" (design line 648). Either update that sentence when this task lands, or set a bound with an explicit margin.",
+   "location": "src/squadron/pipeline/state.py:264"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "User-facing help and config text this slice makes false is not updated by any task",
+   "description": "Three strings become wrong, and the docs-only Task 40 does not touch them:\n- The `pipeline.background_idle_timeout_s` description says \"Foreground turns get no timer.\" `sq config` shows it.\n- The `sq runs list --all` help says it includes \"(completed, running)\" (runs.py:22), but running runs move into the default view.\n- The `sq runs wait --timeout` help says \"A crashed run stays 'running' forever, so this is the only bound\" (runs.py:49-51).\n\nAdd these strings to Tasks 15, 21 and 19 respectively.",
+   "location": "src/squadron/config/keys.py:118-127"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "Task 9 hands run-id logging to \"the caller\", but no consumer task does it",
+   "description": "The design requires the unknown-PID WARNING to name both the run and the PID (design line 175 and its error table, line 373). Task 9 logs only the PID and defers the run-id \"to the caller that has it\". Tasks 19, 21 and 33 never log it.\n\n`assess_liveness` receives `state` and therefore has `state.run_id`. Have `assess_liveness` log the WARNING with both values when `process_alive` returns `None`, and assert that in Task 10.",
+   "location": "project-documents/user/tasks/174-tasks.run-liveness-stall-bounds-pruning-and-readable-listings.md:140-142"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "Config readers are not wired in, and Task 8 names the wrong test file",
+   "description": "Task 8 adds validated readers, but Tasks 13 and 15 never say to use them for the heartbeat interval or the foreground bound. Task 8 also names `tests/test_config.py`, which tests the pydantic `Settings` class. The `CONFIG_KEYS` tests, including 932's `background_idle_timeout_s` test, live in `tests/config/test_keys.py`.",
+   "location": "tests/config/test_keys.py:158-168"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "`claim` does not bump `schema_version`",
+   "description": "`_load_raw` keeps the file's `schema_version`, so a v4 file claimed on resume is rewritten as `schema_version: 4` with v5 fields in it. The design's storage section says such files are \"rewritten as v5 the next time a run writes them (claim on resume)\". Liveness still works, because it reads `owner`. To match the design, set `state.schema_version = _SCHEMA_VERSION` in `claim`.",
+   "location": "src/squadron/pipeline/state.py:224-230"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "A stall in summary or compact steps reaches generic handlers",
+   "description": "`capture_summary` and `compact` go through `dispatch()` (sdk_session.py:371, 402), so the foreground bound applies there too. A `DispatchStalledError` there is handled by the broad `except Exception` in summary.py:286 and compact.py:78. Compact's handler logs with a traceback (`_logger.exception`), not D7's traceback-free WARNING. The step still fails, so this is informational.",
+   "location": "src/squadron/pipeline/actions/summary.py:286"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "The ORPHANED stderr line and the existing all-outcomes CLI test",
+   "description": "`test_every_outcome_maps_to_its_exit_code` will cover `ORPHANED` automatically, but it passes a completed state with `owner=None`. If the CLI builds \"(process <pid> gone)\" from `state.owner.pid`, the test raises `AttributeError`. Task 19 does not say whether the line is built in `run_wait.py` or `runs.py`, or what happens when the owner is missing.",
+   "location": "tests/cli/test_runs_command.py:85-102"
+  },
+  {
+   "i": 20,
+   "severity": "NOTE",
+   "title": "A crash after `claim` turns a protected paused run into a default-prunable orphan",
+   "description": "Before this slice, a crash during a resume left the run `paused`/`failed`, or `completed` with item-resumable reports. Now it is `running` with a dead PID. That is `ORPHANED`, not resumable in the listing, and in prune's default set together with its reports. The preview mitigates this, but the \"orphaned\" label does not show that the run held resumable progress. This is a design consequence; consider a preview hint.",
+   "location": "src/squadron/pipeline/run_listing.py:148-155"
+  },
+  {
+   "i": 21,
+   "severity": "NOTE",
+   "title": "Leftover `.tmp` files are never cleaned",
+   "description": "`_write_atomic` writes `{run_id}.tmp`. A kill -9 mid-write leaves it, and only manual deletion removes it, because prune globs `*.json`. A heartbeat every 30 s makes this more likely. It is harmless, but prune could remove orphaned `.tmp` siblings.",
+   "location": "src/squadron/pipeline/state.py:218-222"
+  },
+  {
+   "i": 22,
+   "severity": "NOTE",
+   "title": "Small gaps in Tasks 25, 27 and 33",
+   "description": "- **Task 25:** it lists columns as \"Run ID, Status (never shrink), Pipeline, \u2026\", but the UI spec orders them Run ID, Pipeline, Target, Status, At, Started, Activity. It also does not say how the `<R>` count in the summary line is computed.\n- **Task 27:** it never says to add the `-v` option to `cli/commands/pipelines.py`.\n- **Task 33:** it does not say what happens to a named run-id that does not exist (a typo).",
+   "location": "src/squadron/cli/run_views.py:135-142"
+  },
+  {
+   "i": 23,
+   "severity": "NOTE",
+   "title": "Proportionality",
+   "description": "43 tasks for six features with effort 3/5 is acceptable, since the test tasks follow the implementation tasks they cover. Tasks 33 and 34 (selection and protection, same module, one commit) could merge, and so could Task 3 into Task 1. Nothing is overweight enough to require cutting.",
+   "location": "project-documents/user/tasks/174-tasks.run-liveness-stall-bounds-pruning-and-readable-listings.md"
+  }
+ ]
+}

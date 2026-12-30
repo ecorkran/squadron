@@ -1,0 +1,26 @@
+{
+ "case": "linera-io-linera-protocol-4639",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True and introduced here: a faulty or malicious committee validator that keeps returning full pages makes the loop at `client/mod.rs:848-857` run forever and grow `remote_log`. The quorum path can drop it once others answer, but the `NewIncomingBundle` notification path has no deadline, so that client's listener can stall or run out of memory."
+  ],
+  "1": [
+   "FIX",
+   "An older client against an upgraded validator gets only 1000 entries, and its tracker stops at the first already-local entry (`client/mod.rs:936-945`), so it can re-read the same page forever and never see later messages; this affects only clients not upgraded in step. The page-size mismatch for new clients is only hypothetical today, since old unlimited validators still terminate correctly."
+  ],
+  "2": [
+   "SKIP",
+   "It only reports missing tests, with no behaviour effect; an offset past the end already returns an empty result safely in `LogView::read`."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.09895319999999999,
+ "raw_output": "F1: FIX \u2014 True and introduced here: a faulty or malicious committee validator that keeps returning full pages makes the loop at `client/mod.rs:848-857` run forever and grow `remote_log`. The quorum path can drop it once others answer, but the `NewIncomingBundle` notification path has no deadline, so that client's listener can stall or run out of memory.\nF2: FIX \u2014 An older client against an upgraded validator gets only 1000 entries, and its tracker stops at the first already-local entry (`client/mod.rs:936-945`), so it can re-read the same page forever and never see later messages; this affects only clients not upgraded in step. The page-size mismatch for new clients is only hypothetical today, since old unlimited validators still terminate correctly.\nF3: SKIP \u2014 It only reports missing tests, with no behaviour effect; an offset past the end already returns an empty result safely in `LogView::read`."
+}

@@ -1,0 +1,30 @@
+{
+ "case": "discourse-graphite-ai6",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`include_website_name` lacks the `?` that AMS 0.8.3 looks for, and `website_name` is not in `untrusted_attributes`. Anonymous visitors to any TL0 profile with a website therefore see its host, and sometimes its path, which bypasses the default anti-spam hiding; fix both, since adding the `?` alone still skips the restriction."
+  ],
+  "1": [
+   "FIX",
+   "After a user adds, changes or removes their website in preferences, `save()` copies back only `bio_excerpt`. The profile header keeps the old or missing name, possibly beside the new `href`, until details are reloaded."
+  ],
+  "2": [
+   "FIX",
+   "A stored website with non-ASCII characters in the host or path makes `URI()` raise; the `rescue nil` then hides the whole website entry, which displayed before this change."
+  ],
+  "3": [
+   "SKIP",
+   "This is only missing test coverage, with no behavior effect of its own; the restriction defect is covered under F1."
+  ]
+ },
+ "cost_usd": 0.0811689,
+ "raw_output": "F1: BLOCK \u2014 `include_website_name` lacks the `?` that AMS 0.8.3 looks for, and `website_name` is not in `untrusted_attributes`. Anonymous visitors to any TL0 profile with a website therefore see its host, and sometimes its path, which bypasses the default anti-spam hiding; fix both, since adding the `?` alone still skips the restriction.\nF2: FIX \u2014 After a user adds, changes or removes their website in preferences, `save()` copies back only `bio_excerpt`. The profile header keeps the old or missing name, possibly beside the new `href`, until details are reloaded.\nF3: FIX \u2014 A stored website with non-ASCII characters in the host or path makes `URI()` raise; the `rescue nil` then hides the whole website entry, which displayed before this change.\nF4: SKIP \u2014 This is only missing test coverage, with no behavior effect of its own; the restriction defect is covered under F1."
+}

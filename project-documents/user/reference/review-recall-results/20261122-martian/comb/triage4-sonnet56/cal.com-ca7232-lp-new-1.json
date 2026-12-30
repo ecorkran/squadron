@@ -1,0 +1,50 @@
+{
+ "case": "cal.com-ca7232",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "When one SendGrid cancel throws in the cron (`scheduleEmailReminders.ts:53-77`), later rows are skipped and the lazy deletes for rows already cancelled never run, so those rows are retried and, if SendGrid rejects the repeat, keep blocking the loop. Cancelled or rescheduled bookings can then still get reminder emails; give each row its own `try`/`catch` and awaited delete (deferring cancellation to the cron looks intentional)."
+  ],
+  "1": [
+   "FIX",
+   "On every cancel, reschedule or workflow edit, the `cancelled: true` updates and row deletes are no longer awaited, so a serverless invocation that ends early can lose them and a reminder for a cancelled booking still sends. Later awaits on most of these paths make this uncommon."
+  ],
+  "2": [
+   "SKIP",
+   "True that the `catch` is unreachable, but both helpers already catch and log their own errors, so behaviour is unaffected."
+  ],
+  "3": [
+   "SKIP",
+   "This is about naming, documentation and consistency; the one concrete effect of the immediate branch keeping the row is covered by F6."
+  ],
+  "4": [
+   "SKIP",
+   "The imports are type-only and the preset does set that rule, but this is lint style with no runtime effect."
+  ],
+  "5": [
+   "FIX",
+   "On a public-flow reschedule, `immediateDelete` cancels at SendGrid but keeps the old booking's row with `cancelled` unset until its send time passes (workflow and step deletion cascade the rows away). A later step edit or event-type disable can mark that row `cancelled`, making the cron re-cancel an already-cancelled batch, and a rejection there aborts the loop described in F1."
+  ],
+  "6": [
+   "DROP",
+   "The sender ID and sender name inputs now render in their own always-present block (`WorkflowStepContainer.tsx:463-492`), with `isSenderIdNeeded` choosing between them."
+  ],
+  "7": [
+   "DROP",
+   "The disabled-event-types query filters on `booking.userId: ctx.user.id` (`workflows.tsx:353-356`), and the delete and update paths check workflow ownership before collecting reminder IDs."
+  ]
+ },
+ "cost_usd": 0.2133947,
+ "raw_output": "F1: FIX \u2014 When one SendGrid cancel throws in the cron (`scheduleEmailReminders.ts:53-77`), later rows are skipped and the lazy deletes for rows already cancelled never run, so those rows are retried and, if SendGrid rejects the repeat, keep blocking the loop. Cancelled or rescheduled bookings can then still get reminder emails; give each row its own `try`/`catch` and awaited delete (deferring cancellation to the cron looks intentional).\n\nF2: FIX \u2014 On every cancel, reschedule or workflow edit, the `cancelled: true` updates and row deletes are no longer awaited, so a serverless invocation that ends early can lose them and a reminder for a cancelled booking still sends. Later awaits on most of these paths make this uncommon.\n\nF3: SKIP \u2014 True that the `catch` is unreachable, but both helpers already catch and log their own errors, so behaviour is unaffected.\n\nF4: SKIP \u2014 This is about naming, documentation and consistency; the one concrete effect of the immediate branch keeping the row is covered by F6.\n\nF5: SKIP \u2014 The imports are type-only and the preset does set that rule, but this is lint style with no runtime effect.\n\nF6: FIX \u2014 On a public-flow reschedule, `immediateDelete` cancels at SendGrid but keeps the old booking's row with `cancelled` unset until its send time passes (workflow and step deletion cascade the rows away). A later step edit or event-type disable can mark that row `cancelled`, making the cron re-cancel an already-cancelled batch, and a rejection there aborts the loop described in F1.\n\nF7: DROP \u2014 The sender ID and sender name inputs now render in their own always-present block (`WorkflowStepContainer.tsx:463-492`), with `isSenderIdNeeded` choosing between them.\n\nF8: DROP \u2014 The disabled-event-types query filters on `booking.userId: ctx.user.id` (`workflows.tsx:353-356`), and the delete and update paths check workflow ownership before collecting reminder IDs."
+}

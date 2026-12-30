@@ -1,0 +1,92 @@
+{
+ "case": "cal.com-ca14740",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7,
+  "F9": 8,
+  "F10": 9,
+  "F11": 10,
+  "F12": 11
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The `&&` requires ownership, so a team admin who is neither the organizer nor an attendee gets `FORBIDDEN`."
+  ],
+  "F2": [
+   "KEEP",
+   "The handler lowercases the blacklist but compares guest addresses without normalizing case or stripping plus aliases."
+  ],
+  "F3": [
+   "KEEP",
+   "Passing the raw request list can send an existing attendee a new invitation instead of a guest-added notification."
+  ],
+  "F4": [
+   "KEEP",
+   "Duplicate addresses in one request survive the filter, are inserted as separate attendee rows, and each trigger an email."
+  ],
+  "F5": [
+   "KEEP",
+   "The guest-added mailer sends host and attendee emails without checking the event type\u2019s standard-email settings."
+  ],
+  "F6": [
+   "KEEP",
+   "Authenticated attendees can trigger invitations to external addresses without a guest-count cap or a mutation-level rate limit."
+  ],
+  "F7": [
+   "KEEP",
+   "The handler does not check booking status, so cancelled and rejected bookings can still acquire new attendees and generate invitations."
+  ],
+  "F8": [
+   "KEEP",
+   "The mutation reports success after catching an email rejection or discarding a failed calendar update result."
+  ],
+  "F9": [
+   "KEEP",
+   "Both guest-added templates pass the untranslated subject key through to the HTML `<title>`."
+  ],
+  "F10": [
+   "KEEP",
+   "The English `common` locale lacks `you_do_not_have_permission`, so the error toast can display the raw key."
+  ],
+  "F11": [
+   "KEEP",
+   "When the error has no code, the toast starts with `undefined:`, and the nonempty template string prevents the fallback from running."
+  ],
+  "F12": [
+   "KEEP",
+   "The handler discards the caught email error and logs only a fixed message, losing the cause at that catch site."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17
+ ],
+ "cost_usd": 0.135044
+}

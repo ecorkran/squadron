@@ -1,0 +1,16 @@
+name: fix
+description: Fix an issue - failing test, change, gates, one fix commit
+params:
+  issue: required
+  model: sonnet
+  issue-file: ""
+  commit-to: target
+  # "use" also gives the agent text by people who are not owners, members or collaborators.
+  outside-text: refuse
+steps:
+  - fix:
+      issue: "{issue}"
+      model: "{model}"
+      issue-file: "{issue-file}"
+      commit-to: "{commit-to}"
+      outside-text: "{outside-text}"

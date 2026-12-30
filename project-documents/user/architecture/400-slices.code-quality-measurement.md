@@ -3,8 +3,8 @@ docType: slice-plan
 parent: 400-arch.code-quality-measurement.md
 project: squadron
 dateCreated: 20261020
-dateUpdated: 20261020
-status: not_started
+dateUpdated: 20261030
+status: complete
 ---
 
 # Slice Plan: Code Quality Measurement
@@ -27,7 +27,7 @@ Ordering:
 
 ## Foundation Work
 
-1. [ ] **(400) Snapshot Record and First Adapters (keystone)**: The snapshot record type in 320's store, the closed metric enum, the adapter contract, and two adapters: Python, plus one non-Python language. Metrics are file and function length, lint counts and type counts. The second language covers length and lint only, which is enough to prove the contract isn't Python-shaped before it hardens. A snapshot is taken of a clean HEAD, read-only; a dirty tree is refused.
+1. [x] **(400) Snapshot Record and First Adapters (keystone)**: The snapshot record type in 320's store, the closed metric enum, the adapter contract, and two adapters: Python, plus one non-Python language. Metrics are file and function length, lint counts and type counts. The second language covers length and lint only, which is enough to prove the contract isn't Python-shaped before it hardens. A snapshot is taken of a clean HEAD, read-only; a dirty tree is refused.
    - **Value:** Architectural enablement. Every later slice reads this record, and squadron's own size limits get checked for the first time.
    - **Success Criteria:**
      - `sq` takes a snapshot of a clean HEAD and writes one record per commit to the metrology store, keyed on `ProjectId` and commit SHA. A dirty tree is refused with an explicit error.
@@ -45,7 +45,7 @@ Ordering:
 
 ## Feature Slices (in implementation order)
 
-2. [ ] **(401) Complexity, Duplication and Coverage**: The remaining static metrics, added to both 400 adapters through the existing contract. Coverage is read from a report the project already produces. The snapshot doesn't install dependencies or run tests itself.
+2. [x] **(401) Complexity, Duplication and Coverage**: The remaining static metrics, added to both 400 adapters through the existing contract. Coverage is read from a report the project already produces. The snapshot doesn't install dependencies or run tests itself.
    - **Value:** Developer value. Complete static snapshots, which 420 needs for scoring.
    - **Success Criteria:**
      - Complexity and duplication are measured for both languages, and each adapter states how it counts.
@@ -56,7 +56,7 @@ Ordering:
    - **Risk Level:** Medium. Tool definitions of complexity and duplication differ, and that difference has to land in the tool identity.
    - **Relative Effort:** 3/5
 
-3. [ ] **(402) Code-Review Normalization and Ingest**: The `code` review template emits categories from the audit vocabulary plus the review-only `correctness`, keeping the model's raw string beside it. An ingest command reads code-review files into the store, one record per review file with findings inline. Historical reviews are mapped read-side and marked as mapped. Arch, slice and tasks reviews are untouched.
+3. [x] **(402) Code-Review Normalization and Ingest**: The `code` review template emits categories from the audit vocabulary plus the review-only `correctness`, keeping the model's raw string beside it. An ingest command reads code-review files into the store, one record per review file with findings inline. Historical reviews are mapped read-side and marked as mapped. Arch, slice and tasks reviews are untouched.
    - **Value:** Developer value. Review findings become countable next to audit findings for the first time.
    - **Success Criteria:**
      - New `code` reviews carry a category from the closed set, with the raw string kept. Out-of-vocabulary categories normalize to `other`.
@@ -69,7 +69,7 @@ Ordering:
    - **Risk Level:** Medium. Changing the review template's output parsing touches a heavily used path.
    - **Relative Effort:** 3/5
 
-4. [ ] **(403) Slice Ranges and Rollup Reports**: Durable slice-range records, commit export for measuring non-HEAD commits, and the reports. A slice's range is resolved from git topology or the existing `git_utils` resolver and written to the store the first time it resolves. Reports take missing fork and merge snapshots on demand through commit export, then show per-slice, per-project and over-time breakdowns across snapshots, audit runs and review records.
+4. [x] **(403) Slice Ranges and Rollup Reports**: Durable slice-range records, commit export for measuring non-HEAD commits, and the reports. A slice's range is resolved from git topology or the existing `git_utils` resolver and written to the store the first time it resolves. Reports take missing fork and merge snapshots on demand through commit export, then show per-slice, per-project and over-time breakdowns across snapshots, audit runs and review records.
    - **Value:** Developer value. "Did this slice make the code better?" gets a measured answer, and trends become visible.
    - **Success Criteria:**
      - A slice merged with a real merge commit resolves from topology alone, with no reflog. A fast-forward merge resolves through the existing resolver while its reflog lasts. Either way the range is persisted, and it still resolves after reflog expiry or in a fresh clone.
@@ -82,7 +82,7 @@ Ordering:
    - **Risk Level:** Medium. Range resolution across fast-forward merges and fresh clones has known gaps, so the persistence has to be right the first time.
    - **Relative Effort:** 4/5
 
-5. [ ] **(404) Adoption Baseline Command**: One standalone command that takes a snapshot of the project and runs 323's audit baseline with its noise floor. Before spending, it reports the file count and byte count after exclusions and the number of audit runs. It uses 320's configured audit profile and model.
+5. [x] **(404) Adoption Baseline Command**: One standalone command that takes a snapshot of the project and runs 323's audit baseline with its noise floor. Before spending, it reports the file count and byte count after exclusions and the number of audit runs. It uses 320's configured audit profile and model.
    - **Value:** User value. An existing project gets a measured starting point in one step. 440 offers this at adoption.
    - **Success Criteria:**
      - One command produces a snapshot record, an audit run and an audit noise floor for the project.
@@ -93,6 +93,7 @@ Ordering:
    - **Interfaces:** Provides the baseline command that 440's probe advertises. Consumes 400's snapshot and 323's audit and noise-floor commands.
    - **Risk Level:** Low
    - **Relative Effort:** 2/5
+   - **Deferred (20261025):** 440 was re-scoped to `sq onboard` and no longer offers this baseline, and the probe it was advertised through is now internal. Revisit once `sq onboard` ships: either onboard offers this command or the slice is dropped. 403 is parked alongside it; nothing needs it before 420.
 
 ---
 

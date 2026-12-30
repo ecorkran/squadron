@@ -1,0 +1,124 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "The 3.2a commit fails its own gate",
+   "description": "Section 3 says 3.1\u20133.2 \"only stop rendering fields that still exist, so everything compiles\" and gates the 3.2a commit on `pnpm typecheck` and `pnpm --filter @context-forge/core test` (task lines 85, 99\u2013101). The gate fails. The brownfield describe in `pipeline-integration.test.ts` (lines 124\u2013190) asserts the probe JSON and WARNING (154\u2013161), the Squadron statement (163\u2013173) and the `Comprehension:` line (177\u2013185). Only the Adoption Facts section (3.2) and the Comprehension line (3.1) produce those strings, and the block is not deleted until 3.3. `adoptionBuild.integration.test.ts` asserts `### Adoption Facts` in every brownfield case (lines 96\u2013102, 122) and is deleted only in 4.1. The MCP `adoptionParity.test.ts` also expects the probe JSON and `Comprehension:` (lines 116\u2013118) and is deleted only in 3.6, so MCP tests are red from 3.1 to 3.6. Fix: move the probe and brownfield deletions, and the `adoptionBuild` deletion, into 3.1\u20133.2, or move the 3.2a commit to after 3.6.",
+   "location": "packages/core/tests/pipeline-integration.test.ts:154"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "`adoptionBuild.integration.test.ts` breaks the 3.3 and 3.7 gates",
+   "description": "The `build()` helper calls `createContextPipeline(dir, { adoptionStateWrites, squadronProbe })`. 3.3 changes the factory to one argument, but its file list (task lines 106\u2013110) does not name this file. 4.1 deletes it (line 144), after the 3.7 gate, which requires `pnpm -r test` to pass (line 133). The suite then runs against the one-argument factory: the options are dropped, the brownfield cases receive concept prompts (for example lines 96\u2013102 and 120\u2013123), and case 12 (lines 228\u2013232) can no longer throw `AdoptionError`. Core's `tsconfig.json` includes only `src/`, so this fails at test runtime rather than typecheck. Fix: add deletion of this file to 3.3. Section 5 covers the brownfield behavior it checked.",
+   "location": "packages/core/tests/adoption/adoptionBuild.integration.test.ts:68"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Commit markers are checkboxes",
+   "description": "The commit points are checkbox items (`- [ ] **2.3 Commit**`, line 79; `- [ ] **3.2a Commit the render removal**`, line 99) and `- [ ] Commit:` sub-bullets (lines 101, 134, 148, 155, 163, 169, 186). The format rule is a plain `**Commit**:` line, never a checkbox. 3.2a holds no work of its own, so fold its commit into 3.2 as a plain marker once the gate is fixed.",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md:101"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The sequencing note at 3.4 is wrong",
+   "description": "The note says \"Between 3.4 and 3.6, only `mcp-server` typecheck is expected to fail. `cli` passes once 3.5 is done.\" From 3.3 on, `createContextPipeline` takes one argument. `packages/cli/src/commands/build.ts:84` still passes `{ adoptionStateWrites: 'persist' }`, so `cli` typecheck fails after the core rebuild at 3.4 and stays failing until 3.5. The sentence contradicts itself. Rewrite it as: \"Between 3.4 and 3.5, `cli` and `mcp-server` typecheck fail; after 3.5, only `mcp-server` fails until 3.6.\"",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md:87"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The purity test does not set the Phase 0 instruction",
+   "description": "The integration fixture's stored project has `\"instruction\": \"implementation\"` (`packages/mcp-server/tests/fixtures/integration-project/projects.json:8`), which is Phase 6. 5.1 requires every run to contain the concept prompt (line 181), but the CLI path (line 179) and the MCP `context_build` and `template_preview` runs (line 180) do not set an instruction. Without one, each run returns the implementation prompt. `adoptionParity.test.ts` passes `instruction: CONCEPT_PHASE` on the MCP call (line 95) and sets it on the working copy (line 108). 5.1 must say the same for every run.",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md:180"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The golden cases leave the already-planned criterion unproven",
+   "description": "The resolver returns `{ selected: false }` before any I/O unless the instruction is the concept phase (line 167). The Phase 4 golden (task line 73) never reaches the decision logic, so it cannot show that the already-planned path is unchanged. The only path that reaches `already-planned` (lines 169\u2013170) is a planned project at Phase 0. Slice design line 190 requires \"already-planned \u2026 builds\" to be byte-identical. The task follows D6 (design line 140), which fixes two cases, so the gap is in D6. Fix: add a third golden, a planned project with the concept instruction, captured before the cut, and amend D6 to match.",
+   "location": "packages/core/src/adoption/adoptionResolver.ts:167"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The \"resolver\" deletion instructions also match permissiveness tests",
+   "description": "3.3 says to \"delete the resolver, swap and rethrow cases\" in `ContextIntegrator.test.ts` and \"the options and adoption-wiring cases\" in `CoreServiceFactory.test.ts` (task line 106). `ContextIntegrator.test.ts` has three describes that use \"resolver\": the integration-branch describe (265\u2013310, #70), the permissiveness describe (312\u2013363, slice 246, including line 349, \"keeps the error-stub behavior for any other resolver error\") and the adoption describe (365\u2013436, slice 261). Only the last is about adoption. A literal reading deletes permissiveness tests that must stay. In `CoreServiceFactory.test.ts`, the `it.each` at lines 116\u2013133 (\"byte-identical to a pipeline without the resolver\") omits the permissiveness resolver argument, so it is not an adoption case either. Fix: name the adoption describe (\"adoption data flow (slice 261)\") and state that the permissiveness and integration-branch cases stay.",
+   "location": "packages/core/tests/services/ContextIntegrator.test.ts:349"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "`measureSourceVolume` is left with no production caller",
+   "description": "After the cut, `measureSourceVolume` has no production caller. Its only one is `adoptionResolver.ts:61`, which is deleted. The design says `sourceVolume` is consumed by `discoverDocs` (design line 68), but `packages/core/src/docs-map/discoverDocs.ts:9` imports only `EXCLUDED_DIRS`. The export is not on the design's retained list (line 71), so the Technical Requirement (design line 196) and the 6.2 audit (task line 200) leave it undecided. The audit's first branch also requires a listed production consumer for each symbol, which `CI_SIGNATURES` and `BUILD_MANIFESTS` (`detection/index.ts:1\u20132`) do not have outside their own module. Fix: either list `measureSourceVolume` as retained with a reason, or drop it from the barrel and have the rewritten docs-map test and `sourceVolume.test.ts` import the module directly. Also correct design line 68.",
+   "location": "packages/core/src/detection/index.ts:3"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "One grep success check fails on a comment",
+   "description": "The 3.3 success check (task line 109) is `grep -rn \"adoption/\\|detection/\" packages/core/src/services` printing nothing. Line 9 of `ContextIntegrator.ts` is a comment containing `adoption/index.ts`, so the check matches it. 3.3 says to remove the imports, not this comment, so the check fails as written. Fix: say to delete the comment along with the import.",
+   "location": "packages/core/src/services/ContextIntegrator.ts:9"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "3.6 leaves the options plumbing unnamed",
+   "description": "Removing `ContextToolOptions` also requires removing the `options` parameter of `generateContext` (line 69, used at lines 100, 214 and 281) and the `options?` parameter of `createIntegrationClient` (`tests/helpers/integrationSetup.ts:38`, and its call to `registerContextTools` at line 41). Task 3.6 names only `registerContextTools` and the probe option. The caller at `packages/mcp-server/src/index.ts:40` passes no options, so it needs no change; say so instead of \"update its caller\".",
+   "location": "packages/mcp-server/src/tools/contextTools.ts:69"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "`pipeline-integration.test.ts` has no state-write cases",
+   "description": "3.3 says to delete \"the brownfield, probe and state-write cases\" (task line 107). The file has no state-write case. The brownfield describe (124\u2013190) covers the probe and the Comprehension line only. This is harmless, but the wording should be corrected.",
+   "location": "packages/core/tests/pipeline-integration.test.ts:124"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "3.2 leaves the Adoption Facts \"adds nothing\" cases behind",
+   "description": "3.2 deletes only cases that \"assert the section renders or is placed\" (task line 96). The `it.each` at lines 236\u2013245 asserts that the field adds nothing, passes the field removed in 3.4, and is not covered by 3.2's wording. 3.4's general instruction to remove remaining references covers it only implicitly. Say to delete the whole describe at lines 220\u2013246.",
+   "location": "packages/core/tests/services/ContextTemplateEngine.test.ts:236"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Task 5.1 is effort 3 with many items",
+   "description": "5.1 bundles the fake `sq` harness, the snapshot helper, four runs, the parity check, the explicit-key check and a temporary-mutation check into one test file. The mutation check (line 185) is not in the design's success criteria. The file size is reasonable for the slice. Splitting it into \"harness and scenario runs\" and \"parity and explicit-key\" would help a junior AI. If the mutation step stays, say that the temporary edit must be reverted.",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md:175"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "The purity test's CLI leg does not run `build.ts`",
+   "description": "Line 179 says the CLI path is \"pipeline plus integrator, as build.ts does it\". The test re-creates the wiring rather than invoking `build.ts`, and the CLI build tests mock `createContextPipeline` (`packages/cli/tests/commands/build.test.ts:22`). A write added to `build.ts` would not fail the purity test. D5 (design line 127) chose this approach, so this is a note. The 6.3 walkthrough is the only run of the real binary.",
+   "location": "packages/cli/src/commands/build.ts:84"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "The 6.3 walkthrough writes to the default data store and needs a guide",
+   "description": "`cf init` without `--lite` installs the guide (`init.ts:137\u2013140`), which fetches it from the network, and it registers a project entry. The walkthrough does not set `CONTEXT_FORGE_DATA_DIR`, so the entry lands in the user's default store. Say to set `CONTEXT_FORGE_DATA_DIR` to a temp directory, and note the network requirement or use a copy of the brownfield-guide fixture.",
+   "location": "packages/cli/src/commands/init.ts:137"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "The 5.1 fixture path and project registration are incomplete",
+   "description": "5.1 says to copy `fixtures/integration-project`. The existing helper copies the nested `integration-project/` directory (line 69) and patches `projects.json` with the checkout path (lines 81\u201384). Without that patch, the MCP runs cannot find the project. 5.1 says to reuse the pattern, so this is a note.",
+   "location": "packages/mcp-server/tests/integration/adoptionParity.test.ts:69"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "The slice design has no Test Cases section",
+   "description": "There is no Test Cases section, so no listed case needed a task. The success criteria at lines 186\u2013197 are the traceable list.",
+   "location": "project-documents/user/slices/268-slice.pure-cf-build.md"
+  }
+ ]
+}

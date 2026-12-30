@@ -1,0 +1,396 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "All three WorkflowNavigator sites are `SliceStatus.status`, which TD-3 excludes",
+      "description": "Lines 36, 75 and 90 sweep 3 `WorkflowNavigator.ts` sites as `NormalizedStatus` comparisons. None of them is one:\n- `WorkflowNavigator.ts:312` and `:345` compare `slice.status`, where `slice` is the active `SliceStatus`.\n- `WorkflowNavigator.ts:588` is an assignment, `return { ...base, status: 'complete', taskProgress }`, inside `deriveSliceStatus(): Promise<SliceStatus>`.\n\nLines 49 and 104-106 (TD-3) and line 136 say `SliceStatus.status` is a distinct union that must stay untouched. An implementer cannot satisfy both instructions. The file's real `NormalizedStatus` comparisons (lines 319, 577, 695) already use `STATUS`.\n\nFix: remove `WorkflowNavigator.ts` from the scope table, component table, work order and totals. Alternatively, narrow TD-3 to the type declaration only and justify using `STATUS.Complete` for `SliceStatus` values.",
+      "file_ref": null,
+      "category": "internal-contradiction",
+      "raw_category": null,
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:36",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The zero-match success criterion cannot be met, and its grep filter does nothing",
+      "description": "The criterion requires zero matches in the six swept files. A correct sweep still leaves matches:\n- `statusNormalizer.ts:9` and `:13` keep the quoted alias keys `'in-progress'` and `'not-started'`, which line 48 says must stay literal.\n- `types.ts:269` keeps `SliceStatus`'s `'complete'`, excluded by line 49.\n- The three `WorkflowNavigator.ts` sites also remain if TD-3 is honored.\n\nThe filter `grep -v 'introspection/types.ts:[3-6]:'` never matches. `grep -roE` without `-n` prints `path:match` with no line number, so the `STATUS` definition lines are not removed either.\n\nFix: add `-n` and list the exact expected residual matches by file and line.",
+      "file_ref": null,
+      "category": "success-criteria",
+      "raw_category": null,
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:135",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Site counts are wrong in the scope table, component table, work order and walkthrough",
+      "description": "Checked against the code:\n- **`statusNormalizer.ts`:** the design says 13 values and 3 alias keys. The map has 14 entries (lines 5-18), so there are 14 values and 2 matching quoted keys. An implementer working to \"13\" would leave one value unswept.\n- **`types.ts`:** the design says \"5 (of 8 total; 4 are the `STATUS` definition itself)\", which does not add up. The 8 are 4 definition lines, 3 in the line 44 union, and 1 in `SliceStatus` at line 269. The 3 union literals are removed by the retype, not swept to `STATUS.*`.\n- **`ConsistencyChecker.ts`:** 3 of the 36 matches are in a trailing comment at line 514, leaving 33 code sites.\n- **`ProjectModelBuilder.ts`:** the design says 0. The pattern does match a comment at line 179, so it will appear in the after-count.\n- **Walkthrough line 151:** it gives `SliceStatus.status` 4 sites. There is 1. It also omits the 2 alias keys and the `ProjectModelBuilder.ts` comment.\n\nFix: correct the counts once and derive the expected after-count from them.",
+      "file_ref": null,
+      "category": "factual-accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:31-41",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "ConsistencyChecker sites are described as comparisons, but 12 write to frontmatter and 15 compare raw frontmatter",
+      "description": "Lines 33 and 73 describe 36 \"`=== 'complete'` / `'in-progress'` comparisons across ~15 rule functions\". The code has 21 comparisons, 12 fix-action values and 3 comment tokens, across 8 rule functions.\n\n- **Writes:** the 12 `detail: { key: 'status', value: ... }` sites (for example `ConsistencyChecker.ts:368`, `:384`, `:728`) are written to users' documents by `updateFrontmatterField`.\n- **Raw comparisons:** 15 of the 21 comparisons test `fmStatus`, `planStatus` or `archStatus`. These are lowercased raw frontmatter strings, not `NormalizedStatus` values.\n\nTD-2 argues that raw frontmatter tokens are a separate vocabulary that must not be tied to `STATUS`. The sweep ties them together in this file without saying so. `ConsistencyChecker.ts:530` writes `'in_progress'` while its sibling rules write `'in-progress'`, so the swept file will mix `STATUS.InProgress` with a bare token.\n\nThe slice plan does assign this file to the slice, so the sites stay in scope. Fix: describe the three kinds of site correctly, state that using `STATUS` for on-disk values is intentional, and say that line 530 stays literal.",
+      "file_ref": null,
+      "category": "factual-accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:33",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The claim that no test asserts against these literals is false",
+      "description": "Line 51 says grep confirms zero `.test.ts` files assert against these literals. There are no test files under `packages/core/src`; they live in `packages/core/tests`. A search across `packages` finds matches in 20 test files, including 100 matching lines in `ConsistencyChecker.test.ts`. Direct assertions include `taskFileParser.test.ts:48` (`toBe('in-progress')`) and `types.test.ts:6-9`.\n\nThe conclusion that no test edits are needed still holds, but for the opposite reason: the tests pin the literal values independently, which makes them a real regression guard.\n\nFix: correct the statement, and say the test literals must stay bare and not be swept to `STATUS`.",
+      "file_ref": null,
+      "category": "factual-accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:51",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The required pairing of `types.ts` and `taskFileParser.ts` rests on a compile failure that does not happen",
+      "description": "Lines 86-87 say retyping `inferredStatus` alone would leave the bare-string assignments \"failing to compile\". `NormalizedStatus` is a union of string literals, so `inferredStatus = 'complete'` still type-checks after the retype. Line 98 itself calls the change \"purely-widening\".\n\n`slicePlanParser.ts:60` and `:77` already assign bare literals to a `NormalizedStatus` field and compile today. Sweeping first also compiles, because `STATUS.Complete` has the type `'complete'`.\n\nFix: remove the \"must land together\" constraint and its rationale. Doing both in one step is fine as a convenience.",
+      "file_ref": null,
+      "category": "factual-accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:86-87",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A production literal in the CLI is missed while the design claims all production code",
+      "description": "Line 17 promises \"every production-code site\", and line 135 requires that no bare literals remain \"in production code\". The sweep and its grep cover only `packages/core/src`.\n\n`packages/cli/src/commands/arch.ts:189` has `init.slices.filter((s) => s.status === 'complete')`. It compares a model status produced by `normalizeStatus()`. It is the only such literal in non-core source, and the file already imports `STATUS` at line 12. The exclusions list does not mention it.\n\nFix: either add this one-line site to the sweep, or limit lines 17, 23 and 135 to `packages/core` and list `arch.ts:189` as excluded.",
+      "file_ref": null,
+      "category": "scope",
+      "raw_category": null,
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:135",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The document repeats itself more than a mechanical sweep needs",
+      "description": "The same facts appear several times, and the wrong counts above are repeated with them. Cut the following:\n- The Component Structure table (lines 70-78), which duplicates the scope table (lines 31-39).\n- Both `ProjectModelBuilder.ts` \"no change\" rows (lines 39 and 74).\n- TD-2 and TD-3, which restate the exclusions at lines 47 and 49. Keep one copy of each.\n- The per-file site counts in the work order (lines 87-91), which repeat the table again.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:64-106",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Retyping to full `NormalizedStatus` loses precision, and it changes an exported type",
+      "description": "After the retype, the type permits `'deprecated'`, which the design says task files never produce. `Exclude<NormalizedStatus, typeof STATUS.Deprecated>` would keep a single definition and the exact three values.\n\nLine 84 says \"No public API signature changes\". `TaskFileResult` is exported from core through `introspection/index.ts:2`, so its field type does widen. In-repo consumers accept it, for example `packages/cli/src/commands/slice.ts:76-82`, so nothing breaks.",
+      "file_ref": null,
+      "category": "type-design",
+      "raw_category": null,
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:98",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The import pattern cited from `statusDerivation.ts` is not the one that file uses",
+      "description": "Line 113 says separate type and value imports match `statusDerivation.ts`. That file uses one combined import: `import { STATUS, type NormalizedStatus } from './types.js';`. The two-import pattern is in `ProjectModelBuilder.ts:11-25` and `WorkflowNavigator.ts:13`. Cite one of those instead.",
+      "file_ref": null,
+      "category": "factual-accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:113",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The `ProjectModelBuilder.ts` exclusion points to the wrong line",
+      "description": "The `'unknown'` fallback is at line 181, not 179. Line 179 is the comment containing `'not-started'`. `'unknown'` is also not the file's \"one literal\" (line 39); it appears again at lines 256, 269 and 270. The decision to exclude it is correct.",
+      "file_ref": null,
+      "category": "factual-accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:50",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The live-command check may not exercise the swept build",
+      "description": "The walkthrough runs `cf`, which may resolve to an installed release instead of this working tree. It also compares output to \"pre-sweep\" without a step that captures it. Slice 241's walkthrough used `node packages/cli/dist/index.js`. Use that form, and save the output before the sweep so it can be diffed.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:160-165",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "The slice aligns with the architecture's scope and principles",
+      "description": "The work matches the architecture's \"Hard-coded values \u2192 configuration or constants\" scope (line 23) and the slice plan's entry for 910. It is themed, and it excludes splitting `ConsistencyChecker.ts` and unifying the vocabularies. Existing tests that pin literal values meet the \"No behavior changes without tests\" principle.",
+      "file_ref": null,
+      "category": "alignment",
+      "raw_category": null,
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:15-19",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "The slice 241 dependency and import direction are correct",
+      "description": "`STATUS` and the derived `NormalizedStatus` exist at `types.ts:2-9` as described, and slice 241 is marked complete. `types.ts` imports nothing, so adding value imports of `STATUS` creates no cycle. Slice 241's TD-6 explicitly hands this sweep to slice 910.",
+      "file_ref": null,
+      "category": "dependencies",
+      "raw_category": null,
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:54-62",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "internal-contradiction",
+      "raw_category": null,
+      "summary": "All three WorkflowNavigator sites are `SliceStatus.status`, which TD-3 excludes",
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:36",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "success-criteria",
+      "raw_category": null,
+      "summary": "The zero-match success criterion cannot be met, and its grep filter does nothing",
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:135",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "factual-accuracy",
+      "raw_category": null,
+      "summary": "Site counts are wrong in the scope table, component table, work order and walkthrough",
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:31-41",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "factual-accuracy",
+      "raw_category": null,
+      "summary": "ConsistencyChecker sites are described as comparisons, but 12 write to frontmatter and 15 compare raw frontmatter",
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:33",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "factual-accuracy",
+      "raw_category": null,
+      "summary": "The claim that no test asserts against these literals is false",
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:51",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "factual-accuracy",
+      "raw_category": null,
+      "summary": "The required pairing of `types.ts` and `taskFileParser.ts` rests on a compile failure that does not happen",
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:86-87",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "scope",
+      "raw_category": null,
+      "summary": "A production literal in the CLI is missed while the design claims all production code",
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:135",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "The document repeats itself more than a mechanical sweep needs",
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:64-106",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "type-design",
+      "raw_category": null,
+      "summary": "Retyping to full `NormalizedStatus` loses precision, and it changes an exported type",
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:98",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "factual-accuracy",
+      "raw_category": null,
+      "summary": "The import pattern cited from `statusDerivation.ts` is not the one that file uses",
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:113",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "factual-accuracy",
+      "raw_category": null,
+      "summary": "The `ProjectModelBuilder.ts` exclusion points to the wrong line",
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:50",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "The live-command check may not exercise the swept build",
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:160-165",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "pass",
+      "category": "alignment",
+      "raw_category": null,
+      "summary": "The slice aligns with the architecture's scope and principles",
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:15-19",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "pass",
+      "category": "dependencies",
+      "raw_category": null,
+      "summary": "The slice 241 dependency and import direction are correct",
+      "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:54-62",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "slice",
+  "input_files": {
+    "input": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md",
+    "against": "project-documents/user/architecture/900-arch.maintenance-and-refactoring.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/context-forge-910-slice"
+  },
+  "timestamp": "2026-12-23T00:05:20.162464",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 29,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md",
+      "chars": 15068,
+      "sha256": "9c360e776990626aa7ab7400d36d7d1ac1166afc12da1cccc0fafd9e3b25dccb",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/architecture/900-arch.maintenance-and-refactoring.md",
+      "chars": 2487,
+      "sha256": "d7406879f6f1d99ec741ec39489fce4aafd1be5cf33c6abfd078b9f363fde0aa",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "packages/core/src/introspection/types.ts",
+    "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md",
+    "packages/core/src/introspection/WorkflowNavigator.ts",
+    "packages/core/src/introspection/ConsistencyChecker.ts",
+    "packages/core/src/introspection/parsers/statusNormalizer.ts",
+    "packages/core/src/introspection/parsers/taskFileParser.ts",
+    "packages/core/src/introspection/ProjectModelBuilder.ts",
+    "packages/core/src/schema/frontmatterSchema.ts",
+    "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md",
+    "packages/cli/src/commands/arch.ts",
+    "packages/core/package.json",
+    "project-documents/user/tasks/910-tasks.centralize-normalizedstatus-references.md",
+    "packages/core/src/introspection/parsers/slicePlanParser.ts"
+  ],
+  "searches": [
+    "grep ['\"`](complete|in-progress|not-started|deprecated)['\"`] in packages",
+    "grep \\bSTATUS\\b|NormalizedStatus|inferredStatus in packages",
+    "list_files project-documents/user/**/*{900,910,241,912}* in .",
+    "grep '(complete|in-progress|not-started|deprecated)' in packages",
+    "list_files packages/*/{package.json,tsconfig*.json,vitest.config.*} in .",
+    "grep 931|934|428/432|184/184|F005|baseline in project-documents/user",
+    "grep ['\"`](complete|in-progress|not-started|deprecated)['\"`] in packages",
+    "grep ^parent:|^status: in project-documents/user/slices",
+    "grep TaskFileResult|STATUS|NormalizedStatus|introspection in packages/core/src",
+    "grep status in packages/core/src/introspection/parsers/frontmatterParser.ts",
+    "grep '(complete|in-progress|not-started|deprecated)' in packages/core/src",
+    "list_files packages/core/src/**/*.test.ts in .",
+    "grep export in packages/core/src/introspection/index.ts",
+    "grep parseTaskFile\\b|TaskFileResult in packages",
+    "grep F005 in project-documents/user"
+  ],
+  "sections_in_document": 23,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 14,
+    "in_fences": 0,
+    "in_section": 14,
+    "surviving": 14
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 30,
+  "prompt_tokens": 358905,
+  "cached_tokens": 253310,
+  "cache_write_tokens": 105585,
+  "completion_tokens": 14402,
+  "reasoning_tokens": null,
+  "duration_seconds": 110.56782570807263,
+  "cost_usd": 1.1843142,
+  "cost_basis": "provider"
+}

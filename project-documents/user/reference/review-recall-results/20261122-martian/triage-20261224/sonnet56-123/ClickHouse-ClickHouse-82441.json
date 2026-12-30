@@ -1,0 +1,40 @@
+{
+ "case": "ClickHouse-ClickHouse-82441",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`contrib/aws-cmake/CMakeLists.txt:121` leaves the option `OFF` and generates `SDKConfig.h` before the `src` assignments run, so the SDK ignores the installed memory manager (its source isn't in this checkout, so that rests on known SDK behaviour). On every S3 build the promised exclusion of AWS SDK and credential memory from core dumps silently does nothing."
+  ],
+  "1": [
+   "BLOCK",
+   "`NoDumpString` is a `basic_string`, so libc++ keeps a 16-byte AES-128 key, the default algorithm, inline in the object and never calls the no-dump allocator. Those keys stay in core dumps, which defeats the change's purpose."
+  ],
+  "2": [
+   "SKIP",
+   "The temporary plaintext copies are real, but copies were already made before this change, and the configuration object keeps the key in ordinary, dumpable memory for the life of the process. Wiping the temporaries would gain next to nothing."
+  ],
+  "3": [
+   "FIX",
+   "If `madvise` fails inside the jemalloc extent hook (rare, jemalloc builds only), the exception unwinds through jemalloc and can leave it broken. The message also formats the `-1` return value instead of `errno`."
+  ],
+  "4": [
+   "FIX",
+   "`mallocx(0)` and `dallocx(nullptr)` are undefined, and `AwsNodumpMemoryManager` stands in for `malloc`/`free` without guarding either. This becomes reachable from the AWS SDK once F1 is fixed, with a possible crash; the STL string path does not normally hit it."
+  ],
+  "5": [
+   "SKIP",
+   "This is only a missing test with no behaviour effect. The defects it would have caught are covered by F1 and F2."
+  ]
+ },
+ "cost_usd": 0.14499630000000002,
+ "raw_output": "F1: BLOCK \u2014 `contrib/aws-cmake/CMakeLists.txt:121` leaves the option `OFF` and generates `SDKConfig.h` before the `src` assignments run, so the SDK ignores the installed memory manager (its source isn't in this checkout, so that rests on known SDK behaviour). On every S3 build the promised exclusion of AWS SDK and credential memory from core dumps silently does nothing.\n\nF2: BLOCK \u2014 `NoDumpString` is a `basic_string`, so libc++ keeps a 16-byte AES-128 key, the default algorithm, inline in the object and never calls the no-dump allocator. Those keys stay in core dumps, which defeats the change's purpose.\n\nF3: SKIP \u2014 The temporary plaintext copies are real, but copies were already made before this change, and the configuration object keeps the key in ordinary, dumpable memory for the life of the process. Wiping the temporaries would gain next to nothing.\n\nF4: FIX \u2014 If `madvise` fails inside the jemalloc extent hook (rare, jemalloc builds only), the exception unwinds through jemalloc and can leave it broken. The message also formats the `-1` return value instead of `errno`.\n\nF5: FIX \u2014 `mallocx(0)` and `dallocx(nullptr)` are undefined, and `AwsNodumpMemoryManager` stands in for `malloc`/`free` without guarding either. This becomes reachable from the AWS SDK once F1 is fixed, with a possible crash; the STL string path does not normally hit it.\n\nF6: SKIP \u2014 This is only a missing test with no behaviour effect. The defects it would have caught are covered by F1 and F2."
+}

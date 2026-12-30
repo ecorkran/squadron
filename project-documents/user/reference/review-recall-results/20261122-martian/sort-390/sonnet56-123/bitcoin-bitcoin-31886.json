@@ -1,0 +1,21 @@
+{
+ "case": "bitcoin-bitcoin-31886",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "The conditional at `src/bitcoin-cli.cpp:585` yields a temporary `std::string` that dies at the end of the declaration, so line 586 reads a dangling `string_view`. Any user running `-netinfo 1` to `4` (no flag or gate) hits this undefined behaviour and can get a garbled header; level 0 is also formally invalid, though its view is empty. Declaring `services` as `std::string` fixes it."
+  ],
+  "1": [
+   "SKIP",
+   "This is only a request for missing test coverage and has no behaviour effect. The defect it would help expose is already covered by F1."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.0526297,
+ "raw_output": "F1: BLOCK \u2014 The conditional at `src/bitcoin-cli.cpp:585` yields a temporary `std::string` that dies at the end of the declaration, so line 586 reads a dangling `string_view`. Any user running `-netinfo 1` to `4` (no flag or gate) hits this undefined behaviour and can get a garbled header; level 0 is also formally invalid, though its view is empty. Declaring `services` as `std::string` fixes it.\nF2: SKIP \u2014 This is only a request for missing test coverage and has no behaviour effect. The defect it would help expose is already covered by F1."
+}

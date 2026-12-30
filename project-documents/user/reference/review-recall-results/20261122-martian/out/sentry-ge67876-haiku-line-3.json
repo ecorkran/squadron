@@ -1,0 +1,125 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Blanket `except Exception` silently turns a failed token exchange into an empty payload",
+      "description": "In `OAuthLoginView.dispatch`, the `try` around `safe_urlread(req).decode(\"utf-8\")` and `parse_qsl` catches every `Exception` and sets `payload = {}`. Any network, decoding, or parsing failure is then reported to the user as a generic \"Invalid installation request.\" error. Nothing is logged, so operators cannot tell a GitHub outage from a malformed response. Narrow the exception types and log the failure before falling back.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py#OAuthLoginView.dispatch",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Gettext is called on a runtime variable, so the error strings can no longer be extracted for translation",
+      "description": "The new helper `error()` wraps `error_short` in `_()`, but the argument is a variable rather than a literal. The previous code used literal `_(\"GitHub installation pending deletion.\")` and `_(\"Github installed on another Sentry organization.\")`. Message extraction (`makemessages`) cannot see these strings, so the translations silently stop working for those two messages. The default `\"Invalid installation request.\"` has the same problem. Pass already-translated lazy strings or mark the literals at the call sites instead.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py#error",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`redirect_uri` and `state` are interpolated into the GitHub authorize URL without URL-encoding",
+      "description": "The f-string builds `?client_id={github_client_id}&state={state}&redirect_uri={redirect_uri}` directly. `redirect_uri` is an absolute URI containing `:` and `/`, and it is not escaped. Any `&` or `#` in a configured URL or in the client ID would change the query structure. Build the query with `urllib.parse.urlencode` so each value is escaped. The existing test asserts the current unencoded string, so it would need to be updated along with the change.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py#OAuthLoginView.dispatch",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Blanket `except Exception` silently turns a failed token exchange into an empty payload",
+      "location": "src/sentry/integrations/github/integration.py#OAuthLoginView.dispatch",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Gettext is called on a runtime variable, so the error strings can no longer be extracted for translation",
+      "location": "src/sentry/integrations/github/integration.py#error",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "`redirect_uri` and `state` are interpolated into the GitHub authorize URL without URL-encoding",
+      "location": "src/sentry/integrations/github/integration.py#OAuthLoginView.dispatch",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge67876",
+    "diff": "11980b40faffa3631be5733d29650675f30d54b1...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:46:05.453198",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 19901,
+  "diff_chars_injected": 19901,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 3,
+    "in_fences": 0,
+    "in_section": 3,
+    "surviving": 3
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 10535,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 8448,
+  "completion_tokens": 5624,
+  "reasoning_tokens": null,
+  "duration_seconds": 25.04623445798643,
+  "cost_usd": 0.00543685,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

@@ -1,0 +1,145 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`forEach(async ...)` discards the returned promises, so calendar and video deletions are never awaited",
+      "description": "The callback passed to `bookingRefsFiltered.forEach` is now `async`, but `forEach` ignores the promises it returns. The `await getCalendar(...)` and the `return calendar?.deleteEvent(...)` inside the callback never reach the caller, and the surrounding `try` cannot catch their rejections. A failed `deleteEvent` becomes an unhandled promise rejection, and the reschedule can report success before the external calendar is updated. The same pattern appears at:\n- packages/app-store/wipemycalother/lib/reschedule.ts:125, with the same defect.\n- packages/trpc/server/routers/viewer/bookings.tsx:553, where the `async` callback is passed to `forEach` and the `deleteEvent` call is not awaited.\n\nUse `Promise.all(bookingRefsFiltered.map(async ...))` or a `for...of` loop with `await` so the work completes and errors propagate.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/vital/lib/reschedule.ts:125",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "`forEach(async ...)` in the recurring-booking branch pushes deletes after the collection step has already run",
+      "description": "The `.forEach(async (credential) => { const calendar = await getCalendar(credential); ... })` callback awaits `getCalendar` before it pushes into the list of pending deletes. `forEach` does not wait for these callbacks, so the code that reads that list can run before the pushes happen, and some deletes or updates are silently dropped. Replace this with `for...of` plus `await`, or `Promise.all` over a mapped array, as was already done in the legacy branch a few lines below.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/bookings/lib/handleCancelBooking.ts:460",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`getCalendar` and `appStore` now return promises, but callers outside the diff may still use the old synchronous contract",
+      "description": "`appStore` entries changed from module namespaces to `import()` promises, and `getCalendar` became async. In `getCalendarCredentials` (packages/core/CalendarManager.ts:28), the `calendar` field is now a promise. Any consumer that reads `calendar` synchronously, or that calls `getCalendar` without `await`, will receive a promise or fail a type check. I could not verify this because this review has no file access. Search the repository for `getCalendar(`, `getCalendarCredentials`, `appStore[` and `.calendar` usages and confirm each one awaits the result.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/app-store/index.ts:4",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Blank line added inside `getCalendarCredentials`",
+      "description": "The added blank line before `return credentials.length ? credentials : [];` is unrelated to the change. It is harmless, but it adds noise to the diff.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/core/CalendarManager.ts:31",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`forEach(async ...)` discards the returned promises, so calendar and video deletions are never awaited",
+      "location": "packages/app-store/vital/lib/reschedule.ts:125",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`forEach(async ...)` in the recurring-booking branch pushes deletes after the collection step has already run",
+      "location": "packages/features/bookings/lib/handleCancelBooking.ts:460",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`getCalendar` and `appStore` now return promises, but callers outside the diff may still use the old synchronous contract",
+      "location": "packages/app-store/index.ts:4",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Blank line added inside `getCalendarCredentials`",
+      "location": "packages/core/CalendarManager.ts:31",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8087",
+    "diff": "9246bad445bbd2085138c9b707f0c54eededc4d9...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:49:53.830639",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 20721,
+  "diff_chars_injected": 20721,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 11881,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 9794,
+  "completion_tokens": 2790,
+  "reasoning_tokens": null,
+  "duration_seconds": 13.554382165893912,
+  "cost_usd": 0.00442255,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

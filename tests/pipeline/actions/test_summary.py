@@ -464,7 +464,7 @@ async def test_execute_summary_routes_non_sdk_profile_via_oneshot() -> None:
             result = await _execute_summary(
                 context=ctx,
                 instructions="summarize",
-                summary_model_alias="minimax",
+                summary_model_alias="minimax31-flash",
                 emit_destinations=[EmitDestination(kind=EmitKind.STDOUT)],
                 action_type="summary",
             )
@@ -500,7 +500,7 @@ async def test_execute_summary_rotate_only_without_session_is_skipped() -> None:
         result = await _execute_summary(
             context=ctx,
             instructions="summarize",
-            summary_model_alias="minimax",
+            summary_model_alias="minimax31-flash",
             emit_destinations=[EmitDestination(kind=EmitKind.ROTATE)],
             action_type="summary",
         )
@@ -529,7 +529,7 @@ async def test_execute_summary_non_sdk_profile_with_rotate_and_file_fails() -> N
         result = await _execute_summary(
             context=ctx,
             instructions="summarize",
-            summary_model_alias="minimax",
+            summary_model_alias="minimax31-flash",
             emit_destinations=[
                 EmitDestination(kind=EmitKind.ROTATE),
                 EmitDestination(kind=EmitKind.FILE),
@@ -623,7 +623,7 @@ async def test_non_sdk_summary_injects_prior_context() -> None:
             result = await _execute_summary(
                 context=ctx,
                 instructions="Please summarize.",
-                summary_model_alias="minimax",
+                summary_model_alias="minimax31-flash",
                 emit_destinations=[EmitDestination(kind=EmitKind.STDOUT)],
                 action_type="summary",
             )
@@ -889,7 +889,7 @@ async def test_summary_passes_allowed_tools_to_agent_config() -> None:
             result = await _execute_summary(
                 context=ctx,
                 instructions="summarize",
-                summary_model_alias="minimax",
+                summary_model_alias="minimax31-flash",
                 emit_destinations=[EmitDestination(kind=EmitKind.STDOUT)],
                 action_type="summary",
             )
@@ -897,6 +897,31 @@ async def test_summary_passes_allowed_tools_to_agent_config() -> None:
     assert result.success is True
     assert mock_oneshot.call_args.kwargs["allowed_tools"] == ["read_file", "grep"]
     assert mock_oneshot.call_args.kwargs["cwd"] == ctx.cwd
+
+
+@pytest.mark.asyncio
+async def test_summary_expands_a_tool_group() -> None:
+    from squadron.pipeline.actions.summary import _execute_summary
+
+    ctx = _make_context(params={"allowed_tools": ["read"]}, sdk_session=None)
+    ctx.resolver.resolve.return_value = ("minimax-01", "openrouter")
+    ctx.resolver.resolve_full.return_value = ResolvedModel("minimax-01", "openrouter")
+    with (
+        patch(
+            "squadron.pipeline.actions.summary.capture_summary_via_profile_with_telemetry",
+            new=AsyncMock(return_value=("SUMMARY", {})),
+        ) as mock_oneshot,
+        patch("squadron.pipeline.actions.summary.get_emit", return_value=_fake_emit_ok),
+    ):
+        await _execute_summary(
+            context=ctx,
+            instructions="summarize",
+            summary_model_alias="minimax31-flash",
+            emit_destinations=[EmitDestination(kind=EmitKind.STDOUT)],
+            action_type="summary",
+        )
+
+    assert mock_oneshot.call_args.kwargs["allowed_tools"] == ["read_file", "list_files", "grep"]
 
 
 @pytest.mark.asyncio
@@ -914,7 +939,7 @@ async def test_summary_without_allowed_tools_leaves_field_none() -> None:
             await _execute_summary(
                 context=ctx,
                 instructions="summarize",
-                summary_model_alias="minimax",
+                summary_model_alias="minimax31-flash",
                 emit_destinations=[EmitDestination(kind=EmitKind.STDOUT)],
                 action_type="summary",
             )
@@ -980,7 +1005,7 @@ async def test_summary_result_metadata_carries_tools_given_and_calls_made() -> N
             result = await _execute_summary(
                 context=ctx,
                 instructions="summarize",
-                summary_model_alias="minimax",
+                summary_model_alias="minimax31-flash",
                 emit_destinations=[EmitDestination(kind=EmitKind.STDOUT)],
                 action_type="summary",
             )
@@ -1005,7 +1030,7 @@ async def test_summary_result_metadata_omits_tools_keys_when_no_tools_configured
             result = await _execute_summary(
                 context=ctx,
                 instructions="summarize",
-                summary_model_alias="minimax",
+                summary_model_alias="minimax31-flash",
                 emit_destinations=[EmitDestination(kind=EmitKind.STDOUT)],
                 action_type="summary",
             )
@@ -1118,7 +1143,7 @@ async def test_one_shot_summary_records_usage_and_passes_budget() -> None:
 
     ctx = _make_context(sdk_session=None)
     ctx.resolver.resolve_full.return_value = ResolvedModel(
-        "minimax-01", "openrouter", max_output_tokens=2048, effort=Effort.low, alias="minimax"
+        "minimax-01", "openrouter", max_output_tokens=2048, effort=Effort.low, alias="minimax31-flash"
     )
 
     async def _oneshot(**kwargs: object) -> tuple[str, dict[str, object]]:
@@ -1139,25 +1164,27 @@ async def test_one_shot_summary_records_usage_and_passes_budget() -> None:
         result = await _execute_summary(
             context=ctx,
             instructions="summarize",
-            summary_model_alias="minimax",
+            summary_model_alias="minimax31-flash",
             emit_destinations=[EmitDestination(kind=EmitKind.STDOUT)],
             action_type="summary",
         )
 
     assert oneshot.call_args.kwargs["max_output_tokens"] == 2048
     record = _summary_record(result)
-    assert (record.turns, record.effort, record.alias) == (1, "low", "minimax")
+    assert (record.turns, record.effort, record.alias) == (1, "low", "minimax31-flash")
     assert record.duration_seconds is not None
+    assert result.metadata[EFFORT_SENT_KEY] == "low"
 
 
 @pytest.mark.asyncio
-async def test_session_summary_records_unsent_effort() -> None:
+async def test_session_summary_records_the_session_effort() -> None:
     from squadron.core.usage import RunTelemetry
     from squadron.pipeline.actions.summary import _execute_summary
     from squadron.pipeline.sdk_turns import SessionReply
 
     session = MagicMock()
     session.current_model = "m"
+    session.effort = Effort.medium
     session.capture_summary = AsyncMock(
         return_value=SessionReply("S", RunTelemetry(turns=2, usage=TokenUsage(prompt=9), cost_usd=0.01))
     )
@@ -1173,8 +1200,9 @@ async def test_session_summary_records_unsent_effort() -> None:
         )
 
     record = _summary_record(result)
-    assert record.effort is None
+    assert record.effort == Effort.medium.value
     assert (record.turns, record.cost_usd) == (2, 0.01)
+    assert result.metadata[EFFORT_SENT_KEY] == Effort.medium.value
 
 
 @pytest.mark.asyncio
@@ -1194,7 +1222,7 @@ async def test_failed_summary_records_error_telemetry() -> None:
         result = await _execute_summary(
             context=ctx,
             instructions="summarize",
-            summary_model_alias="minimax",
+            summary_model_alias="minimax31-flash",
             emit_destinations=[],
             action_type="summary",
         )
@@ -1216,7 +1244,125 @@ async def test_summary_without_capture_is_a_clear_error() -> None:
         await _execute_summary(
             context=ctx,
             instructions="summarize",
-            summary_model_alias="minimax",
+            summary_model_alias="minimax31-flash",
             emit_destinations=[],
             action_type="summary",
         )
+
+
+@pytest.mark.asyncio
+async def test_one_shot_failure_without_telemetry_still_stamps_effort() -> None:
+    from squadron.pipeline.actions.summary import _execute_summary
+    from squadron.providers.errors import ProviderAPIError
+
+    ctx = _make_context(sdk_session=None)
+    ctx.resolver.resolve_full.return_value = ResolvedModel(
+        "minimax-01", "openrouter", effort=Effort.low
+    )
+
+    async def _fail(**kwargs: object) -> tuple[str, dict[str, object]]:
+        usage_metadata = kwargs["usage_metadata"]
+        assert isinstance(usage_metadata, dict)
+        usage_metadata[EFFORT_SENT_KEY] = Effort.low  # recorded before the call fails
+        raise ProviderAPIError("boom")
+
+    with patch(
+        "squadron.pipeline.actions.summary.capture_summary_via_profile_with_telemetry",
+        new=AsyncMock(side_effect=_fail),
+    ):
+        result = await _execute_summary(
+            context=ctx,
+            instructions="summarize",
+            summary_model_alias="minimax31-flash",
+            emit_destinations=[],
+            action_type="summary",
+        )
+
+    assert result.success is False
+    assert USAGE_KEY not in result.metadata
+    assert result.metadata[EFFORT_SENT_KEY] == "low"
+
+
+@pytest.mark.asyncio
+async def test_session_failure_without_telemetry_stamps_the_session_effort() -> None:
+    from squadron.pipeline.actions.summary import _execute_summary
+    from squadron.providers.errors import ProviderAPIError
+
+    session = MagicMock()
+    session.current_model = "m"
+    session.effort = Effort.medium
+    session.capture_summary = AsyncMock(side_effect=ProviderAPIError("boom"))
+    ctx = _make_context(sdk_session=session)
+    ctx.resolver.resolve_full.return_value = ResolvedModel("m", "sdk", effort=Effort.high)
+
+    result = await _execute_summary(
+        context=ctx,
+        instructions="summarize",
+        summary_model_alias="opus",
+        emit_destinations=[],
+        action_type="summary",
+    )
+
+    assert result.success is False
+    assert USAGE_KEY not in result.metadata
+    assert result.metadata[EFFORT_SENT_KEY] == Effort.medium.value
+
+
+# ---------------------------------------------------------------------------
+# allowed_tools: [] guard (#306)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_empty_allowed_tools_on_an_sdk_summary_fails_before_the_session_call() -> None:
+    """An SDK summary runs in the shared session, whose tools are fixed."""
+    from squadron.pipeline.actions.summary import _execute_summary
+    from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
+
+    session = MagicMock()
+    session.capture_summary = AsyncMock()
+    ctx = _make_context(params={"allowed_tools": []}, sdk_session=session)
+    ctx.resolver.resolve_full.return_value = ResolvedModel("claude-sonnet-5-5", "sdk")
+
+    result = await _execute_summary(
+        context=ctx,
+        instructions="summarize",
+        summary_model_alias="sonnet",
+        emit_destinations=[EmitDestination(kind=EmitKind.STDOUT)],
+        action_type="summary",
+    )
+
+    assert result.success is False
+    assert result.metadata[FAILURE_KIND_KEY] == FailureKind.TOOL_ISOLATION.value
+    assert "persistent session" in (result.error or "")
+    session.capture_summary.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_empty_allowed_tools_on_a_provider_that_cannot_drop_tools_fails() -> None:
+    from squadron.pipeline.actions.summary import _execute_summary
+    from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
+    from squadron.providers.base import ProviderCapabilities
+
+    ctx = _make_context(params={"allowed_tools": []})
+    ctx.resolver.resolve_full.return_value = ResolvedModel("minimax-01", "openrouter")
+    provider = MagicMock()
+    provider.capabilities = ProviderCapabilities(can_read_files=True, honors_empty_tools=False)
+    with (
+        patch("squadron.pipeline.actions.tool_support.get_provider", return_value=provider),
+        patch(
+            "squadron.pipeline.actions.summary.capture_summary_via_profile_with_telemetry",
+            new=AsyncMock(return_value=("SHOULD NOT REACH", {})),
+        ) as mock_oneshot,
+    ):
+        result = await _execute_summary(
+            context=ctx,
+            instructions="summarize",
+            summary_model_alias="minimax31-flash",
+            emit_destinations=[EmitDestination(kind=EmitKind.STDOUT)],
+            action_type="summary",
+        )
+
+    assert result.success is False
+    assert result.metadata[FAILURE_KIND_KEY] == FailureKind.TOOL_ISOLATION.value
+    mock_oneshot.assert_not_called()

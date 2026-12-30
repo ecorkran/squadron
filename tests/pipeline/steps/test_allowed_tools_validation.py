@@ -2,9 +2,22 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+
 from squadron import tools
-from squadron.pipeline.models import StepConfig
+from squadron.pipeline.loader import validate_pipeline
+from squadron.pipeline.models import PipelineDefinition, StepConfig
+from squadron.pipeline.steps import StepType
+from squadron.pipeline.steps.dispatch import DispatchStepType
+from squadron.pipeline.steps.loop import LoopStepType
+from squadron.pipeline.steps.phase import PhaseStepType
+from squadron.pipeline.steps.review import ReviewStepType
+from squadron.pipeline.steps.summary import SummaryStepType
 from squadron.pipeline.steps.utils import validate_allowed_tools
+from squadron.providers.base import ProviderCapabilities
 
 
 def _step(config: dict[str, object]) -> StepConfig:
@@ -64,3 +77,77 @@ def test_non_string_and_unknown_names_accumulate() -> None:
     assert len(errors) == 2
     assert "42" in errors[0].message
     assert "read_fil" in errors[1].message
+
+
+# --- tool groups (slice 268 D1) ---
+
+
+@pytest.mark.parametrize(
+    ("step_type", "config"),
+    [
+        (DispatchStepType(), {"prompt": "hi"}),
+        (PhaseStepType("design"), {"phase": 4}),
+        (ReviewStepType(), {"template": "slice"}),
+        (SummaryStepType(), {}),
+    ],
+    ids=["dispatch", "phase", "review", "summary"],
+)
+def test_groups_validate_on_every_step_type(step_type: StepType, config: dict[str, object]) -> None:
+    errors = step_type.validate(_step({**config, "allowed_tools": ["read", "write"]}))
+    assert [e for e in errors if e.field == "allowed_tools"] == []
+
+
+def test_a_group_name_without_brackets_is_still_a_type_error() -> None:
+    errors = validate_allowed_tools(_step({"allowed_tools": "read"}), "dispatch")
+    assert len(errors) == 1
+    assert "must be a list" in errors[0].message
+
+
+def test_unknown_group_like_name_lists_tools_and_groups() -> None:
+    errors = validate_allowed_tools(_step({"allowed_tools": ["reed"]}), "dispatch")
+    assert len(errors) == 1
+    assert "'reed'" in errors[0].message
+    assert str(tools.list_tools()) in errors[0].message
+    assert "['read', 'shell', 'write']" in errors[0].message
+
+
+def test_empty_list_still_reaches_the_isolation_check() -> None:
+    config: dict[str, object] = {"prompt": "x", "model": "sonnet", "allowed_tools": []}
+    definition = PipelineDefinition(
+        name="p",
+        description="",
+        params={},
+        steps=[StepConfig(step_type="dispatch", name="answer", config=config)],
+    )
+    capabilities = ProviderCapabilities(can_read_files=True, honors_empty_tools=False)
+    with patch(
+        "squadron.pipeline.isolation_validation.get_provider",
+        return_value=SimpleNamespace(capabilities=capabilities),
+    ):
+        errors = validate_pipeline(definition, strict=True, cwd=".")
+
+    assert validate_allowed_tools(definition.steps[0], "dispatch") == []
+    assert any("cannot run with none" in e.message for e in errors)
+
+
+def _loop_with_resolve(allowed_tools: list[str]) -> StepConfig:
+    return StepConfig(
+        step_type="loop",
+        name="revise",
+        config={
+            "max": 2,
+            "until": "review.pass",
+            "commit_each_iteration": True,
+            "steps": [{"review": {"template": "slice"}}],
+            "resolve": {"allowed_tools": allowed_tools},
+        },
+    )
+
+
+def test_group_in_a_loop_resolve_block_validates() -> None:
+    assert LoopStepType().validate(_loop_with_resolve(["read", "write"])) == []
+
+
+def test_unknown_name_in_a_loop_resolve_block_is_reported() -> None:
+    errors = LoopStepType().validate(_loop_with_resolve(["reed"]))
+    assert any("'reed'" in e.message for e in errors)

@@ -1,0 +1,124 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "`resolve_locator` signature drops the parsed target that `resolve_and_fetch_pull_request` still needs",
+   "description": "Task 4.1 extracts `parse_target`, `list_remotes` and `select_remote` into `resolve_locator(target, repo_cwd) -> tuple[CodeHost, RepositoryLocator]`. The remainder of `resolve_and_fetch_pull_request` still calls `host.resolve_pull_request(locator, parsed, cwd=...)` on line 56. `parsed` is not in the return tuple, so the caller must re-parse the target or the signature must change. The task does not say which, and it requires \"keeps its own signature and behavior exactly\". `create` also passes `target=None`, which means `TargetForm.CURRENT_BRANCH`. `_select_bare` then raises `AmbiguousHostRemoteError` when several remotes sit on served hosts, such as a fork plus upstream. That is normal use. The task should say that `create` takes this path and that the error surfaces through `render_code_host_error`. Tests patch `squadron.cli.commands.pr.build_github_host` and `list_remotes` at module level in five test files, so both calls must stay looked up in that module. The task's \"existing tests pass unchanged\" criterion already covers that.",
+   "location": "src/squadron/cli/commands/pr.py:53-57"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "No task produces the local head sha that Task 6 consumes",
+   "description": "`check_head_pushed(..., local_sha, ...)` (Task 6.1) requires the local head sha. Task 3 adds only `current_branch` and `commits_in_range`. `_resolve_rev` in `git_utils` is private, and `resolve_reviewed_sha` reads `HEAD` but logs and returns `None` on failure. Task 13 does not name a source either. The \"behind\" refusal depends on this value. A small helper is needed, with the same git-unavailable versus git-refused split Task 3 requires.",
+   "location": "unverified"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The review scan needs `git rev-list <base>..<head>`, which no task builds",
+   "description": "Task 8.1 keeps reviews whose sha is in `git rev-list <base>..<head>` and picks the one whose sha is newest in the range. Task 3 builds only `git log` over the range. The scan also needs a membership test and an ordering. Task 3's `commits_in_range` returns shas newest first, so it could serve if Task 8 says so. As written, Task 8 would have to invent a git call. It would then bypass the \"every git call goes through `run_git`\" rule unless that is stated.",
+   "location": "unverified"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "`current_branch` failure type is unspecified and cannot be a `CodeHostError`",
+   "description": "Task 3.1 says a detached HEAD \"raises\" and should \"match `github_cli._branch_for`'s existing behavior\". `_branch_for` raises `TargetUnresolvableError`, a `CodeHostError`. `git_utils` lives in `review/`, which the import-boundary test forbids from importing `codehost`. The helper therefore needs its own exception type. The command must catch that type, because the `except CodeHostError` pattern in Tasks 13 and 14 will not. Without this, a detached HEAD or a git failure gives a traceback instead of exit 1. Task 3 should name the exception, and Task 13 should catch it and render it. Task 13.2 has no detached-HEAD or git-failure case.",
+   "location": "src/squadron/review/git_utils.py"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "`ls-remote` timeout and non-zero exit are not converted to a `CodeHostError`, so Task 14's pattern does not hold for that site",
+   "description": "Task 6 runs `git ls-remote` through `host.runner`, as `refs.py` does. `runner.run` raises `ProcessTimedOutError` or `ProcessNotFoundError`, neither of which is a `CodeHostError`. Only `GitHubCli._run_gh` translates them (github_cli.py:493-495). `refs.py` raises its own `CodeHostError` subclasses on non-zero exit. Task 6.1 does not say what is raised on timeout, non-zero exit or git missing. Task 6.2 only says \"refusal, not a silent pass\". Task 14 requires all five sites to use `except CodeHostError`, and the scripted `ProcessTimedOutError` case at the `ls-remote` site would go unhandled. Task 6 should say which `CodeHostError` subclass it raises and that it logs first, as `_log_and_raise` does. `ls-remote` exiting 0 with empty output means the branch is absent on the remote even though `branch_exists` said it exists. That case needs a defined result.",
+   "location": "src/squadron/core/process_runner.py:49"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Command and failure-matrix tests are specified against the fake runner, but the git work goes through `subprocess`",
+   "description": "Tasks 13.2 and 14.1 test \"against the fake runner\". The helpers in Task 3 go through `run_git`, which calls `subprocess.run` directly. It does not use `host.runner`. Head branch, local sha, commit range and `rev-list` would therefore hit real git in the test's `cwd`, or need monkeypatching. The task file does not say which. Task 8.2 builds a fixture repository, but Tasks 13 and 14 do not. The tasks should state the strategy: a fixture git repo with the fake runner for host calls, or patched helpers. Otherwise Task 13 and 14 implementers will each choose their own. Related: the commit range should be `<base>..<head>` with `base` a branch name. If the local `base` ref is missing or stale against the host's, the range is wrong. If `base` has no local ref, `git log` fails. No task or test covers that.",
+   "location": "src/squadron/review/git_utils.py:27-58"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "`resolve_reviews_dir` selects one directory and needs inputs Task 8 does not mention",
+   "description": "Task 8.1 says to enumerate \"both the project's and \u2026 the configured external directory\" by reusing `resolve_reviews_dir`. That function returns one directory plus the rule that chose it. It selects once and does not fall through. Its keyword arguments are `flag`, `cwd`, `host`, `owner` and `repository`, and the last three come from the locator. The task should say it scans the single selected directory, or say how both are combined. It should also say what `flag` is passed (`None`). `get_config(\"review.external_reviews_dir\")` can raise on a bad config. Task 8 does not say how that is handled. The 8.2 case \"external directory used when the repository has no `project-documents/`\" only holds if that rule is mapped correctly.",
+   "location": "src/squadron/review/reviews_dir.py:56-93"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Slice-resolution failure types are not named, and the design file's H1 has no reader",
+   "description": "Task 7.1 degrades when `cf` \"cannot resolve\" the index. `resolve_slice_info` raises `ValueError` for an unknown index. The client raises `ContextForgeNotAvailable` or `ContextForgeError` when `cf` is missing or errors. `resolve_slice_info` also calls `get_project()`. The project's exception rules say narrow handlers must name their type. The task should list these three. Task 10a takes the title from the design's H1, but Task 7 returns only a design path. No task reads that file or extracts the H1. `design_file` may also be relative to `--cwd` rather than the process directory. Task 10a.1 says the human name comes from the H1 without saying where the text is read. Task 7 or 10a should own reading the design.",
+   "location": "src/squadron/review/persistence.py:83-121"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Detached-HEAD and `cf` handling aside, the dry-run path also silently depends on an unspecified `PrInputs` type",
+   "description": "`gather_inputs` (Task 7), `PrInputs` (Task 9) and `assemble_facts(inputs: PrInputs)` are used across Tasks 7 to 9. No task defines the `PrInputs` dataclass or the `gather_inputs` signature. Task 7 creates \"the commit and slice halves of `gather_inputs`\", and Task 8 adds a third piece. Nothing composes the three halves into `gather_inputs`. Task 13 says only \"input gathering\". Add the composing step and the `PrInputs` definition to Task 8, or to a small step after it. Task 9's `PrFacts` also includes the review verdict. No task reads `verdict` from the frontmatter. Task 8.1 reads only `reviewedSha`. `read_frontmatter` also raises on unreadable files, so the \"unreadable\" case belongs in the skip-with-WARNING path.",
+   "location": "unverified"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Task 13 never calls `resolve_title` or `check_head_pushed` explicitly, and the dry-run and write ordering of the model calls is unspecified",
+   "description": "Task 13.1 refers to the title resolution as \"Task 10a\" and says \"compose \u2192 check\". It does not say that the title is resolved before the dry-run branch with the body, or how a model title failure (empty, multi-line, or provider exception) interacts with Task 10's \"non-zero exit, nothing created\". The two policies are in tension. D4a says a bad title degrades. Task 10 says any `handle_message` exception exits non-zero. A provider exception on the title call is a case neither task states. State that a provider exception on the title call exits non-zero and only a bad response degrades. A test belongs in 10a.2 or 13.2. The two model calls are also separate runs, and nothing says so.",
+   "location": "unverified"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Task 16.4 delegates the code-review run to the Project Manager",
+   "description": "\"Ask the Project Manager how they want it run\" hands a step to a person. None of the permitted reasons applies: no money beyond what is authorized, no missing credentials, no unauthorized deploy, no irreversible action and no scope change. The finding is that the task should name the command the agent runs, such as `sq review code 385` or `/code-review`. Task 16.2 also needs a live PR on a real host. The plan authorizes that creation. Say which repository and branch it opens against, and that the agent closes it afterwards. Otherwise it leaves a stray PR.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:372"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Task 16.4 includes merging the slice branch into `squadron-pr`",
+   "description": "The task list is not complete until the merge happens, and the merge cannot happen until the tasks are complete. Remove the merge bullet. The rest of 16.4 (changelog, devlog, statuses) can stay.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:373"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Sub-bullet in Task 16.4 asks to \"mark any dropped or skipped item `[x]`\", and Task 16.3 rewrites the design's walkthrough with no live-PR cleanup",
+   "description": "Marking dropped items `[x]` hides skipped work and conflicts with the file's own parser, which treats `[x]` as \"verified\" in the PR bodies this slice produces. Dropped items should be noted in the task, not marked complete. Step 2 of the walkthrough also changes `git.integration_branch` and restores it by hand. If step 2 is killed partway, the config is left on `dev/does-not-exist`, and the plan has no command that undoes it. Add a guard such as `try/finally`, or restore the value as the first act of 16.2 when the final state is not `squadron-pr`.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:361-371"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Tasks 10a and 11 are overweight for their slice; Task 15.2's test adds little",
+   "description": "The title (10a), section contract (11) and presence check (12) all share `pr/body.py` and `tests/pr/test_body.py`. Four tasks across Tasks 10, 10a, 11 and 12 add to that one file. Tasks 10 and 10a are also numbered out of sequence (\"10a\"), which is awkward for the visualizer and for the plan entry. Merge 10a into Task 11 or renumber. Task 8.2 and Task 12.2 each list six or more cases, and some check the same thing twice (empty and whitespace-only sections). Task 15.2's new test asserts that a module routes a registered profile \"without reference to SDK-ness\". `tests/pipeline/test_summary_oneshot.py` already tests the routing. A docstring change needs no behaviour test, but the design's technical success criteria require one, so trim it to a single assertion.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:233-270"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Task 10 tests the \"sdk profile resolves without a session\" claim against a fake provider only",
+   "description": "Task 10.2 asserts that the `sdk` profile \"resolves and dispatches without requiring a session\". With a fake provider that checks the registry lookup, not the SDK provider's own requirements. That is acceptable because D3 rests on the review command's daily path. Say so in the test comment so it is not read as stronger evidence than it is.",
+   "location": "tests/pipeline/test_summary_oneshot.py"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "`tests/pr/` has no `__init__.py`; `tests/cli` and `tests/review` do",
+   "description": "Tasks 1.2 to 12.2 add many test files under a new `tests/pr/`. Add `tests/pr/__init__.py` in Task 1.2 to match the sibling directories, which avoids basename-collision errors with other `test_*.py` files.",
+   "location": "tests/cli/__init__.py"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "The design's claims about existing code check out",
+   "description": "Verified: the docstring does say \"One-shot summary execution for non-SDK provider profiles\". `open_pull_request` raises `PullRequestCreationRejectedError` on 422. `branch_exists`, `default_branch` and `identify_operator` exist with the stated signatures. `resolve_reviews_dir` and `read_frontmatter` exist. `_find_slice_branch` is the only branch-name lookup. `GIT_QUERY_TIMEOUT_SECONDS` is defined in `refs.py` and `remotes.py` (two copies), and `HOST_COMMAND_TIMEOUT_SECONDS` in `github_cli.py`. `384-tasks.post-findings-to-the-pr.md` exists for the Task 2.2 fixture. Task 15.1's boundary case needs no change to the existing `test_review_does_not_import_codehost` parametrization or the `pr_comment.py` carve-out.",
+   "location": "src/squadron/pipeline/summary_oneshot.py:1"
+  }
+ ]
+}

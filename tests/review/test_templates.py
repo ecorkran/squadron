@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import cast
 
 import pytest
 
+from squadron.providers.sdk.settings import REVIEW_SETTING_SOURCES
 from squadron.review.models import TemplateValidationError
 from squadron.review.templates import (
     InputDef,
     ReviewTemplate,
+    TemplateOutput,
     clear_registry,
     get_template,
     list_templates,
@@ -111,7 +114,7 @@ class TestLoadTemplate:
         assert t.system_prompt.strip() == "You are a reviewer."
         assert t.allowed_tools == ["Read", "Glob"]
         assert t.permission_mode == "bypassPermissions"
-        assert t.setting_sources == ["project"]
+        assert t.setting_sources == list(REVIEW_SETTING_SOURCES)
         assert len(t.required_inputs) == 1
         assert t.required_inputs[0].name == "input"
         assert len(t.optional_inputs) == 1
@@ -183,7 +186,7 @@ class TestLoadTemplate:
             system_prompt="s",
             allowed_tools=[],
             permission_mode="bypassPermissions",
-            setting_sources=None,
+            setting_sources=list(REVIEW_SETTING_SOURCES),
             required_inputs=[],
             optional_inputs=[],
             prompt_template="hello",
@@ -262,6 +265,36 @@ prompt_builder: nonexistent.module.func
         assert t.is_judge is False
         assert t.judge is None
 
+    def test_normalize_categories_defaults_to_false(self, tmp_path: Path) -> None:
+        assert load_template(_write_yaml(tmp_path, VALID_YAML)).normalize_categories is False
+
+    def test_normalize_categories_true_is_read(self, tmp_path: Path) -> None:
+        path = _write_yaml(tmp_path, VALID_YAML + "normalize_categories: true\n")
+
+        assert load_template(path).normalize_categories is True
+
+    @pytest.mark.parametrize("value", ['"yes"', "1", "[true]"])
+    def test_non_bool_normalize_categories_fails_to_load(self, tmp_path: Path, value: str) -> None:
+        path = _write_yaml(tmp_path, VALID_YAML + f"normalize_categories: {value}\n")
+
+        with pytest.raises(TemplateValidationError, match="normalize_categories"):
+            load_template(path)
+
+    def test_output_defaults_to_review(self, tmp_path: Path) -> None:
+        assert load_template(_write_yaml(tmp_path, VALID_YAML)).output is TemplateOutput.REVIEW
+
+    def test_output_decisions_is_read(self, tmp_path: Path) -> None:
+        path = _write_yaml(tmp_path, VALID_YAML + "output: decisions\n")
+
+        assert load_template(path).output is TemplateOutput.DECISIONS
+
+    @pytest.mark.parametrize("value", ['"verdict"', "1", "[decisions]"])
+    def test_unknown_output_fails_to_load(self, tmp_path: Path, value: str) -> None:
+        path = _write_yaml(tmp_path, VALID_YAML + f"output: {value}\n")
+
+        with pytest.raises(TemplateValidationError, match="output must be one of"):
+            load_template(path)
+
 
 class TestBuildPrompt:
     """Test ReviewTemplate.build_prompt edge cases."""
@@ -273,7 +306,7 @@ class TestBuildPrompt:
             system_prompt="x",
             allowed_tools=[],
             permission_mode="bypassPermissions",
-            setting_sources=None,
+            setting_sources=list(REVIEW_SETTING_SOURCES),
             required_inputs=[],
             optional_inputs=[],
         )
@@ -291,7 +324,7 @@ class TestIsJudge:
             system_prompt="s",
             allowed_tools=[],
             permission_mode="bypassPermissions",
-            setting_sources=None,
+            setting_sources=list(REVIEW_SETTING_SOURCES),
             required_inputs=[],
             optional_inputs=[],
             prompt_template="hello",
@@ -305,7 +338,7 @@ class TestIsJudge:
             system_prompt="s",
             allowed_tools=[],
             permission_mode="bypassPermissions",
-            setting_sources=None,
+            setting_sources=list(REVIEW_SETTING_SOURCES),
             required_inputs=[],
             optional_inputs=[],
             prompt_template="hello",
@@ -328,7 +361,7 @@ class TestRegistry:
             system_prompt="x",
             allowed_tools=[],
             permission_mode="bypassPermissions",
-            setting_sources=None,
+            setting_sources=list(REVIEW_SETTING_SOURCES),
             required_inputs=[],
             optional_inputs=[],
             prompt_template="hello",
@@ -348,7 +381,7 @@ class TestRegistry:
                     system_prompt="x",
                     allowed_tools=[],
                     permission_mode="bypassPermissions",
-                    setting_sources=None,
+                    setting_sources=list(REVIEW_SETTING_SOURCES),
                     required_inputs=[],
                     optional_inputs=[],
                     prompt_template="hello",
@@ -453,6 +486,18 @@ class TestBuiltinJudgeTemplates:
         assert template_name in names
 
 
+def test_findings_addressed_judge_answers_in_status_lines_not_a_review() -> None:
+    """Its reply is status lines. As a review-output template, every judge call would
+    be followed by a second turn asking for a review (found in the 954 walkthrough)."""
+    from squadron.review.addressed.judge import JUDGE_TEMPLATE_NAME
+    from squadron.review.templates import load_all_templates
+
+    load_all_templates()
+    template = get_template(JUDGE_TEMPLATE_NAME)
+    assert template is not None
+    assert template.output is TemplateOutput.DECISIONS
+
+
 def test_judge_template_default_thresholds_differ_by_ground_truth_strength() -> None:
     """Ground-truth-strength differentiation: judge.slice-vs-arch's pass_floor
     must be stricter than judge.tasks-vs-slice's — regression guard for the
@@ -474,7 +519,9 @@ def test_judge_template_default_thresholds_differ_by_ground_truth_strength() -> 
         tasks_vs_slice.judge["pass_floor"]
         == JUDGE_TEMPLATE_THRESHOLDS["judge.tasks-vs-slice"]["pass_floor"]
     )
-    assert slice_vs_arch.judge["pass_floor"] > tasks_vs_slice.judge["pass_floor"]
+    assert cast(float, slice_vs_arch.judge["pass_floor"]) > cast(
+        float, tasks_vs_slice.judge["pass_floor"]
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -551,14 +598,15 @@ class TestSettingSourcesResolution:
         sorted((Path(__file__).parents[2] / "src/squadron/data/templates").glob("*.yaml")),
         ids=lambda p: p.stem,
     )
-    def test_every_builtin_template_uses_project(self, yaml_path: Path) -> None:
-        assert load_template(yaml_path).setting_sources == ["project"]
+    def test_no_builtin_template_loads_claude_settings(self, yaml_path: Path) -> None:
+        """Squadron injects conventions and rules itself; the CLI must not load them again."""
+        assert load_template(yaml_path).setting_sources == []
 
     @pytest.mark.parametrize(
         ("line", "expected"),
         [
-            ("", ["project"]),
-            ("setting_sources: null\n", ["project"]),
+            ("", list(REVIEW_SETTING_SOURCES)),
+            ("setting_sources: null\n", list(REVIEW_SETTING_SOURCES)),
             ("setting_sources: []\n", []),
             ("setting_sources: [user, project]\n", ["user", "project"]),
         ],

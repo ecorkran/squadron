@@ -1,0 +1,25 @@
+{
+ "case": "sentry-ge93824",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`SpawnProcess` is not a subclass of `multiprocessing.Process`, so the guard at `flusher.py:254` is false for every real (non-`produce_to_pipe`) flusher. On a hang on this default consumer path, the old process survives beside its replacement on the same shards and can produce duplicate segments, a regression from the old unconditional `kill()`; the `join()` guard has the same flaw but predates this change."
+  ],
+  "1": [
+   "SKIP",
+   "This is true (0 falls back to one process per shard; a negative value raises `KeyError` in `__init__`), but it takes an operator passing a nonsensical `--flusher-processes`. A negative value fails loudly at startup, and 0 causes little harm."
+  ],
+  "2": [
+   "FIX",
+   "The new `wait_produce` timer is tagged `shards` while the sibling new metrics use `shard`, so any consumer of these metrics filtering or grouping by `shard` misses it on every flush. The fix is to rename the key; the comma-joined versus single-shard value difference matters much less."
+  ]
+ },
+ "cost_usd": 0.08472949999999999,
+ "raw_output": "F1: BLOCK \u2014 `SpawnProcess` is not a subclass of `multiprocessing.Process`, so the guard at `flusher.py:254` is false for every real (non-`produce_to_pipe`) flusher. On a hang on this default consumer path, the old process survives beside its replacement on the same shards and can produce duplicate segments, a regression from the old unconditional `kill()`; the `join()` guard has the same flaw but predates this change.\nF2: SKIP \u2014 This is true (0 falls back to one process per shard; a negative value raises `KeyError` in `__init__`), but it takes an operator passing a nonsensical `--flusher-processes`. A negative value fails loudly at startup, and 0 causes little harm.\nF3: FIX \u2014 The new `wait_produce` timer is tagged `shards` while the sibling new metrics use `shard`, so any consumer of these metrics filtering or grouping by `shard` misses it on every flush. The fix is to rename the key; the comma-joined versus single-shard value difference matters much less."
+}

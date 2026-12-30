@@ -8,10 +8,12 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from squadron.pipeline.actions.dispatch import DispatchAction
+from squadron.pipeline.context_ceiling import ContextGauge
 from squadron.pipeline.failure_kind import FailureKind
 from squadron.pipeline.models import ActionContext
 from squadron.pipeline.resolver import ResolvedModel
 from squadron.pipeline.sdk_session import DispatchStalledError, SDKExecutionSession
+from squadron.pipeline.step_notice import with_pipeline_step_notice
 from squadron.pipeline.usage_capture import UsageCapture
 from squadron.providers.errors import ProviderError
 from tests.pipeline.conftest import session_reply
@@ -31,6 +33,8 @@ def _make_session(response: str = "session response") -> AsyncMock:
     session.background_tasks_waited = 0
     session.background_tasks_stopped = 0
     session.background_shells_running = 0
+    session.effort = None
+    session.context_gauge = ContextGauge()
     return session
 
 
@@ -126,7 +130,7 @@ async def test_session_dispatch_calls_dispatch_with_prompt(
     session = _make_session()
     ctx = _make_context(session=session, params={"prompt": "design the slice"})
     await action.execute(ctx)
-    session.dispatch.assert_called_once_with("design the slice")
+    session.dispatch.assert_called_once_with(with_pipeline_step_notice("design the slice"))
 
 
 @pytest.mark.asyncio

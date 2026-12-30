@@ -1,0 +1,185 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`_basis` tests an unhashable frontmatter value against a set, which raises instead of warning",
+      "description": "`_basis` checks `value in {basis.value for basis in CostBasis}`. Membership in a set requires a hashable value. A YAML frontmatter `costBasis` written as a list or mapping raises `TypeError: unhashable type`, which is not caught here. The report then crashes on that one artifact, although the function's contract is to warn and return `None` for malformed fields, as `_int` and `_float` do. The existing test only covers a string value (`\"guess\"`). Fix by checking `isinstance(value, str)` first, or by comparing against a tuple of values.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/stats/reviews_report.py#_basis",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A named provider failure in pipeline review is logged as an \"unexpected error\" with a traceback",
+      "description": "The new `except ProviderError` branch calls `_logger.exception(\"review: unexpected error in step %s\", ...)`. The comment directly above the branch describes a provider failure as expected, and the same codebase logs named provider failures at ERROR without a traceback elsewhere (`dispatch.py` `_provider_failure`, `summary.py`). This branch therefore misreports an expected failure as unexpected and emits a traceback for it. Log at ERROR with the exception message and no traceback, or use a message that names a provider failure. The new `get_profile` call inside `effort_sent_by_profile` also runs inside this `except` block, so if it raises, it replaces the original `ProviderError`.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/actions/review.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Each review gets a fresh pricing-warning set, so warnings repeat per review",
+      "description": "Both new `resolve_cost(alias, ..., set())` calls pass a new empty set. The executor comment at `executor.py` says the per-run set makes each pricing WARNING fire once per alias. Here the set is discarded, so a run with several review parts logs the same warning once per part. Thread the run's `UsageCapture` warning set through `alias`, or accept the set as a parameter.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/review/review_client.py#run_review_with_profile",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Double counting of an errored result is unverified",
+      "description": "The `is_error` branch now calls `turns.fold_result(sdk_msg)` before raising. `DispatchTurns.collect` also folds every `ResultMessage` it receives. If `_collect_turns` passes the same error message to `collect` before this branch runs, the result is counted twice. The hunk alone does not show the call order. Confirm that `collect` is not invoked for this message before the check, and add a test that asserts turns and tokens for an errored result are counted exactly once.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/sdk_session.py#_collect_turns",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Several added lines exceed 88 characters, which the required ruff E rules flag",
+      "description": "The `__all__` line in `sdk_turns.py` is about 101 characters, and so is the `_logger.warning(...)` line in `DispatchTurns.fold_result`. Other new lines are also over the limit: `RunUsageReport.unrecorded` in `stats/usage_report.py` (about 101), the `effort_for_session` debug string in `pipeline/usage_capture.py`, and the `cells = [...]` line in `cli/stats_views.py`. The project requires `E` under ruff and treats lint as a merge gate, so these should be wrapped.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/sdk_turns.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`effort_for_session` is annotated `-> None` but its name and call sites treat it as an effort value",
+      "description": "The function always returns `None`. The call sites in `dispatch.py` and `summary.py` assign the result to `effort_sent` and pass it to `record_from_telemetry`, which reads well only if the reader knows the result is always `None`. Either rename it to reflect that it logs the gap, or have it return `None` explicitly and document that the return value is the effort sent (always none on the SDK session path).",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/usage_capture.py#UsageCapture.effort_for_session",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`_basis` tests an unhashable frontmatter value against a set, which raises instead of warning",
+      "location": "src/squadron/stats/reviews_report.py#_basis",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "A named provider failure in pipeline review is logged as an \"unexpected error\" with a traceback",
+      "location": "src/squadron/pipeline/actions/review.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Each review gets a fresh pricing-warning set, so warnings repeat per review",
+      "location": "src/squadron/review/review_client.py#run_review_with_profile",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Double counting of an errored result is unverified",
+      "location": "src/squadron/pipeline/sdk_session.py#_collect_turns",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Several added lines exceed 88 characters, which the required ruff E rules flag",
+      "location": "src/squadron/pipeline/sdk_turns.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`effort_for_session` is annotated `-> None` but its name and call sites treat it as an effort value",
+      "location": "src/squadron/pipeline/usage_capture.py#UsageCapture.effort_for_session",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/squadron-175",
+    "diff": "3812c815b377eadfd7741ab1734c350c73789e2b...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T08:03:05.537566",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 222088,
+  "diff_chars_injected": 222088,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 104832,
+  "cached_tokens": 104830,
+  "cache_write_tokens": 0,
+  "completion_tokens": 20145,
+  "reasoning_tokens": null,
+  "duration_seconds": 83.69015375012532,
+  "cost_usd": 0.0650934,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

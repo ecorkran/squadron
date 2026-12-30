@@ -1,0 +1,25 @@
+{
+ "case": "discourse-graphite-ai6",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "An anonymous visitor viewing a TL0 user with a website gets `website_name` (host, sometimes plus path), though `website` is withheld by `restrict_user_fields?` (`user_serializer.rb:27-30`), and the template displays it. This leaks a hidden field, so add `include_website_name?` (with the `?`) gated on both `website.present?` and `!scope.restrict_user_fields?(object)`."
+  ],
+  "1": [
+   "MENTION",
+   "The missing `?` at `user_serializer.rb:153` is real, and AMS 0.8.3 looks up `include_website_name?`, so this gate is never called. On its own it only emits `website_name: null`, which the template hides, and F1's fix corrects the name."
+  ],
+  "2": [
+   "MENTION",
+   "The broad `rescue nil` is true but is a style concern: it wraps only `URI(website.to_s).host`, and returning no name for an unparseable website is evidently intended."
+  ]
+ },
+ "cost_usd": 0.0475533,
+ "raw_output": "F1: FIX \u2014 An anonymous visitor viewing a TL0 user with a website gets `website_name` (host, sometimes plus path), though `website` is withheld by `restrict_user_fields?` (`user_serializer.rb:27-30`), and the template displays it. This leaks a hidden field, so add `include_website_name?` (with the `?`) gated on both `website.present?` and `!scope.restrict_user_fields?(object)`.\nF2: MENTION \u2014 The missing `?` at `user_serializer.rb:153` is real, and AMS 0.8.3 looks up `include_website_name?`, so this gate is never called. On its own it only emits `website_name: null`, which the template hides, and F1's fix corrects the name.\nF3: MENTION \u2014 The broad `rescue nil` is true but is a style concern: it wraps only `URI(website.to_s).host`, and returning no name for an unparseable website is evidently intended."
+}

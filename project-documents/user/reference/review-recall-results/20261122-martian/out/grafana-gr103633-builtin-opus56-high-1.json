@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "The image renderer can be denied dashboards and folders it should always be able to read. The denial cache key in Check leaves out the identity type, and anonymous and render service identities both use UID \"0\", so they share denial entries.",
+   "description": "Subject `anonymous:0` is denied `dashboards:read` on dash1 in fold1, which stores `<ns>.perm_0_dashboards:read_dash1_fold1`. Within 30s the renderer checks the same dashboard as `render:0`, hits that entry and gets Allowed=false, although getRendererPermissions grants it `*`. Rendering fails.",
+   "category": null,
+   "location": "pkg/services/authz/rbac/service.go:116"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A user can be denied a resource they have access to because two different resources share one denial key. userPermDenialCacheKey joins name and parent with \"_\", which is a legal character in Grafana UIDs.",
+   "description": "A user is denied dashboard `a` in folder `b_c`, which caches `..._a_b_c`. They then open dashboard `a_b` in folder `c`, which they can read. The key is identical, so Check returns Allowed=false for up to 30s without looking at their permissions.",
+   "category": null,
+   "location": "pkg/services/authz/rbac/cache.go:31"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A newly granted permission or newly created resource stays denied even when the service already holds fresh permissions that allow it. Check reads permDenialCache before permCache, and nothing clears denial entries when permissions are reloaded.",
+   "description": "A user is denied dash1, and an admin then grants access. A Check on another dashboard misses the cache and reloads permCache, which now includes dash1. List returns dash1, but Check on dash1 still returns Allowed=false from the denial entry until its 30s TTL expires.",
+   "category": null,
+   "location": "pkg/services/authz/rbac/service.go:117"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Denials based on stale data are cached as if they came from the database. The fallback in Check reloads only the permission rows: getUserTeams, getUserBasicRole and buildFolderTree still read their own 30s caches. The wrong result is then stored for another 30s, so staleness can reach about 60s.",
+   "description": "The folder tree is cached, then a subfolder is created under a folder the user can access. A Check on a dashboard in the subfolder finds no ancestors in the stale tree and denies. That denial is cached for 30s, so it can persist after the folder tree has refreshed. The same happens when a user is added to a team or their basic role changes.",
+   "category": null,
+   "location": "pkg/services/authz/rbac/service.go:154"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Checks on many inaccessible resources now cause one permissions query each, even when the user's permissions were loaded moments ago. In Check, any not-allowed result from a valid permCache entry falls through to getIdentityPermissions, which no longer reads the cache. The denial cache only helps for an exact repeat of the same name and folder.",
+   "description": "A user with access to few dashboards triggers individual checks over 1,000 dashboards they cannot see. Previously one query filled permCache and answered them all for 30s. Now each distinct name or folder runs GetUserPermissions again, giving about 1,000 SQL queries and heavy database load.",
+   "category": null,
+   "location": "pkg/services/authz/rbac/service.go:139"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "In cloud mode with Zanzana enabled, a failure to create the remote RBAC client is silently lost. ProvideAuthZClient returns zanzana.WithShadowClient(rbacClient, ...) without checking the err from newRemoteRBACClient, so a nil client gets wrapped.",
+   "description": "The Zanzana flag is on and the token exchange config or TLS cert file is invalid. newRemoteRBACClient returns nil and an error, the error is dropped, and startup continues with a nil access client. The first authorization check then panics instead of startup failing with a clear message.",
+   "category": null,
+   "location": "pkg/services/authz/rbac.go:65"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "One cancelled request can make other users' concurrent permission checks fail. The singleflight callbacks in getUserPermissions, getAnonymousPermissions and buildFolderTree use the first caller's ctx for their store calls, and every waiting caller receives the resulting error.",
+   "description": "Two requests need the same uncached permissions or folder tree at once. The first client disconnects, its context is cancelled and the shared query returns context.Canceled. The second request, still active, gets that error and its Check fails.",
+   "category": null,
+   "location": "pkg/services/authz/rbac/service.go:380"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A failed user lookup is treated as a cache miss, so it runs twice and the first error is never logged. getCachedIdentityPermissions queries the store on an idCache miss, and Check and List discard any error it returns before calling getIdentityPermissions, which repeats the lookup.",
+   "description": "A request arrives for a deleted or unknown user, or while the database is timing out. GetUserIdentifiers fails, the error is swallowed and counted as a cache miss, and the same failing query runs again. This doubles database load and latency during an outage.",
+   "category": null,
+   "location": "pkg/services/authz/rbac/service.go:356"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The permission_cache_usage metric now reports misses for renderer requests, which never use a cache. getCachedIdentityPermissions always returns ErrNotFound for TypeRenderService, and Check and List (line 184) count that as cache_hit=\"false\".",
+   "description": "On an instance with heavy image rendering, every renderer check adds a cache_hit=\"false\" sample although its permissions are static and no query runs. The dashboard shows a falling hit rate that does not reflect real cache behavior.",
+   "category": null,
+   "location": "pkg/services/authz/rbac/service.go:137"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The explicit-deny test does not set up the case its comment describes. In \"Should deny on explicit cache deny entry\", the comment says access is allowed in permCache, but the map is seeded with `\"dashboards:uid:dash1\": false`, which grants nothing.",
+   "description": "If the order of the denial and permission caches is changed, the test cannot show which one wins, because both cached inputs mean deny. The precedence it claims to prove is untested.",
+   "category": null,
+   "location": "pkg/services/authz/rbac/service_test.go:984"
+  }
+ ],
+ "cost_usd": 0.4443394,
+ "duration_seconds": 69.81476092338562
+}

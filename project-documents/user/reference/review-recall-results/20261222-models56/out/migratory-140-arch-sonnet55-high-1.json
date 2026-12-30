@@ -1,0 +1,369 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "The tick return-type contract is the \"central decision\" but is left open, and it only covers the output direction",
+      "description": "Lines 18 and 32 say the tick return type is the single shared interface. Line 80 lists options (a), (b) and (c) and ends with \"support all three behind an abstraction, with the choice made per-platform\". That defers the decision rather than making it. Three problems follow.\n- **The input side is missing.** 300-arch (lines 98\u201399, 105) has the server own the state arrays and entity lifecycle. It passes state into the engine each tick and commits what comes back. A GPU-resident engine needs persistent device state. If the server hands over NumPy arrays every tick, there is a host-to-device copy per tick, and the \"return type\" question hardly matters. Spawn and removal, array pre-allocation, and the server-owned `state.positions` arrays all conflict with device-resident state. None of this is addressed.\n- **Option (c) is unverified.** NumPy's DLPack import only handles CPU devices. There is no evidence Quadrants fields export DLPack on Metal at all.\n- **Options (a)\u2013(c) leave out the likely answer.** Line 72 says the contract \"determines whether position data exits the GPU at all\". At 1M\u20132M agents, delta encoding and culling have to run on the device, so the engine would expose a wire-encoded or culled output. That is a fourth option, and it breaks the independence claims (see the wire-independence finding).\n\nPick one contract for Tiers 1\u20133. Option (a) is enough. Specify the state-ownership model explicitly. Defer (b) and (c).",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md#technical-considerations",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "\"Wire optimizations are independent of the compute backend\" contradicts Tiers 4\u20135 and the culling design",
+      "description": "Lines 32, 46 and 76 say the server need not know which backend ran and that delta compression and culling are \"layered on top\". Line 72 says the contract decides whether positions leave the GPU. At 2M entities, copying the positions off the device each tick and running CPU delta and cull passes in NumPy is not viable. The 2M\u00d72\u00d7f64 (or f32) positions alone are 16\u201332 MB per tick, plus a per-client mask pass at 60 Hz. For Tiers 3\u20135, delta, cull and quantize work must therefore sit on or next to the GPU, inside the engine boundary. That changes the ownership split the Design Goals promise, and the document doesn't acknowledge it.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:32,46,72,76",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The Current State wire description doesn't match the codebase, and the compression math is wrong",
+      "description": "The document says the wire is \"uncompressed JSON over WebSocket\" at \"24 bytes \u00d7 3,500 agents\", and Tier 2 says \"Binary WebSocket replaces JSON\". `src/migratory_server/protocol.py:174-187` already sends binary frames: `[type_u8|tick_u32|count_u32|positions_f64|velocities_f64]`, which is 9 + 32 bytes per entity. 300-arch line 131 also specifies a message-type-byte framing. At 3,500 entities that is about 112 KB per tick, not 84 KB, and the frames are float64 2D, not 24-byte records.\n- **The \"~32\u00d7\" claim is wrong.** An int16 delta against a float32 position is 2\u00d7. Against the current float64 2D position it is 4\u00d7 (4 B against 16 B). Every bandwidth projection built on that figure (Tier 2/3 \"fits within 10G LAN or WiFi\") needs redoing.\n- **The baseline wire cost is already a problem.** Raw 250k \u00d7 32 B \u00d7 60 Hz is about 480 MB/s, so the \"wire becomes a bottleneck at 50k+\" threshold on line 60 is probably too late.\n\nAlso, positions are 2D with terrain elevation. The \"frustum\", \"camera inside collision\" and Vulkan framebuffer language assumes 3D agent state. Whether state stays 2D or becomes 3D is never stated, and the answer changes the culling and wire math.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:60,68,88",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Delta compression is under-specified and conflicts with per-client drops and per-client culling",
+      "description": "Line 88 has the client \"accumulate deltas onto its last-known positions\".\n- **Quantization drift.** Quantization error accumulates unless the server encodes against the client-reconstructed (quantized) position. This closed-loop encoding is not mentioned.\n- **Dropped frames.** 300-arch line 133 uses per-client send queues with backpressure-driven drops. A dropped delta frame permanently desyncs that client unless there are keyframes or acks. No keyframe cadence or resync protocol is defined.\n- **Per-client state.** Culling (line 90) means each client's visible set changes every frame. Deltas then need a per-client last-sent baseline, which is O(clients \u00d7 N) server state, plus handling for entities entering or leaving the frustum (they need full positions). None of this is designed.\n- **Decimation.** The stream rate drops to 30 Hz (line 68), which doubles delta magnitude. The \"large delta\" fallback threshold is not tied to it.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:88,90",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The Tier 3 culling assumption (~50k visible) is unvalidated and likely wrong for the Tier 5 scenario",
+      "description": "\"~50k visible at ground level\" is asserted without a basis. The Tier 5 camera is inside a 2M-agent collision, where in-frustum counts can be a large fraction of the local dense region. Frustum culling also does no occlusion culling. The control channel (line 90) is called \"reliable and low-latency\" with no transport choice. It could be a second WebSocket message type, but 300-arch line 103 says v1 has no client-to-server commands. This is a protocol extension the document doesn't scope.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:70,74,90",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The \"Quadrants behind existing `SpatialQuery`/`BulkForce` interfaces\" claim ignores GPU data residency",
+      "description": "Line 116 says this initiative \"optimizes but does not change\" the 100-arch interfaces. 100-arch defines them as bulk NumPy array-in/array-out, with CSR edges materialized between spatial query and forces. If each interface call takes and returns NumPy arrays, every spatial and force kernel call pays a transfer or sync cost. At 2M \u00d7 k=13 that is about 26M edges per tick of CSR written and re-read. The GPU design needs device-resident CSR shared between the spatial kernel and the force kernels, which in practice means handle-passing or a fused tick pipeline. That is an interface change.\n\n100-arch also requires things the document never mentions for the GPU port:\n- subset-evaluable ticks (line 100)\n- heterogeneous neighbors and aggregates\n- the profile interaction matrix, as lookup tables\n- environment and terrain queries (terrain-aware movement is cited as a current strength on line 22)\n\nWhere terrain lives on the device is unaddressed.",
+      "file_ref": null,
+      "category": "abstraction",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:30,44,82,108,116",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The spatial-hash plan changes query semantics (k-NN to radius) and assumes uniform density",
+      "description": "The current backend is `cKDTree.query k=13`, a k-nearest-neighbour query. A spatial hash with adjacent-cell gather answers radius queries. To get exactly k neighbours it needs expanding rings or a fixed radius with truncation. That changes forces, and it directly contradicts the \"verifiable against NumPy\" goal (line 26). Entry 4 in the journal found the hash grid is regime-dependent. In a two-population collision, density is extremely non-uniform, with many agents per cell in the contact zone. A uniform cell size will produce heavy load imbalance and a large gather cost exactly where the demo happens. The document needs a kNN-or-radius decision and a clustering plan before a \"spatial kernel\" slice.\n\nThe claim that sort, prefix-sum and gather are \"single-kernel operations with no Python dispatch overhead\" is also loose. They are several launches. It is not shown that Quadrants provides a Metal-capable radix sort and scan (the stock `ti.algorithms` helpers are limited, and some of them depend on CUDA-specific features). The likely fallback is a hand-written counting sort with atomics. That is more work and should be in the slice.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:52-53,84,107",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "\"Behavioral fidelity\" and determinism are undefined once precision and parallelism change",
+      "description": "The server state is float64 (`protocol.py:181`; journal line 238 also uses float64 positions). Metal has no float64 support, so the Metal tier must run in f32. Parallel GPU accumulation (atomics, unordered reductions) is also non-deterministic. Flocking is a chaotic system, so \"outputs verifiable against the NumPy implementation\" cannot mean per-tick numerical equality past a few ticks. The document has no tolerance or metric for the \"mandatory\" regression tests. Examples would be single-step force equality within epsilon, plus statistical comparison of flock metrics.\n\nLine 86 says \"Determinism within a given stagger configuration should still hold\". 300-arch lines 109 and 143 build replay on a deterministic tick function. The GPU tiers break that unless deterministic mode is designed in, and the document doesn't say what happens to replay.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:26,86",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Numba/Quadrants interaction with the single-worker executor and GIL contract is not addressed",
+      "description": "300-arch (lines 113\u2013121) sets a single-worker executor contract. It relies on NumPy releasing the GIL, and slice 315 showed what happens when the tick starves the loop. Numba `@njit` holds the GIL unless `nogil=True` is set. A compiled kernel without it would reintroduce exactly the stall that slice 315 fixed. Whether Quadrants kernel launches and `to_numpy()` release the GIL, and whether the runtime tolerates being driven from a dedicated worker thread, are open questions. `TickBarrier` and snapshot reads of `em.state` (300-arch line 123) also need a device sync story. Add explicit nogil, thread-affinity and JIT-warmup requirements (first-call compile latency on the tick thread) to the 118 and Quadrants slices.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:30,66,82",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The mitigation for Quadrants risk covers 10k only, and there is no decision gate",
+      "description": "The fallback is Numba at 10k. Everything from 50k to 2M depends on Quadrants (Tiers 2\u20135), so a failed evaluation leaves no path. No alternatives (CuPy, Warp, a CUDA-only path, Numba `prange` on 16 cores) are compared. \"Quadrants substrate evaluation\" (line 106) has no pass or fail criteria and no stated consequence for Tiers 2+. Also, Numba parallel CPU for 50k is never evaluated before committing to a GPU rewrite. Add exit criteria to the evaluation slice, for example \"N\u00d7 Numba on one force at 50k on Metal and CPU, otherwise re-plan\".",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:82,106",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tier 1 and the \"current state\" budget mix N values; the 10k target is not shown to hold",
+      "description": "Line 50 attributes the Entry 8 breakdown to N=3,500/57 TPS, but the breakdown is N=2,492 synthetic (about 9.4 ms, roughly 106 TPS). Line 58 then quotes \"2500\u21924500 TPS drop (79\u219243)\", which is a different measurement again. At 10k, linear scaling puts `spatial_query` alone at roughly 23 ms, over the 16.7 ms budget. Staggering and Numba need to cut about 3\u00d7 just to break even, with the tree build still every tick. A short budget table for 10k is needed, or the Tier 1 claim is only hopeful. Tiers 4 and 5 have no budget at all (2M \u00d7 13 neighbors \u00d7 4 forces at 60 Hz is about 1.5 G edge evaluations per second, plus sort and gather). A bandwidth-based sanity check would let the stretch tiers be judged.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:50-58,66",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Scope and ownership statements are inconsistent, and the tiers go beyond the slices",
+      "description": "- Line 18 says each track is owned by its respective initiative's worktree, yet the Quadrants engine work (lines 106\u2013110) sits in 140 while modifying 100's `BulkForce`/`SpatialQuery`.\n- The scope on line 20 excludes viewer and client rendering, yet line 92 recommends biome shading ships before the 50k milestone, and line 72 introduces a server-side Vulkan\u2192H.264 render path. That second item is a new subsystem, a render server with video encoding and a new client decode path, and no slice covers it.\n- Tiers 4 and 5 have no slices, and `relatedSlices: [118, 119]` omits all the 300-series wire work.\n- Slice numbers for this initiative's own slices are absent.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:18,20,72,92,96-110",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The design is overweight for what is validated",
+      "description": "The document commits to five tiers, three return-type options behind an abstraction, a render-server alternative, biome configuration, and per-tier visual artifacts. Nothing past 10k has been measured. Cut or defer:\n- the three-way return-type abstraction (choose (a) now)\n- the Tier 4\u20135 render-server and LAN speculation (note it as a possibility)\n- biome shading (it belongs in a viewer initiative)\n\nGate Tiers 3\u20135 on the Quadrants evaluation results.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:80,72,92,34",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Cross-platform harness and CUDA access are assumed",
+      "description": "Tier 3 and the benchmark harness require NVIDIA hardware. There is no statement of what CUDA hardware is available, or of what memory the 1M\u20132M tiers need (state, CSR, sort buffers). Document the target GPU class so the Tier 3+ memory and throughput claims can be checked.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:28,110",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The tick return-type contract is the \"central decision\" but is left open, and it only covers the output direction",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md#technical-considerations",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "\"Wire optimizations are independent of the compute backend\" contradicts Tiers 4\u20135 and the culling design",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:32,46,72,76",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The Current State wire description doesn't match the codebase, and the compression math is wrong",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:60,68,88",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Delta compression is under-specified and conflicts with per-client drops and per-client culling",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:88,90",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "The Tier 3 culling assumption (~50k visible) is unvalidated and likely wrong for the Tier 5 scenario",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:70,74,90",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "abstraction",
+      "raw_category": null,
+      "summary": "The \"Quadrants behind existing `SpatialQuery`/`BulkForce` interfaces\" claim ignores GPU data residency",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:30,44,82,108,116",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "The spatial-hash plan changes query semantics (k-NN to radius) and assumes uniform density",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:52-53,84,107",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "\"Behavioral fidelity\" and determinism are undefined once precision and parallelism change",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:26,86",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "Numba/Quadrants interaction with the single-worker executor and GIL contract is not addressed",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:30,66,82",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The mitigation for Quadrants risk covers 10k only, and there is no decision gate",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:82,106",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Tier 1 and the \"current state\" budget mix N values; the 10k target is not shown to hold",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:50-58,66",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Scope and ownership statements are inconsistent, and the tiers go beyond the slices",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:18,20,72,92,96-110",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "The design is overweight for what is validated",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:80,72,92,34",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Cross-platform harness and CUDA access are assumed",
+      "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:28,110",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "arch",
+  "input_files": {
+    "input": "project-documents/user/architecture/140-arch.simulation-scaling.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-140-arch"
+  },
+  "timestamp": "2026-12-22T22:00:12.086434",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 9,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/architecture/140-arch.simulation-scaling.md",
+      "chars": 14742,
+      "sha256": "bba331b0da0007e729ef371bba45c6440c3a2c6a677fbf6459d0f254ee7ecfd1",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "project-documents/user/architecture/100-arch.behavior-engine.md",
+    "project-documents/user/architecture/300-arch.worldserver-foundation.md",
+    "src/migratory_server/protocol.py"
+  ],
+  "searches": [
+    "list_files project-documents/user/**/*{100-arch,300-arch,100-slices,900-notes,901-notes}* in .",
+    "grep tick\\(|def tick|BulkForce|SpatialQuery|float32|float64|dtype in project-documents/user/architecture/100-arch.behavior-engine.md",
+    "grep tick|JSON|binary|Hz|bytes|thread|asyncio|executor in project-documents/user/architecture/300-arch.worldserver-foundation.md",
+    "grep 118|119|Numba|Entry 8|TPS in project-documents/user/architecture/100-slices.behavior-engine.md",
+    "grep json\\.dumps|tobytes\\(\\)|struct\\.pack in /Users/manta/.config/squadron/reading-20261122/wt/migratory-140-arch",
+    "grep Entry 4|Entry 8|float64|float32|fraction|k=13|KNN in /Users/manta/.config/squadron/reading-20261122/wt/migratory-140-arch/project-documents/user/notes/900-notes.performance-journal.md"
+  ],
+  "sections_in_document": 8,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": "CONCERNS",
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 14,
+    "in_fences": 0,
+    "in_section": 14,
+    "surviving": 14
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 10,
+  "prompt_tokens": 128199,
+  "cached_tokens": 103869,
+  "cache_write_tokens": 24318,
+  "completion_tokens": 12760,
+  "reasoning_tokens": null,
+  "duration_seconds": 96.0881457501091,
+  "cost_usd": 0.2359832,
+  "cost_basis": "provider"
+}

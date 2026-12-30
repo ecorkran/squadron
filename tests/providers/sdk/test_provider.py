@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
+import logging
 from unittest.mock import MagicMock, patch
 
 import pytest
-from claude_agent_sdk import ClaudeAgentOptions
+from claude_agent_sdk import ClaudeAgentOptions, PermissionResultDeny
 
 from squadron.core.models import AgentConfig, Effort
 from squadron.providers.errors import ProviderError
@@ -220,6 +222,69 @@ class TestCreateAgent:
             assert opts.permission_mode == "acceptEdits"
 
     @pytest.mark.asyncio
+    async def test_empty_allowed_tools_is_not_auto_approved_and_denies_every_call(
+        self, provider: ClaudeSDKProvider, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        config = AgentConfig(name="toolless", agent_type="sdk", provider="sdk", allowed_tools=[])
+        with patch(_AGENT_PATCH, create=True) as mock_cls:
+            mock_cls.return_value = MagicMock()
+            await provider.create_agent(config)
+
+            opts = mock_cls.call_args.kwargs["options"]
+            assert opts.tools == []
+            assert opts.permission_mode == "default"
+            assert opts.can_use_tool is not None
+            assert mock_cls.call_args.kwargs["tools_given"] == []
+
+        with caplog.at_level(logging.ERROR):
+            verdict = await opts.can_use_tool("Write", {"file_path": "x"}, MagicMock())
+
+        assert isinstance(verdict, PermissionResultDeny)
+        assert "Write" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_listed_tools_keep_the_default_mode_and_no_callback(
+        self, provider: ClaudeSDKProvider
+    ) -> None:
+        config = AgentConfig(
+            name="tooled", agent_type="sdk", provider="sdk", allowed_tools=["read_file"]
+        )
+        with patch(_AGENT_PATCH, create=True) as mock_cls:
+            mock_cls.return_value = MagicMock()
+            await provider.create_agent(config)
+
+            opts = mock_cls.call_args.kwargs["options"]
+            assert opts.permission_mode == "acceptEdits"
+            assert opts.can_use_tool is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("allowed_tools", [["read_file", "grep"], []])
+    async def test_a_declared_tool_list_shuts_out_ambient_tool_servers(
+        self, provider: ClaudeSDKProvider, allowed_tools: list[str]
+    ) -> None:
+        """A declared list is everything the agent has: no connector or MCP tools."""
+        config = AgentConfig(
+            name="tooled", agent_type="sdk", provider="sdk", allowed_tools=allowed_tools
+        )
+        with patch(_AGENT_PATCH, create=True) as mock_cls:
+            mock_cls.return_value = MagicMock()
+            await provider.create_agent(config)
+
+            opts = mock_cls.call_args.kwargs["options"]
+            assert opts.extra_args == {"strict-mcp-config": None}
+
+    @pytest.mark.asyncio
+    async def test_no_declared_tool_list_keeps_ambient_tool_servers(
+        self, provider: ClaudeSDKProvider
+    ) -> None:
+        config = AgentConfig(name="open", agent_type="sdk", provider="sdk")
+        with patch(_AGENT_PATCH, create=True) as mock_cls:
+            mock_cls.return_value = MagicMock()
+            await provider.create_agent(config)
+
+            assert mock_cls.call_args.kwargs["options"].extra_args == {}
+
+    @pytest.mark.asyncio
     async def test_mode_from_credentials(self, provider: ClaudeSDKProvider) -> None:
         config = AgentConfig(
             name="client-mode",
@@ -391,6 +456,42 @@ class TestAutoMemory:
         assert ("CLAUDE_CODE_DISABLE_AUTO_MEMORY" in opts.env) is disabled
 
 
+class TestClaudeSettings:
+    """``AgentConfig.claude_settings`` reaches the CLI as ``--settings`` (benchmark confinement)."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("given", "expected"), [('{"sandbox":{}}', '{"sandbox":{}}'), (None, None)]
+    )
+    async def test_settings_pass_through_only_when_given(
+        self, provider: ClaudeSDKProvider, given: str | None, expected: str | None
+    ) -> None:
+        config = AgentConfig(name="s", agent_type="sdk", provider="sdk", claude_settings=given)
+        with patch(_AGENT_PATCH, create=True) as mock_cls:
+            mock_cls.return_value = MagicMock()
+            await provider.create_agent(config)
+
+        assert mock_cls.call_args.kwargs["options"].settings == expected
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "given", [None, '{"permissions":{"deny":["WebFetch"]},"sandbox":{"enabled":false}}']
+    )
+    async def test_reads_only_cwd_is_added_to_the_given_settings(
+        self, provider: ClaudeSDKProvider, given: str | None
+    ) -> None:
+        config = AgentConfig(
+            name="s", agent_type="sdk", provider="sdk", claude_settings=given, reads_only_cwd=True
+        )
+        with patch(_AGENT_PATCH, create=True) as mock_cls:
+            mock_cls.return_value = MagicMock()
+            await provider.create_agent(config)
+
+        sent = json.loads(mock_cls.call_args.kwargs["options"].settings)
+        assert sent["permissions"].pop("blockReadsOutsideWorkingDirectories") is True
+        assert sent == (json.loads(given) if given else {"permissions": {}})
+
+
 # ---------------------------------------------------------------------------
 # effort (slice 931 D1, D4)
 # ---------------------------------------------------------------------------
@@ -431,3 +532,55 @@ async def test_unset_effort_sends_neither(provider: ClaudeSDKProvider) -> None:
 
 def test_sdk_applies_effort(provider: ClaudeSDKProvider) -> None:
     assert provider.capabilities.applies_effort is True
+
+
+@pytest.mark.asyncio
+async def test_agent_options_raise_sdk_buffer_limit(provider: ClaudeSDKProvider) -> None:
+    from squadron.providers.sdk.settings import SDK_MAX_BUFFER_BYTES
+
+    options = await _options_for(provider, None)
+
+    assert options.max_buffer_size == SDK_MAX_BUFFER_BYTES
+
+
+# ---------------------------------------------------------------------------
+# create_agent — a command run's options (slice 957 D3, D7)
+# ---------------------------------------------------------------------------
+
+
+async def test_without_the_command_fields_the_two_tool_lists_are_equal(
+    provider: ClaudeSDKProvider,
+) -> None:
+    agent = await provider.create_agent(
+        AgentConfig(name="plain", agent_type="sdk", provider="sdk", allowed_tools=["read_file", "bash"])
+    )
+
+    assert agent._options.tools == agent._options.allowed_tools == ["Read", "Bash"]
+    assert agent._options.output_format is None
+    assert agent._tools_given == ["read_file", "bash"]
+
+
+async def test_unapproved_tools_are_offered_and_not_approved(provider: ClaudeSDKProvider) -> None:
+    schema = {"type": "object"}
+    agent = await provider.create_agent(
+        AgentConfig(
+            name="command",
+            agent_type="sdk",
+            provider="sdk",
+            allowed_tools=["read_file"],
+            unapproved_tools=["bash"],
+            command_output_schema=schema,
+        )
+    )
+
+    assert agent._options.tools == ["Read", "Bash"]
+    assert agent._options.allowed_tools == ["Read"]
+    assert agent._options.output_format == {"type": "json_schema", "schema": schema}
+    assert agent._tools_given == ["read_file", "bash"]
+
+
+async def test_unapproved_tools_need_an_allowed_list(provider: ClaudeSDKProvider) -> None:
+    config = AgentConfig(name="x", agent_type="sdk", provider="sdk", unapproved_tools=["bash"])
+
+    with pytest.raises(ProviderError, match="needs allowed_tools"):
+        await provider.create_agent(config)

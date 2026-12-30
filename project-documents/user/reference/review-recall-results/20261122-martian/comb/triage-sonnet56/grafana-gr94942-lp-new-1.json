@@ -1,0 +1,25 @@
+{
+ "case": "grafana-gr94942",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "MENTION",
+   "The claim is true: the helper returns `false` on every path. That matches the change's evident intent to disable SQL expressions, since the engine is now stubbed and honoring the flag would only lead to \"not implemented\" errors, so only the convoluted helper is left to tidy."
+  ],
+  "1": [
+   "MENTION",
+   "The stubs do make every SQL expression fail, including via the legacy `nodes.go` path, with an explicit error. This is evidently a deliberate removal of the go-duck/DuckDB engine (dependency dropped, reader gated off), and the SQL tests are skipped, so the missing comment or documentation is the only gap."
+  ],
+  "2": [
+   "DROP",
+   "`pkg/expr/sql_command.go:13` already imports `github.com/grafana/grafana/pkg/expr/sql`, and the file imports no other `sql` package that could clash."
+  ]
+ },
+ "cost_usd": 0.129656,
+ "raw_output": "F1: MENTION \u2014 The claim is true: the helper returns `false` on every path. That matches the change's evident intent to disable SQL expressions, since the engine is now stubbed and honoring the flag would only lead to \"not implemented\" errors, so only the convoluted helper is left to tidy.\nF2: MENTION \u2014 The stubs do make every SQL expression fail, including via the legacy `nodes.go` path, with an explicit error. This is evidently a deliberate removal of the go-duck/DuckDB engine (dependency dropped, reader gated off), and the SQL tests are skipped, so the missing comment or documentation is the only gap.\nF3: DROP \u2014 `pkg/expr/sql_command.go:13` already imports `github.com/grafana/grafana/pkg/expr/sql`, and the file imports no other `sql` package that could clash."
+}

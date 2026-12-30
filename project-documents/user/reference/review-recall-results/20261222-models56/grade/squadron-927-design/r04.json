@@ -1,0 +1,110 @@
+{
+ "review": "r04",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "D4's \"a pipeline stops for a human either way\" is false for the shipped code-review pipelines",
+   "description": "D4 rejects \"fail the run\" partly because \"CONCERNS is already what `CheckpointTrigger.ON_CONCERNS` pauses on, so a pipeline stops for a human either way.\"\n- **Contradicted by shipped code.** The pipelines that run code reviews use `checkpoint: on-fail`: `src/squadron/data/pipelines/implement.yaml:13` (phase 6 with `review: template: code`), and P4/P5/P6 (line 16 in each). `ON_FAIL` does not trip on CONCERNS, so an imposed CONCERNS on those pipelines passes straight through. Only `review.yaml` and slice-level pipelines use `on-concerns`.\n- **Why it matters.** The case that motivated the slice (a pipeline-driven code review approving unseen code) is the one where Part B changes nothing operationally.\n- **Fix.** State this limit honestly in D4 and the Value section, or decide whether the code-review pipelines should move to `on-concerns`.\n- **Walkthrough step 4 is narrower than D4.** It uses `review.yaml` (`on-concerns`) and so proves the easy case only.\n- **SC4 is vague.** \"Exit code / checkpoint behavior of CONCERNS\" should say that the CLI exits 0 for CONCERNS (`_exit_on`, `cli/commands/review.py:411-414`, exits non-zero only for FAIL or a failed save).",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:137"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "D6 fixes a state the parser cannot produce, and would change existing derived-verdict artifacts with false text",
+   "description": "D6 says \"A PASS parsed with `fallback_used=True` (verdict read, findings not)\". In `parsers.py` that state cannot occur.\n- **Where `fallback_used` is set.** Only in the derived branch (`parsers.py:972-993`: verdict UNKNOWN **and findings non-empty**, so findings exist) and in `mismatch` (`parsers.py:1023-1025`: verdict CONCERNS/FAIL with **no** findings). A PASS with `fallback_used=True` always has findings, and the existing `if result.findings:` branch already shows them. The synthetic finding therefore hides nothing.\n- **Side effects of the \"fix\".** Rendering the not-parsed notice \"whenever `fallback_used` is set, after any findings\" changes every existing derived-verdict artifact (the #96/#97 shape). Those artifacts would gain a \"Findings Not Parsed\" section whose text is false for them (\"no findings could be extracted\", `persistence.py:535-539`).\n- **Terminal.** `_display_terminal` would gain \"verdict parsed, findings did not\" for the same results.\n- **Tests.** It would also churn `tests/review/test_persistence.py` (`TestVerdictSourceFrontmatterEmission`) and `tests/cli/test_review_format.py`.\n- **SC7 and the plan.** SC7 asserts a scenario that cannot arise. D6, its two component-table rows (lines 74-75), SC7 and the Development Approach step 3 mention can be cut.\n- **Real residue.** Capping a derived PASS replaces `verdictSource: derived` with `imposed`, so provenance is lost. `fallback_used` stays in JSON and the Raw Response still renders. Say so in D5.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:158-162"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The synthetic finding and header give wrong advice when the diff was skipped by the total-injection limit (D3)",
+   "description": "D3 records a diff skipped by `max_total_injection_bytes` as `injected_chars=0`.\n- **Wrong advice.** The one synthetic-finding template (lines 142-150) always says \"the first N characters reached the model (review.max_file_size_bytes)... Raise review.max_file_size_bytes\". For `injected_chars == 0` that renders \"the first 0 characters reached the model\" and points at the wrong key. Raising `max_file_size_bytes` cannot help, because the diff was dropped for a different reason. The header line and the `diffTruncated` wording have the same flaw.\n- **Fix.** Specify a second message that names `review.max_total_injection_bytes` and says the diff was not injected at all.\n- **Test line.** Add the case to the tests: injected 0 renders the total-limit text.\n- **Other bodies can cause it.** In `_inject_file_contents`, earlier file bodies and glob files consume the shared budget before the diff, so the cause is often other content.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:123-150"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "A diff that never reaches the model because `git diff` failed has no defined DiffInjection",
+   "description": "D2 sets `diff_injection=None` only when `inputs` has no `diff` key.\n- **Gap.** `_run_git_diff` (`review_client.py:490-521`) returns `None` on non-zero exit, `OSError`, or empty output, and the injection is then silently skipped (`review_client.py:422-424`). The design does not say what `DiffInjection` is for a `diff` key whose content never materialised. A mechanical `DiffInjection(0, 0)` has `truncated == False`, so the artifact would write `diffTruncated: false` for a review that saw no diff. That is the false assurance the slice exists to remove.\n- **Likelihood.** The `--name-only` pre-flight can pass while the second `git diff` fails, for example a transient failure or a ref that changed between calls.\n- **Fix.** Define the state: treat it as not-injected (`injected_chars=0`, `truncated=True` with a distinct reason), or raise. Add the case to the tests.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:117-121"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "D10's snapshot re-keying silently orphans metrology graduations and stored calibration for OpenAI-direct judges",
+   "description": "D10 accepts that `aiModel` changes `gpt-5` \u2192 `gpt-5-2025-08-07` \"once\" and calls it correct.\n- **How identity is matched.** `metrology/identity.py:329` derives `JudgeConfigId.model` from `aiModel`. `metrology/graduation.py:43-45` (`_identity_matches`) and `store.py:97` compare `model` by exact equality, and `report.py:205` uses it as the comparability key.\n- **Effect.** Existing `GraduatedConfig` entries and stored samples keyed to the requested id stop matching, so graduated thresholds lapse and evidence splits.\n- **Recurrence.** It is not \"once\": it recurs whenever the provider moves a snapshot.\n- **Not covered by the plan or this slice.** This changes another subsystem's behaviour. The design mentions neither graduation nor stored samples, and the slice plan does not list metrology.\n- **Fix.** Pick one: (a) key metrology on `requestedModel` when present, or (b) record the effect and a migration or re-graduation step for affected judges.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:196"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "D9 defers the OpenRouter and local decision the slice plan assigns to design",
+   "description": "- **What the plan requires.** The slice plan (900-slices, entry 25 Part C) says \"Design must decide what counts as 'differs' for providers that return a dated or routed variant of the requested id (OpenRouter)\".\n- **What D9 does.** It ships an exact-match-plus-date rule and leaves routed variants to \"capture in Phase 6, then patch\".\n- **Failure mode.** The design's own Risk section names it. Router forms the rule does not know (a dropped `vendor/` prefix, a `:free` suffix) make every review on that profile write a spurious `requestedModel` and a WARNING. Local servers commonly report a filename or a generic constant in `chunk.model`.\n- **Consequence.** D10 makes `requestedModel` presence the substitution signal gates read, so false positives erode that signal.\n- **Fix.** Decide the policy for routed ids now. For example, compare after stripping a `:suffix`, accept a dated variant under the same `vendor/` prefix, and say what `local` does when the server reports an unrelated string.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:176-187"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Walkthrough step 6 cannot exercise the profiles it claims to",
+   "description": "- **Command.** Step 6 says \"for each profile (sdk, openai, openrouter, local)\" but gives one command, `sq review slice 927 --model sonnet`. `sonnet` is an `sdk` alias (`data/models.toml`, `[aliases.sonnet] profile = \"sdk\"`), so only the SDK profile is run.\n- **D9 capture.** The capture the design depends on for D9 therefore cannot happen as written.\n- **Fix.** Name an alias, or `--profile` plus `--model`, per profile.\n- **Config state.** Steps 1-4 leave `review.max_file_size_bytes=20000` in project config until step 5. An interrupted run leaves every later review truncated. Use a per-invocation override, or note the cleanup.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:348-353"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The synthetic finding becomes a prior finding for the findings-addressed gate, which the design does not account for",
+   "description": "- **How findings flow.** `review/addressed/models.py:153-212` reads `ActionResult.findings` (the same `structured_findings`) and frontmatter findings and holds a round accountable for the CONCERN+ subset. The `findings-addressed-cycle.yaml` pipeline loops on this.\n- **The problem.** A `review-coverage` CONCERN with no location is a configuration/environment finding, not a code defect. The next round's judge cannot match it to a code diff. Its treatment (residue forever, or ignored) is undefined.\n- **Id shift.** Prepending it also shifts every real finding's `F00n` id relative to an uncapped run.\n- **Fix.** State the gate's handling, for example exclude `category: review-coverage` from the accountable set. Also state why it is prepended rather than appended. \"Provides to Other Slices\" (lines 273-275) names none of this consumer.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:139-152"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "New provider read paths have no failure-mode handling",
+   "description": "Part C adds reads at two provider boundaries and enumerates none of the ways they can fail.\n- **`chunk.model`.** The design treats it as \"a required field on every streamed chunk\" (line 58). That holds for OpenAI, but the target profiles include `openrouter` and `local`. The SDK builds streamed chunks without strict validation, so a missing field would surface as an `AttributeError` mid-stream. That would fail the review over a diagnostic. The existing loop only skips `not chunk.choices` (`openai/agent.py:287`). Specify a guarded read (`getattr`, `isinstance(str)`, non-empty).\n- **SDK.** If every top-level `AssistantMessage` is `<synthetic>` or has an empty model, the list is empty. The design should state this means \"not reported\", not an error.\n- **ResultMessage stamping.** Stamping happens only on `ResultMessage` (`sdk/agent.py:183-190`). An early stream end leaves no stamp.\n- **Fix.** Add one line per case to the tests and one sentence to D8.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:57-59, 168-174"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Proportionality: cut D6, the multi-model digest/WARNING machinery, and restated sections",
+   "description": "- **D6.** Cut it entirely (see the D6 finding). It is a render change with no reachable trigger.\n- **D12.** A distinct Run Digest line (`Answering models: a, b`), a WARNING for more than one model, and cross-turn accumulation and dedupe handle a case nothing in the slice requires. Within one run the model is one conversation. Keep `answering_models` as the last observed model, or drop the digest line and extra WARNING. The prose on `aiModel` being the last model can stay.\n- **D13 and Patterns/Conventions.** Both restate conventions already in slices 265/266/918/919 and the persistence code docstrings.\n- **JSON keys.** `model_substituted` and `diff_truncated` are derivable from `requested_model`/`answering_models` and `diff_chars`/`diff_chars_injected`, so each JSON key duplicates a derivable fact.\n- **`models/snapshot.py`.** A new module for one small pure function; it could live in `models/aliases.py`.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:158-162, 204-206, 212-217, 273-275"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "\"Two review_client call sites\" is wrong; there is one",
+   "description": "`_inject_file_contents` is called once in `src` (`review_client.py:154`). `review_client.py` otherwise contains only the definition. The four test files do match (30 occurrences across tests: `test_content_injection` 21, `test_convention_root` 5, `test_injection_decision` 1, `test_review_client` 1). Correct the count so the implementer does not look for a second call site.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:370"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Part B's \"successful tool call\" depends on `failed_tool_calls`, which the SDK path may not populate",
+   "description": "D4 counts `tool_calls_made - failed_tool_calls` and says \"a model whose every read failed read nothing.\"\n- **SDK path.** `sdk/agent.py:178-180` increments `_failed_tool_calls` only when the top-level stream item is a `ToolResultBlock`. In the SDK, tool results normally arrive inside a user message's content, so the counter is probably always 0 there.\n- **Consequence.** The \"all reads failed\" clause would only work on the OpenAI path.\n- **Also.** `_tool_calls_made` counts every `ToolUseBlock`, including subagent messages that D8 deliberately excludes for the model id.\n- I could not open the SDK package here to confirm. Check it, and state the limit in D4.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:131-135"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Deferring `--stat` is inconsistent with the plan's own condition",
+   "description": "The slice plan makes ordering and `--stat` \"in scope only if design shows it is small\". D7 itself says `--stat` \"is small\", then defers it because it only helps tool-enabled models. The deferral is defensible. State that as the reason `--stat` does not meet the plan's condition, rather than \"small, but\".",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:164-166"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Missing one-line edge cases in the tests, and no Test Cases section",
+   "description": "The design decides several edge cases in prose with no test line:\n- `requested is None` produces no substitution (D9). This happens in normal use with the SDK default model.\n- Tool calls made only in the #92 recovery turn (the \"must run after recovery\" note at line 380 is untested, and a wrong order gives a wrong verdict).\n- The failed `git diff` state (see that finding).\n- A tool-less provider with a truncated diff.\n- A skipped-by-total diff rendering its own text.\n\nAdd them as one-line cases.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:302"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "`sq review pr` is a third caller and its PR comment is not covered",
+   "description": "The design says both `sq review` and the pipeline action call `run_review_with_profile`. `sq review pr` (`review_pr.py:389`, `inputs = {\"diff\": diff}`) also does, through `_run_review_command`, so Part B applies to it. `compose_comment` (`pr_comment.py:38-64`) then posts the capped verdict and, via `result.model`, the answering model. The comment carries no diff-truncation or `requestedModel` signal. Say that this is intended.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:101"
+  }
+ ]
+}

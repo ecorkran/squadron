@@ -1,0 +1,146 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Team admins who are not owners get FORBIDDEN when adding guests. The check joins isTeamAdmin and isTeamOwner with `&&`, so only owners pass.",
+   "description": "A user with the ADMIN role, who is neither organizer nor attendee, submits guests for a team booking. isTeamOwner returns false and the request is rejected. Severity: important.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:46"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Calendar clients can show a second event instead of updating the original after guests are added. The rebuilt `evt` omits `iCalUID` and `iCalSequence`, so the .ics falls back to the bare `booking.uid` with sequence 0.",
+   "description": "The original invite used UID `<uid>@Cal.com`. The guests-added email sends UID `<uid>`, so existing attendees and the organizer get a duplicate entry. Severity: important.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:124"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Added guests disappear when the booking is rescheduled. Only Attendee rows are written, while reschedule prefill reads `booking.responses.guests` when responses exist (get-booking.ts).",
+   "description": "Add bob@x.com, then reschedule. The form is filled from the old responses, so the new booking is created without Bob and he gets no updated invite. Severity: important.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:92"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Adding guests strips the booker's notes and booking-question answers from the calendar event and emails. `evt` omits `additionalNotes`, `customInputs`, `responses` and `userFieldsResponses`, and the calendar update rewrites the description from `evt`.",
+   "description": "A booking has custom question answers. After adding a guest, the Google Calendar description is replaced with one that lacks those answers, and the new emails omit them too. Severity: important.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:124"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Invites and the calendar event can carry an outdated video link after the location was changed. The handler takes the first `_video` reference, but editLocation appends new references and keeps the old ones, and `videoCallData` takes priority over `location`.",
+   "description": "A booking is moved from Zoom to in-person and a guest is then added. The old Zoom reference is found, so the calendar location and emails revert to the Zoom URL. Severity: important.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:122"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Google Meet and similar bookings can lose their meeting link after guests are added. `evt` restores a link only from a `_video` reference and never sets `conferenceData` or `additionalInformation.hangoutLink`.",
+   "description": "The location is `integrations:google:meet` and there is no `_video` reference. The calendar location is rewritten to a provider label instead of a URL, and the new guest's email has no Meet link. Severity: important.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:143"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Existing attendees can get a fresh \"your event has been scheduled\" email instead of the \"guests added\" one. The handler passes the raw `guests` input to sendAddGuestsEmails rather than the filtered `uniqueGuests`.",
+   "description": "The request is [existing@x.com, new@x.com]. existing@x.com is filtered from the insert but is still in `newGuests`, so it gets AttendeeScheduledEmail. Severity: important.",
+   "category": null,
+   "location": "packages/emails/email-manager.ts:542"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Blocked emails can be added as guests, and existing attendees can be added twice, by changing letter case or using a plus alias. Only the blacklist is lowercased, the attendee comparison is case-sensitive, and no base email is extracted as handleNewBooking does.",
+   "description": "With BLACKLISTED_GUEST_EMAILS=spam@x.com, submitting Spam@x.com or spam+1@x.com passes the filter and receives an invite. Severity: important.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:74"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The same guest sent twice in one request creates duplicate attendee rows and duplicate emails. The server never deduplicates the input; only the dialog checks uniqueness, and that check is case-sensitive.",
+   "description": "An API call with guests [a@x.com, a@x.com] inserts two Attendee rows, lists the person twice on the event and emails them twice. Severity: important.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:74"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Guests can be added to cancelled, rejected, pending or past bookings, which sends CONFIRMED invites for them. The handler never checks `status` or `endTime`, and the menu item also appears for past bookings.",
+   "description": "A past confirmed booking shows Edit then Add guests, or a direct mutation targets a cancelled booking. Attendees are added and receive a confirmed invite for an event that is over or cancelled. Severity: important.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:44"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Guests can be added even when the event type has guests disabled. Neither the handler nor the menu checks `disableGuests` or the hidden `guests` booking field.",
+   "description": "A host hides the guests field to keep a meeting one-to-one. The booker, as an attendee, uses Add guests and invites any number of people. Severity: important.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:46"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "On seated events, any seat holder can add people who bypass the seat system. Attendees are created with no BookingSeat record and no capacity check.",
+   "description": "In a full 5-seat event, one attendee adds 3 guests. The booking then has 8 attendees, and the new ones have no seat reference for cancelling or rescheduling. Severity: important.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:92"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Guest-added emails are sent even when the event type has disabled standard host or attendee emails. sendAddGuestsEmails takes no eventTypeMetadata, unlike sendLocationChangeEmails.",
+   "description": "An event type with disableStandardEmails.all.attendee=true still emails every attendee when a guest is added. Severity: important.",
+   "category": null,
+   "location": "packages/emails/email-manager.ts:525"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Team hosts get attendee-style emails instead of host emails on team bookings. `evt.team` is never set, so the team-member loop in sendAddGuestsEmails never runs, while hosts saved as attendee rows are treated as guests.",
+   "description": "On a collective booking, adding a guest sends co-hosts AttendeeAddGuestsEmail with the attendee manage link and no organizer-side notice. Severity: important.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:124"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The calendar update runs with the acting user's credentials, not the organizer's. It is wrong when an attendee or team owner adds guests, especially for references without a `credentialId`.",
+   "description": "An attendee with their own Google Calendar adds a guest to a booking whose calendar reference has no credentialId. The update is attempted with the attendee's credential and fails, so the organizer's event never gets the guest while the UI reports success. Severity: important.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:158"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The dialog keeps a stale \"Emails must be unique and valid\" error and old input. `isInvalidEmail` is cleared only by Cancel, not on success, on edit, or on closing with Escape or an outside click.",
+   "description": "Submit an invalid email, correct it and submit successfully, then reopen the dialog. The error is still shown over an empty field. Severity: nit.",
+   "category": null,
+   "location": "apps/web/components/dialog/AddGuestsDialog.tsx:38"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "One request can invite an unlimited number of addresses. The `guests` array has no maximum or minimum, and every entry is stored and emailed.",
+   "description": "An attendee calls the mutation with thousands of addresses, and the instance sends invite emails to all of them. Severity: nit.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.schema.ts:5"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Failures show a raw code such as \"FORBIDDEN: ...\" and the translated fallback never appears. The template string is always truthy, so `|| t(\"unable_to_add_guests\")` is unreachable.",
+   "description": "A server error with an empty message shows \"INTERNAL_SERVER_ERROR: \" in the toast. Severity: nit.",
+   "category": null,
+   "location": "apps/web/components/dialog/AddGuestsDialog.tsx:43"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The host's guests-added email uses a different sender name from other booking emails. It uses APP_NAME where the scheduled and location-change emails use EMAIL_FROM_NAME.",
+   "description": "A self-hosted instance with a custom sender name sees this one email arrive under the app name. Severity: nit.",
+   "category": null,
+   "location": "packages/emails/templates/organizer-add-guests-email.ts:23"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The remove-email tooltip is always in English, and the field label is not linked to any input. The tooltip text is hard-coded and `htmlFor=\"emails\"` matches no id.",
+   "description": "A non-English user sees \"Remove email\", and screen readers announce unlabeled email inputs. Severity: nit.",
+   "category": null,
+   "location": "packages/ui/form/MultiEmail.tsx:46"
+  }
+ ],
+ "cost_usd": 0.47136209999999995,
+ "duration_seconds": 118.25181174278259
+}

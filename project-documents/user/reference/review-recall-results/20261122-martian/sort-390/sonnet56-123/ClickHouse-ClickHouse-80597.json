@@ -1,0 +1,21 @@
+{
+ "case": "ClickHouse-ClickHouse-80597",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "On a `(a, b)` key, `intDiv(a, 10) = 0 AND b = 5` (likewise `toDate(ts) = d AND b = x`) now passes the `is_always_monotonic` pre-check and is marked POINT, POINT without being relaxed. The binary-search path then treats every interior mark as an exact match, so default-path `count()` through the exact-count projection optimization can return too many rows (debug builds would hit the `chassert`); the same applies to single-element `IN` behind a non-strict chain."
+  ],
+  "1": [
+   "SKIP",
+   "This is only a test-coverage gap with no behavior effect of its own; the defect it would expose is already covered by F1."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.1642649,
+ "raw_output": "F1: BLOCK \u2014 On a `(a, b)` key, `intDiv(a, 10) = 0 AND b = 5` (likewise `toDate(ts) = d AND b = x`) now passes the `is_always_monotonic` pre-check and is marked POINT, POINT without being relaxed. The binary-search path then treats every interior mark as an exact match, so default-path `count()` through the exact-count projection optimization can return too many rows (debug builds would hit the `chassert`); the same applies to single-element `IN` behind a non-strict chain.\nF2: SKIP \u2014 This is only a test-coverage gap with no behavior effect of its own; the defect it would expose is already covered by F1."
+}

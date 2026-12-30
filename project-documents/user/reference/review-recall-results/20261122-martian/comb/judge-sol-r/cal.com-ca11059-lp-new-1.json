@@ -1,0 +1,135 @@
+{
+ "case": "cal.com-ca11059",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7,
+  "F9": 8,
+  "F10": 9,
+  "F11": 10,
+  "F12": 11,
+  "F13": 12,
+  "F14": 13,
+  "F15": 14,
+  "F16": 15,
+  "F17": 16,
+  "F18": 17,
+  "F19": 18,
+  "F20": 19
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Salesforce calls `prisma.credential.update` without importing or declaring `prisma`, so client initialization fails when it reaches that call."
+  ],
+  "F2": [
+   "KEEP",
+   "Google stores the parse-result wrapper where it expects token fields, and in sync mode the missing `.data` aborts the refresh before the write."
+  ],
+  "F3": [
+   "KEEP",
+   "Bigin sends the credential row ID as `calcomUserId`, then throws when it tries to read `.data.error` on the raw sync response."
+  ],
+  "F4": [
+   "KEEP",
+   "The computed keys do not validate expiry fields, and the sync schema strips token fields before the parser inserts a placeholder refresh token."
+  ],
+  "F5": [
+   "KEEP",
+   "The sync helper returns a raw `Response` where Google and both Zoho callers expect `.data` and HubSpot expects token fields."
+  ],
+  "F6": [
+   "KEEP",
+   "The webhook indexes folder-keyed metadata by database slug, so existing apps such as `google-calendar` and `msteams` can return 404."
+  ],
+  "F7": [
+   "KEEP",
+   "Zoom sends `zoomvideo` as `appSlug`, but its registered slug is `zoom`."
+  ],
+  "F8": [
+   "KEEP",
+   "Salesforce can reject a successful refresh because it requires the reason phrase to be exactly `OK`."
+  ],
+  "F9": [
+   "KEEP",
+   "When a Microsoft response reaches token validation and fails, the parser throws a generic error without logging the response payload."
+  ],
+  "F10": [
+   "DROP",
+   "The callers' dead checks are redundant, but validation failures still reject the refresh rather than being silently accepted."
+  ],
+  "F11": [
+   "KEEP",
+   "The webhook uses ordinary string comparison for its secret and allows credential writes without checking the HTTP method."
+  ],
+  "F12": [
+   "KEEP",
+   "Body and decryption errors escape without a 400 response, and decrypted JSON reaches the database without credential-object validation."
+  ],
+  "F13": [
+   "DROP",
+   "The optional computed property overwrites the numeric one, so the schema does not require the placeholder property as claimed."
+  ],
+  "F14": [
+   "KEEP",
+   "The parser inserts the literal `\"refresh_token\"` when a token is omitted, and Office 365 can persist it over the existing token."
+  ],
+  "F15": [
+   "KEEP",
+   "The sync branch returns an unparsed `Response` that lacks the fields these callers read."
+  ],
+  "F16": [
+   "KEEP",
+   "`credentialId` comes from `credential.id`, so Bigin sends a credential row ID rather than its owner's user ID."
+  ],
+  "F17": [
+   "KEEP",
+   "Checking `statusText` rather than the HTTP status rejects successful responses with an empty or different reason phrase."
+  ],
+  "F18": [
+   "KEEP",
+   "Salesforce still rejects invalid tokens, but Office 365 loses the provider-response diagnostic on token-validation failures."
+  ],
+  "F19": [
+   "KEEP",
+   "Office 365 no longer logs the Microsoft response body when token schema validation fails."
+  ],
+  "F20": [
+   "DROP",
+   "The value is not a boolean, but every consumer checks truthiness, so the type causes no behavior defect."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  10,
+  11,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  20,
+  21,
+  22,
+  23
+ ],
+ "cost_usd": 0.1531789
+}

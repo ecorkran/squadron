@@ -1,0 +1,20 @@
+{
+ "case": "electron-electron-47361",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "It only asks for test coverage (a quit while `clearData` is pending), and a missing test changes no behaviour."
+  ],
+  "1": [
+   "SKIP",
+   "The missing scope looks real and could crash a failed `clearData()` instead of rejecting it (not reproduced), but it predates this change. The diff leaves that branch and the way it is reached from `OnBrowsingDataRemoverDone` effectively as before, adding only `delete this` afterwards, so it is not made worse; it is worth a separate follow-up."
+  ]
+ },
+ "cost_usd": 0.0932894,
+ "raw_output": "F1: SKIP \u2014 It only asks for test coverage (a quit while `clearData` is pending), and a missing test changes no behaviour.\nF2: SKIP \u2014 The missing scope looks real and could crash a failed `clearData()` instead of rejecting it (not reproduced), but it predates this change. The diff leaves that branch and the way it is reached from `OnBrowsingDataRemoverDone` effectively as before, adding only `delete this` afterwards, so it is not made worse; it is worth a separate follow-up."
+}

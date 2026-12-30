@@ -1,0 +1,348 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Calling `updateMany` with an empty `data: {}` probably won't update `updatedAt`",
+      "description": "The new line `SelectedCalendarRepository.updateManyByCredentialId(this.credential.id, {})` relies on Prisma's `@updatedAt` to bump the timestamp (`SelectedCalendar.updatedAt` is `DateTime? @updatedAt`, schema.prisma:860). As I understand Prisma, it only adds `@updatedAt` when the update writes at least one field. With an empty write it either skips the query or runs one that changes nothing. Either way the comment's stated goal is not met, and every cache refresh still pays for a database call. Set the field yourself: `{ updatedAt: new Date() }`. Also, `updatedAt` and `googleChannelId` are now added to the `UserWithCalendars` type and the user `select`, but nothing in `getConnectedDestinationCalendars.ts` reads them (the only matches are the type lines 23 and 27). So the reason for this write isn't visible in the change.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:1023-1024",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`updateManyByCredentialId` takes the wrong Prisma input type",
+      "description": "The parameter is typed `Prisma.SelectedCalendarUpdateInput`. That type allows nested relation writes (`user`, `credential`, `eventType`, `delegationCredential`), which `updateMany` doesn't support. It may type-check because a variable gets no excess-property check, but such a write would fail when it runs. Use `Prisma.SelectedCalendarUpdateManyMutationInput`.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/repository/selectedCalendar.ts:400-405",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`deleteCacheHandler` throws a plain `Error` instead of `TRPCError`",
+      "description": "`throw new Error(\"Credential not found or access denied\")` reaches the client as a 500 INTERNAL_SERVER_ERROR. The sibling handler `setDestinationCalendar.handler.ts:77,97` uses `TRPCError` with a proper code. Throw `new TRPCError({ code: \"NOT_FOUND\" })` (or `FORBIDDEN`) so a bad ID or an ownership failure doesn't look like a server crash in error tracking.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/calendars/deleteCache.handler.ts:24-26",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`deleteCache` skips the repository and the project's schema-file convention",
+      "description": "- **Schema:** The input schema `z.object({ credentialId: z.number() })` is written inline in the router. The other procedures here keep it in a `*.schema.ts` file (`connectedCalendars.schema.ts`, `setDestinationCalendar.schema.ts`). Add a `deleteCache.schema.ts` that exports `ZDeleteCacheInputSchema` / `TDeleteCacheInputSchema`, and type the handler input from it instead of repeating the shape by hand (deleteCache.handler.ts:8-10).\n- **Repository:** The handler calls `prisma.calendarCache.deleteMany` directly (deleteCache.handler.ts:28-30) instead of going through the cache repository. `getCacheStatusByCredentialIds` was added to the repository for reads, but deletes were left outside it.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/calendars/_router.tsx:28-33",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Cache status ignores the `calendar-cache` feature flag",
+      "description": "The handler builds `new CalendarCacheRepository()` directly. It does not use `CalendarCache.init(null)` (calendar-cache.ts:22-29), which returns the mock when the feature is off globally. As a result:\n- The `getCacheStatusByCredentialIds` added to `CalendarCacheRepositoryMock` is never used.\n- With the flag off, leftover cache rows still appear as \"Cache Status\" in the UI.\n\nGo through `CalendarCache.init` so the flag is respected and the mock is actually used.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/calendars/connectedCalendars.handler.ts:27-29",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Cache status stays stale after deleting the cache",
+      "description": "`disconnectMutation` invalidates `viewer.calendars.connectedCalendars` in `onSettled`, but `deleteCacheMutation` doesn't. The parent passes `onSuccess={props.onChanged}`, which is optional and may be undefined (SelectedCalendarsSettingsWebWrapper.tsx:183). The query also sets `refetchOnWindowFocus: false`. After a successful delete, the dropdown keeps showing the old \"Last updated\" time and the delete option until a full reload. Add `utils.viewer.calendars.connectedCalendars.invalidate()` to the delete mutation's settle handler.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/apps/components/CredentialActionsDropdown.tsx:42-51",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Date locale is hardcoded to `en-US`",
+      "description": "The label text goes through i18n (`cache_last_updated`), but the date inside it is always formatted with `new Intl.DateTimeFormat(\"en-US\", \u2026)`. Non-English users get a US-format date inside translated text. Use the locale from `useLocale()` (`i18n.language`) instead.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "packages/features/apps/components/CredentialActionsDropdown.tsx:88-93",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests for the new handler, repository method or component",
+      "description": "None of the new code has tests. Untested:\n- `deleteCacheHandler`: the ownership check and deleting only the given credential's rows.\n- `getCacheStatusByCredentialIds`: grouping and the max per credential.\n- Adding `cacheUpdatedAt` in `connectedCalendarsHandler`.\n- The show/hide logic in `CredentialActionsDropdown` (`canDisconnect` / `hasCache`).\n- The new `updateManyByCredentialId` call in `fetchAvailabilityAndSetCache`.\n\nA test for the ownership check matters most, since it's the security boundary. This directory already has a handler test to copy (`setDestinationCalendar.handler.test.ts`).",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/calendars/deleteCache.handler.ts",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The disconnect button can now be hidden on the error card",
+      "description": "The error-state `Alert` used to show the disconnect action whenever `!delegationCredentialId`, regardless of `disableConnectionModification`. It now passes `disableConnectionModification`, so a broken credential can't be removed from this screen when that prop is set. This is probably a deliberate tidy-up, but it does change behaviour. Separately, `delegationCredentialId || null` on line 98 would read more clearly as `?? null`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/platform/atoms/selected-calendars/wrappers/SelectedCalendarsSettingsWebWrapper.tsx:122-133",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The helper script only runs on macOS and depends on the current directory",
+      "description": "- `sed -i ''` (line 70) is BSD/macOS syntax. GNU sed on Linux treats `''` as a file name, so the `.env` update fails there.\n- `ENV_FILE=\"../.env\"` is resolved from wherever the script is run, not from the script's own folder. Use `\"$(dirname \"$0\")/../.env\"`.\n- `cleanup` always ends with `exit 0`, so failures (rate limit, no URL found) return success to the caller.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "scripts/test-gcal-webhooks.sh:2-8",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The migration's header comment contradicts its SQL",
+      "description": "The auto-generated warning says the column is added \"without a default value\", but the statement uses `DEFAULT NOW()`. That default matches `@default(now()) @updatedAt` in schema.prisma:1719, so the SQL is fine. Remove the stale warning so it doesn't mislead later readers.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "packages/prisma/migrations/20250715160635_add_calendar_cache_updated_at/migration.sql:1-9",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "The ownership check on cache deletion is correct",
+      "description": "The handler looks up the credential with `{ id: credentialId, userId: user.id }` before deleting, and the procedure uses `authedProcedure`. So a user can only delete cache rows for credentials they own.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/calendars/deleteCache.handler.ts:17-30",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "The cache-status query is efficient",
+      "description": "`groupBy` with `_max.updatedAt` over `credentialId IN (...)` gets every status in one query, avoiding one query per credential (N+1). The handler then maps the results by credential ID.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "packages/features/calendar-cache/calendar-cache.repository.ts:173-188",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Calling `updateMany` with an empty `data: {}` probably won't update `updatedAt`",
+      "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:1023-1024",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`updateManyByCredentialId` takes the wrong Prisma input type",
+      "location": "packages/lib/server/repository/selectedCalendar.ts:400-405",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "`deleteCacheHandler` throws a plain `Error` instead of `TRPCError`",
+      "location": "packages/trpc/server/routers/viewer/calendars/deleteCache.handler.ts:24-26",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`deleteCache` skips the repository and the project's schema-file convention",
+      "location": "packages/trpc/server/routers/viewer/calendars/_router.tsx:28-33",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Cache status ignores the `calendar-cache` feature flag",
+      "location": "packages/trpc/server/routers/viewer/calendars/connectedCalendars.handler.ts:27-29",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Cache status stays stale after deleting the cache",
+      "location": "packages/features/apps/components/CredentialActionsDropdown.tsx:42-51",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Date locale is hardcoded to `en-US`",
+      "location": "packages/features/apps/components/CredentialActionsDropdown.tsx:88-93",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests for the new handler, repository method or component",
+      "location": "packages/trpc/server/routers/viewer/calendars/deleteCache.handler.ts",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The disconnect button can now be hidden on the error card",
+      "location": "packages/platform/atoms/selected-calendars/wrappers/SelectedCalendarsSettingsWebWrapper.tsx:122-133",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "The helper script only runs on macOS and depends on the current directory",
+      "location": "scripts/test-gcal-webhooks.sh:2-8",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "The migration's header comment contradicts its SQL",
+      "location": "packages/prisma/migrations/20250715160635_add_calendar_cache_updated_at/migration.sql:1-9",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "pass",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "The ownership check on cache deletion is correct",
+      "location": "packages/trpc/server/routers/viewer/calendars/deleteCache.handler.ts:17-30",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "pass",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "The cache-status query is efficient",
+      "location": "packages/features/calendar-cache/calendar-cache.repository.ts:173-188",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22532",
+    "diff": "2372d7d606cb7a35609f65e123276ce7c3f31c91...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:22:33.529735",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 21,
+  "injected": [],
+  "files_read": [
+    "packages/app-store/googlecalendar/lib/CalendarService.ts",
+    "packages/features/calendar-cache/calendar-cache.ts",
+    "packages/features/calendar-cache/calendar-cache.repository.ts",
+    "packages/trpc/server/routers/viewer/calendars/connectedCalendars.handler.ts",
+    "packages/features/calendar-cache/calendar-cache.repository.interface.ts",
+    "apps/api/v2/src/ee/calendars/services/calendars.service.ts",
+    "packages/platform/atoms/selected-calendars/wrappers/SelectedCalendarsSettingsWebWrapper.tsx",
+    "packages/features/apps/components/DisconnectIntegration.tsx",
+    "packages/lib/server/repository/user.ts"
+  ],
+  "searches": [
+    "grep model SelectedCalendar \\{ in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22532/packages/prisma/schema.prisma",
+    "grep \"(cache_deleted_successfully|error_deleting_cache|cache_status|cache_last_updated|delete_cached_data|yes_delete_cache|confirm_delete_cache|remove_app|yes_remove_app|are_you_sure_you_want_to_remove_this_app|app_removed_successfully|error_removing_app)\" in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22532/apps/web/public/static/locales/en/common.json",
+    "grep updatedAt|googleChannelId in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22532/packages/lib/getConnectedDestinationCalendars.ts",
+    "grep throw new (TRPCError|Error|HttpError) in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22532/packages/trpc/server/routers/viewer/calendars",
+    "list_files packages/trpc/server/routers/viewer/calendars/* in .",
+    "grep deleteManyByCredential in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22532/packages",
+    "grep UserWithCalendars|getConnectedDestinationCalendarsAndEnsureDefaultsInDb in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22532",
+    "grep SelectedCalendars|select|externalId in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22532/apps/api/v1/pages/api/connected-calendars/_get.ts",
+    "grep findManyByIdsIncludeDestinationAndSelectedCalendars|allSelectedCalendars|userLevelSelectedCalendars in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22532/packages/lib/server/repository/user.ts",
+    "grep findByIdWithCalendars in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca22532/apps/api/v2/src"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 23017,
+  "diff_chars_injected": 23017,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 13,
+    "in_fences": 0,
+    "in_section": 13,
+    "surviving": 13
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 22,
+  "prompt_tokens": 261241,
+  "cached_tokens": 224906,
+  "cache_write_tokens": 36317,
+  "completion_tokens": 10747,
+  "reasoning_tokens": null,
+  "duration_seconds": 103.26825066597667,
+  "cost_usd": 0.5517150999999999,
+  "cost_basis": "provider"
+}

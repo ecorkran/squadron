@@ -1,0 +1,110 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Relocation keeps review\u2192pipeline imports, reversing the design's dependency direction",
+   "description": "The design requires the moved core not to import pipeline internals (slice design 141-155; Decision 4 at 230-241). Today `squadron.review` imports nothing from `squadron.pipeline`. Three moved modules keep pipeline imports:\n- `verification.py:17` imports `RoundDiff` from `screens.py`. T3 (task 109-113) calls this \"the pipeline\u2192review direction\". It is review\u2192pipeline, and the move adds it. `verify_outcomes` only needs `diff.changed_paths`.\n- `models.py:14` imports `ActionResult` from `squadron.pipeline.models`. T1 says move it \"verbatim\" (task 81-84), so the import comes along. `read_findings` (`models.py:93`) is typed on it, and T7 re-exports it from `review.addressed`.\n- The judge core in T5 takes `diff: RoundDiff` (`judge.py:94`), so it needs `judge.py:21` as well.\n\nT3's claim that `location_path` and `Verdict` are \"already in the target package\" (task 104-108) is also wrong. They live in `squadron.review`, not `review/addressed/`. Importing `squadron.pipeline.models` runs the pipeline package init. Once T7 re-exports `verify_outcomes` from `review/addressed/__init__.py`, importing `squadron.review.addressed` first can loop through `findings_addressed/__init__` \u2192 `policy.py` \u2192 a partly initialised `verification`. I did not run this; it follows from the import chain.\n\nFix: move `RoundDiff` into `review/addressed/models.py` and have `screens.py` import it from there. Keep `read_findings` in the pipeline package, or have it take `list[dict]`. Pass `changed_paths` into the judge core. Add a check that `grep -rn \"squadron.pipeline\" src/squadron/review/addressed` is empty.",
+   "location": "src/squadron/pipeline/actions/findings_addressed/verification.py:17"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Judge-transport patch targets break under T5 and make T6's \"unchanged\" check fail",
+   "description": "`_JUDGE_TRANSPORT` patches `squadron.pipeline.actions.findings_addressed.judge.run_review_with_profile` (judge test line 32, used at 176-243; e2e line 27, used at 190, 253, 297). After T5 the call sits in `review/addressed/judge.py`, so the patch no longer intercepts it. The tests then make real transport calls or lose their stubs. T6 (task 143-151) says both files \"pass unchanged\" and that any needed rewrite means stop. The task never says what to do, so the agent hits the stop condition with no instruction. The design also requires the 305 suite to \"pass unchanged against the wrapper\" (slice design 237-239).\n\nFix: keep the transport name in the pipeline wrapper and pass it into the core as an argument. Then the existing patch still intercepts the call. If the design's \"unchanged\" rule is relaxed instead, name the two-string re-point as allowed in T5 and T6.",
+   "location": "tests/pipeline/test_findings_addressed_judge.py:32"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "Part D's guard misses the CLI write path and the pipeline's main write path, so success criterion 7 has no task",
+   "description": "T12 adds the archive step only to `save_review_file` (`persistence.py:220-254`). Only the pipeline's no-slice-info fallback calls that function (`pipeline/actions/review.py:272`). `sq review code` calls `save_review_result` (`cli/commands/review.py:746`), which writes with `path.write_text` (`persistence.py:303`) and has no guard. The pipeline's slice-info branch does the same (`review.py:255`). So re-running `sq review code 305` over a hand-edited review still overwrites it silently.\n\nSuccess criterion 7 (slice design 364-365) and the Overview's data-loss claim (67-69) are therefore unmet. T13 tests only `save_review_file`. The existing `tests/cli/test_review_save.py:117` pins overwrite through `save_review_result`.\n\nAlso unspecified: `save_review_result` returns a `Path` (`persistence.py:267`) and the CLI prints it (`cli/commands/review.py:747`). The task must say what an aborted save returns. It must also keep the content printed to the terminal, which the design requires (slice design 328) and T12 omits.\n\nFix: move the copy, verify and abort logic into a helper and call it from both `save_review_file` and `save_review_result`. Add a test that runs through `save_review_result`.",
+   "location": "src/squadron/review/persistence.py:303"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "T14 is numbered after the work it gates, and T13 commits before its outcome is known",
+   "description": "The design says the cf archive-scanning check \"must appear as its own checklist task in the breakdown, sequenced before Part D lands \u2014 it is a go/no-go\" (slice design 381-383). The breakdown places it after T12 and T13. Lines 293-295 admit it \"gates T12 \u2026 even though it is numbered after it\". T13's commit (line 272) lands the archive behaviour before T14 has fixed the filename. The context summary (63-66) asks only that the answer be known before T12 is \"considered complete\", which is weaker than the design's rule.\n\nFix: move T14 before T12 and make T13's commit wait for it.",
+   "location": "project-documents/user/tasks/306-tasks.review-resolution-recording-that-findings-were-addressed-1.md:275"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "T14's recursive fallback still matches squadron's own review glob, and the guide it cites is absent",
+   "description": "- The first fallback named, `{original}.archived` (lines 290-291), keeps the `-review.` segment. `305-review.code.x.md.archived` still matches `*-review.*`, the pattern T14 cites from `metrology/discovery.py:46`. Only the second option, replacing `-review.` with `-archived.`, avoids it.\n- `ai-project-guide/tool-guides/context-forge/` (line 281) does not exist in this worktree. Nothing under `ai-project-guide/` is present.\n- Asking the PM is a fact lookup. Check whether cf's scanning source is reachable locally before asking.\n\nFix: choose a name with no `-review.` segment now, such as `{index}-archived.{type}.{slice}.{timestamp}.md`. That is safe whatever cf does, so the gate on T12 can go.",
+   "location": "project-documents/user/tasks/306-tasks.review-resolution-recording-that-findings-were-addressed-1.md:290"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Archive copies are keyed by original filename, so a second overwrite silently destroys the first archive",
+   "description": "T12 (line 236) archives to `archive/{original filename}` with no uniqueness check. Sequence: review, hand-edit, re-review (the archive now holds v1 plus the edit), re-review again. The second archive overwrites the first, and the hand edit is gone. Only the success-path WARNING is logged. This is the loss criterion 7 forbids (\"nothing is silently destroyed\").\n\nFix: use a unique name per archive, such as the timestamped form in the previous finding.",
+   "location": "src/squadron/review/persistence.py:241"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The archive path is hard-coded and ignores `cwd`, so the guard writes outside the caller's root",
+   "description": "`save_review_file` builds `target = base_dir / _REVIEWS_DIR` from `cwd` (lines 241-245). T12 says to archive to the literal `project-documents/user/reviews/archive/` (line 236). Pipeline calls pass `cwd=cwd` (`pipeline/actions/review.py:277`), and existing tests pass `cwd=str(tmp_path)` (`tests/review/test_persistence.py:237-257`). A literal path would write relative to the process directory. T12 and T13 would then write into the real repo's `project-documents/`.\n\nFix: `archive = target / \"archive\"`.",
+   "location": "src/squadron/review/persistence.py:241"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "T10 leaves the git `cwd` unspecified and misses a pipeline branch, so the stamp can name the wrong repo or be absent",
+   "description": "- `run_git(args, *, cwd: str)` requires `cwd` as a keyword (`review/git_utils.py:19`). T10 writes `cwd=...` as a placeholder.\n- `save_review_result` has no `cwd` parameter (`persistence.py:257-266`). The CLI reviews `review_cwd` (`cli/commands/review.py:690`) but passes nothing. Using the process directory can stamp another repo's HEAD, which is silently wrong evidence for resolution (Decision 1).\n- `run_git` returns a `CompletedProcess`, so \"pass the trimmed SHA\" needs `.stdout.strip()`.\n- The pipeline's no-slice-info branch calls `format_review_markdown` directly (`pipeline/actions/review.py:265`). T10 names only the file, so criterion 1 (both paths) can be missed there.\n\nFix: thread a `cwd` argument through `save_review_result` (the CLI passes `review_cwd`) and name both branches in `pipeline/actions/review.py`.",
+   "location": "src/squadron/review/persistence.py:257"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "T1's grep misses most imports of the moved modules, its blanket target is wrong, and the \"no rewrite\" rule contradicts the file",
+   "description": "- T1's pattern `findings_addressed.models\\|findings_addressed import` (line 86) misses `findings_addressed.verification import` (`policy.py:26`), `findings_addressed.parsing import` (`judge.py:16`), and `findings_addressed.judge import` (`policy.py:13`). T3 reuses this pattern, so the verification and parsing moves break importers until T4's run.\n- T1 points all importers at `squadron.review.addressed.models` (lines 85-88). The test imports are mixed. `test_findings_addressed.py:18-28` imports `compute_round_diff`, `run_deterministic_screens`, `screen_no_prior_round`, `RoundDiff` and `judge_residue`, all of which stay in the pipeline. `test_findings_addressed_judge.py:16-28` imports names from modules that move. A blanket rewrite breaks both.\n- The header (lines 71-72) and T6 (149-151) say the 305 suite passes unchanged and that a rewrite means stop. T1, T3 and T7 require import edits in those same files.\n- T1's expected-importer list names `test_findings_addressed_e2e.py`, which imports nothing from the package (its only reference is the patch string on line 27). It omits `tests/metrology/test_capture_discovery.py:100`.\n\nFix: use `grep -rln \"findings_addressed\\.\\(models\\|parsing\\|verification\\|judge\\|screens\\|evidence\\|policy\\)\\|findings_addressed import\" src tests`. Map each imported name to its new module. State that import-path edits are permitted and assertion or behaviour edits are not.",
+   "location": "src/squadron/pipeline/actions/findings_addressed/policy.py:26"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "T5's split runs in an order the code cannot follow, and its fail-closed paths are unassigned",
+   "description": "The current order is: empty-residue early return (103-104), template load with fail-closed (106-113), `_resolve_model(context, template.model)` (116), transport (128-142), parse (145-152). T5 puts the template load in the core and `_resolve_model` in the wrapper. But the wrapper needs `template.model` before it calls `_resolve_model`. The task does not say where the empty-residue return, the missing-template fail-closed, or the `ModelResolutionError` fail-closed (115-119) belong. If the wrapper resolves the model first, empty-residue calls would start raising on bad config, changing behaviour the design says must not change (238-239).\n\nAlso, `JudgeLegResult` is not \"used only by this logic\" (task 131-132). `policy.py:13` and `policy.py:58` use it, and that import is not listed.\n\nFix: write the wrapper as: early return; load template; fail-closed on missing template; resolve via `_resolve_model(context, template.model)` with the fail-closed catch; then call the core. Name the `policy.py` import change.",
+   "location": "src/squadron/pipeline/actions/findings_addressed/judge.py:103"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Part 0 has four verification tasks, two of them the same command",
+   "description": "T2 and T4 are the same command (\"Same command as T2\", line 119). T6 and T8 add two more full runs. Each move already commits at a tested point, so the gates could fold into the move tasks (T1+T2, T3+T4, T5+T6, T7+T8). Nothing is lost, and the file gets shorter.",
+   "location": "project-documents/user/tasks/306-tasks.review-resolution-recording-that-findings-were-addressed-1.md:94"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Commit markers use a bullet form, not `**Commit**:`",
+   "description": "The markers at lines 99, 121, 152, 183, 226 and 272 are `  - Commit: \u2026` bullets. Their placement at tested points is correct. If the tooling matches `**Commit**:`, none will be recognised.",
+   "location": "project-documents/user/tasks/306-tasks.review-resolution-recording-that-findings-were-addressed-1.md:99"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "The 2832-test baseline cannot be verified here",
+   "description": "\"2832 passed, 2 skipped\" appears in no other document in the worktree, and there is no `.venv` to collect tests with. \"plus this slice's later additions\" is also ambiguous, since no tests are added before T8. Replace it with the count from a fresh pre-move run.",
+   "location": "project-documents/user/tasks/306-tasks.review-resolution-recording-that-findings-were-addressed-1.md:178"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Success criteria for Parts B\u2013C are deferred to file 2, which I did not receive",
+   "description": "Criteria 2\u20136, 8, 9, 11 and 13 (slice design 351-361, 367-371, 375-376, 379) have no task in this file. Their coverage is unverified here. Criterion 11 (the metrology glob test) is the one most likely to be missed.",
+   "location": "project-documents/user/tasks/306-tasks.review-resolution-recording-that-findings-were-addressed-1.md:8"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "`tests/cli/test_review_resolve.py` already exists",
+   "description": "It tests `_resolve_slice_number`. File 2's `sq review resolve` tests should use a different name, or they will collide with it.",
+   "location": "tests/cli/test_review_resolve.py:1"
+  }
+ ]
+}

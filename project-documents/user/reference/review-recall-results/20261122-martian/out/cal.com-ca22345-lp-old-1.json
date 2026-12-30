@@ -1,0 +1,188 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Public options type is looser than the schema, and invalid options fail silently",
+      "description": "Before this diff, the constructor took the zod-inferred discriminated union, so `{ scope: \"team\" }` without `teamId` was a compile error. `InsightsBookingServicePublicOptions` hand-copies the shape with `teamId?: number` on every scope, so that call now type-checks. The constructor then runs `safeParse` (lines 62-63) and sets `this.options = null` on failure. Every query then returns NOTHING with no error or log.\n\nFailing closed is the right default, but a misconfigured caller gets zero rows with no signal. Fix: derive the public type from the schema (`z.input<typeof insightsBookingServiceOptionsSchema>`) so the union is kept, and log or throw at the constructor when validation fails.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"The public options type makes `teamId` optional, so team-scope options can be passed without the `teamId` that the internal union requires\" (packages/lib/server/service/insightsBooking.ts:29-34)\n\n`InsightsBookingServicePublicOptions` declares `scope: \"user\" | \"org\" | \"team\"` and `teamId?: number`. The internal `InsightsBookingServiceOptions` is a discriminated union built from `insightsBookingServiceOptionsSchema`, and `buildTeamAuthorizationCondition` reads `options.teamId` as a required number. A `{ scope: \"team\" }` value with no `teamId` therefore matches the constructor parameter type but not the union member it is stored into. This may fail type checking where `this.options` is assigned in the constructor. I could not open the constructor body or the schema to confirm, so treat this as likely rather than verified.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:29-34",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Authorization fragments are not parenthesized, so composing them with AND can leak rows",
+      "description": "When there is no filter, `getBaseConditions()` returns `authConditions` as-is (lines 74-75). For org and team scope with members, `buildOrgAuthorizationCondition` (lines 171-174) and `buildTeamAuthorizationCondition` (lines 204-207) return a top-level `(A) OR (B)` with no enclosing parentheses. That fragment is only safe as the entire WHERE clause. A caller who writes `WHERE ${await service.getBaseConditions()} AND \"timeStatus\" = 'completed'` gets `(A) OR ((B) AND \"timeStatus\" = 'completed')`, so every team-scoped booking matches regardless of status.\n\n`getFilterConditions()` has the same problem: a single `eventTypeId` filter returns the unwrapped `(\"eventTypeId\" = \u2026) OR (\"eventParentId\" = \u2026)` (lines 105-107). The combined branch at line 73 is parenthesized, so the output is inconsistent.\n\nThe original Prisma `where` objects did not have this hazard. No in-repo caller composes these fragments with AND today; the only consumer is the test at `insightsBooking.integration-test.ts:481-484`, which uses the fragment as the whole WHERE clause. The problem is latent. Fix: wrap every returned fragment in parentheses at the public boundary, and add a test that composes the result with AND.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:74-75",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`getBaseConditions` falls through to the filter alone if authorization is missing",
+      "description": "`getBaseConditions` tests `if (authConditions)` and `if (filterConditions)` on values typed as non-nullable. `authConditions` is always a `Prisma.Sql` object, so the `else if (filterConditions)` branch (lines 76-77) and the final `else` returning `NOTHING_CONDITION` (lines 78-79) can never run.\n\nThe fallthrough is also fail-open. If authorization ever returned null while a filter is set, the method would return the filter alone, which exposes every booking matching the filter across users. The original `findMany` used `filter((c) => c !== null)` and had the same shape, so this is carried forward rather than new. Fix: fail closed and drop the unreachable branches, for example:\n\n```ts\nconst authConditions = await this.getAuthorizationConditions();\nconst filterConditions = await this.getFilterConditions();\nif (!filterConditions) return Prisma.sql`(${authConditions})`;\nreturn Prisma.sql`(${authConditions}) AND (${filterConditions})`;\n```\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:72-80",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The condition-joining `reduce` is repeated three times",
+      "description": "The same `reduce` with an `index === 0` guard appears in `buildFilterConditions` (lines 119-122, AND), `buildOrgAuthorizationCondition` (lines 171-174, OR), and `buildTeamAuthorizationCondition` (lines 204-207, OR). Only the operator differs. A small `joinConditions(parts, operator)` helper would remove the duplication and could also make the parenthesization from the first finding a single point of control.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:118-122",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "All runtime values are bound as parameters",
+      "description": "`eventTypeId`, `memberUserId`, `userId`, `teamId`, and the ID arrays all go through `Prisma.sql` placeholders. Column names are hard-coded literals, so no request input reaches the SQL text. Arrays use `= ANY(${array})`, one bound parameter each. Empty membership lists are guarded (`userIdsFromOrg`, `userIdsFromTeam`), which keeps the old `in: []` semantics, and `teamIds` always includes `orgId`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:97-175",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Raw column names exist on the view, and `1=0` replaces `{ id: -1 }` correctly",
+      "description": "`eventTypeId`, `eventParentId`, `userId`, `teamId`, and `isTeamBooking` are all declared on the `BookingTimeStatusDenormalized` view with matching casing. The view is `SELECT *` from `BookingDenormalized` plus `timeStatus` (`packages/prisma/migrations/20250505135207_create_booking_time_status_denormalized/migration.sql`). `1=0` selects no rows, which matches the intent of the old `{ id: -1 }` sentinel. No other code in the repo imports `InsightsBookingService`; `insightsRouting.ts` has its own separate `findMany`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/prisma/schema.prisma:1682-1708",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Public options type is looser than the schema, and invalid options fail silently",
+      "location": "packages/lib/server/service/insightsBooking.ts:29-34",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Authorization fragments are not parenthesized, so composing them with AND can leak rows",
+      "location": "packages/lib/server/service/insightsBooking.ts:74-75",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "`getBaseConditions` falls through to the filter alone if authorization is missing",
+      "location": "packages/lib/server/service/insightsBooking.ts:72-80",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "The condition-joining `reduce` is repeated three times",
+      "location": "packages/lib/server/service/insightsBooking.ts:118-122",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "pass",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "All runtime values are bound as parameters",
+      "location": "packages/lib/server/service/insightsBooking.ts:97-175",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Raw column names exist on the view, and `1=0` replaces `{ id: -1 }` correctly",
+      "location": "packages/prisma/schema.prisma:1682-1708",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "ef0d5fb0fd4d6be99f3fc203a367d6f9957c1489...HEAD"
+  },
+  "timestamp": "2026-12-15T09:30:03.360055",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 12,
+  "injected": [],
+  "files_read": [
+    "packages/lib/server/service/insightsBooking.ts",
+    "packages/prisma/migrations/20250505135207_create_booking_time_status_denormalized/migration.sql",
+    "packages/prisma/schema.prisma",
+    "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts"
+  ],
+  "searches": [
+    "grep InsightsBookingService|insightsBooking\" in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345",
+    "grep BookingTimeStatusDenormalized in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345/packages",
+    "grep insightsBooking['\"]|InsightsBookingService|getBaseConditions|getAuthorizationConditions|getFilterConditions in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345",
+    "list_files node_modules/{.pnpm/@prisma+client*/node_modules/@prisma/client/runtime/*.d.ts,@prisma/client/runtime/*.d.ts,.pnpm/sql-template-tag*/node_modules/sql-template-tag/dist/*.js} in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345",
+    "grep insightsBooking|InsightsBookingService|getAuthorizationConditions|getBaseConditions|findMany in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345/packages/lib/server/service/insightsRouting.ts",
+    "list_files node_modules/@prisma/client/package.json in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345",
+    "list_files node_modules/vitest/package.json in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 15,
+  "prompt_tokens": 218162,
+  "cached_tokens": 154885,
+  "cache_write_tokens": 63261,
+  "completion_tokens": 41922,
+  "reasoning_tokens": null,
+  "duration_seconds": 180.84562974912114,
+  "cost_usd": 0.037009049999999995,
+  "cost_basis": null
+}

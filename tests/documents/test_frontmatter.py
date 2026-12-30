@@ -11,6 +11,7 @@ import yaml
 
 from squadron.documents.frontmatter import (
     FrontmatterError,
+    frontmatter_problem,
     parse_frontmatter,
     read_frontmatter,
     render_frontmatter_block,
@@ -275,8 +276,20 @@ def test_update_frontmatter_stamp_preserves_body_byte_for_byte(tmp_path: Path) -
         ("# no fence here\n", None),
         ("---\nverdict: PASS\nno closing fence\n", None),
         ("---\n- a\n- b\n---\nbody\n", None),
+        # A review's `searches` entry as squadron wrote it: three dashes inside a
+        # value are not the closing fence.
+        (
+            '---\nverdict: CONCERNS\nsearches:\n  - "grep ^# --- Slice 953 in tests/t.py"\n'
+            "turns: 54\n---\nbody\n\n---\n\nmore\n",
+            {
+                "verdict": "CONCERNS",
+                "searches": ["grep ^# --- Slice 953 in tests/t.py"],
+                "turns": 54,
+            },
+        ),
+        ("---\r\nverdict: PASS\r\n---\r\nbody\r\n", {"verdict": "PASS"}),
     ],
-    ids=["valid", "no-fence", "unclosed-fence", "non-mapping"],
+    ids=["valid", "no-fence", "unclosed-fence", "non-mapping", "dashes-in-value", "crlf"],
 )
 def test_parse_frontmatter(text: str, expected: dict[str, object] | None) -> None:
     assert parse_frontmatter(text) == expected
@@ -304,3 +317,28 @@ def test_update_frontmatter_failed_replace_leaves_document_byte_identical(tmp_pa
 
     assert doc.read_bytes() == original
     assert [p.name for p in tmp_path.iterdir()] == ["doc.md"]
+
+
+# ---------------------------------------------------------------------------
+# frontmatter_problem
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("# no block\n", "open and close"),
+        ("---\nkey: value\n", "open and close"),
+        ("---\n- a list\n---\n", "mapping"),
+        ("---\ndate: 2026-02-30\n---\n", "day"),
+        ("---\na: b: c\n---\n", '"doc.md", line 2'),
+        ("\n\n---\na: b: c\n---\n", '"doc.md", line 4'),
+    ],
+)
+def test_frontmatter_problem_says_what_is_wrong(text: str, expected: str) -> None:
+    assert parse_frontmatter(text) is None
+    assert expected in (frontmatter_problem(text, "doc.md") or "")
+
+
+def test_frontmatter_problem_is_none_for_a_block_that_reads() -> None:
+    assert frontmatter_problem("---\nkey: value\n---\nbody\n", "doc.md") is None

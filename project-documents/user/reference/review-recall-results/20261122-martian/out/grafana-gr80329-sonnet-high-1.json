@@ -1,0 +1,212 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Cleanup job interval cut from 10 minutes to 1 minute",
+      "description": "`time.NewTicker(time.Minute * 10)` became `time.Minute * 1`. This change has nothing to do with the annotation batching work, and it looks like a leftover from debugging. It makes every cleanup job run 10 times as often: snapshots, dashboard versions, annotations, temp files and the rest. `clean()` still has `timeout = 9 * time.Minute` (line 89), which was sized for a 10-minute cadence. With a 1-minute ticker, a long annotation cleanup can now keep the job running almost continuously and put constant delete load on the database. Revert it to 10 minutes.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/cleanup/cleanup.go:77",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Debug logging at Error level, including full ID lists, left in production paths",
+      "description": "The code logs with `r.log.Error(...)` at lines 534, 537, 554, 557, 576 and 579. These are routine progress messages, not errors. Each call also logs `\"ids\", ids` (up to `AnnotationCleanupJobBatchSize` IDs) and the raw SQL `cond`. On every cleanup cycle, and once per batch, this floods error logs and can trigger error-based alerting. The \"to clean\" messages also log `\"err\", err` after `err` has already been checked and is nil, which adds nothing. Remove these calls, or drop them to Debug, omit the ID list, and keep at most a count.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:534",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unnamed `x, y` results drop the delete error path's clarity",
+      "description": "`x, y := r.deleteByIDs(...)` uses meaningless names. They exist only to feed the debug log lines. Once the logs are removed, use `return r.deleteByIDs(ctx, \"annotation\", ids)`. The same applies at lines 556 and 578. The three near-identical fetch, log and delete closures also duplicate logic. A helper such as `cleanBatch(ctx, table, cond)` would remove the repetition.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:536",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "SQL built by string interpolation",
+      "description": "`fetchIDs` and `deleteByIDs` build SQL by formatting `table` and `condition` directly into the statement. The current callers pass constants, `annotationType` and dialect-generated limits, so this is not exploitable today. The helpers' signatures accept arbitrary strings, though, and that invites misuse later. Document that they are internal and only for trusted input, or restrict `table` to a known set. The `condition == \"\"` check also comes after the first `Sprintf`. Move it to the top of the function.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:584-595",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "SQLite inline-ID fallback is keyed on configured batch size and builds the string quadratically",
+      "description": "The condition uses `r.cfg.AnnotationCleanupJobBatchSize > 999` rather than `len(ids)`. That works, but it inlines IDs even when a batch is small. The loop `values = fmt.Sprintf(\"%s, %d\", values, v)` copies the whole string on each iteration. With batches up to 32767, that is O(n\u00b2) work. Use `strings.Builder` or `strings.Join`. Also, the comment says the SQLite limit is 999, while the new test name cites 32766 (SQLite \u2265 3.32). That is fine as a conservative choice, but the comment should say so.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:608-612",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test coverage and structure",
+      "description": "Positive: tests are now isolated per case, renamed with the `TestIntegration` prefix, and skip under `-short`. The new 40003-row case covers the large-batch SQLite path. Two gaps remain:\n- The 40003-row case runs against whatever DB the harness provides, so the `> 999` SQLite branch is not guaranteed to be exercised on MySQL or Postgres.\n- Nothing tests `deleteByIDs` or `fetchIDs` directly, for example the empty-ID and empty-condition error paths.\n\n`createTestAnnotations` also contains two near-duplicate batched insert closures. Extract a generic helper.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/cleanup_test.go:97-111",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Behavioral change in `CleanAnnotations` max-count branch",
+      "description": "The old code returned right after the MaxCount block. The new code returns the error only when one occurs, then falls through to `return totalAffected, nil`. This is functionally equivalent and is cleaner.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:546-564",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Cleanup job interval cut from 10 minutes to 1 minute",
+      "location": "pkg/services/cleanup/cleanup.go:77",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Debug logging at Error level, including full ID lists, left in production paths",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:534",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Unnamed `x, y` results drop the delete error path's clarity",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:536",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "SQL built by string interpolation",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:584-595",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "SQLite inline-ID fallback is keyed on configured batch size and builds the string quadratically",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:608-612",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test coverage and structure",
+      "location": "pkg/services/annotations/annotationsimpl/cleanup_test.go:97-111",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Behavioral change in `CleanAnnotations` max-count branch",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:546-564",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr80329",
+    "diff": "016eb33f5165116c9d6dcdf5a13b21885b092113...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:18:51.097065",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 3,
+  "injected": [],
+  "files_read": [
+    "pkg/services/annotations/annotationsimpl/xorm_store.go",
+    "pkg/services/cleanup/cleanup.go"
+  ],
+  "searches": [
+    "grep type annotationTag|func min\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr80329/pkg/services/annotations/annotationsimpl"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 15675,
+  "diff_chars_injected": 15675,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 4,
+  "prompt_tokens": 33568,
+  "cached_tokens": 20538,
+  "cache_write_tokens": 13026,
+  "completion_tokens": 2610,
+  "reasoning_tokens": null,
+  "duration_seconds": 21.57076999999117,
+  "cost_usd": 0.0812025,
+  "cost_basis": "provider"
+}

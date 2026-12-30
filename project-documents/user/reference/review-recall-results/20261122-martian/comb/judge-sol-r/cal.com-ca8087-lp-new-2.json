@@ -1,0 +1,31 @@
+{
+ "case": "cal.com-ca8087",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The reschedule loops discard callback rejections, and the recurring cancellation loop adds calendar deletions after the unpaid path has built its `Promise.all` input."
+  ],
+  "F2": [
+   "KEEP",
+   "The map starts all imports at initialization without attaching rejection handlers, so a failed import can go unhandled even if its entry is never used."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "cost_usd": 0.0402293
+}

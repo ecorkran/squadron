@@ -1,0 +1,89 @@
+{
+ "review": "r07",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "An interrupted adoption is classified as \"already planned\" and cannot resume",
+   "description": "- **Problem:** Line 76 treats any architecture doc as \"already planned\" and concludes that \"no completion state is needed\". Step 5 of the adoption flow (line 91) writes the architecture first and the existing-state slice plan second.\n- **Failure:** If the session ends between those two writes, the next `sq onboard` reads \"already planned\". Step 2 (line 88) then says adoption doesn't apply. The retroactive plan is never written, and `cf next` treats the repo as an ordinary project that needs a slice plan. That is the \"pretends nothing has been built\" outcome from line 35.\n- **Contradiction:** Line 136 says a re-run \"resumes from whatever artifacts exist\", but step 2 exits before the prompt is fetched.\n- **What is being lost:** Today `adoption.state: in_progress` is checked before planning artifacts (`packages/core/src/adoption/adoptionOutcome.ts:36-42`). Slice 269 removes it and ignores existing `in_progress` values, so adoptions already under way hit this too.\n- **Fix:** No stored state is needed. Derive a fourth outcome, \"adoption incomplete\": an architecture with `provenance: derived` exists and no slice plan has a retroactive entry. This means `provenance` can no longer be informational only. Have step 2 continue on that outcome.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:75-79"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "The adoption flow never registers the artifacts, so `cf next` does not reach the first new slice",
+   "description": "- **Problem:** Steps 5 and 6 go straight from \"the agent writes\" the files to \"`cf next` then points at the first new slice\". The navigator does not discover the architecture or slice plan on disk. It reads `project.fileArch` and `project.fileSlicePlan` from the project record (`packages/core/src/introspection/WorkflowNavigator.ts:233-237`).\n- **Failure:** With those fields unset, `detectFirstRunContext` runs. A Phase 0 project with a concept is told \"Concept document exists. Advance to Phase 1 (Initiative Plan)\" (`WorkflowNavigator.ts:654-662`).\n- **Evidence:** Both 265 brownfield runs needed `cf set arch \u2026` before `cf next` offered a slice.\n- **What is being lost:** The `register-plan` step in `adoptionNavigation.ts:126-139` covers this today, and slice 270 deletes that file. The claim that an adopted project is \"navigated like any planned project\" (line 104) holds only after registration.\n- **Fix:** Add an explicit registration step with an owner, for example `sq onboard` calling `cf set arch` or `project_update`. Also state what phase the project is left in. Alternatively, make the navigator discover the artifacts from the files.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:85-104"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "With review gating on, `cf next` stops at the derived architecture",
+   "description": "- **Problem:** Lines 98 and 100 exempt retroactive entries from the code-review gate but do not mention the architecture gate. Slice 263 D7 decided that the derived architecture's `arch` review gate applies unchanged.\n- **Evidence:** In both 265 runs with `workflow.review_enabled` on, `cf next` returned \"Review required before creating the slice plan\" with a null `suggestedCommand` (#132). The slice plan already existed at that point.\n- **Fix:** Put the architecture review into the `sq onboard` flow between steps 5 and 6, or define different gate behaviour for `provenance: derived`. Step 6 should state which applies.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:92"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The override only works in one direction, so a false greenfield cannot be adopted",
+   "description": "- **Problem:** Line 133 calls the override \"the safety valve\", but line 79 leaves only the opt-out, which forces greenfield. Slice 261 shipped an override in both directions.\n- **Failure:** The brownfield test is a fixed 2,000 non-blank lines over a fixed extension list (`adoptionOutcome.ts:10`, `sourceVolume.ts:19-22`). A real 1,500-line service, or a codebase in an unlisted language, reads as greenfield, and step 2 refuses to adopt it.\n- **Cost claim is outdated:** Line 133 says a false greenfield only \"wastes a conversation\". Under the new flow it blocks adoption entirely.\n- **Undetermined case is missing:** `measureSourceVolume` throws after 20,000 directory entries, and its remedy text tells the user to set `adoption.state in_progress`, which slice 269 removes. The document gives no outcome for this, although `cf init` and `cf next` will now also consume detection.\n- **Fix:** Let `sq onboard` force adoption explicitly, with nothing stored in cf. Define an \"undetermined\" result, and say how `cf init` and `cf next` degrade when they get it.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:133"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The opt-out hides the fact that a project is planned",
+   "description": "- **Problem:** The opt-out is checked first and maps to \"greenfield\". A project that opts out and then goes through the normal phases has an architecture and slice plans, yet the report calls it greenfield permanently.\n- **Conflicts:** This contradicts \"the files say whether a project is planned\" (line 28). It also gives `sq onboard`, `cf init` and `cf next` a wrong answer from the single shared detector.\n- **Fix:** Check \"already planned\" first and let the opt-out override only the brownfield result. Report the opt-out as its own field so consumers can tell it apart from an empty repo.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:75-77"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Running `cf init` before detection contaminates the rule-file fact",
+   "description": "- **Problem:** Step 1 runs `cf init` and step 2 reads the detection report. By default `cf init` runs IDE setup for Claude (`packages/cli/src/commands/init.ts:168-172`), which writes rule files. Detection then checks only whether paths such as `CLAUDE.md` and `.claude/rules` exist (`packages/core/src/detection/presentPaths.ts:19-29`).\n- **Failure:** A repo with no rules of its own is reported as having them. The guide's adoption prompt uses that fact to offer Conventions Reconciliation, so the user would be asked to reconcile cf's rules with themselves.\n- **Why testing missed it:** Both 265 brownfield setups used `--no-ide`.\n- **Fix:** Run the report before `cf init`, which requires it to work on an unregistered path. Otherwise, exclude cf-managed blocks and manifest-installed files from the fact.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:87-88"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Prompt delivery drops the detection facts and ignores the existing prompt commands",
+   "description": "- **Facts have no route to the agent:** Step 4 delivers the prompt with only the comprehension path filled in. The current guide prompt needs an Adoption Facts section and stops if it is missing. Its rules step also reads the rule-file list from there. Line 136 removes `cf build` appending the facts but does not say who passes them on.\n- **Fix for the facts:** State whether `sq onboard` injects the JSON report or cf renders it with the prompt. If neither happens, remove facts such as commit history that would have no consumer.\n- **Overlap with existing commands:** `cf prompt get <key>` and the MCP tool `prompt_get` already return guide prompts by key. The document mentions neither, which invites a parallel command.\n- **Fix for the overlap:** Extend those two with `fileComprehension` and the named missing-prompt error.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:90"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "`/cf:onboard` on an existing codebase still runs the conversation this initiative set out to replace",
+   "description": "- **Problem:** The entry points contain \"the concept conversation for greenfield\" and \"no brownfield path\". The document does not say what they do on a brownfield repo while adoption is parked.\n- **Failure:** The shipped recipe always ends with `cf build` (`packages/cli/commands/cf/onboard.md`, Step 3). After slice 268 that yields the greenfield concept prompt, while `cf next` says to wait for `sq onboard` or opt out. If the user continues to an initiative plan, the repo becomes \"already planned\" and later adoption is refused.\n- **Fix:** Define the interim behaviour. The recipe can read the detection report after setup and, on brownfield, show the same line as `cf next` and stop before `cf build`. This adds no orchestration to cf.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:69"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "The retroactive marker can bypass the review gate",
+   "description": "- **Problem:** The document says \"Real new work always produces those files, so the marker can't be used to bypass the gate.\" Nothing enforces that premise, and line 60 notes that the `missing-artifact` rule tolerates entries without a design.\n- **Concrete bypass:** Retroactive entries are 100\u2013107 and new work is 108\u2013109. An agent implements 108 without a design or task file, checks it and adds `retroactive`. All three rules in `packages/core/src/introspection/retroactiveRules.ts:85-124` pass, because 108 has no files, is checked, and precedes 109. The gate then skips it.\n- **\"Set only by the adoption flow\" is also unenforced:** cf has no record of when adoption ended.\n- **Fix:** Bound the marker with something checkable, such as an adoption date or last retroactive index in the existing-state plan's frontmatter. Otherwise, reword the claim to say this is a convention.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:100"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The document does not say which component writes the concept",
+   "description": "- **Problem:** Step 5 (line 91) says the agent drafts the concept from cf's adoption prompt. The table says it is written by \"squadron 363, or the guide's adoption prompt\" with \"exactly one writer per run\". No rule selects the writer.\n- **Failure:** Step 3 has squadron produce only the graph and the comprehension doc, so 363 has no place in the flow. If `sq onboard` runs 363 anyway, step 5 meets an existing concept, and its instruction is to draft one.\n- **Fix:** Name one writer for the `sq onboard` path. If it is 363, add it to step 3 and change step 5 to confirming or correcting the result.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:125"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The guide release this design needs is missing from Dependencies",
+   "description": "- **Problem:** The section says the brownfield profile and prompt \"all shipped\" and sets a v0.22.2 minimum for cf releases that select the profile. Under the amendment no cf release selects it, and the code already requires 0.22.6 (`packages/core/src/guides/guideMinimum.ts`).\n- **Real dependency:** The installed prompt still stops without Adoption Facts, branches on raw probe fields, offers a CF-only path and tells the agent to re-run `cf build`. `sq onboard` cannot use it as it stands. Slice 272 covers the rewrite, but this section does not list it.\n- **Stale item:** The retroactive-marker rule is listed as pending, but it is already in the installed adoption guide.\n- **Fix:** List the rewritten prompt as a blocking external dependency of `sq onboard`, and correct the version and pending items.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:159"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Superseded contracts and outdated status are mixed into the active design",
+   "description": "The amendment says the sections below it were \"rewritten to match\", but several still describe the old design or an earlier state:\n- **Lines 135\u2013136:** These keep the full probe contract and the original prompt contract inline, including the CF-only ask and the `cf build` append behaviour.\n- **Lines 63 and 135:** These say the probe does not exist. The 265 runs used `sq probe --json` from squadron 0.23.7.\n- **Lines 57\u201361:** \"Current State\" describes the code before slices 260\u2013267, such as three hand-written onboarding recipes. Line 143 says those slices have shipped.\n- **Line 120:** \"CF writes the architecture doc on both paths\" conflicts with there being only one path.\n- **Line 119:** This adds squadron's provenance block to how cf finds the comprehension doc. Line 50 and `comprehensionAnalysis.ts` use only filename and `docType`.\n- **Lines 143\u2013153:** The list claims to cover 260\u2013267 but omits slice 265.\n\nA slice designer or the squadron team could build against the wrong contract. Delete the superseded text, since git and slices 261\u2013262 preserve it, and rewrite Current State from the shipped 0.19.x baseline.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:135-137"
+  }
+ ]
+}

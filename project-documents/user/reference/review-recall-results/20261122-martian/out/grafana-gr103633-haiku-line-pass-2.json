@@ -1,0 +1,251 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Denial-cache key is ambiguous, causing false denials for some UIDs",
+      "description": "`userPermDenialCacheKey` joins `name` and `parent` with `_` and does no escaping. Grafana UIDs may contain `_` (pkg/util/shortid_generator.go:33), so distinct objects collide. For example, `(name=\"a_b\", parent=\"c\")` and `(name=\"a\", parent=\"b_c\")` both produce `ns.perm_<uid>_<action>_a_b_c`. `Check` (service.go:116-121) returns `Allowed: false` on any hit before consulting permissions, so a denial recorded for one object can deny a different object for up to `shortCacheTTL` (30s). The failure is fail-closed: the denial cache only ever short-circuits to deny, so it cannot grant access. It is still a wrong authorization result on valid input.\n\nThe key also reuses the `.perm_` prefix of `userPermCacheKey` (cache.go:26-28) in the same cache, and it uses the raw `checkReq.UserUID` rather than the resolved `userIdentifiers.UID` that the permission cache uses. A numeric-ID subject and a UID subject for the same user therefore get separate entries.\n\nSuggested fix: use a distinct prefix (e.g. `.perm_denial_`) and encode each component unambiguously (escape or length-prefix each field, or hash them). Key on the resolved UID. `name` is not validated in `validateCheckRequest` (service.go:199-230), so the encoding has to handle arbitrary input.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/cache.go:30-32",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "NoopCache receiver is named `lc`, copied from a local-cache receiver",
+      "description": "The new `NoopCache` methods (`Get`, `Set`, `Delete`) use the receiver name `lc`, which suggests `LocalCache` and does not match the `NoopCache` type. The name is misleading to readers. Use `nc` or a similar receiver name for all three methods.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac.go#NoopCache.Get",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Removed `newRBACClient` may still have callers",
+      "description": "The diff deletes `newRBACClient(conn grpc.ClientConnInterface, tracer trace.Tracer)` and inlines its body into `newRemoteRBACClient`. `ProvideAuthZClient` now calls `authzlib.NewClient` directly. If any other file in the package, including tests, still calls `newRBACClient`, the package will not compile. I could not search for references, so this needs confirmation.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test branches that can no longer run, and cache paths with no coverage",
+      "description": "The `cacheHit` field and its branches in `TestService_getUserPermissions` are still there, but both remaining cases set `cacheHit: false`, so the cache-hit branches are dead. The anonymous and renderer branches of `getCachedIdentityPermissions` (service.go:346-354) have no test. Either remove the dead branches or add a cached-anonymous case.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service_test.go:336-337, 367-369, 388-392",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Permission-usage metric counts cache hits that deny as misses",
+      "description": "When cached permissions exist but do not allow the request, the code falls through and counts `permissionCacheUsage(\"false\")`. That is a cache hit, so the hit rate is understated. The count is correct for true misses only. Consider counting a hit whenever the entry is present, regardless of the outcome.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:137",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Cache-path errors are dropped and the database lookup is repeated",
+      "description": "The `err` from `getCachedIdentityPermissions` is discarded without logging, and the database path then calls `GetUserIdentifiers` again. A failing identifier lookup therefore hits the database twice per request. This is harmless on success but worth a debug log, or an early return for non-`ErrNotFound` errors.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:123-137 and 180-192",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "In-process client caching was removed without a comment",
+      "description": "The in-process client used to have a 30-second client-side cache, and it now uses `NoopCache`. The removed `newRBACClient` helper made both construction sites share one cache configuration, and they now diverge. The reason is probably that the server now caches on its own and client caching would stack a second staleness window on top. Add a comment on `NoopCache` and the in-process construction explaining that. The exported `NoopCache` type also lacks a doc comment, and its receiver name `lc` is misleading.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac.go:239-251 (and the in-process client at rbac.go:101-105)",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Denial entries scale with user \u00d7 object, not bounded by users or actions",
+      "description": "Each denied (subject, action, name, folder) writes a separate entry into the server's in-process cache (`cache.NewLocalCache`, 5-minute expiry, rbac.go:88). Those entries grow with the number of distinct objects checked, unlike the per-user permission entries. Memory is bounded only by expiry. This is acceptable for an in-process cache, but it is worth measuring under list-heavy UIs.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:153-155",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Pre-existing: error ignored when the Zanzana flag is enabled",
+      "description": "This is outside the diff. `rbacClient, err := newRemoteRBACClient(...)` is followed by `if features.IsEnabledGlobally(featuremgmt.FlagZanzana) { return zanzana.WithShadowClient(rbacClient, ...) }`, which returns before `err` is checked. If client construction fails with the flag on, a nil client gets wrapped and the error is lost. Checking `err` before the flag branch would fix it.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac.go:65-67",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Denial-cache key is ambiguous, causing false denials for some UIDs",
+      "location": "pkg/services/authz/rbac/cache.go:30-32",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "NoopCache receiver is named `lc`, copied from a local-cache receiver",
+      "location": "pkg/services/authz/rbac.go#NoopCache.Get",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Removed `newRBACClient` may still have callers",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test branches that can no longer run, and cache paths with no coverage",
+      "location": "pkg/services/authz/rbac/service_test.go:336-337, 367-369, 388-392",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Permission-usage metric counts cache hits that deny as misses",
+      "location": "pkg/services/authz/rbac/service.go:137",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Cache-path errors are dropped and the database lookup is repeated",
+      "location": "pkg/services/authz/rbac/service.go:123-137 and 180-192",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "In-process client caching was removed without a comment",
+      "location": "pkg/services/authz/rbac.go:239-251 (and the in-process client at rbac.go:101-105)",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Denial entries scale with user \u00d7 object, not bounded by users or actions",
+      "location": "pkg/services/authz/rbac/service.go:153-155",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Pre-existing: error ignored when the Zanzana flag is enabled",
+      "location": "pkg/services/authz/rbac.go:65-67",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "e1285b747878f75e0e1248bec2e80263ab046fbe...HEAD"
+  },
+  "timestamp": "2026-12-14T15:11:00.054043",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 18,
+  "injected": [],
+  "files_read": [
+    "pkg/services/authz/rbac/service.go",
+    "pkg/services/authz/rbac.go",
+    "pkg/services/authz/rbac/cache.go",
+    "pkg/services/authz/rbac/service_test.go"
+  ],
+  "searches": [
+    "grep newRBACClient|NoopCache|rbac\\.Service\\{|&Service\\{|permDenialCache|userPermDenialCacheKey in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg",
+    "grep cacheHit|func setupService|type fakeStore|func \\(f \\*fakeStore\\) GetUserPermissions|func \\(f \\*fakeStore\\) GetUserIdentifiers|permCache\\.Set in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/services/authz/rbac",
+    "grep ErrNotFound|type Cache interface|Get\\(ctx context.Context, key string\\) in /Users/manta/go/pkg/mod/github.com/grafana",
+    "grep func \\(f \\*fakeIdentityStore\\) ListUserTeams|func \\(f \\*fakeIdentityStore\\) ListUserTeams in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/services/authz/rbac/service_test.go",
+    "grep func IsValidShortUID|ShortUIDRegex|validUIDRegex|\\^\\[a-zA-Z0-9[^\\n]*\\$ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/util",
+    "grep validUIDPattern|regexp\\.MustCompile|func IsValidShortUID in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/util/shortid_generator.go",
+    "grep validUIDCharPattern\\s*= in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/util/shortid_generator.go",
+    "grep github.com/grafana/authlib  in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/go.mod",
+    "list_files **/authlib*/cache/cache.go in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/vendor",
+    "list_files **/cache/cache.go in /Users/manta/go/pkg/mod",
+    "grep RegisterRBACAuthZService\\(|authz\\.ProvideAuthZClient|NewLocalCache|cache\\.NewRemoteCache|memberlist|redis in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/services/authz"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.13",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 21,
+  "prompt_tokens": 575654,
+  "cached_tokens": 497610,
+  "cache_write_tokens": 78020,
+  "completion_tokens": 36605,
+  "reasoning_tokens": null,
+  "duration_seconds": 163.7619656668976,
+  "cost_usd": 0.0408503,
+  "cost_basis": null
+}

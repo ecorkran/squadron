@@ -1,0 +1,45 @@
+{
+ "case": "sentry-greptile-ai5",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "On the Django backend `get_multi` omits missing rows, returns found rows in DB order and appends cache hits last, so `zip(error_ids, events.values())` attaches title, message and timestamp to the wrong error ID when there are several errors. The wrong details and timeline positions are then sent to Seer."
+  ],
+  "1": [
+   "MENTION",
+   "The flagged branch does render hard-coded empty data, but `use-table-widget-visualization` isn't registered or referenced anywhere else in this repo. It is evidently an intentional work-in-progress scaffold behind an off flag."
+  ],
+  "2": [
+   "MENTION",
+   "The truthiness check does let a report with `age: 0` or `timestamp: 0` carry both fields. That needs a malformed client, and accepted reports are only counted in a metric."
+  ],
+  "3": [
+   "MENTION",
+   "`useProjectFromId` doesn't tell loading apart from missing, so the error could show briefly if the replay record arrives before the projects store loads. It clears itself once projects load."
+  ],
+  "4": [
+   "MENTION",
+   "Removing the \"Type\" rows is evidently deliberate UI cleanup, and the only gap raised is test coverage."
+  ],
+  "5": [
+   "MENTION",
+   "The title is unescaped, but the old template already interpolated it raw into Markdown, so link injection through titles predates this change."
+  ],
+  "6": [
+   "MENTION",
+   "This is a placement and convention point only; the event is registered when the endpoint's package is imported, so it works."
+  ]
+ },
+ "cost_usd": 0.5758289,
+ "raw_output": "F1: FIX \u2014 On the Django backend `get_multi` omits missing rows, returns found rows in DB order and appends cache hits last, so `zip(error_ids, events.values())` attaches title, message and timestamp to the wrong error ID when there are several errors. The wrong details and timeline positions are then sent to Seer.\nF2: MENTION \u2014 The flagged branch does render hard-coded empty data, but `use-table-widget-visualization` isn't registered or referenced anywhere else in this repo. It is evidently an intentional work-in-progress scaffold behind an off flag.\nF3: MENTION \u2014 The truthiness check does let a report with `age: 0` or `timestamp: 0` carry both fields. That needs a malformed client, and accepted reports are only counted in a metric.\nF4: MENTION \u2014 `useProjectFromId` doesn't tell loading apart from missing, so the error could show briefly if the replay record arrives before the projects store loads. It clears itself once projects load.\nF5: MENTION \u2014 Removing the \"Type\" rows is evidently deliberate UI cleanup, and the only gap raised is test coverage.\nF6: MENTION \u2014 The title is unescaped, but the old template already interpolated it raw into Markdown, so link injection through titles predates this change.\nF7: MENTION \u2014 This is a placement and convention point only; the event is registered when the endpoint's package is imported, so it works."
+}

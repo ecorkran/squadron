@@ -1,0 +1,51 @@
+{
+ "case": "wavetermdev-waveterm-1755",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Remote SSH command blocks (`-c`) and remote `sh`/`dash`/`ksh` shells source no Wave rc file, and the `WAVETERM_JWT=` prefix that used to cover them is gone. Unless sshd accepts `Setenv`, `wsh` there now falls back to unauthenticated terminal mode, which is a regression on an ordinary path."
+  ],
+  "1": [
+   "BLOCK",
+   "PowerShell is the default local shell on Windows, and values such as `waveterm`, IDs and the JWT are emitted bare, so `$env:X = waveterm` runs a command instead of assigning a string. Once F3 is fixed, this errors at startup and leaves the swapped variables unset."
+  ],
+  "2": [
+   "BLOCK",
+   "The token output is always multi-line, so `Invoke-Expression` gets an `Object[]` and fails. Every PowerShell terminal shows an error at startup and applies none of the swapped variables; a remote pwsh that rejects `Setenv` also gets no JWT."
+  ],
+  "3": [
+   "SKIP",
+   "The branch is empty as claimed, but router mode is launched only by WSL (`wsl.go`), which never issues a swap token. No current caller reaches it, and the command did not exist before."
+  ],
+  "4": [
+   "SKIP",
+   "The WSL assignment is dead, but WSL still gets the JWT as before and never had the new variables. The empty-token `wsh token` call fails silently, and the `Remove-Item` error would need PowerShell as the WSL shell."
+  ],
+  "5": [
+   "FIX",
+   "If `InstallRcFiles` fails on the remote host (for example an unwritable `~/.waveterm` file), or anything else prints first, that line is read as the status line. The JWT is then never sent, so connserver fails to register and the connection loses wsh, with a misleading timeout."
+  ],
+  "6": [
+   "FIX",
+   "Unconsumed single-use tokens, raw or packed, are written to the block terminal (with conndebug logging on) and to logs. Anyone who can read them and reach the socket within the 5-minute expiry could exchange one for a JWT."
+  ],
+  "7": [
+   "SKIP",
+   "Missing tests only, with no behavior effect; the defects they might have caught are listed separately."
+  ]
+ },
+ "undecided": [],
+ "cost_usd": 0.3576324,
+ "raw_output": "F1: BLOCK \u2014 Remote SSH command blocks (`-c`) and remote `sh`/`dash`/`ksh` shells source no Wave rc file, and the `WAVETERM_JWT=` prefix that used to cover them is gone. Unless sshd accepts `Setenv`, `wsh` there now falls back to unauthenticated terminal mode, which is a regression on an ordinary path.\nF2: BLOCK \u2014 PowerShell is the default local shell on Windows, and values such as `waveterm`, IDs and the JWT are emitted bare, so `$env:X = waveterm` runs a command instead of assigning a string. Once F3 is fixed, this errors at startup and leaves the swapped variables unset.\nF3: BLOCK \u2014 The token output is always multi-line, so `Invoke-Expression` gets an `Object[]` and fails. Every PowerShell terminal shows an error at startup and applies none of the swapped variables; a remote pwsh that rejects `Setenv` also gets no JWT.\nF4: SKIP \u2014 The branch is empty as claimed, but router mode is launched only by WSL (`wsl.go`), which never issues a swap token. No current caller reaches it, and the command did not exist before.\nF5: SKIP \u2014 The WSL assignment is dead, but WSL still gets the JWT as before and never had the new variables. The empty-token `wsh token` call fails silently, and the `Remove-Item` error would need PowerShell as the WSL shell.\nF6: FIX \u2014 If `InstallRcFiles` fails on the remote host (for example an unwritable `~/.waveterm` file), or anything else prints first, that line is read as the status line. The JWT is then never sent, so connserver fails to register and the connection loses wsh, with a misleading timeout.\nF7: FIX \u2014 Unconsumed single-use tokens, raw or packed, are written to the block terminal (with conndebug logging on) and to logs. Anyone who can read them and reach the socket within the 5-minute expiry could exchange one for a JWT.\nF8: SKIP \u2014 Missing tests only, with no behavior effect; the defects they might have caught are listed separately."
+}

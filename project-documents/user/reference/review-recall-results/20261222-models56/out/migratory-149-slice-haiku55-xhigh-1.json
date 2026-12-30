@@ -1,0 +1,561 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Gate workload is not N=50k and cannot reproduce the 38 TPS baseline",
+      "description": "Line 128 names `mid-flock-50k` as the gate workload, and A2/A3 (lines 121\u2013122) are stated at N=50k. The checked-in `bench/workloads/mid-flock-50k.yaml` declares `n: 100000` (line 7) and a 1536\u00d71536 world (line 11). Its mix is 100% flocker, with no leadership force. Its own description says N=50k in a 400\u00d7400 world (lines 3\u20135). The 38 TPS baseline (`145-notes.fused-tick-measurements.md:30\u201347`) came from an inline 756\u00d7756 workload with cluster radius 80, a 95/5 flocker/leader mix, and five forces including leadership (inline spec in `148-notes.envelope-measurement.md:68\u201374`). The p99\u22485000 figure at line 17 comes from that same inline geometry (`148-notes.envelope-measurement.md:94\u201396`). `bench/results/` holds only `.gitkeep`, so the A2 denominator is not recorded anywhere in the repo. As written, the gate measures a different N and geometry than the baseline it is compared against. Fix: add a yaml encoding the N=50k configuration the baseline used, or re-baseline on the checked-in workload. Record `force_total_ns` and TPS on `main` before the change, and point line 128 at that file.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:128",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Option A breaks the `getNeighbors` seam contract; \"A7 preserved\" is false",
+      "description": "Line 33 calls Option A \"the documented swap point for distance-ranked selection,\" and line 112 says the A7 seam \"remains intact.\" Under Option A the stop decision (`if k_found >= max_neighbors and max_neighbors > 0: break`, line 40) lives in the kernel, outside `get_neighbors_first_k`. Once that break fires, the seam is still called for every in-radius candidate and always returns 1. The design's \"unreachable\" wording (lines 33, 99) is therefore wrong: the reject branch is dead. A distance-ranked selector must scan past k accepted neighbors, so it cannot run under this break and would need to edit the kernel loop. Slice 145 specifies the seam as the swap point \"without changing the tick kernel structure\" (`145-slice\u2026md:216\u2013217`; A7 at lines 357\u2013359). The guard test `tests/bench/test_quadrants_fused_kernels.py:217\u2013250` requires the cap condition to appear only inside the seam. It greps for `k_found < k_max` or `k_found < max_neighbors`. The design's `k_found >= max_neighbors` doesn't match, so the test passes while the rule is broken. Fix: make the seam return a tri-state code (accept / skip / stop) with the cap decision inside the seam, and have the kernel break on stop. Distance-ranked selection then replaces the seam body, and the grep test still holds.",
+      "file_ref": null,
+      "category": "architecture",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:33",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Candidate-count arithmetic is wrong; subdivision's gain is bounded",
+      "description": "Line 56's cell math is right (~555 agents per cell at S=3). Line 58 is not. It says \"With S=3 alone: candidates loaded drops to ~5000\" and \"With both: candidates loaded ~555.\" At S=3 the 7\u00d77 scan covers 49 cells \u00d7 ~555 \u2248 27,000 candidates. The 148 rediagnosis states the same figure (`148-notes.rediagnosis.md:108\u2013110`). \"~555\" is a per-cell occupancy, not a candidate count.\n\nSubdivision also cannot cut candidates by 9\u00d7. The scanned area approaches the 2r\u00d72r square as S grows, so the floor is about 2\u00b7(2r)\u00b2 = 20,000 candidates, a maximum reduction of ~2.25\u00d7 from 45,000 at S=1.\n\nLine 58 also says early exit alone \"still load[s] 45,000 candidates but exit[s] after ~32.\" The break stops after 32 accepted neighbors, not 32 candidates. Under uniform local density the scan runs roughly 32 \u00f7 (in-radius fraction \u2248 0.35) \u2248 90\u2013100 candidates before breaking (my estimate). With early exit in place, S=3 would reduce that by an estimated 1.5\u20132\u00d7. The 5\u00d7 gate therefore rests mainly on early exit, and \"compose multiplicatively\" is not supported. Fix: correct the numbers, state the bounded S gain, and specify a run that isolates S's marginal effect. Also note that the break exits only the `kk` loop. The cell loops keep running, and each remaining cell still loads `_cell_start` (9 cells at S=1, 49 at S=3). That cost is small, but \"iterations avoided\" (line 27) overstates the saving.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:58",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "S config path names types and functions that don't exist, and wrong change sites",
+      "description": "Line 80 says the bench harness \"passes `cell_size` at setup ... reads from config,\" and line 85 names `BenchConfig`. No `BenchConfig` exists in `src/`. The runner receives only a `Workload` (`quadrants_fused_backend.py:76`; `cli.py:91\u201392`), and `Workload` has no subdivision field (`workload.py:99\u2013112`).\n\nCell size and grid are computed in `GpuAgentState.setup` (`quadrants_fused_state.py:141, 150\u2013153`), not in `build_spatial_hash`. `build_spatial_hash` takes only `state` (`quadrants_fused_kernels.py:411`), so line 80's \"lines 411\u2013462 \u2026 computes `grid_w` and `grid_h`\" and line 91's `build_spatial_hash(cell_size=cell_size)` are wrong. `quadrants_fused_state.py` is missing from the design's change list entirely.\n\nThe class is `QuadrantsFusedTickRunner`, not `QuadrantsFusedBackend` (line 90), and the method is `tick_once()`, not `tick()` (line 80). Line 84 says `query_radius / S`, but the state uses `max(p.query_radius)` (`quadrants_fused_state.py:141`). With mixed-radius profiles, using a per-profile radius silently drops neighbors.\n\nThe design also doesn't say how S reaches the production path. Slice 146 needs the same config surface. The 149 task file (T3) places `subdivision_factor` on `Workload` and the YAML schema, while the design says BenchConfig, and the three names `S`, `subdivision_factor`, and `subdivision_s` (T5) drift. Fix: name a `Workload` field plus a YAML key, name `quadrants_fused_state.py:150` as the change site, use `max_query_radius`, state the production default, and settle one name.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:80",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Walkthrough commands cannot run as written; the 4-run matrix cannot separate the interventions",
+      "description": "Steps 2, 3, and 5 call `python scripts/bench.py` with `--config`, `--N`, `--ticks`, `--subdivision-factor`, and `--parity-check`. None of these exists. There is no `scripts/bench.py` (the scripts directory has only two 148 scripts). The CLI is `python -m migratory.bench.cli --backend <b> --workload <name>` (`cli.py:22\u201392`). N and tick counts come from the YAML's `n`, `warmup_ticks`, and `measure_ticks`. The design doesn't say to add these flags.\n\nWithin Step 3, the \"Baseline\" and \"Early exit only\" commands (lines 162\u2013163 and 166\u2013167) are identical. So are \"Cell subdivision only\" and \"Both\" (lines 170\u2013171 and 174\u2013175). No flag toggles break versus counter-gating. The baseline that line 161 says should reproduce 145 cannot run after Intervention 1 removes counter-gating (line 25).\n\nStep 1 (line 148) asks to \"check that `--subdivision-factor 3`\u2026\" but gives no command. Step 2's comparison to 145 \"at N=10k\" has no matching baseline. The 145 10k figure (181.5 TPS) is from a 400\u00d7400 world (`145-notes\u2026md:38`). The notes use `uv run python -m migratory.bench.cli`, while the design uses bare `python`. Fix: use the real CLI, add a toggle or measure the pre-149 commit as the baseline and say so, make each run a distinct config, and add an explicit S=3 parity command.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:160-176",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Formation coverage is one geometry, though the design's own divergence claim is density-dependent",
+      "description": "The architecture says performance \"is formation-dependent\" and requires benchmarks \"supplemented \u2026 across formation states\" (`140-arch\u2026md:38`). Plan 141 names dispersed, packed-herd, and mid-flock regimes (plan line 26). The regression check (Step 2) runs only mid-flock at N=10k. The design's own warp analysis says divergence overhead grows at low density (line 27), and the early exit's benefit there is unmeasured. A regression at dispersed or packed density would go uncaught. Fix: add dispersed and packed-herd runs at S=1 against the pre-149 baseline at the same N, and make them part of the regression check.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:150-156",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Divergence argument rests on a premise the formation code contradicts",
+      "description": "Line 27 says threads in one warp are \"agents with similar spatial index\" that hit the cap at similar iterations. The two-flock formation assigns clusters round-robin (`numpy_backend.py:243`: `cluster_idx = np.arange(n) % len(centers)`). Adjacent agent IDs, which share a warp, therefore alternate between clusters about 226 units apart in the checked-in gate workload. The claim that the saving is \"orders of magnitude larger than any divergence penalty\" is not measured. The penalty may still be small, since both clusters are dense, but the stated reason is wrong. Fix: state it as a hypothesis, or drop the quantified claim and let the A2 gate decide.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:27",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No Test Cases section; the S-coverage invariant has no exact check; \"parity infrastructure unchanged\" contradicts the S=3 requirement",
+      "description": "The design has no Test Cases section. Decided behavior appears only as prose: S validation (lines 69\u201378), the uncapped guard (line 46), and grid behavior. Line 104 says the parity test infrastructure is unchanged. But A4 (line 123), Step 1 (line 148), and Step 5 (line 188) require S=3 parity. The existing parity test runs only the default config (`tests/bench/test_quadrants_fused_parity.py:60`, mid-flock, no S), and it checks 20% statistics. A statistical check cannot catch an off-by-one in `range(-S, S+1)`, which would silently drop neighbors in the gate configuration.\n\nThe architecture requires outputs \"verifiable against the current NumPy implementation\" (`140-arch\u2026md:26`). Exact checks are available:\n- At S=1, the break and counter-gated versions must give identical accepted sets and positions, since scan order is unchanged.\n- At S=3, an uncapped profile (`max_neighbors=None`) must give the same neighbor set and force as S=1, up to float order.\n\nTest Case lines to add:\n1. S=1 break equals counter-gating, exact.\n2. Uncapped S=3 equals uncapped S=1, neighbor set exact.\n3. Exactly 32 in-radius candidates yields 32 accepted.\n4. `max_neighbors=0` means uncapped.\n5. S in {0, -1, 1.5, '3', 9} raises ValueError; S=8 is accepted.\n6. Mixed-radius profiles take `cell_size` from the max radius.\n\nThe existing `n_cells=16` test (`tests/bench/test_quadrants_fused.py:140`) stays valid only while the default S is 1.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:104",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A5 register check uses tools this repo does not use",
+      "description": "A5 (line 124) says it is \"confirmed via `nvcc --ptxas-info`.\" Step 4 (line 182) says `TI_PRINT_KERNEL_STATS=1` makes Quadrants emit ptxas info. Neither appears anywhere in the repo, and `nvcc` compiles CUDA C, not Quadrants JIT kernels. The repo's established method is `cuobjdump --dump-resource-usage` on the cached cubin in `~/.cache/quadrants`, plus `qd.profiler.print_kernel_profiler_info()` (`148-notes.cuda-host-handoff.md:192\u2013221`). Fix: use that check and state the expected per-thread local memory value (0).",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:124",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Mac verification path described wrongly: there is no CPU fallback",
+      "description": "Line 126 says A1 and A4 can run \"on Mac (Metal or CPU fallback).\" `quadrants-fused` is GPU-only. `_select_arch` returns `qd.cuda` or `qd.metal` and raises otherwise (`quadrants_fused_backend.py:46\u201362`), and its docstring says there is no CPU fallback. The architecture calls Metal best-effort and \"unsupported for the fused GPU tick path\" (`140-arch\u2026md:28, 100`). So the Mac check is Metal-only, and a Linux host without CUDA cannot run A1 or A4 at all. Fix: say Metal, as best-effort, and name the Linux requirement.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:126",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Slice 148's handoff to 149 is omitted: script deletion and workload provenance",
+      "description": "Slice 148's disposition says the measurement scripts are \"deleted at slice 149 ship per original plan\" (`148-notes.rediagnosis.md:206`). The script header agrees (`scripts/148_measure_cell_occupancy.py:11`). The design has no ship step for this. The only record of the 145 baseline's occupancy workload is inline in that script (lines 61\u201380), and `bench/results/` is empty. Deleting the script without preserving that spec loses the A2 baseline's provenance. Fix: add a ship step that records the baseline workload as a yaml or notes file, then deletes `scripts/148_measure_cell_occupancy.py`.",
+      "file_ref": null,
+      "category": "scope",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md#cross-slice-dependencies-and-interfaces",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Plan-assigned benchmark target dropped: the 7-neighbor operating point",
+      "description": "The plan's 149 entry says \"the 7-neighbor operating point is a benchmark target\" (`140-slices\u2026md` line 50). The rediagnosis repeats it (`148-notes.rediagnosis.md:96\u201397`). The gate and walkthrough use `max_neighbors=32` only, and the design never mentions 7. The gain scales with candidates scanned \u00f7 `max_neighbors` (`148-notes.rediagnosis.md:95\u201396`), so the 7-neighbor row is where early exit should show the most. Fix: add a `max_neighbors=7` row to the gate matrix on the same workload.",
+      "file_ref": null,
+      "category": "scope",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:128",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Overweight design, and a wrong justification for the S\u22648 bound",
+      "description": "For a 2/5-effort slice, the design carries:\n- a two-option seam analysis (lines 31\u201334), where Option B is rejected in one line;\n- a warp essay (line 27);\n- an S-validation code block plus rationale (lines 69\u201378);\n- a component diagram that restates the kernel (lines 84\u2013100);\n- a five-step walkthrough whose Step 4 repeats A5 (lines 180\u2013182).\n\nThe S\u22648 reason is also wrong. Line 78 says S=8 risks pushing the auxiliary arrays \"past practical GPU memory.\" For a 1536\u00b2 world at S=8 the grid is about 246\u00b2 \u2248 60k cells, roughly 240 KB per i32 array. Memory is not the constraint. The real cost is the (2S+1)\u00b2 scan.\n\nCut: the Option B paragraph; the warp essay to one sentence; the validation code block to the Test Case lines; the diagram; Step 4 folded into A5. Keep the S\u22648 bound, justified by scan cost.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:78",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "\"60 TPS at N=50k\" is attributed to the architecture doc, which doesn't say that",
+      "description": "The architecture states 60 TPS for the 2M end state (`140-arch\u2026md:18`). It names Tier 2 at 50k with no TPS figure (line 72). The \"60 at 50k\" figure comes from plan 140's 145 entry (line 42) and from `145-notes\u2026md:78`. Re-cite it.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:116",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The outer-loop break claim has no source; the POC covered only inner loops",
+      "description": "Line 29 says Quadrants' outermost `for i` loop cannot take a `break`. No repo note verifies this. The 145 POC verified `break` only in an inner range loop (`145-notes.phase-2-risk-poc.md:17\u201329`). It chose `break` in Phase 2, and Phase 5 later switched to counter-gating (`quadrants_fused_kernels.py:162\u2013172`). The design should cite the POC and the reason for the reversal. It should also note that the exact S=1 equivalence makes the early-exit change low-risk for results.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:29",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The neighborhood guarantee holds only for agents inside the grid",
+      "description": "Line 56 says the scan \"covers the same physical radius \u2014 correct neighborhood is preserved.\" The fused kernel integrates positions with no world clamp (`quadrants_fused_kernels.py:385\u2013388`). Cell indices are clamped to the grid (`:98\u201399`, `:259\u2013268`). An agent past the grid edge is treated as sitting in the edge cell, and its scan misses neighbors on the outside. This is pre-existing at S=1 and not caused by this slice. Scope the claim to in-grid agents.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:56",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "\"Slice 146 is unblocked\" is not what the plan says; the production default is uncapped",
+      "description": "The plan lists 146's only dependency as (145) (plan line 44), so 149 does not block 146. What 146 needs from 149 is the S config surface (see the S-config finding above). The production default is `max_neighbors = None` (`src/migratory_server/config.py:190`; `config/default.yaml:181` is commented out), so early exit does nothing for default production profiles. Restate the interface as \"146 consumes S and inherits the uncapped default.\"",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:111",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "A5 is beyond the plan's exit criteria",
+      "description": "Plan 149's exit criteria are 5\u00d7 `force_total`, \u2265100 TPS, and 20% parity (plan line 50). A5 (no register spill) comes from the rediagnosis proposal (`148-notes.rediagnosis.md:180`). It is cheap and reasonable, so keep it, but label it as an added check.",
+      "file_ref": null,
+      "category": "scope",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:124",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Dependency and interface frontmatter match the plan",
+      "description": "`dependencies: [145]` matches plan 149's \"Dependencies: (145).\" The design's named dependencies exist in code: `get_neighbors_first_k` (`quadrants_fused_kernels.py:155`), `fused_force_integrate_kernel` (`:188`), `build_spatial_hash` (`:411`), and `GpuAgentState` (`quadrants_fused_state.py:58`).",
+      "file_ref": null,
+      "category": "architecture",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:6-7",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "NFR restated with specific targets that match the plan",
+      "description": "The 60 TPS at N=50k target is restated, along with \u2265100 TPS, \u22655\u00d7 `force_total`, and 20% statistical parity. These match plan line 50.",
+      "file_ref": null,
+      "category": "architecture",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:116-124",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Layer boundaries hold: TickResult, world server, and CPU backends are untouched",
+      "description": "The change is contained in the `quadrants-fused` kernel path. `tick_once()` still returns `TickResult` (`quadrants_fused_backend.py:135\u2013148`), and S is not a field of agent state. Default S=1 keeps the existing `n_cells=16` test valid.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:102-106",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "No merge, push, or deploy steps in the walkthrough",
+      "description": "The walkthrough ends at measurement. The CUDA-host runs are access the agent doesn't have, so they are not handoffs to flag.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:137-191",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Gate workload is not N=50k and cannot reproduce the 38 TPS baseline",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:128",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "architecture",
+      "raw_category": null,
+      "summary": "Option A breaks the `getNeighbors` seam contract; \"A7 preserved\" is false",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:33",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "Candidate-count arithmetic is wrong; subdivision's gain is bounded",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:58",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "S config path names types and functions that don't exist, and wrong change sites",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:80",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Walkthrough commands cannot run as written; the 4-run matrix cannot separate the interventions",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:160-176",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Formation coverage is one geometry, though the design's own divergence claim is density-dependent",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:150-156",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "Divergence argument rests on a premise the formation code contradicts",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:27",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "No Test Cases section; the S-coverage invariant has no exact check; \"parity infrastructure unchanged\" contradicts the S=3 requirement",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:104",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "A5 register check uses tools this repo does not use",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:124",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "Mac verification path described wrongly: there is no CPU fallback",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:126",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "scope",
+      "raw_category": null,
+      "summary": "Slice 148's handoff to 149 is omitted: script deletion and workload provenance",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md#cross-slice-dependencies-and-interfaces",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "scope",
+      "raw_category": null,
+      "summary": "Plan-assigned benchmark target dropped: the 7-neighbor operating point",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:128",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "Overweight design, and a wrong justification for the S\u22648 bound",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:78",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "\"60 TPS at N=50k\" is attributed to the architecture doc, which doesn't say that",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:116",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "The outer-loop break claim has no source; the POC covered only inner loops",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:29",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The neighborhood guarantee holds only for agents inside the grid",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:56",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "note",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "\"Slice 146 is unblocked\" is not what the plan says; the production default is uncapped",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:111",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "note",
+      "category": "scope",
+      "raw_category": null,
+      "summary": "A5 is beyond the plan's exit criteria",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:124",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F019",
+      "severity": "pass",
+      "category": "architecture",
+      "raw_category": null,
+      "summary": "Dependency and interface frontmatter match the plan",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:6-7",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F020",
+      "severity": "pass",
+      "category": "architecture",
+      "raw_category": null,
+      "summary": "NFR restated with specific targets that match the plan",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:116-124",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F021",
+      "severity": "pass",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "Layer boundaries hold: TickResult, world server, and CPU backends are untouched",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:102-106",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F022",
+      "severity": "pass",
+      "category": "process",
+      "raw_category": null,
+      "summary": "No merge, push, or deploy steps in the walkthrough",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:137-191",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "slice",
+  "input_files": {
+    "input": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md",
+    "against": "project-documents/user/architecture/140-slices.simulation-scaling.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-149-slice"
+  },
+  "timestamp": "2026-12-22T23:40:10.215299",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 32,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md",
+      "chars": 10154,
+      "sha256": "e08fc7209875ab8686d7a2d5ea76bc5d96dafe867a25f6138c9784ba3816e1e0",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/architecture/140-slices.simulation-scaling.md",
+      "chars": 26030,
+      "sha256": "2f0a0ecbb2272cd1ef168691ec639d8693b63c0f9dd283a9fc6a58091329b4d0",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/migratory/bench/backends/quadrants_fused_kernels.py",
+    "src/migratory/bench/backends/quadrants_fused_backend.py",
+    "src/migratory/bench/backends/quadrants_fused_state.py",
+    "project-documents/user/notes/148-notes.rediagnosis.md",
+    "project-documents/user/notes/145-notes.phase-2-risk-poc.md",
+    "tests/bench/test_quadrants_fused_kernels.py",
+    "src/migratory/bench/cli.py",
+    "bench/workloads/mid-flock-50k.yaml",
+    "src/migratory/bench/workload.py",
+    "project-documents/user/architecture/140-arch.simulation-scaling.md",
+    "project-documents/user/notes/148-notes.cuda-host-handoff.md",
+    "tests/bench/test_quadrants_fused_parity.py",
+    "project-documents/user/notes/148-notes.envelope-measurement.md",
+    "project-documents/user/notes/145-notes.fused-tick-measurements.md",
+    "scripts/148_measure_cell_occupancy.py"
+  ],
+  "searches": [
+    "grep get_neighbors_first_k|fused_force_integrate_kernel|build_spatial_hash|GpuAgentState|subdivision|quadrants-fused|quadrants_fused in .",
+    "list_files **/*quadrants* in .",
+    "list_files project-documents/user/**/*145* in .",
+    "grep subdivision|BenchConfig|parity-check|parity_check|add_argument\\(|mid-flock-50k|mid-flock|max_neighbors in /Users/manta/.config/squadron/reading-20261122/wt/migratory-149-slice",
+    "grep fused_force_integrate_kernel|get_neighbors_first_k|build_spatial_hash|run_fused_tick|GpuAgentState\\( in /Users/manta/.config/squadron/reading-20261122/wt/migratory-149-slice",
+    "grep break|divergen|counter-gat|early exit|early-exit in /Users/manta/.config/squadron/reading-20261122/wt/migratory-149-slice/project-documents/user/notes",
+    "grep mid-flock-50k|50k|50000|38 TPS|subdivision|--N |--ticks|bench\\.py in /Users/manta/.config/squadron/reading-20261122/wt/migratory-149-slice/project-documents/user/notes",
+    "list_files scripts/**/*.py in .",
+    "grep cell_size|grid_w|grid_h|n_cells|DEFAULT_CELL_SIZE|counter|max_neighbors|k_max|assert .*tolerance|atol|rtol|pytest.mark|skipif|def test_ in /Users/manta/.config/squadron/reading-20261122/wt/migratory-149-slice/tests/bench",
+    "grep TI_PRINT|QD_PRINT|ptxas|lmem|cuobjdump|PRINT_KERNEL|local memory|kernel_profiler|print_kernel in /Users/manta/.config/squadron/reading-20261122/wt/migratory-149-slice",
+    "grep def _build_initial_state|two-flock|two_flock|cluster_centers|rng\\.|permutation|shuffle|profile_indices in /Users/manta/.config/squadron/reading-20261122/wt/migratory-149-slice/src/migratory/bench/backends/numpy_backend.py",
+    "grep A7|A5|seam|getNeighbors in /Users/manta/.config/squadron/reading-20261122/wt/migratory-149-slice/project-documents/user/slices/145-slice.quadrants-integration-and-tick-pipeline.md",
+    "grep 148|delete|scripts/|bench\\.py|--workload|subdivision|BenchConfig|quadrants_fused_state|config in /Users/manta/.config/squadron/reading-20261122/wt/migratory-149-slice/project-documents/user/tasks/149-tasks.neighbor-scan-early-exit-and-cell-subdivision.md",
+    "grep read_text|range\\(-1|3\u00d73|3x3|counter|visits every in /Users/manta/.config/squadron/reading-20261122/wt/migratory-149-slice/tests",
+    "list_files bench/results/**/* in .",
+    "grep quadrants|fused|break|source_path|_TARGETS|forbid|must not|assert .* not in in /Users/manta/.config/squadron/reading-20261122/wt/migratory-149-slice/tests/test_jit_source_guards.py"
+  ],
+  "sections_in_document": 14,
+  "sections_not_covered": [
+    "Step 1 \u2014 Correctness on Mac (no CUDA required)"
+  ],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 22,
+    "in_fences": 0,
+    "in_section": 22,
+    "surviving": 22
+  },
+  "effort": "xhigh",
+  "profile": "sdk",
+  "turns": 33,
+  "prompt_tokens": 1416850,
+  "cached_tokens": 1259763,
+  "cache_write_tokens": 157061,
+  "completion_tokens": 113323,
+  "reasoning_tokens": null,
+  "duration_seconds": 465.4223022079095,
+  "cost_usd": 0.36420653,
+  "cost_basis": "provider"
+}

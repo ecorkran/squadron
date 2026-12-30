@@ -6,8 +6,8 @@ parent: project-documents/user/architecture/140-slices.pipeline-foundation.md
 dependencies: [176]
 interfaces: []
 dateCreated: 20261016
-dateUpdated: 20261016
-status: not_started
+dateUpdated: 20261212
+status: deferred
 ---
 
 # Slice Design: Staged Effort Estimates and Accuracy

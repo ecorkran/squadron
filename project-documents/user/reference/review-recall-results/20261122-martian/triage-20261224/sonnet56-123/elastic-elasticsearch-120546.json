@@ -1,0 +1,20 @@
+{
+ "case": "elastic-elasticsearch-120546",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "In 1.52.0 the agent loads its core through its own isolated `ShadedClassLoader` (from my knowledge of the agent; the jar isn't here to inspect), so `PolicyManager.java:328` would give core code `NONE`, and any class loader it creates later (e.g. for instrumentation plugins) would throw `NotEntitledException`. This only affects nodes running the APM agent with entitlements on (Java 24+ or `es.entitlements.enabled=true`); the fix needs to identify the agent's loader or packages without re-granting every unnamed module."
+  ],
+  "1": [
+   "SKIP",
+   "True that no test exercises the agent branch with a non-empty entitlement list, but this is only missing coverage with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.1090669,
+ "raw_output": "F1: FIX \u2014 In 1.52.0 the agent loads its core through its own isolated `ShadedClassLoader` (from my knowledge of the agent; the jar isn't here to inspect), so `PolicyManager.java:328` would give core code `NONE`, and any class loader it creates later (e.g. for instrumentation plugins) would throw `NotEntitledException`. This only affects nodes running the APM agent with entitlements on (Java 24+ or `es.entitlements.enabled=true`); the fix needs to identify the agent's loader or packages without re-granting every unnamed module.\nF2: SKIP \u2014 True that no test exercises the agent branch with a non-empty entitlement list, but this is only missing coverage with no behavior effect."
+}

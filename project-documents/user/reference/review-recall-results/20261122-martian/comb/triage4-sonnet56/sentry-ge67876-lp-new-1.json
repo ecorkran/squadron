@@ -1,0 +1,30 @@
+{
+ "case": "sentry-ge67876",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "True: `state` is `md5_text` of the view class names, so it is public and identical for everyone. An attacker can send a victim with an open install pipeline a forged callback carrying the attacker's `code` and `installation_id`, which passes the sender check and links the attacker's installation to the victim's org. Use a random per-flow state, but don't switch to the bound `installation_id` only, because in the normal flow GitHub supplies it on the request after OAuth."
+  ],
+  "1": [
+   "FIX",
+   "True: with no `Integration` row (webhook not yet processed, or row removed while the app stays installed), any authenticated GitHub user can claim that `installation_id`, because nothing compares identities. The gap predates the change, but it is a hole in the new ownership check; rejecting outright would break legitimate installs that beat the webhook, so verify ownership another way."
+  ],
+  "2": [
+   "FIX",
+   "True: an active `Integration` with no org link and no `sender` raises `KeyError` (500) when someone tries to install it. `ensure_integration` replaces metadata, so a pipeline finishing after the webhook drops `sender`; a fix must still fail closed and never accept `None == None`."
+  ],
+  "3": [
+   "FIX",
+   "True: a timeout or connection error on the token exchange, or a 401/403/5xx from `get_user_info`, returns a 500 during GitHub integration setup instead of the error page. Parse and read failures are also swallowed without any log."
+  ]
+ },
+ "cost_usd": 0.15540489999999998,
+ "raw_output": "F1: BLOCK \u2014 True: `state` is `md5_text` of the view class names, so it is public and identical for everyone. An attacker can send a victim with an open install pipeline a forged callback carrying the attacker's `code` and `installation_id`, which passes the sender check and links the attacker's installation to the victim's org. Use a random per-flow state, but don't switch to the bound `installation_id` only, because in the normal flow GitHub supplies it on the request after OAuth.\nF2: FIX \u2014 True: with no `Integration` row (webhook not yet processed, or row removed while the app stays installed), any authenticated GitHub user can claim that `installation_id`, because nothing compares identities. The gap predates the change, but it is a hole in the new ownership check; rejecting outright would break legitimate installs that beat the webhook, so verify ownership another way.\nF3: FIX \u2014 True: an active `Integration` with no org link and no `sender` raises `KeyError` (500) when someone tries to install it. `ensure_integration` replaces metadata, so a pipeline finishing after the webhook drops `sender`; a fix must still fail closed and never accept `None == None`.\nF4: FIX \u2014 True: a timeout or connection error on the token exchange, or a 401/403/5xx from `get_user_info`, returns a 500 during GitHub integration setup instead of the error page. Parse and read failures are also swallowed without any log."
+}
