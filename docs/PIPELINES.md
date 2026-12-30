@@ -87,6 +87,47 @@ steps:
   - devlog: auto     # equivalent to: devlog: {mode: auto}
 ```
 
+### Effort of a step
+
+`effort:` sets the reasoning effort of one step's model call, in place of the one its model's alias sets. The levels are `none`, `low`, `medium`, `high` and `xhigh`.
+
+```yaml
+params:
+  slice: required
+  effort: ""            # not set unless -p effort=LEVEL is given
+steps:
+  - implement:
+      phase: 6
+      model: opus
+      effort: "{effort}"
+      review: { template: code, effort: medium }
+```
+
+| Step | What the level applies to |
+|---|---|
+| `dispatch`, `summary`, `review` | The step's model call. On a [recipe](#recipe-reviews), every reviewer and no other stage |
+| `design`, `tasks`, `implement`, `fix` | The dispatch. The review has its own, in the step's `review:` block |
+| `loop`'s `resolve:` | The resolve dispatch |
+
+On any other step the key is an error, because nothing would read it. An empty value is the same as no key. That is what `effort: ""` in `params` is for: the pipeline runs as it always did unless `-p effort=LEVEL` is given.
+
+**One Claude session has one level.** The Claude steps of a run (dispatches and summaries) share one session, and its level is fixed when it opens, at the level of the first step in it. **So put the same level on every Claude step**, which one `"{effort}"` param does. These are refused before the run starts:
+
+- a step in the session that asks for another level than the session's;
+- a step without the key whose level another step's key would change.
+
+`compact` takes no `effort:`. It runs in the session, at the session's level. Reviews, steps on other providers, `allowed_tools: []` dispatches and the branches of a `fan_out` are not in the session, so each can have any level.
+
+**Refused before the run starts**, and by `--dry-run`:
+
+- a level the model does not take, or a model whose [levels are not known](#effort-levels-of-a-model). For a pool this covers every member, for a recipe every reviewer;
+- a level or a model that has no value yet, such as `effort: "{item.effort}"` in an `each`;
+- `-p effort=LEVEL` on a pipeline that declares no `effort` param, which is every built-in one: copy it and add the key to its steps;
+- `-p effort=LEVEL` with a plain `sq run --resume`, because the run keeps the level it was started with;
+- with `--prompt-only`, a level on a dispatch or summary that runs on Claude or names no model. It runs in your own Claude Code session, whose level squadron cannot set; use `/effort` there. A review and a step on another provider take the key as usual.
+
+`sq run --validate` reports what the file alone shows: an unknown level and a key nothing reads.
+
 ---
 
 ## Step Type Catalog
@@ -109,7 +150,8 @@ The cf calls follow Context Forge's switching rule: arch (which switches the ini
 | `phase` | int | yes | Context Forge phase number |
 | `plan` | string | no | Architecture index of the slice plan to work in (e.g. `"900"`). Switches cf to the arch that owns that plan (read from the plan file's `parent:`) before setting the slice. Never runs `cf set plan` |
 | `model` | string | no | Model alias for the dispatch action |
-| `review` | string or dict | no | Review template name, or `{template, model}` dict |
+| `effort` | string | no | Reasoning effort of the dispatch. See [Effort of a step](#effort-of-a-step) |
+| `review` | string or dict | no | Review template name, or `{template, model, effort}` dict |
 | `checkpoint` | string | no | When to pause: `always`, `on-concerns`, `on-fail`, `never` (default: `never`) |
 | `existing` | string | no | `create` (default) — the dispatch always writes the artifact. `keep` — skip the model call and go straight to the review (and any revise loop) when there is already something to review: for a slice's `design` or `tasks` step, its file exists; for `implement`, the slice branch has commits of its own ahead of the target (merge commits don't count, so a branch that was only caught up still gets implemented). Not valid on an initiative-scoped step. `tasks-plan` uses it to re-review existing tasks; the code pipelines use it so a rerun re-reviews a slice's work instead of reimplementing it |
 
@@ -142,6 +184,8 @@ The cf calls follow Context Forge's switching rule: arch (which switches the ini
 |---|---|---|---|
 | `model` | string | no | Model alias used for summary capture in the true-CLI rotate path. Default: the run's `model` parameter, else the session's model. The summary is a turn of the Claude session, so a model of another provider is not used: the session's model writes it, with a warning |
 | `instructions` | string | no | Passed to `/compact` as prompt body (prompt-only) or summary instructions (true CLI) |
+
+It takes no `effort:`: a compact runs at the level of the [run's session](#effort-of-a-step).
 
 **Note:** `compact:` no longer implicitly captures a summary artifact. If you need a summary artifact around a compaction, use the explicit compose pattern:
 
@@ -177,6 +221,7 @@ The cf calls follow Context Forge's switching rule: arch (which switches the ini
 |---|---|---|---|
 | `template` | string | no | Compaction template name (default: `default`) |
 | `model` | string | no | Model alias for summary generation |
+| `effort` | string | no | Reasoning effort of the summary. Not with `restore: true`. See [Effort of a step](#effort-of-a-step) |
 | `emit` | list | no | Destination list — see options below |
 | `restore` | bool | no | If `true`, re-inject the most recent prior summary instead of generating a new one |
 | `checkpoint` | string | no | Same triggers as phase steps |
@@ -221,6 +266,7 @@ A step whose only destination is `rotate` is skipped, with no model call, when t
 |---|---|---|---|
 | `prompt` | string | no | Prompt text. When absent, falls back to the most recent `build_context` output (same behavior as the dispatch action inside phase steps) |
 | `model` | string | no | Model alias for the dispatch |
+| `effort` | string | no | Reasoning effort of the dispatch. See [Effort of a step](#effort-of-a-step) |
 | `feedback` | string | no | `review` — revise against the most recent review in scope. The prompt becomes the step's `prompt` (if any), then that review's findings, then `Revise `<file>` in place; do not create a new file.` naming the file the review read. Takes precedence over a prior `build_context` output, which inside a batch item is the original "create a design" prompt. With no review in scope the step fails: `feedback: review but no prior review in scope`. The findings are numbered (`Finding 1`, `Finding 2`, …) when the review has a CONCERN or FAIL finding, and the prompt then asks the reply to end with one outcome line for each of those (`fixed`, `wrong`, `intended` or `not-worth-fixing`, with a reason). The outcomes of a successful dispatch are recorded; see [`sq review outcome`](COMMANDS.md#review-outcome-show). `merge` — fix what kept the last round of a [merge loop](#the-merge-loop) from merging: the prompt is the step's `prompt` (if any), then the check commands that failed with the end of their output, the files the commands created, and the review's CONCERN and FAIL findings when its verdict stopped the merge. A command that could not start is left out, since no change to the code can help it. With nothing to fix, no model is called and the step succeeds |
 | `artifact` | string | no | `design` or `tasks` — the artifact this dispatch rewrites. Gives the step the same post-action handling a design or tasks phase step gets: the dispatch post-condition (the file must be written this run), the `revision_number` stamp and the usage stamp. Set it on every revise step that rewrites a design or task file |
 | `prompt_files` | list of strings | no | Files whose content is added to the prompt, in the order listed. See [File-in, file-out steps](#file-in-file-out-dispatch-steps) |
@@ -288,6 +334,7 @@ steps:
 |---|---|---|---|
 | `template` | string | yes | Review template name (`arch`, `slice`, `tasks`, `code`, or a `judge.*` template such as `judge.slice-vs-arch` — see [Judge-Gated Cycles](#judge-gated-cycles)) |
 | `model` | string | no | Model alias for the review. If omitted and no other cascade level (CLI/step/pipeline/config) supplies one, falls back to the template's own `model:` default (e.g. `judge.slice-vs-arch` defaults to `opus`) — but prefer setting this explicitly via a named `params` entry; see the `loop` example below |
+| `effort` | string | no | Reasoning effort of the review. See [Effort of a step](#effort-of-a-step) |
 | `slice` | string or int | no | The slice to review, usually `"{slice}"` from the pipeline's `params:`. Only the step's own `slice` counts: a pipeline `slice` param no longer reaches a review that does not name it. `judge.*` and other slice-aware templates auto-resolve `input`/`against` from it, and only a review with a `slice` needs Context Forge. With no `slice`, `plan`, `diff`, `files` or `input`, a `code` review covers every commit since the run's first head |
 | `judge` | dict | no | Step-level threshold override for judge templates, e.g. `{pass_floor: 90}` — merges over the template's default thresholds |
 | `profile` | string | no | Provider profile. Without it the step picks one the way `sq review` does: the model alias's own profile, then the template's `profile:`, then `default_review_profile`, then `sdk`. The same cascade serves both, so a review gives the same profile either way |
@@ -368,7 +415,7 @@ dedupe: haiku                   # optional
 
 ```yaml
 name: claude-code-review
-reviewers: [sonnet-high]        # the alias gives the model and the effort
+reviewers: [sonnet-high]        # the alias gives the model, and the effort unless one is asked for
 reviewer_options:
   sonnet-high:
     command: code-review
@@ -393,7 +440,8 @@ Sonnet and Opus are the measured models. In a recipe of your own, `opus-high` ca
 **Refused before any model call:**
 
 - `command` with `tools: false` or `rules` on the same reviewer;
-- an alias that is not on a Claude SDK profile, has `tool_use = false`, or sets no effort;
+- an alias that is not on a Claude SDK profile or has `tool_use = false`;
+- an alias that sets no effort, unless the review asks for one with `--effort` or the step with `effort:`. The level `none` is refused;
 - a review that is not a code review, or has no diff;
 - rules of your own for the review: `--rules`, `--rules-dir`, the `default_rules` config key or a step's `rules_content`;
 - `sq benchmark recall run`, `label` and the case-set report.
@@ -760,7 +808,8 @@ With no commands configured the step passes with a WARNING, and the merge commit
 | `issue-file` | string | no | Frozen issue text, read verbatim as UTF-8; relative to `--io-dir` when one is given, else the working directory; `..` paths are refused. Empty (the default) fetches the issue instead |
 | `outside-text` | string | no | Issue text by people outside the project, meaning anyone who is not an owner, member or collaborator of the repository or the signed-in user. `refuse` (the default): an outsider's issue stops the fix, and an outsider's comment is left out of the prompt and its author named in the log and in `left_out_commenters`. `use`: the agent gets everything. An `issue-file` is not checked |
 | `model` | string | no | Model alias for the dispatch |
-| `review` | string or dict | no | A review of the fix commit: a template name, or `{ template, model }` as `implement`'s `review` is. Adds a fourth action, `review`, after the commit. The review has no slice (so it needs no Context Forge) and, with no `diff`, `files` or `input` of its own, reads every commit since the run's first head (`<first head>...HEAD`). `--producer-only` removes the key |
+| `effort` | string | no | Reasoning effort of the dispatch. See [Effort of a step](#effort-of-a-step) |
+| `review` | string or dict | no | A review of the fix commit: a template name, or `{ template, model, effort }` as `implement`'s `review` is. Adds a fourth action, `review`, after the commit. The review has no slice (so it needs no Context Forge) and, with no `diff`, `files` or `input` of its own, reads every commit since the run's first head (`<first head>...HEAD`). `--producer-only` removes the key |
 
 Any other key is rejected under `--strict`. `sq run fix 301 -p issue-file=PATH` binds `301` to `issue`; the built-in `fix` pipeline defaults `commit-to` to `target`.
 
@@ -1202,6 +1251,27 @@ steps:
       phase: 4
       model: "{model}"  # quotes required — bare {model} is a YAML parse error
 ```
+
+### Effort levels of a model
+
+An alias's `effort` is the level its model runs at when nothing else asks for one. `effort_levels` is the list of levels the model takes, which is what [`effort:`](#effort-of-a-step) and [`--effort`](COMMANDS.md#review---effort) are checked against:
+
+```toml
+[aliases.my-glm]
+profile = "openrouter"
+model = "z-ai/glm-5.3"
+effort_levels = ["low", "high"]
+```
+
+Providers do not report a level they cannot run: they quietly use the nearest one, or none. So squadron refuses a level that is not in the list. `effort_levels = []` says that the model takes no level.
+
+Without the key, the list of another alias with the same model id counts, yours before a built-in one, so your own alias of a built-in model needs none. With no list anywhere every level is refused:
+
+```
+squadron does not know which effort levels my-model (vendor/my-model) takes; set effort_levels on an alias of that model in ~/.config/squadron/models.toml
+```
+
+An alias's own `effort` is sent without this check.
 
 ---
 

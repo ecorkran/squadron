@@ -285,18 +285,18 @@ No step writes the key yet; the tests here put it in the action's params.
 
 ## Task 13 — Documentation
 
-- [ ] **13.1 `docs/COMMANDS.md`**: `--effort` in the option table of each of the five review commands; which levels exist; that a level the model does not take is refused; `--from` and `--max`
-- [ ] **13.2 `docs/PIPELINES.md`**
-  - [ ] Which steps take `effort:`, the `review:` block, and the param form with `effort: ""`
-  - [ ] The shared Claude session: one level per run, put the same level on each Claude step, what is refused, and that `compact` follows. This stands next to the key
-  - [ ] The refusals: `-p effort` on a pipeline without the param and on a plain `--resume`, and Claude steps in `--prompt-only`
-  - [ ] The rule under "Refused before any model call" for a command reviewer: an alias that sets no effort is refused unless the review or step asks for a level
-- [ ] **13.3 `effort_levels`** described in `docs/PIPELINES.md`, in its part on model aliases, with the message a user sees when it is missing
-- [ ] **13.4 `commands/sq/review.md`**: the option, and the list of options that may go with `--max`
-- [ ] **13.5 `commands/agents/sq-review/SKILL.md`**: the same option, edited by hand
-- [ ] **13.6 `CHANGELOG.md`**, under Unreleased: the flag, the key and `effort_levels`, closing #357
-- [ ] **13.7** The docs and command-text tests pass (`tests/docs`, `tests/cli/test_command_gate_text.py`); pinned texts updated
-- [ ] Effort: 2
+- [x] **13.1 `docs/COMMANDS.md`**: `--effort` in the option table of each of the five review commands; which levels exist; that a level the model does not take is refused; `--from` and `--max`
+- [x] **13.2 `docs/PIPELINES.md`**
+  - [x] Which steps take `effort:`, the `review:` block, and the param form with `effort: ""`
+  - [x] The shared Claude session: one level per run, put the same level on each Claude step, what is refused, and that `compact` follows. This stands next to the key
+  - [x] The refusals: `-p effort` on a pipeline without the param and on a plain `--resume`, and Claude steps in `--prompt-only`
+  - [x] The rule under "Refused before any model call" for a command reviewer: an alias that sets no effort is refused unless the review or step asks for a level
+- [x] **13.3 `effort_levels`** described in `docs/PIPELINES.md`, in its part on model aliases, with the message a user sees when it is missing
+- [x] **13.4 `commands/sq/review.md`**: the option, and the list of options that may go with `--max`
+- [x] **13.5 `commands/agents/sq-review/SKILL.md`**: the same option, edited by hand
+- [x] **13.6 `CHANGELOG.md`**, under Unreleased: the flag, the key and `effort_levels`, closing #357
+- [x] **13.7** The docs and command-text tests pass (`tests/docs`, `tests/cli/test_command_gate_text.py`); pinned texts updated
+- [x] Effort: 2
 
 **Commit**: `docs: document --effort, the effort key and effort_levels`
 
