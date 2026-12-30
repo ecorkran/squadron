@@ -37,6 +37,7 @@ from squadron.review.saved_pr_review import (
 #: flag). Nothing is reviewed or saved under ``--from``, so each would be silently ignored.
 REVIEW_RUN_OPTIONS: tuple[tuple[str, str], ...] = (
     ("model", "--model"),
+    ("effort", "--effort"),
     ("profile", "--profile"),
     ("rules", "--rules"),
     ("rules_dir_flag", "--rules-dir"),

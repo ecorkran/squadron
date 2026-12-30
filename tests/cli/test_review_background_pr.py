@@ -116,6 +116,7 @@ def test_options_that_cannot_work(
 
 def test_checks_that_come_before_the_fetch(review_scratch: Scratch, code_host: CodeHost) -> None:
     assert _refused_kind(review_scratch, PR, model="nosuch") == "classification_failed"
+    assert _refused_kind(review_scratch, PR, "--effort", "low") == "classification_failed"
     assert _refused_kind(review_scratch, PR, "--rules", "nosuch.md") == "invalid_parameter"
     assert _nothing_fetched(code_host)
 

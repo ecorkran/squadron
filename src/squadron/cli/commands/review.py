@@ -60,6 +60,7 @@ from squadron.integrations.context_forge import (
 )
 from squadron.models.aliases import (
     UnknownModelAliasError,
+    effort_refusal,
     model_allows_tools,
     model_effort,
     model_max_output_tokens,
@@ -161,6 +162,11 @@ _VERDICT_COLORS: dict[Verdict, str] = {
     Verdict.UNKNOWN: "dim",
 }
 
+#: ``--effort`` on every review command (slice 958).
+EFFORT_OPTION_HELP = (
+    f"Reasoning effort of this review: {', '.join(Effort)}. Replaces the effort the model's alias "
+    "sets; with a recipe, every reviewer's. A level the model does not take is refused."
+)
 _MODEL_OPTION_HELP = (
     "Model override (e.g. opus, sonnet). A name that is not a known alias is "
     "rejected unless --profile is also given."
@@ -859,6 +865,7 @@ def _classify_or_exit(
     has_diff: bool,
     no_tools: bool,
     caller_rules: bool,
+    effort_flag: Effort | None = None,
 ) -> RecipeRef | None:
     """A ``RecipeRef`` for a recipe name, else ``None``; a bad name or a refused recipe
     prints the error and exits 1 before any call (slice 434, D2)."""
@@ -874,6 +881,7 @@ def _classify_or_exit(
             explicit_profile=profile_flag,
             no_tools=no_tools,
             caller_rules=caller_rules,
+            effort=effort_flag,
         )
     except MissingKeyError as exc:
         raise printed_failure(StartFailureKind.MISSING_CREDENTIAL, str(exc)) from None
@@ -923,11 +931,13 @@ def resolve_reviewer(
     has_diff: bool,
     no_tools: bool = False,
     caller_rules: bool = False,
+    effort_flag: Effort | None = None,
 ) -> ResolvedReviewer:
     """Turn the flags and the config into the recipe or the model that reviews.
 
     *recipe_dir* is the directory whose project recipes count. A name that cannot run
-    prints the error and exits 1.
+    prints the error and exits 1. So does an *effort_flag* the model does not take; one it
+    takes replaces its alias's (slice 958).
     """
     # flag → per-template config → config → template default. The capabilities are read
     # from the alias name, before resolution collapses it to a model id (slice 266).
@@ -940,6 +950,7 @@ def resolve_reviewer(
         has_diff=has_diff,
         no_tools=no_tools,
         caller_rules=caller_rules,
+        effort_flag=effort_flag,
     )
     if recipe is not None:
         members = dict.fromkeys(recipe.recipe.member_aliases)
@@ -950,10 +961,18 @@ def resolve_reviewer(
         )
     allows_tools = model_allows_tools(name)
     max_output_tokens = model_max_output_tokens(name)
-    effort = model_effort(name)
     model, profile = _resolve_model_and_profile(model_flag, profile_flag, template, template_name)
+    effort = model_effort(name) if effort_flag is None else _asked_effort_or_exit(name, effort_flag)
     single = SingleModel(model, profile, allows_tools, max_output_tokens, effort)
     return ResolvedReviewer(name, single, ((name, profile),))
+
+
+def _asked_effort_or_exit(name: str | None, effort: Effort) -> Effort:
+    """*effort*, or the printed refusal when the one model *name* cannot run at it."""
+    refusal = "--effort needs a model; pass --model" if name is None else effort_refusal(name, effort)
+    if refusal is not None:
+        raise printed_failure(StartFailureKind.CLASSIFICATION_FAILED, refusal)
+    return effort
 
 
 def _require_persist(
@@ -977,6 +996,7 @@ def _run_review_command(
     verbosity: int = 0,
     rules_content: str | None = None,
     model_flag: str | None = None,
+    effort_flag: Effort | None = None,
     profile_flag: str | None = None,
     rules_dir: Path | None = None,
     no_tools: bool = False,
@@ -1056,6 +1076,7 @@ def _run_review_command(
         has_diff=bool(inputs.get("diff")),
         no_tools=no_tools,
         caller_rules=caller_rules,
+        effort_flag=effort_flag,
     )
     mark_started(start, reviewer)
     runs = reviewer.runs
@@ -1198,6 +1219,7 @@ def review_slice(
     ),
     cwd: str | None = typer.Option(None, "--cwd", help="Working directory (default: config or .)"),
     model: str | None = typer.Option(None, "--model", help=_MODEL_OPTION_HELP),
+    effort: Effort | None = typer.Option(None, "--effort", help=EFFORT_OPTION_HELP),
     param: list[str] | None = typer.Option(None, "--param", "-p", help=PARAM_OPTION_HELP),
     no_tools: bool = typer.Option(
         False,
@@ -1298,6 +1320,7 @@ def review_slice(
         output_path,
         verbosity,
         model_flag=model,
+        effort_flag=effort,
         profile_flag=profile,
         no_tools=no_tools,
         rules_dir=resolved_rules_dir,
@@ -1340,6 +1363,7 @@ def review_arch(
     input_file: str = typer.Argument(help="Architecture document to review (path or initiative index)"),
     cwd: str | None = typer.Option(None, "--cwd", help="Working directory (default: config or .)"),
     model: str | None = typer.Option(None, "--model", help=_MODEL_OPTION_HELP),
+    effort: Effort | None = typer.Option(None, "--effort", help=EFFORT_OPTION_HELP),
     param: list[str] | None = typer.Option(None, "--param", "-p", help=PARAM_OPTION_HELP),
     no_tools: bool = typer.Option(
         False,
@@ -1420,6 +1444,7 @@ def review_arch(
         output_path,
         verbosity,
         model_flag=model,
+        effort_flag=effort,
         profile_flag=profile,
         no_tools=no_tools,
         rules_dir=resolved_rules_dir,
@@ -1440,6 +1465,7 @@ def review_tasks(
     against: str | None = typer.Option(None, "--against", help="Parent slice design to review against"),
     cwd: str | None = typer.Option(None, "--cwd", help="Working directory (default: config or .)"),
     model: str | None = typer.Option(None, "--model", help=_MODEL_OPTION_HELP),
+    effort: Effort | None = typer.Option(None, "--effort", help=EFFORT_OPTION_HELP),
     param: list[str] | None = typer.Option(None, "--param", "-p", help=PARAM_OPTION_HELP),
     no_tools: bool = typer.Option(
         False,
@@ -1586,6 +1612,7 @@ def review_tasks(
             output_path,
             verbosity,
             model_flag=model,
+            effort_flag=effort,
             profile_flag=profile,
             no_tools=no_tools,
             rules_dir=resolved_rules_dir,
@@ -1627,6 +1654,7 @@ def review_code(
     rules_dir_flag: str | None = typer.Option(None, "--rules-dir", help="Rules directory override"),
     no_rules: bool = typer.Option(False, "--no-rules", help="Suppress all rule injection"),
     model: str | None = typer.Option(None, "--model", help=_MODEL_OPTION_HELP),
+    effort: Effort | None = typer.Option(None, "--effort", help=EFFORT_OPTION_HELP),
     param: list[str] | None = typer.Option(None, "--param", "-p", help=PARAM_OPTION_HELP),
     no_tools: bool = typer.Option(
         False,
@@ -1838,6 +1866,7 @@ def review_code(
         model_flag=code_review_model(
             model, recipe_can_run=bool(diff) and not no_tools and profile is None
         ),
+        effort_flag=effort,
         profile_flag=profile,
         no_tools=no_tools,
         failure_target=slice_info,

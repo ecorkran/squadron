@@ -125,3 +125,10 @@ def test_a_recipe_with_a_model_that_has_no_key(review_scratch: Scratch, recipe: 
     kind, message = _refused(review_scratch, str(SLICE), model="locked")
     assert kind == "missing_credential"
     assert f"'{KEYED_ALIAS}'" in message
+
+
+def test_an_effort_the_model_does_not_take(review_scratch: Scratch) -> None:
+    kind, message = _refused(review_scratch, str(SLICE), "--effort", "low")
+    assert kind == "classification_failed"
+    assert f"which effort levels {ALIAS} (stub-model) takes" in message
+    assert review_scratch.model.asked == []

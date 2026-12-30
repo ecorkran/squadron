@@ -117,28 +117,28 @@ usageByModel:
 
 ## Task 5 — `--effort` on the review commands
 
-- [ ] **5.1 Resolution** (`cli/commands/review.py`)
-  - [ ] `resolve_reviewer` and `_classify_or_exit` take `effort_flag: Effort | None = None`. A recipe gets it through `resolve_review_model_ref`
-  - [ ] For one model: a refusal from `effort_refusal` is a `printed_failure` with `CLASSIFICATION_FAILED`; otherwise the level replaces `model_effort(name)` in `SingleModel.effort`
-  - [ ] When no name is found at all, a given level is refused the same way: `--effort needs a model; pass --model`
-  - [ ] `_run_review_command` takes the level and passes it on
-- [ ] **5.2 The option on each command.** One shared help text that names the levels and says it replaces the alias's effort for this review
-  - [ ] `review_slice`
-  - [ ] `review_arch`
-  - [ ] `review_tasks`
-  - [ ] `review_code`
-  - [ ] `review_pr`, in both places it resolves the reviewer: the background start and the review itself
-  - [ ] With `--max` the option is refused for now by `MAX_SUPPORTED_OPTIONS`; Task 12 changes that
-- [ ] **5.3 `--from` refuses it** (`cli/commands/review_pr_from.py`)
-  - [ ] `("effort", "--effort")` joins `REVIEW_RUN_OPTIONS`
-- [ ] **5.4 Tests**
-  - [ ] `tests/cli/test_review_resolve_reviewer.py`: level replaces the alias's; no level; unsupported; model without a list (`gemma4`); no name; a recipe
-  - [ ] Per command, one test that the level reaches the review call, the default code reviewer (a recipe) included
-  - [ ] `--effort hgh` is a usage error that lists the five levels
-  - [ ] `sq review pr --judge --effort low`: the judge is called with its alias's own level
-  - [ ] `tests/cli/test_review_pr_from.py`: the option table and its count
-  - [ ] A `--background` start with a level the model does not take returns a failure in the start document (`tests/cli/test_review_background*.py`)
-  - [ ] Effort: 3
+- [x] **5.1 Resolution** (`cli/commands/review.py`)
+  - [x] `resolve_reviewer` and `_classify_or_exit` take `effort_flag: Effort | None = None`. A recipe gets it through `resolve_review_model_ref`
+  - [x] For one model: a refusal from `effort_refusal` is a `printed_failure` with `CLASSIFICATION_FAILED`; otherwise the level replaces `model_effort(name)` in `SingleModel.effort`
+  - [x] When no name is found at all, a given level is refused the same way: `--effort needs a model; pass --model`
+  - [x] `_run_review_command` takes the level and passes it on
+- [x] **5.2 The option on each command.** One shared help text that names the levels and says it replaces the alias's effort for this review
+  - [x] `review_slice`
+  - [x] `review_arch`
+  - [x] `review_tasks`
+  - [x] `review_code`
+  - [x] `review_pr`, in both places it resolves the reviewer: the background start and the review itself
+  - [x] With `--max` the option is refused for now by `MAX_SUPPORTED_OPTIONS`; Task 12 changes that
+- [x] **5.3 `--from` refuses it** (`cli/commands/review_pr_from.py`)
+  - [x] `("effort", "--effort")` joins `REVIEW_RUN_OPTIONS`
+- [x] **5.4 Tests**
+  - [x] `tests/cli/test_review_resolve_reviewer.py`: level replaces the alias's; no level; unsupported; model without a list (`gemma4`); no name; a recipe
+  - [x] Per command, one test that the level reaches the review call, the default code reviewer (a recipe) included
+  - [x] `--effort hgh` is a usage error that lists the five levels
+  - [x] `sq review pr --judge --effort low`: the judge is called with its alias's own level
+  - [x] `tests/cli/test_review_pr_from.py`: the option table and its count
+  - [x] A `--background` start with a level the model does not take returns a failure in the start document (`tests/cli/test_review_background*.py`)
+  - [x] Effort: 3
 
 **Commit**: `feat: add --effort to the review commands`
 
