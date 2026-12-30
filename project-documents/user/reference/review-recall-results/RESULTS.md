@@ -2,7 +2,7 @@
 docType: reference
 project: squadron
 dateCreated: 20261113
-dateUpdated: 20261228
+dateUpdated: 20261229
 status: draft
 ---
 
@@ -843,3 +843,31 @@ Differences in points, mean of the two runs, 95% range from resampling diffs:
 - How many bugs a reviewer finds of all there are. 51 of the 67 had been reported by an earlier squadron review, by several models, so the set leans towards bugs a review can find. On the 16 others the order is the same: claude-opus-5-6 12 and 13, claude-sonnet-5-6 11 and 10, claude-opus-5-5 3 and 4, claude-sonnet-5-5 4 and 2.
 - Precision. A comment that matches no known bug may be right.
 - An AI judge made every match. 24 matches of run 1, six a model, were read by hand: 23 name the same bug, one (claude-opus-5-6) names the same line with another effect.
+
+## 28. An outside set of 18 known bugs, with Gemini 4 Neon (2026-12-29)
+
+The benchmark of [multi-review](https://github.com/metavert-io/multi-review) (commit `994bd72`): 18 real bugs that a later commit fixed, in curl, Django, Go, HAProxy, sudo-rs and the author's own projects. Each reviewer saw a blind copy, with history up to the bug's parent and the change as one commit, and ran `sq review code --diff HEAD~1` once per case on squadron 0.26.14.
+
+Two judges, claude-opus-5-6 and Codex, scored every case blind with the benchmark's own rubric. Every finding that is not a PASS counts, notes included, so these numbers do not compare with sections 25 to 27.
+
+| Reviewer | Caught | Partly | Missed | Findings | Mean time | Price a review |
+|---|---|---|---|---|---|---|
+| claude-sonnet-5-6 (high), the default | 12 | 3 | 3 | 76 | 67 s | $0.37 |
+| google/gemini-4-neon (default effort, OpenRouter) | 13 | 3 | 2 | 74 | 289 s | $1.51 |
+| Either of the two | 15 | 2 | 1 | | | |
+
+Prices are list prices for finished reviews; Neon's is computed from its tokens. Sonnet ran on the subscription.
+
+The benchmark's own published results, with its own prompts and tools: Gemini 15 caught, Claude Code's built-in review 10, Codex 8.
+
+- **One bug apart on one run each is a tie.** The default stays claude-sonnet-5-6 (high), Project Manager 2026-12-29: Neon takes over 4 times as long and costs 4 times as much.
+- **They miss different bugs.** Neon caught c03, c04 and c15, which Sonnet missed or got partly. Sonnet caught c10 and c13, where Neon flagged the right code for another reason. Neither caught c07 (Sonnet partly), c05 (both partly) or c12 (both missed).
+- **The judges differed on five scores,** all settled as partly by the session that ran the benchmark: Sonnet on c15, Neon on c10 and c13, and both reviewers on c05. On c05 and c15 the finding named only a secondary defect. Counting Codex's yes instead gives Sonnet 14 and Neon 14.
+
+**What this does not show.**
+
+- Which reviewer is better: 18 bugs, one run.
+- Precision. Nobody graded the findings that match no known bug.
+- Bugs no model has seen. Some cases are from public repositories, so the fix may be in a model's training data.
+
+Seven Neon cases (c05, c10, c13, c15 to c18) ran later than the rest, after the OpenRouter credit ran out, on the same code and settings. Raw reviews, judgments and scripts are kept outside the repository, in `~/.config/squadron/multi-review-20261229`; `names.json` there maps c01 to c18 to the benchmark's case ids.

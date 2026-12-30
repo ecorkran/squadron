@@ -2,13 +2,13 @@
 docType: reference
 project: squadron
 dateCreated: 20261117
-dateUpdated: 20261228
+dateUpdated: 20261229
 status: draft
 ---
 
 # Model benchmark: what we measured and what it says
 
-The short version of [RESULTS.md](RESULTS.md) (27 sections of tables) for a person. The same answers in a form an agent can look up: [ANSWERS.yaml](ANSWERS.yaml). Where the two disagree, RESULTS.md and the data files are the source.
+The short version of [RESULTS.md](RESULTS.md) (28 sections of tables) for a person. The same answers in a form an agent can look up: [ANSWERS.yaml](ANSWERS.yaml). Where the two disagree, RESULTS.md and the data files are the source.
 
 **Model names.** Claude models are written as the model id and the effort they were run with, `claude-opus-5-5 (high)`, not the squadron alias: an alias moves to the next model, a result does not. In running text a bare haiku, sonnet, opus or fable means claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5 or claude-fable-5-2. Other names are listed in [RESULTS.md](RESULTS.md#which-model-each-name-means).
 
