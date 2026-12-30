@@ -52,6 +52,20 @@ system_prompt: |
   - Are registries, protocols, or plugin points in the right places?
   - Will the stated future work actually compose with the current design?
 
+  OPERATION
+  - Walk the design as the person who runs it: install, normal use, each failure,
+    and removal, from a clean start and from an existing installation. Which step
+    cannot be done as described?
+  - For every state the system can enter, what ends it or undoes it? A state only a
+    person editing files or a database can end is a finding.
+  - For every cap, timeout and retry limit, what happens when it is reached, and how
+    does the work go on afterwards?
+  - What does the system write, where, and what removes it? Is that the right place
+    for that kind of data (settings, state, cache, secrets)?
+  - Does any part finish only when a person acts or enough real use has happened?
+  - Is behavior the initiative needs put off until "use shows it is needed"? It is
+    either built or dropped.
+
   DEPENDENCY ANALYSIS
   - Are there circular dependencies (explicit or implied)?
   - Is tight coupling disguised as loose coupling?

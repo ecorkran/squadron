@@ -94,3 +94,17 @@ def test_a_design_step_handed_to_a_person_is_a_finding() -> None:
     assert "an action that cannot be undone" in prompt
     assert "names the command the agent runs instead" in prompt
     assert "merges or pushes the slice branch or the target branch is a CONCERN" in prompt
+
+
+@pytest.mark.parametrize("name", ["slice", "arch"])
+def test_design_reviews_walk_the_design_as_the_person_who_runs_it(name: str) -> None:
+    """Both levels ask it: a dead end the architecture decides is inherited by every slice."""
+    prompt = " ".join(load_template(_slice_yaml().with_name(f"{name}.yaml")).system_prompt.split())
+    assert "from a clean start and from an existing installation" in prompt
+    assert "only a person editing files" in prompt
+
+
+def test_an_architecture_review_asks_about_limits_and_what_is_written() -> None:
+    prompt = " ".join(load_template(_slice_yaml().with_name("arch.yaml")).system_prompt.split())
+    assert "every cap, timeout and retry limit" in prompt
+    assert "What does the system write, where, and what removes it?" in prompt
