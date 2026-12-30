@@ -15,13 +15,9 @@ from typing import NoReturn, Protocol
 from squadron.benchmark.replay_outcome import STDERR_TAIL_CHARS
 from squadron.codehost.git_refs import GIT_QUERY_TIMEOUT_SECONDS
 from squadron.core.process_runner import (
-    ProcessCwdNotFoundError,
-    ProcessNotFoundError,
+    PROCESS_FAILURES,
     ProcessRunner,
-    ProcessTimedOutError,
 )
-
-PROCESS_FAILURES = (ProcessNotFoundError, ProcessCwdNotFoundError, ProcessTimedOutError)
 
 _logger = logging.getLogger(__name__)
 #: What ``errors="replace"`` decoding leaves where a byte was not valid UTF-8. A file may also

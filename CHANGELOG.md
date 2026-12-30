@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `sq review pr` now reports a worktree creation error with the cause when `git worktree add` or `ps` times out or cannot be run, instead of crashing with a traceback. Cleaning up old review worktrees no longer stops the review when one of them cannot be checked (#350).
+
 ## [0.26.15] - 20261230
 
 ### Fixed

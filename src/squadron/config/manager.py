@@ -13,9 +13,7 @@ import tomli_w
 
 from squadron.config.keys import CHECKS_COMMANDS_KEY, CONFIG_KEYS
 from squadron.core.process_runner import (
-    ProcessCwdNotFoundError,
-    ProcessNotFoundError,
-    ProcessTimedOutError,
+    PROCESS_FAILURES,
     SubprocessRunner,
 )
 
@@ -232,7 +230,7 @@ def _refuse_ignored(path: Path) -> None:
     argv = ["git", "check-ignore", "-q", path.name]
     try:
         done = SubprocessRunner().run(argv, cwd=str(path.parent), timeout=_GIT_TIMEOUT_S)
-    except (ProcessNotFoundError, ProcessCwdNotFoundError, ProcessTimedOutError) as exc:
+    except PROCESS_FAILURES as exc:
         raise ValueError(f"{CHECKS_COMMANDS_KEY}: git cannot say if {path} is ignored: {exc}") from exc
     if done.returncode == 0:
         raise ValueError(

@@ -161,7 +161,7 @@ def run_judge(
     with ExitStack() as stack:
         try:
             entered = stack.enter_context(scratch)
-        except (WorktreeError, ProcessTimedOutError) as exc:
+        except WorktreeError as exc:
             raise JudgeError(f"no worktree for the judge to read the code in: {exc}") from exc
         return _judge_in(entered.path)
 
