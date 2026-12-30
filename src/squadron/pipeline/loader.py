@@ -285,8 +285,9 @@ def discover_pipelines(
     """Discover all available pipelines from all sources.
 
     Scans built-in → user → project directories for ``*.yaml`` files.
-    Later sources overwrite earlier ones by pipeline name (project wins).
-    Returns a sorted list of PipelineInfo.
+    Later sources overwrite earlier ones by pipeline name (project wins). A name whose
+    winning file is invalid is left out, because ``load_pipeline`` picks that file too and
+    fails (#428). Returns a sorted list of PipelineInfo.
     """
     source_dirs: list[tuple[Path, PipelineSource]] = [
         (_BUILTIN_DIR, PipelineSource.BUILT_IN),
@@ -299,15 +300,16 @@ def discover_pipelines(
     source_dirs.append((proj, PipelineSource.PROJECT))
 
     found: dict[str, PipelineInfo] = {}
+    broken: set[str] = set()
 
     for directory, source in source_dirs:
         if not directory.is_dir():
             continue
         for yaml_path in sorted(directory.glob("*.yaml")):
+            pipeline_name = pipeline_identity(yaml_path)
             try:
                 raw = load_yaml_file(yaml_path)
                 schema = PipelineSchema.model_validate(raw)
-                pipeline_name = pipeline_identity(yaml_path)
                 previous = found.get(pipeline_name)
                 found[pipeline_name] = PipelineInfo(
                     name=pipeline_name,
@@ -317,14 +319,15 @@ def discover_pipelines(
                     params=dict(schema.params),
                     hidden=(previous, *previous.hidden) if previous is not None else (),
                 )
+                broken.discard(pipeline_name)
             except (OSError, UnicodeDecodeError, yaml.YAMLError, PydanticValidationError):
                 # Narrowed to: unreadable file, not UTF-8, malformed YAML, or a document
                 # shape that fails PipelineSchema validation. One bad
                 # pipeline file must not stop the rest of the directory scan.
                 _logger.warning("Skipping invalid pipeline file: %s", yaml_path, exc_info=True)
-                continue
+                broken.add(pipeline_name)
 
-    return sorted(found.values(), key=lambda p: p.name)
+    return sorted((p for p in found.values() if p.name not in broken), key=lambda p: p.name)
 
 
 # Step types that once existed; a pipeline still using one gets told what to do.

@@ -192,6 +192,35 @@ class TestDiscoverPipelines:
         assert "broken" not in names
         assert "p456" in names
 
+    @pytest.mark.parametrize("scope", ["project", "user"])
+    def test_a_broken_file_takes_the_pipeline_it_hides_off_the_list(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture, scope: str
+    ) -> None:
+        """``sq run p4`` picks the broken file, so the built-in p4 is not on offer (#428)."""
+        dirs = {"project_dir": tmp_path / "project", "user_dir": tmp_path / "user"}
+        bad = tmp_path / scope / "P4.yaml"
+        bad.parent.mkdir()
+        bad.write_text(": : invalid yaml [[[")
+
+        names = [p.name for p in discover_pipelines(**dirs)]
+
+        assert "p4" not in names
+        assert "p456" in names
+        assert str(bad) in caplog.text
+        with pytest.raises(yaml.YAMLError):
+            load_pipeline("p4", **dirs)
+
+    def test_a_valid_project_file_wins_over_a_broken_user_file(self, tmp_path: Path) -> None:
+        user, proj = tmp_path / "user", tmp_path / "project"
+        user.mkdir()
+        (user / "p4.yaml").write_text(": : invalid yaml [[[")
+        _write_pipeline_yaml(proj, "p4")
+
+        by_name = {p.name: p for p in discover_pipelines(project_dir=proj, user_dir=user)}
+
+        assert by_name["p4"].source is PipelineSource.PROJECT
+        assert by_name["p4"].shadows is PipelineSource.BUILT_IN
+
 
 # ---------------------------------------------------------------------------
 # T9: load_pipeline case-insensitive name lookup
