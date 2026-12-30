@@ -31,8 +31,8 @@ def test_step_type_is_registered_under_its_name() -> None:
 
 
 def test_known_keys() -> None:
-    # "review" joined the keys in slice 429 D4.
-    keys = {"issue", "model", "issue-file", "commit-to", "outside-text", "review"}
+    # "review" joined the keys in slice 429 D4, "effort" in slice 958 D2.
+    keys = {"issue", "model", "effort", "issue-file", "commit-to", "outside-text", "review"}
     assert FixStepType().known_keys == keys
 
 

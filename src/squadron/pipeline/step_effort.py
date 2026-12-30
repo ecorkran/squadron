@@ -51,6 +51,18 @@ def asked_effort(config: Mapping[str, object], key: str) -> Effort | None:
     return level
 
 
+def readable_effort(config: Mapping[str, object], key: str) -> Effort | None:
+    """As :func:`asked_effort`, reading a value that is no level as none.
+
+    For planning code; the check before the run or the step's own action reports the value.
+    """
+    try:
+        return asked_effort(config, key)
+    except EffortRefusedError:
+        # Reported elsewhere, as above: this caller only picks a session's level.
+        return None
+
+
 def step_effort_argument(params: Mapping[str, object]) -> EffortArgument:
     """An action's asked level, to pass on with ``**``.
 

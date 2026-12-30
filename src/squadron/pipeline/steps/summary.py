@@ -5,10 +5,13 @@ from __future__ import annotations
 from squadron.pipeline.actions.checkpoint import CheckpointTrigger
 from squadron.pipeline.emit import parse_emit_list
 from squadron.pipeline.models import StepConfig, ValidationError
+from squadron.pipeline.step_effort import EFFORT_KEY, forwarded_effort
 from squadron.pipeline.steps import StepTypeName, register_step_type
 from squadron.pipeline.steps.utils import validate_allowed_tools
 
-_KNOWN_KEYS = frozenset({"template", "model", "emit", "checkpoint", "allowed_tools", "restore"})
+_KNOWN_KEYS = frozenset(
+    {"template", "model", EFFORT_KEY, "emit", "checkpoint", "allowed_tools", "restore"}
+)
 
 
 class SummaryStepType:
@@ -96,6 +99,7 @@ class SummaryStepType:
             summary_config["allowed_tools"] = cfg["allowed_tools"]
         if "restore" in cfg:
             summary_config["restore"] = cfg["restore"]
+        summary_config.update(forwarded_effort(cfg))
 
         actions: list[tuple[str, dict[str, object]]] = [("summary", summary_config)]
 

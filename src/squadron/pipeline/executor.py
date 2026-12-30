@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
@@ -52,6 +53,7 @@ from squadron.pipeline.branch_ops import FAILURE_OUTPUT, BranchFailure
 from squadron.pipeline.classification import (
     PERSISTENT_SESSION_STEP_TYPES,
     PoolClassificationPolicy,
+    runs_one_shot,
 )
 from squadron.pipeline.commit_plan import SUBJECT_PARAM, UnmappedTemplateError
 from squadron.pipeline.control_params import (
@@ -128,6 +130,7 @@ from squadron.pipeline.sources import (
     explain_no_items,
     parse_source,
 )
+from squadron.pipeline.step_effort import EFFORT_KEY, readable_effort
 from squadron.pipeline.steps import StepTypeName
 from squadron.pipeline.steps.collection import ItemFailurePolicy
 from squadron.pipeline.steps.dispatch import step_artifact_kind
@@ -741,7 +744,17 @@ async def execute_pipeline(
         # statically requires an SDK session, when none has been connected yet.
         if sdk_session is None and pool_policy == PoolClassificationPolicy.LAZY:
             sdk_candidate = _step_sdk_candidate(step, resolver, merged_params)
-            if sdk_candidate is not None:
+            # A no-tools dispatch never uses the session, so it does not set the level that
+            # a session step asks for (slice 958 D6).
+            passed_over = runs_one_shot(step.step_type, resolved_config) and _session_level_asked(
+                definition.steps, resolver, merged_params
+            )
+            if sdk_candidate is not None and not passed_over:
+                asked = (
+                    None
+                    if runs_one_shot(step.step_type, resolved_config)
+                    else readable_effort(resolved_config, EFFORT_KEY)
+                )
                 try:
                     budget = remaining_budget(cost_cap, services.spend.known_usd)
                 except BudgetExhaustedError as exc:
@@ -752,7 +765,7 @@ async def execute_pipeline(
                     sdk_session = await _connect_lazy_session(
                         run_id=effective_run_id,
                         seed=resume_seed,
-                        effort=model_effort(sdk_candidate),
+                        effort=model_effort(sdk_candidate) if asked is None else asked,
                         max_budget_usd=budget,
                     )
                     resume_seed = None  # a later connect must never re-seed
@@ -903,11 +916,36 @@ def _step_sdk_candidate(
 
     Does not mutate resolver state and does not invoke pool selection.
     """
-    from squadron.models.aliases import resolve_model_alias
-    from squadron.providers.profiles import is_sdk_profile
-
     if step.step_type not in PERSISTENT_SESSION_STEP_TYPES:
         return None
+    return _claude_candidate(step, resolver, params)
+
+
+def _session_level_asked(steps: Sequence[StepConfig], resolver: Any, params: dict[str, object]) -> bool:
+    """Whether a step that runs in the Claude session asks for a level, at any depth."""
+    from squadron.pipeline.loader import body_steps
+    from squadron.pipeline.steps import get_step_type
+
+    for step in steps:
+        if step.step_type == StepTypeName.FAN_OUT:
+            continue  # its branches run one-shot
+        config = resolve_placeholders(step.config, params)
+        if (
+            step.step_type != StepTypeName.REVIEW
+            and not runs_one_shot(step.step_type, config)
+            and readable_effort(config, EFFORT_KEY) is not None
+            and _claude_candidate(step, resolver, params) is not None
+        ):
+            return True
+        if _session_level_asked(body_steps(get_step_type(step.step_type), step), resolver, params):
+            return True
+    return False
+
+
+def _claude_candidate(step: Any, resolver: Any, params: dict[str, object]) -> str | None:
+    """The model name *step* statically resolves to when that runs on Claude, else None."""
+    from squadron.models.aliases import resolve_model_alias
+    from squadron.providers.profiles import is_sdk_profile
 
     action_model = str(params["model"]) if "model" in params else None
     step_model = str(params.get("step_model", "")) or None
@@ -1064,7 +1102,7 @@ async def _connect_lazy_session(
     Called by execute_pipeline the first time a statically-confirmed SDK step
     is about to run and no session has been connected yet. ``seed`` is a
     resume summary that no connected session was there to receive. ``effort`` is
-    that first step's alias effort, fixed for the session (#216).
+    the level that first step asks for, else its alias's, fixed for the session (#216).
 
     On connection failure, logs at ERROR and re-raises — the caller handles
     state persistence and user-facing error messaging.

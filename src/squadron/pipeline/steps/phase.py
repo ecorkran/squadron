@@ -9,6 +9,7 @@ from squadron.pipeline.actions.checkpoint import CheckpointTrigger
 from squadron.pipeline.commit_plan import REVIEW_TEMPLATE_PARAM, SUBJECT_PARAM, CommitSubject
 from squadron.pipeline.models import StepConfig, ValidationError
 from squadron.pipeline.producer_only import config_without_keys
+from squadron.pipeline.step_effort import EFFORT_KEY, forwarded_effort
 from squadron.pipeline.steps import StepTypeName, register_step_type
 from squadron.pipeline.steps.utils import validate_allowed_tools, validate_round_scope
 from squadron.review.rounds.scope import ROUND_SCOPE_KEY
@@ -49,6 +50,7 @@ _KNOWN_KEYS = frozenset(
         "review",
         "checkpoint",
         "model",
+        EFFORT_KEY,
         "plan",
         "slice",
         "pre_emption_fragment",
@@ -277,6 +279,7 @@ class PhaseStepType:
         # Tools go only to the dispatch action; the review path is slice 265.
         if "allowed_tools" in cfg:
             dispatch_config["allowed_tools"] = cfg["allowed_tools"]
+        dispatch_config.update(forwarded_effort(cfg))
 
         # cf's switching rule (slice 195 D2): arch (switches initiative and
         # plan) → slice (must be in that plan) → phase → build.
@@ -306,6 +309,7 @@ class PhaseStepType:
                 }
                 if ROUND_SCOPE_KEY in review_dict:
                     review_params[ROUND_SCOPE_KEY] = review_dict[ROUND_SCOPE_KEY]
+                review_params.update(forwarded_effort(review_dict))
                 actions.append(("review", review_params))
 
             checkpoint = cfg.get("checkpoint", CheckpointTrigger.NEVER)

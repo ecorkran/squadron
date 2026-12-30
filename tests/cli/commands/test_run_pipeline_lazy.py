@@ -255,6 +255,47 @@ class TestMidRunSessionHook:
         reader.assert_called_once_with("sonnet")
         assert mock_connect.await_args.kwargs["effort"] is Effort.high
 
+    async def _lazy_connects(
+        self, *steps: StepConfig, params: dict[str, object] | None = None
+    ) -> list[Any]:
+        """The effort of each lazy connect a run of *steps* makes."""
+        with patch(
+            "squadron.pipeline.executor._connect_lazy_session",
+            new_callable=AsyncMock,
+            return_value=MagicMock(),
+        ) as mock_connect:
+            await execute_pipeline(
+                _make_definition(steps=list(steps)),
+                params or {},
+                resolver=ModelResolver(),
+                cf_client=self._make_cf_client(),
+                pool_policy=PoolClassificationPolicy.LAZY,
+                _action_registry=self._make_action_registry(),
+            )
+        return [call.kwargs["effort"] for call in mock_connect.await_args_list]
+
+    @pytest.mark.asyncio
+    async def test_lazy_session_opens_at_the_steps_asked_level(self) -> None:
+        """Slice 958 D6: the step's own level replaces its alias's."""
+        asks = StepConfig(
+            step_type="dispatch", name="s1", config={"model": "opus-high", "effort": "{level}"}
+        )
+        assert await self._lazy_connects(asks, params={"level": "low"}) == ["low"]
+        assert await self._lazy_connects(asks, params={"level": ""}) == ["high"]
+
+    @pytest.mark.asyncio
+    async def test_lazy_session_passes_over_a_no_tools_dispatch_when_a_level_is_asked(self) -> None:
+        no_tools = StepConfig(
+            step_type="dispatch", name="s1", config={"model": "haiku", "allowed_tools": []}
+        )
+        asks = StepConfig(
+            step_type="dispatch", name="s2", config={"model": "opus-high", "effort": "low"}
+        )
+        keyless = StepConfig(step_type="dispatch", name="s2", config={"model": "opus-high"})
+
+        assert await self._lazy_connects(no_tools, asks) == ["low"]
+        assert await self._lazy_connects(no_tools, keyless) == [None]
+
     @pytest.mark.asyncio
     async def test_multiple_sdk_steps_reuse_same_session(self) -> None:
         """Two SDK steps: _connect_lazy_session called exactly once."""

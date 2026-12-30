@@ -95,6 +95,7 @@ from squadron.pipeline.control_params import (
     reserved_param_error,
 )
 from squadron.pipeline.convergence import read_document_max_lines
+from squadron.pipeline.effort_check import effort_refusals
 from squadron.pipeline.executor import (
     ExecutionStatus,
     LazySessionConnectError,
@@ -139,7 +140,7 @@ from squadron.pipeline.run_lock import (
 )
 from squadron.pipeline.run_project import project_root_to_record
 from squadron.pipeline.run_resume import narrow_for_run
-from squadron.pipeline.run_session import classify_for_run, pipeline_session
+from squadron.pipeline.run_session import classify_for_run, pipeline_session, run_resolver
 from squadron.pipeline.run_spend import read_cost_cap, remaining_budget
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.pipeline.state import (
@@ -151,6 +152,7 @@ from squadron.pipeline.state import (
     StateManager,
     check_run_id,
 )
+from squadron.pipeline.step_effort import EFFORT_KEY
 from squadron.pipeline.steps import StepTypeName
 from squadron.pipeline.steps.dispatch import step_artifact_kind
 from squadron.pipeline.steps.utils import any_step_needs_context_forge
@@ -355,6 +357,17 @@ def _live_run_exit(run_id: str, owner: RunOwner | None) -> StartFailure:
         live_run_text(run_id, owner),
         holder=None if holder is None else holder.document(),
     )
+
+
+def _refuse_effort_on_resume(param_list: list[str] | None) -> None:
+    """A plain ``--resume`` reads no ``-p``; an effort dropped without a word is refused (958 D2)."""
+    if any(key == EFFORT_KEY for key, _ in param_pairs(param_list)):
+        raise printed_failure(
+            StartFailureKind.INVALID_PARAMETER,
+            f"-p {EFFORT_KEY} cannot be used with --resume: the run keeps the level it was "
+            "started with.",
+            file=sys.stderr,
+        )
 
 
 def _resume_params(
@@ -989,6 +1002,28 @@ def _render_prompt_only_step(
         raise typer.Exit(1) from None
 
 
+def _check_prompt_only_efforts(
+    definition: PipelineDefinition, params: dict[str, object], model_override: str | None
+) -> None:
+    """Exit 1 with every effort the prompt-only run cannot honor, before it is created (958 D4)."""
+    pool_backend = DefaultPoolBackend()
+    refusals = effort_refusals(
+        definition,
+        params,
+        resolver=run_resolver(
+            definition, model_override=model_override, params=params, pool_backend=pool_backend
+        ),
+        pool_backend=pool_backend,
+        cwd=os.getcwd(),
+        classification=None,
+    )
+    if not refusals:
+        return
+    for refusal in refusals:
+        rprint(f"[red]Error: {escape(refusal)}[/red]", file=sys.stderr)
+    raise typer.Exit(1)
+
+
 def _handle_prompt_only_init(
     pipeline_name: str,
     target: str | None,
@@ -1030,6 +1065,7 @@ def _handle_prompt_only_init(
         definition = selection.definition
         record = producer_only_record(selection)
     definition = apply_until(definition, params, until)
+    _check_prompt_only_efforts(definition, params, model_override)
     state_mgr = StateManager()
     run_name, run_path = _run_record_identity(pipeline_name)
     run_id = state_mgr.init_run(
@@ -1496,6 +1532,9 @@ def run(
     if next_step and not (prompt_only and resume):
         rprint("[red]Error: --next requires both --prompt-only and --resume.[/red]")
         raise typer.Exit(1)
+
+    if resume is not None and not flagged and item is None:
+        _refuse_effort_on_resume(param)
 
     if step_done is not None and any([prompt_only, dry_run]):
         rprint("[red]Error: --step-done cannot be combined with --prompt-only or --dry-run.[/red]")

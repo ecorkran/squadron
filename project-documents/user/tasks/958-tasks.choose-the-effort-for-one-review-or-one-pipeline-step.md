@@ -191,79 +191,81 @@ No step writes the key yet; the tests here put it in the action's params.
 
 ## Task 8 — Step types and the loader
 
-- [ ] **8.1 Each step type accepts `effort` and forwards it as `step_effort`** (D2). The key is written only when the step has it, so the exact `expand()` tests do not change. `effort` joins each type's set of known keys, which the check in 8.2 and `--strict` both read
-  - [ ] `dispatch.py`: `DISPATCH_FORWARDED_KEYS` forwards keys under their own names, so `effort` goes in `_KNOWN_KEYS` and is written separately
-  - [ ] `summary.py`: `_KNOWN_KEYS`
-  - [ ] `review.py`: `_KNOWN_KEYS`, and `ReviewStepType.expand`
-  - [ ] `phase.py`: `_KNOWN_KEYS`; the step's key to its dispatch, and the `review:` block's key to its review
-  - [ ] `fix.py`: `_ALLOWED_KEYS`, the dispatch, and `_review_config`
-- [ ] **8.2 The loader's check** (`pipeline/loader.py`)
-  - [ ] `validate_pipeline` calls it outside its `if strict:` branch. It walks each step and its body through `_body_steps`, so `loop`, `each` and `fan_out` bodies are covered
-  - [ ] `effort` on a step whose type does not list it, or on a `summary` with `restore: true`, is an error with the "has no effect" text
-  - [ ] The level, and the level in a `review:` block, is filled from the pipeline's param defaults and must be a level. A value that still has a placeholder after that, or whose param is required, is left to the pre-run check
-  - [ ] `_validate_review_model` passes the step's level on, so a command reviewer whose alias sets no level is accepted when the step sets one
-  - [ ] `unknown_key_errors` stays strict-only
-- [ ] **8.3 Tests**
-  - [ ] Per step type: `expand()` with the key, and without it. `tests/pipeline/steps/test_fix_step.py` pins the known keys and is updated
-  - [ ] A pipeline param named `effort` and one step with `effort: "{effort}"`: only that step's action has `step_effort`
-  - [ ] Loader, without `strict`: `effort` on `compact`, `loop`, `each`, `fan_out`, `gate` and a `restore: true` summary; a bad literal; `3`; a bad param default; a bad level in a `review:` block; a bad level inside a loop body and a `fan_out` body
-  - [ ] With `strict`: `effort` on each step type of 8.1 gives no error
-  - [ ] Accepted: `effort: ""`, `effort:` with no value, a param default of `""`
-  - [ ] Effort: 3
+- [x] **8.1 Each step type accepts `effort` and forwards it as `step_effort`** (D2). The key is written only when the step has it, so the exact `expand()` tests do not change. `effort` joins each type's set of known keys, which the check in 8.2 and `--strict` both read
+  - [x] `dispatch.py`: `DISPATCH_FORWARDED_KEYS` forwards keys under their own names, so `effort` goes in `_KNOWN_KEYS` and is written separately
+  - [x] `summary.py`: `_KNOWN_KEYS`
+  - [x] `review.py`: `_KNOWN_KEYS`, and `ReviewStepType.expand`
+  - [x] `phase.py`: `_KNOWN_KEYS`; the step's key to its dispatch, and the `review:` block's key to its review
+  - [x] `fix.py`: `_ALLOWED_KEYS`, the dispatch, and `_review_config`
+- [x] **8.2 The loader's check** (`pipeline/loader.py`)
+  - [x] `validate_pipeline` calls it outside its `if strict:` branch. It walks each step and its body through `_body_steps`, so `loop`, `each` and `fan_out` bodies are covered
+  - [x] `effort` on a step whose type does not list it, or on a `summary` with `restore: true`, is an error with the "has no effect" text
+  - [x] The level, and the level in a `review:` block, is filled from the pipeline's param defaults and must be a level. A value that still has a placeholder after that, or whose param is required, is left to the pre-run check
+  - [x] `_validate_review_model` passes the step's level on, so a command reviewer whose alias sets no level is accepted when the step sets one
+  - [x] `unknown_key_errors` stays strict-only
+- [x] **8.3 Tests**
+  - [x] Per step type: `expand()` with the key, and without it. `tests/pipeline/steps/test_fix_step.py` pins the known keys and is updated
+  - [x] A pipeline param named `effort` and one step with `effort: "{effort}"`: only that step's action has `step_effort`
+  - [x] Loader, without `strict`: `effort` on `compact`, `loop`, `each`, `fan_out`, `gate` and a `restore: true` summary; a bad literal; `3`; a bad param default; a bad level in a `review:` block; a bad level inside a loop body and a `fan_out` body
+  - [x] With `strict`: `effort` on each step type of 8.1 gives no error
+  - [x] Accepted: `effort: ""`, `effort:` with no value, a param default of `""`
+  - [x] Effort: 3
 
 ## Task 9 — The session opens at the asked level
 
-- [ ] **9.1 Classification** (`pipeline/classification.py`, D6)
-  - [ ] `StepClassification` gets `asked_effort: Effort | None = None` and `one_shot: bool = False`. `one_shot` is true for a dispatch with `allowed_tools: []` and for `fan_out` rows. A level that does not parse is `None` here; the check reports it
-  - [ ] A property returns the row that opens the session. It picks as `session_effort` does today, except that when a session step has an asked level, one-shot rows are skipped
-  - [ ] `session_effort` is that row's asked level, else its alias's
-  - [ ] `_review_recipe_row` passes the asked level to `resolve_review_model_ref`
-- [ ] **9.2 The mid-run hook** (`pipeline/executor.py`)
-  - [ ] It opens the session at the step's own asked level when it has one, else at the alias's as now
-  - [ ] When a step of the pipeline has the key, it passes over an `allowed_tools: []` dispatch, as `session_effort` does, and the next session step opens the session. Without a key it opens as today
-  - [ ] It keeps serving only `dispatch`, `summary` and `compact` steps. A phase or `fix` step on a Claude model that finds no session on this path fails with today's message, key or no key
-- [ ] **9.3 Tests** in `tests/pipeline/test_classification.py` and `tests/cli/commands/test_run_pipeline_lazy.py`
-  - [ ] First session step with a level: `session_effort` is that level. No key anywhere: every existing `session_effort` test passes unchanged
-  - [ ] A no-tools dispatch first, or a `fan_out` first, then a session step asking for `low`: `low`. The same pipelines without the key: as today
-  - [ ] The hook opens at `low` for a step that asks for `low`, also when an `allowed_tools: []` dispatch on `haiku` comes first
-  - [ ] Effort: 2
+- [x] **9.1 Classification** (`pipeline/classification.py`, D6)
+  - [x] `StepClassification` gets `asked_effort: Effort | None = None` and `one_shot: bool = False`. `one_shot` is true for a dispatch with `allowed_tools: []` and for `fan_out` rows. A level that does not parse is `None` here; the check reports it
+  - [x] A property returns the row that opens the session. It picks as `session_effort` does today, except that when a session step has an asked level, one-shot rows are skipped
+  - [x] `session_effort` is that row's asked level, else its alias's
+    - Decided: a one-shot row that opens the session gives its alias's level, not its own key's, so a key on a no-tools step changes no later step. Under `--strict`, a session that only a pool step needs opens at that step's asked level.
+  - [x] `_review_recipe_row` passes the asked level to `resolve_review_model_ref`
+- [x] **9.2 The mid-run hook** (`pipeline/executor.py`)
+  - [x] It opens the session at the step's own asked level when it has one, else at the alias's as now
+  - [x] When a step of the pipeline has the key, it passes over an `allowed_tools: []` dispatch, as `session_effort` does, and the next session step opens the session. Without a key it opens as today
+  - [x] It keeps serving only `dispatch`, `summary` and `compact` steps. A phase or `fix` step on a Claude model that finds no session on this path fails with today's message, key or no key
+- [x] **9.3 Tests** in `tests/pipeline/test_classification.py` and `tests/cli/commands/test_run_pipeline_lazy.py`
+  - [x] First session step with a level: `session_effort` is that level. No key anywhere: every existing `session_effort` test passes unchanged
+  - [x] A no-tools dispatch first, or a `fan_out` first, then a session step asking for `low`: `low`. The same pipelines without the key: as today
+  - [x] The hook opens at `low` for a step that asks for `low`, also when an `allowed_tools: []` dispatch on `haiku` comes first
+  - [x] Effort: 2
 
 ## Task 10 — The check before the run
 
-- [ ] **10.1 `pipeline/effort_check.py`** (D4). A function takes the definition, the resolved params, the resolver, the pool backend, the working directory and the classification (`None` for prompt-only) and returns every refusal as text
-  - [ ] It walks steps at every depth through their `body_steps`, and a loop's `resolve:` dispatch, which `body_steps` leaves out; expands each, resolves placeholders, and looks at `dispatch`, `summary` and `review` actions
-  - [ ] It uses the helpers of `classification.py` (`action_model_candidate`, `_calls_no_new_model` and the action-type sets), made public where needed. `classification.py` does not import it
-  - [ ] A level that is unknown or still a placeholder, and a level on a model that is still a placeholder, are refused
-  - [ ] An alias or model id goes through `effort_refusal`; a pool, every member; a review model, through `resolve_review_model_ref` with no template, which checks a recipe's reviewers
-  - [ ] A `fan_out` body is checked once per model of the step, or per pool member
-  - [ ] The run's params have `effort` but the definition declares none: refused
-- [ ] **10.2 The session rules** (D6), only when the classification needs a persistent session
-  - [ ] A dispatch or summary that runs in the session and asks for a level other than `session_effort`: refused with the conflict text
-  - [ ] When the opening step's asked level differs from its alias's: each other session dispatch or summary without the key whose alias does not set the session's level is refused with the "would change step" text. `compact` is exempt. Of a pool, only members on a Claude profile count
-- [ ] **10.3 Prompt-only mode**: with no classification, an asked level on a dispatch or summary that would run in the user's session is refused, with the function from 7.1
-- [ ] **10.4 Tests** in `tests/pipeline/test_effort_check.py` (new)
-  - [ ] Two `sonnet` dispatches at `low` and `high`: refused, naming both steps and both levels; both at `low`: accepted
-  - [ ] First at `low`, a later one on `opus-high` without the key: refused. First at the level its alias already sets: accepted
-  - [ ] A dispatch in a `loop` in an `each` that conflicts with the session: refused
-  - [ ] Free of the session's level: a review, an OpenRouter step, an `allowed_tools: []` dispatch
-  - [ ] A pool with one member that does not take the level, and a `fan_out` list with one: refused, naming the member
-  - [ ] `{item.effort}` in an `each`, and a level on `{item.model}`: refused
-  - [ ] Several refusals: all listed in one error
-  - [ ] No key and no `effort` param: no refusal for any shipped pipeline (parametrized over them)
-  - [ ] Effort: 3
+- [x] **10.1 `pipeline/effort_check.py`** (D4). A function takes the definition, the resolved params, the resolver, the pool backend, the working directory and the classification (`None` for prompt-only) and returns every refusal as text
+  - [x] It walks steps at every depth through their `body_steps`, and a loop's `resolve:` dispatch, which `body_steps` leaves out; expands each, resolves placeholders, and looks at `dispatch`, `summary` and `review` actions
+  - [x] It uses the helpers of `classification.py` (`action_model_candidate`, `_calls_no_new_model` and the action-type sets), made public where needed. `classification.py` does not import it
+  - [x] A level that is unknown or still a placeholder, and a level on a model that is still a placeholder, are refused
+  - [x] An alias or model id goes through `effort_refusal`; a pool, every member; a review model, through `resolve_review_model_ref` with no template, which checks a recipe's reviewers
+  - [x] A `fan_out` body is checked once per model of the step, or per pool member
+  - [x] The run's params have `effort` but the definition declares none: refused
+- [x] **10.2 The session rules** (D6), only when the classification needs a persistent session
+  - [x] A dispatch or summary that runs in the session and asks for a level other than `session_effort`: refused with the conflict text
+  - [x] When the opening step's asked level differs from its alias's: each other session dispatch or summary without the key whose alias does not set the session's level is refused with the "would change step" text. `compact` is exempt. Of a pool, only members on a Claude profile count
+    - Decided: "differs" is measured against the level the session would open at with no key anywhere. That is the opener's alias's level, except when a no-tools step comes first and the key makes the session skip it. A step whose model is still a placeholder counts as one the key would change.
+- [x] **10.3 Prompt-only mode**: with no classification, an asked level on a dispatch or summary that would run in the user's session is refused, with the function from 7.1
+- [x] **10.4 Tests** in `tests/pipeline/test_effort_check.py` (new)
+  - [x] Two `sonnet` dispatches at `low` and `high`: refused, naming both steps and both levels; both at `low`: accepted
+  - [x] First at `low`, a later one on `opus-high` without the key: refused. First at the level its alias already sets: accepted
+  - [x] A dispatch in a `loop` in an `each` that conflicts with the session: refused
+  - [x] Free of the session's level: a review, an OpenRouter step, an `allowed_tools: []` dispatch
+  - [x] A pool with one member that does not take the level, and a `fan_out` list with one: refused, naming the member
+  - [x] `{item.effort}` in an `each`, and a level on `{item.model}`: refused
+  - [x] Several refusals: all listed in one error
+  - [x] No key and no `effort` param: no refusal for any shipped pipeline (parametrized over them)
+  - [x] Effort: 3
 
 ## Task 11 — The callers of the check
 
-- [ ] **11.1 Wire it in**
-  - [ ] `classify_for_run` (`run_session.py`) runs it after `classify_pipeline` and raises one `ClassificationError` with all texts. This covers a run, a resume, `--dry-run`, `--explain` and `sq review --max`
-  - [ ] `_handle_prompt_only_init` runs it before `init_run`, prints the texts and exits 1
-  - [ ] A plain `sq run --resume` with `effort` among its `-p` keys is refused with `INVALID_PARAMETER` before the run is claimed; the text says the resume keeps the run's stored level. The same refusal comes before the `--prompt-only --next --resume` branch, which returns earlier and reads no `-p` either. `--flagged` and `--item` apply `-p` and are checked as a new run
-- [ ] **11.2 Tests**, in the CLI run tests and one new pipeline test
-  - [ ] For each row of D2's table, a step with the key runs through the executor with the provider faked, and the test asserts the level on the `AgentConfig` or the session options. `design`, `tasks`, `implement` and `fix` are each run with the step's key and with the `review:` block's key at another level
-  - [ ] `-p effort=hgh` with `effort: ""` declared exits 1 for `--dry-run` and a run, lists the levels and creates no run; `sq run P6 958 -p effort=low` is refused; plain `--resume -p effort=high` is refused and leaves the run paused, as is `--prompt-only --next --resume <id> -p effort=high`, and without `-p` the stored level is used
-  - [ ] `--prompt-only` with a level on `sonnet`, and on a dispatch without a model: exit 1, no run created
-  - [ ] A prompt-only run at `low`, resumed with `sq run --resume` and `--model gemma4`: the step fails with the message
-  - [ ] Effort: 3
+- [x] **11.1 Wire it in**
+  - [x] `classify_for_run` (`run_session.py`) runs it after `classify_pipeline` and raises one `ClassificationError` with all texts. This covers a run, a resume, `--dry-run`, `--explain` and `sq review --max`
+  - [x] `_handle_prompt_only_init` runs it before `init_run`, prints the texts and exits 1
+  - [x] A plain `sq run --resume` with `effort` among its `-p` keys is refused with `INVALID_PARAMETER` before the run is claimed; the text says the resume keeps the run's stored level. The same refusal comes before the `--prompt-only --next --resume` branch, which returns earlier and reads no `-p` either. `--flagged` and `--item` apply `-p` and are checked as a new run
+- [x] **11.2 Tests**, in the CLI run tests and one new pipeline test
+  - [x] For each row of D2's table, a step with the key runs through the executor with the provider faked, and the test asserts the level on the `AgentConfig` or the session options. `design`, `tasks`, `implement` and `fix` are each run with the step's key and with the `review:` block's key at another level
+  - [x] `-p effort=hgh` with `effort: ""` declared exits 1 for `--dry-run` and a run, lists the levels and creates no run; `sq run P6 958 -p effort=low` is refused; plain `--resume -p effort=high` is refused and leaves the run paused, as is `--prompt-only --next --resume <id> -p effort=high`, and without `-p` the stored level is used
+  - [x] `--prompt-only` with a level on `sonnet`, and on a dispatch without a model: exit 1, no run created
+  - [x] A prompt-only run at `low`, resumed with `sq run --resume` and `--model gemma4`: the step fails with the message
+  - [x] Effort: 3
 
 **Commit**: `feat: add an effort key to pipeline steps, checked before the run`
 

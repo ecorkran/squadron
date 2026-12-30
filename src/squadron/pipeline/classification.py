@@ -38,6 +38,7 @@ from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.review_recipe import recipe_isolation_failure
 from squadron.pipeline.actions.tool_support import ALLOWED_TOOLS_KEY, RULES_CONTENT_KEY
 from squadron.pipeline.models import REQUIRED_PARAM
+from squadron.pipeline.step_effort import STEP_EFFORT_KEY, readable_effort
 from squadron.providers.base import ProfileName
 from squadron.providers.profiles import is_sdk_profile
 from squadron.recipes.model_ref import (
@@ -82,7 +83,7 @@ _MODEL_DISPATCHING_ACTION_TYPES = frozenset({"dispatch", "review", "summary", "c
 _SESSION_MODEL_ACTION_TYPES = frozenset({"compact"})
 
 
-def _calls_no_new_model(action_type: str, resolved_cfg: dict[str, object]) -> bool:
+def calls_no_new_model(action_type: str, resolved_cfg: dict[str, object]) -> bool:
     """True when the action makes no model call of its own to classify.
 
     A summary in restore mode seeds the session from a prior summary's
@@ -231,6 +232,11 @@ class StepClassification:
     container_path: str | None = None  # inner step label; None for top-level rows
     # Every profile the step will run with; empty when a pool picks one at run time (482 D6).
     run_profiles: tuple[str, ...] = ()
+    # The level the step asks for; None also for a value that is no level (slice 958 D6).
+    asked_effort: Effort | None = None
+    # A dispatch that never uses the persistent session, whatever its model: a no-tools
+    # dispatch or a fan_out's branches.
+    one_shot: bool = False
 
 
 @dataclass(frozen=True)
@@ -267,19 +273,39 @@ class PipelineClassification:
         )
 
     @property
+    def session_opener(self) -> StepClassification | None:
+        """The row whose level the persistent session opens at: its first SDK step (#216).
+
+        When a step that runs in the session asks for a level, one-shot rows are passed
+        over, so they cannot stand in its way. Without one the pick is what it always was
+        (slice 958 D6).
+        """
+        rows = [
+            step
+            for step in self.steps
+            if step.action_type in PERSISTENT_SESSION_STEP_TYPES
+            and step.classification != StepClass.NON_SDK
+        ]
+        asking = [row for row in rows if row.asked_effort is not None and not row.one_shot]
+        if asking:
+            rows = [row for row in rows if not row.one_shot]
+        first = next((row for row in rows if row.classification == StepClass.SDK_REQUIRED), None)
+        # Only pools that may pick Claude are left: under STRICT they open a session too.
+        return first or next(iter(asking), None)
+
+    @property
     def session_effort(self) -> Effort | None:
-        """Effort the persistent session opens with: that of its first SDK step (#216).
+        """Effort the persistent session opens with: its opener's asked level, else its alias's.
 
         The live client cannot change effort, so the first step that needs the
-        session sets it for the whole run.
+        session sets it for the whole run. A one-shot row's own level is not the session's.
         """
-        for step in self.steps:
-            if (
-                step.classification == StepClass.SDK_REQUIRED
-                and step.action_type in PERSISTENT_SESSION_STEP_TYPES
-            ):
-                return model_effort(step.resolved_alias)
-        return None
+        opener = self.session_opener
+        if opener is None:
+            return None
+        if opener.asked_effort is not None and not opener.one_shot:
+            return opener.asked_effort
+        return model_effort(opener.resolved_alias)
 
     @property
     def needs_one_shot_claude(self) -> bool:
@@ -370,6 +396,22 @@ def _classify_alias(
     )
 
 
+def _with_effort(
+    row: StepClassification, action_type: str, resolved_cfg: dict[str, object]
+) -> StepClassification:
+    """*row* with what decides the session's level: the asked level, and whether it is one-shot."""
+    return dataclasses.replace(
+        row,
+        asked_effort=readable_effort(resolved_cfg, STEP_EFFORT_KEY),
+        one_shot=runs_one_shot(action_type, resolved_cfg),
+    )
+
+
+def runs_one_shot(action_type: str, resolved_cfg: Mapping[str, object]) -> bool:
+    """Whether the action is a no-tools dispatch, which never uses the session (#299)."""
+    return action_type == ActionType.DISPATCH and resolved_cfg.get(ALLOWED_TOOLS_KEY) == []
+
+
 def _run_profile(
     action_type: str,
     alias_profile: str | None,
@@ -386,8 +428,7 @@ def _run_profile(
         template = _review_template(action_type, resolved_cfg)
         return resolve_review_profile(explicit, alias_profile, template).name
     if action_type == ActionType.DISPATCH and explicit is not None:
-        no_tools = resolved_cfg.get(ALLOWED_TOOLS_KEY) == []
-        if no_tools or not is_sdk_profile(alias_profile):
+        if runs_one_shot(action_type, resolved_cfg) or not is_sdk_profile(alias_profile):
             return explicit
     return alias_profile or ProfileName.SDK
 
@@ -521,6 +562,7 @@ def _review_recipe_row(
             explicit_profile=_explicit_step_profile(resolved_cfg, classify_params),
             no_tools=resolved_cfg.get(ALLOWED_TOOLS_KEY) == [],
             caller_rules=any(RULES_CONTENT_KEY in p for p in (resolved_cfg, classify_params)),
+            effort=readable_effort(resolved_cfg, STEP_EFFORT_KEY),
         )
     except ReviewModelError as exc:
         alias_errors.append(exc)
@@ -567,13 +609,13 @@ def _classify_container_inner(
                     f"references pool {pool_name!r} but no pool backend is configured."
                 )
             result = _classify_pool_step(parent_step, step_index, "dispatch", pool_name, pool_backend)
-            return [dataclasses.replace(result, container_path="dispatch")]
+            return [dataclasses.replace(result, container_path="dispatch", one_shot=True)]
         if isinstance(models_val, list):
             aliases = [str(a) for a in cast(list[object], models_val)]
             result = _classify_alias_set(
                 aliases, parent_step, step_index, "dispatch", "fan_out literal list"
             )
-            return [dataclasses.replace(result, container_path="dispatch")]
+            return [dataclasses.replace(result, container_path="dispatch", one_shot=True)]
         return []
 
     assert inner.step_type != "_fan_out_aggregate"
@@ -589,7 +631,7 @@ def _classify_container_inner(
         if action_type not in _MODEL_DISPATCHING_ACTION_TYPES:
             continue
         resolved_cfg = resolve_placeholders(action_cfg, classify_params)
-        if _calls_no_new_model(action_type, resolved_cfg):
+        if calls_no_new_model(action_type, resolved_cfg):
             continue
         _collect_unknown_template(action_type, resolved_cfg, alias_errors)
 
@@ -611,6 +653,7 @@ def _classify_container_inner(
                     f"resolves to pool {pool_name!r} but no pool backend is configured."
                 )
             base = _classify_pool_step(parent_step, step_index, action_type, pool_name, pool_backend)
+            base = _with_effort(base, action_type, resolved_cfg)
             row_results.append(dataclasses.replace(base, container_path=inner.name))
             continue
 
@@ -630,6 +673,7 @@ def _classify_container_inner(
         row = _classify_alias(
             candidate, parent_step, step_index, action_type, resolved_cfg, classify_params
         )
+        row = _with_effort(row, action_type, resolved_cfg)
         row_results.append(dataclasses.replace(row, container_path=inner.name))
 
     return row_results
@@ -755,7 +799,7 @@ def classify_pipeline(
             # pipeline-default params so the cascade sees the actual alias
             # (e.g. ``sonnet``) rather than the literal template string.
             resolved_cfg = resolve_placeholders(action_cfg, classify_params)
-            if _calls_no_new_model(action_type, resolved_cfg):
+            if calls_no_new_model(action_type, resolved_cfg):
                 continue
             _collect_unknown_template(action_type, resolved_cfg, alias_errors)
             candidate = action_model_candidate(resolver, action_type, resolved_cfg, step_model)
@@ -777,9 +821,8 @@ def classify_pipeline(
                         f"{action_type!r} resolves to pool {pool_name!r} "
                         "but no pool backend is configured."
                     )
-                results.append(
-                    _classify_pool_step(step, step_index, action_type, pool_name, pool_backend)
-                )
+                pool_row = _classify_pool_step(step, step_index, action_type, pool_name, pool_backend)
+                results.append(_with_effort(pool_row, action_type, resolved_cfg))
                 continue
 
             if action_type == ActionType.REVIEW:
@@ -795,9 +838,10 @@ def classify_pipeline(
                 _action_profile_source(action_type, resolved_cfg, classify_params),
                 alias_errors,
             )
-            results.append(
-                _classify_alias(candidate, step, step_index, action_type, resolved_cfg, classify_params)
+            alias_row = _classify_alias(
+                candidate, step, step_index, action_type, resolved_cfg, classify_params
             )
+            results.append(_with_effort(alias_row, action_type, resolved_cfg))
 
     if alias_errors:
         # dict.fromkeys drops repeats when one bad alias feeds several steps.
