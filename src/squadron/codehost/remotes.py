@@ -17,16 +17,12 @@ from squadron.codehost.errors import (
     ForeignRepositoryError,
     NoHostRemoteError,
 )
+from squadron.codehost.git_refs import GIT_QUERY_TIMEOUT_SECONDS
 from squadron.codehost.models import LocalRemote, RepositoryLocator
 from squadron.codehost.targets import PullRequestTarget, TargetForm
 from squadron.core.process_runner import ProcessRunner
 
 _logger = logging.getLogger(__name__)
-
-#: Wall-clock bound on the git queries this module runs. Matches the value in
-#: ``squadron.review.git_utils`` but is deliberately not imported from it —
-#: ``codehost`` must not depend on ``review``.
-GIT_QUERY_TIMEOUT_SECONDS = 30
 
 #: ``https://host/owner/repo(.git)`` and ``ssh://git@host/owner/repo(.git)``.
 _URL_REMOTE = re.compile(

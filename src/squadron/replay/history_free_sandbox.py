@@ -21,11 +21,9 @@ from typing import Self
 
 from squadron.core.process_lock import ProcessIdentityUnresolvable, current_process_lock
 from squadron.core.process_runner import (
-    ProcessCwdNotFoundError,
-    ProcessNotFoundError,
+    PROCESS_FAILURES,
     ProcessResult,
     ProcessRunner,
-    ProcessTimedOutError,
 )
 
 _logger = logging.getLogger(__name__)
@@ -35,7 +33,6 @@ SANDBOX_COMMAND_TIMEOUT_SECONDS = 120
 LOCK_SUFFIX = ".lock"
 GITMODULES = ".gitmodules"
 _SUBMODULE_SECTION = "[submodule"
-PROCESS_FAILURES = (ProcessNotFoundError, ProcessCwdNotFoundError, ProcessTimedOutError)
 
 
 class SandboxError(Exception):

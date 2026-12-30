@@ -15,6 +15,7 @@ import pytest
 from squadron.core.process_runner import (
     ProcessCwdNotFoundError,
     ProcessNotFoundError,
+    ProcessStartError,
     ProcessTimedOutError,
     SubprocessRunner,
 )
@@ -87,6 +88,14 @@ def test_missing_executable_with_valid_cwd_still_raises_process_not_found(
     with pytest.raises(ProcessNotFoundError) as excinfo:
         runner.run(["squadron-no-such-executable"], cwd=str(tmp_path), timeout=30)
     assert excinfo.value.executable == "squadron-no-such-executable"
+
+
+def test_an_executable_without_permission_raises_a_start_error(tmp_path: Path) -> None:
+    tool = tmp_path / "tool"
+    tool.write_text("not executable")
+    with pytest.raises(ProcessStartError, match="Permission denied") as excinfo:
+        SubprocessRunner().run([str(tool)], cwd=None, timeout=30)
+    assert isinstance(excinfo.value.__cause__, PermissionError)
 
 
 def test_missing_executable_with_none_cwd_still_raises_process_not_found() -> None:
