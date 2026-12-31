@@ -10,6 +10,7 @@ import pytest
 from squadron.documents.frontmatter import render_frontmatter_block
 from squadron.metrology.review_outcome_edit import (
     OutcomeRefusedError,
+    first_replaced,
     records_for,
     set_finding_outcome,
     with_outcomes,
@@ -93,6 +94,55 @@ def test_threads_that_set_different_findings_lose_none(
         list(pool.map(lambda n: _set(store, repo, n), numbers))
     (record,) = records_for(store, repo, REVIEW_FILE)
     assert [f.outcome for f in record.findings] == [AuthorOutcome.WRONG] * 5
+
+
+# --- a file that a later review replaced (#417) ---
+
+
+def test_a_finding_the_file_no_longer_has_is_refused(store: MetrologyOutcomeStore, repo: Path) -> None:
+    save_record(repo, store, "rout-a", 1, outcome_finding(1))
+    before = store.load("rout-a")
+    _review(repo, REVIEW_FILE, None)  # a review that passed opens no record
+
+    with pytest.raises(OutcomeRefusedError, match="no longer has finding 1"):
+        _set(store, repo, 1)
+    assert store.load("rout-a") == before
+
+
+def test_text_added_after_the_review_does_not_count_as_replaced(
+    store: MetrologyOutcomeStore, repo: Path
+) -> None:
+    save_record(repo, store, "rout-a", 1, outcome_finding(1))
+    _review(repo, REVIEW_FILE, None, "title 1")
+    path = repo / REVIEW_FILE
+    path.write_text(path.read_text(encoding="utf-8") + "\n## Resolution\n", encoding="utf-8")
+
+    _set(store, repo, 1)
+
+    (record,) = records_for(store, repo, REVIEW_FILE)
+    assert first_replaced(record, repo) is None
+    assert record.findings[0].outcome is AuthorOutcome.WRONG
+
+
+def test_a_finding_of_another_part_can_be_set(store: MetrologyOutcomeStore, repo: Path) -> None:
+    parts = [_PART.format(1), _PART.format(2)]
+    findings = [outcome_finding(n, finding_id="F001") for n in (1, 2)]
+    save_record(repo, store, "rout-a", 1, *findings, review_files=parts)
+    for number, part in enumerate(parts, 1):
+        _review(repo, part, None, f"title {number}")
+
+    _set(store, repo, 2, parts[0])
+
+    (record,) = records_for(store, repo, parts[0])
+    assert record.findings[1].outcome is AuthorOutcome.WRONG
+
+
+def test_a_file_that_is_not_a_review_is_refused(store: MetrologyOutcomeStore, repo: Path) -> None:
+    save_record(repo, store, "rout-a", 1, outcome_finding(1))
+    _review(repo, REVIEW_FILE, None)
+    (repo / REVIEW_FILE).write_text("notes\n", encoding="utf-8")
+    with pytest.raises(OutcomeRefusedError, match="not a saved Markdown review"):
+        _set(store, repo, 1)
 
 
 # --- with_outcomes (483 D7) ---

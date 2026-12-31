@@ -152,3 +152,19 @@ def test_set_json_refused_prints_nothing_on_stdout(repo: Path, store: FakeOutcom
     assert result.exit_code == 1
     assert result.stdout == ""
     assert "no outcome record" in result.stderr
+
+
+@pytest.mark.parametrize("text", ["---\ndocType: review\nverdict: PASS\n---\n", "notes\n"])
+def test_show_warns_when_the_file_holds_another_review(
+    repo: Path, store: FakeOutcomeStore, text: str
+) -> None:
+    save_record(repo, store, "run-a", 1, outcome_finding(1))
+    path = repo / REVIEW_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+    result = CliRunner().invoke(app, ["review", "outcome", "show", REVIEW_FILE, "--json"])
+
+    assert result.exit_code == 0
+    assert [r["run_id"] for r in json.loads(result.stdout)] == ["run-a"]
+    assert result.stderr.startswith("Warning: ")
