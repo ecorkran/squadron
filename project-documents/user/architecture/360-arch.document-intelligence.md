@@ -3,7 +3,7 @@ docType: architecture
 project: squadron
 initiative: 360
 dateCreated: 20260817
-dateUpdated: 20261224
+dateUpdated: 20261231
 status: in_progress
 archIndex: 360
 component: document-intelligence
@@ -288,9 +288,11 @@ problem the upstream design avoids.
 
 - **Required:** the initiative plan (`001-initiative-plan.{project}.md`).
 - **Optional:** the concept (`000-concept.{project}.md`). When absent, the skill degrades gracefully
-  and sources purpose from the initiative plan plus interview, rather than failing. This is the
+  and sources purpose from the initiative plan, rather than failing. This is the
   common case for retroactively planned projects — squadron itself included — so it is the tested
   path, not an edge case.
+  *Amendment (20261231, slice 365):* there is no interview. An answer given to the skill would be a
+  source no document records; the other concept-sourced fields are gap markers instead.
 
 ### Output
 
@@ -416,7 +418,10 @@ pack skill. The two capabilities differ in delivery surface, not in registration
 *Amendment (20260922, slice 925):* still true for Claude, though the installer now iterates the
 subdirectories its target claims rather than walking everything under `commands/`. A new
 `commands/sq/<name>.md` also needs a `commands/agents/sq-<name>/SKILL.md` twin, enforced by a
-drift test that fails when either half is missing. `brief` was rejected as vague about contents, `presentation` as
+drift test that fails when either half is missing.
+*Amendment (20261231, slice 365):* it also needs an entry in `src/squadron/data/capabilities.toml`,
+whose sentences the README and `docs/AGENT-OVERVIEW.md` repeat (slice 480). `/sq:overview` is not
+`sq overview`, which prints that page for agents. `brief` was rejected as vague about contents, `presentation` as
 naming a format squadron does not produce, and `summary` because `commands/sq/summary.md` already
 exists for conversation summaries.
 
