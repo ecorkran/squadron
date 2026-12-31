@@ -284,6 +284,27 @@ def test_a_step_in_a_loop_opens_the_session_at_its_asked_level() -> None:
     assert _session_effort(_haiku_without_tools(), loop) is Effort.low
 
 
+@pytest.mark.parametrize(
+    ("resolve", "opens"),
+    [
+        ({"model": "opus-high", "effort": "{level}"}, True),
+        ({"model": "opus-high"}, False),
+        ({"model": "opus-high", "effort": "low", "allowed_tools": []}, False),
+        ({"model": "minimax4", "effort": "low"}, False),
+    ],
+    ids=["asks", "no-key", "no-tools", "other-provider"],
+)
+def test_a_loops_resolve_opens_a_session_only_when_it_asks_a_level_there(
+    resolve: dict[str, object], opens: bool
+) -> None:
+    body = [{"dispatch": {"model": "minimax4"}}]
+    loop = StepConfig("loop", "loop", {"max": 2, "steps": body, "resolve": resolve})
+    definition = PipelineDefinition(name="p", description="", params={"level": "low"}, steps=[loop])
+    classified = classify_pipeline(definition, ModelResolver(), cwd=".")
+    assert classified.needs_persistent_session is opens
+    assert classified.session_effort is (Effort.low if opens else None)
+
+
 def test_a_strict_session_only_a_pool_needs_opens_at_the_pool_steps_level() -> None:
     asks = _asking("low", "pool:mixed")
     strict = PoolClassificationPolicy.STRICT

@@ -182,6 +182,25 @@ def test_a_loops_resolve_dispatch_is_checked() -> None:
     assert "step 'loop/resolve' asks for effort high" in text
 
 
+def _loop_resolving(body_model: str, **resolve: object) -> StepConfig:
+    return _step("loop", "loop", max=2, steps=[_in_body("body", body_model)], resolve=resolve)
+
+
+@pytest.mark.parametrize("body_model", ["opus-high", "minimax4"])
+def test_a_no_tools_step_does_not_stand_in_the_way_of_a_resolve_level(body_model: str) -> None:
+    """The session opens at the level even when only the resolve dispatch asks for one."""
+    no_tools = _dispatch("plan", "haiku", allowed_tools=[])
+    loop = _loop_resolving(body_model, model="opus-high", effort="high")
+    assert _refusals(no_tools, loop) == []
+
+
+def test_a_resolve_level_never_changes_a_later_step_without_one() -> None:
+    """Without the key the later step opens the session, at no level."""
+    loop = _loop_resolving("minimax4", model="opus-high", effort="high")
+    [text] = _refusals(loop, _dispatch("later"))
+    assert "would change step 'later'" in text
+
+
 @pytest.mark.parametrize(
     "free",
     [

@@ -32,7 +32,7 @@ from squadron.pipeline.effort_validation import has_placeholder
 from squadron.pipeline.executor import resolve_placeholders
 from squadron.pipeline.intelligence.pools.models import PoolNotFoundError
 from squadron.pipeline.loader import body_steps
-from squadron.pipeline.loop_resolve import RESOLVE_KEY, RESOLVE_STEP_NAME
+from squadron.pipeline.loop_resolve import configured_resolve_steps
 from squadron.pipeline.models import REQUIRED_PARAM, StepConfig
 from squadron.pipeline.prompt_renderer import user_session_effort_refusal
 from squadron.pipeline.resolver import POOL_PREFIX, ModelResolver
@@ -182,12 +182,7 @@ class _Walk:
                 params_inside = {key: value for key, value in params.items() if key != item}
                 yield from self.calls(body, params_inside, parent=inner)
                 continue
-            resolve = step.config.get(RESOLVE_KEY)
-            if step.step_type == StepTypeName.LOOP and isinstance(resolve, dict):
-                # Not part of the body: the loop runs this dispatch once, after its last round.
-                config = dict(cast(dict[str, object], resolve))
-                body = [*body, StepConfig(StepTypeName.DISPATCH, RESOLVE_STEP_NAME, config)]
-            yield from self.calls(body, params, parent=inner)
+            yield from self.calls([*body, *configured_resolve_steps(step)], params, parent=inner)
 
     def _models(
         self,
@@ -318,7 +313,11 @@ def _session_refusals(
     at = "without an effort" if session_level is None else f"at {session_level}"
     at_effort = at if session_level is None else f"at effort {session_level}"
     # What the session would run at with no key: only a changed level can change a step.
-    keyless = tuple(dataclasses.replace(row, asked_effort=None) for row in classification.steps)
+    keyless = tuple(
+        dataclasses.replace(row, asked_effort=None)
+        for row in classification.steps
+        if not row.only_when_asked
+    )
     changed = dataclasses.replace(classification, steps=keyless).session_effort != session_level
 
     refusals: list[str] = []

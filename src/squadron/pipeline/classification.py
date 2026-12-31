@@ -38,7 +38,7 @@ from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.review_recipe import recipe_isolation_failure
 from squadron.pipeline.actions.tool_support import ALLOWED_TOOLS_KEY, RULES_CONTENT_KEY
 from squadron.pipeline.models import REQUIRED_PARAM
-from squadron.pipeline.step_effort import STEP_EFFORT_KEY, readable_effort
+from squadron.pipeline.step_effort import EFFORT_KEY, STEP_EFFORT_KEY, readable_effort
 from squadron.providers.base import ProfileName
 from squadron.providers.profiles import is_sdk_profile
 from squadron.recipes.model_ref import (
@@ -237,6 +237,8 @@ class StepClassification:
     # A dispatch that never uses the persistent session, whatever its model: a no-tools
     # dispatch or a fan_out's branches.
     one_shot: bool = False
+    # A loop's resolve dispatch, which has a row only when it asks for a level.
+    only_when_asked: bool = False
 
 
 @dataclass(frozen=True)
@@ -679,6 +681,23 @@ def _classify_container_inner(
     return row_results
 
 
+def _asking_resolve_steps(step: StepConfig, classify_params: dict[str, object]) -> list[StepConfig]:
+    """A loop's resolve dispatch, when it asks for the session's level (slice 958 D6).
+
+    One without a level gets no row, so it does not change which runs open a session.
+    """
+    from squadron.pipeline.executor import resolve_placeholders
+    from squadron.pipeline.loop_resolve import configured_resolve_steps
+
+    asking: list[StepConfig] = []
+    for resolve in configured_resolve_steps(step):
+        config = resolve_placeholders(resolve.config, classify_params)
+        asks = readable_effort(config, EFFORT_KEY) is not None
+        if asks and not runs_one_shot(ActionType.DISPATCH, config):
+            asking.append(resolve)
+    return asking
+
+
 def classify_pipeline(
     definition: PipelineDefinition,
     resolver: ModelResolver,
@@ -770,18 +789,21 @@ def classify_pipeline(
             container_inners: list[StepConfig] = (
                 _inner_steps_fn(step) if _inner_steps_fn is not None else []
             )
-            for inner in container_inners:
+            inners = [(inner, False) for inner in container_inners]
+            inners += [(inner, True) for inner in _asking_resolve_steps(step, classify_params)]
+            for inner, only_when_asked in inners:
+                rows = _classify_container_inner(
+                    inner,
+                    step,
+                    step_index,
+                    resolver,
+                    pool_backend,
+                    classify_params,
+                    alias_errors,
+                    cwd,
+                )
                 results.extend(
-                    _classify_container_inner(
-                        inner,
-                        step,
-                        step_index,
-                        resolver,
-                        pool_backend,
-                        classify_params,
-                        alias_errors,
-                        cwd,
-                    )
+                    dataclasses.replace(row, only_when_asked=only_when_asked) for row in rows
                 )
             continue
 

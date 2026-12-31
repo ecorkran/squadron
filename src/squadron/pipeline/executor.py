@@ -94,7 +94,13 @@ from squadron.pipeline.loop_config import (
     parse_loop_config,
 )
 from squadron.pipeline.loop_ledger import LoopCommitLedger, claim_actions, start_ledger
-from squadron.pipeline.loop_resolve import ResolveError, final_review, has_notes, resolve_step
+from squadron.pipeline.loop_resolve import (
+    ResolveError,
+    configured_resolve_steps,
+    final_review,
+    has_notes,
+    resolve_step,
+)
 from squadron.pipeline.loop_rules import (
     accept_completes_loop,
     exhaust_reason,
@@ -941,7 +947,8 @@ def _session_level_asked(steps: Sequence[StepConfig], resolver: Any, params: dic
             and _claude_candidate(config, resolver, params) is not None
         ):
             return True
-        if _session_level_asked(body_steps(get_step_type(step.step_type), step), resolver, params):
+        inner = [*body_steps(get_step_type(step.step_type), step), *configured_resolve_steps(step)]
+        if _session_level_asked(inner, resolver, params):
             return True
     return False
 

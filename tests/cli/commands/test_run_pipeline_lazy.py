@@ -28,6 +28,7 @@ from squadron.pipeline.executor import (
     ExecutionStatus,
     LazySessionConnectError,
     PipelineResult,
+    _session_level_asked,
     _step_sdk_candidate,
     execute_pipeline,
 )
@@ -295,6 +296,15 @@ class TestMidRunSessionHook:
 
         assert await self._lazy_connects(no_tools, asks) == ["low"]
         assert await self._lazy_connects(no_tools, keyless) == [None]
+
+    def test_a_loops_resolve_counts_as_a_step_that_asks(self) -> None:
+        def asked(**resolve: object) -> bool:
+            config: dict[str, object] = {"max": 2, "steps": [], "resolve": resolve}
+            return _session_level_asked([StepConfig("loop", "loop", config)], ModelResolver(), {})
+
+        assert asked(model="opus-high", effort="low")
+        assert not asked(model="opus-high")
+        assert not asked(model="minimax4", effort="low")
 
     @pytest.mark.asyncio
     async def test_a_level_asked_for_another_providers_model_is_not_the_sessions(self) -> None:
