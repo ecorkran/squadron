@@ -272,14 +272,14 @@ The commit comes first because step 6 clones the repository, and a clone has onl
 
 Effort: 1/5.
 
-- [ ] **10.1** `README.md`: a section `## Project overviews`, directly before `## Exit codes`, with everything the LLD's
+- [x] **10.1** `README.md`: a section `## Project overviews`, directly before `## Exit codes`, with everything the LLD's
       "The README section" lists: both forms of the command, what it reads, where it writes, that gaps are marked and
       not filled, that it needs no knowledge graph or plugin, and that `sq overview` is another command
-  - [ ] It says that an existing install gets the command with `sq install-commands`, and Codex with
+  - [x] It says that an existing install gets the command with `sq install-commands`, and Codex with
         `sq install-commands --ide codex`
-- [ ] **10.2** `CHANGELOG.md`, Unreleased: an `### Added` heading above `### Fixed`, with one bullet on the command that
+- [x] **10.2** `CHANGELOG.md`, Unreleased: an `### Added` heading above `### Fixed`, with one bullet on the command that
       also gives both install commands and names #247
-- [ ] **10.3** `uv run pytest tests/docs tests/cli/test_install_commands.py -q` passes
+- [x] **10.3** `uv run pytest tests/docs tests/cli/test_install_commands.py -q` passes
 
 **Commit**: `docs: describe /sq:overview in the README`, with `Fixes #247` in the body
 

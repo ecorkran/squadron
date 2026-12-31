@@ -422,6 +422,18 @@ It does one step at a time and asks before each choice, so you can stop and run 
 
 You do not need to run `cf init` or `/cf:onboard` first. Notes you already keep under `project-documents/user/` are fine and do not change the path. `sq onboard` in a shell is a read-only report of where the project stands. See [`sq onboard`](docs/COMMANDS.md#onboard).
 
+## Project overviews
+
+`/sq:overview` (Codex: `$sq-overview`) writes an overview of your project for people who do not build it, such as clients, managers and colleagues: what the project is, who it is for, what is done and what comes next. Run it inside a session. It takes no arguments.
+
+It reads your planning documents: the initiative plan or, in a project without one, its slice plans, and the concept if there is one. A project that `/sq:onboard` has adopted has what it needs. No knowledge graph or plugin is required.
+
+The document goes to `project-documents/user/analysis/{index}-analysis.overview.md`, and each run writes a new one. Where your documents do not say something, the overview has a `[GAP: ...]` marker that names what is missing and which document would supply it. It does not fill gaps itself. Work is called done only when the plan says so. Read the draft before you send it to anyone.
+
+`sq overview` in a shell is another command: it prints what squadron does, for agents.
+
+If you already had squadron's commands installed, run `sq install-commands` to get this one, or `sq install-commands --ide codex` for Codex.
+
 ## Exit codes
 
 | Code | Meaning |
