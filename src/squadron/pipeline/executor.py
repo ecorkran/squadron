@@ -120,7 +120,7 @@ from squadron.pipeline.models import (
     prior_output_key,
 )
 from squadron.pipeline.parent_conflict import ParentConflictPause, check_parent_conflict
-from squadron.pipeline.resolver import POOL_PREFIX
+from squadron.pipeline.resolver import POOL_PREFIX, asked_models
 from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.run_services import (
     RunServices,
@@ -960,8 +960,7 @@ def _claude_candidate(
     from squadron.models.aliases import resolve_model_alias
     from squadron.providers.profiles import is_sdk_profile
 
-    action_model = str(params["model"]) if "model" in params else None
-    step_model = str(params.get("step_model", "")) or None
+    action_model, step_model = asked_models(params)
     step_action_model = config.get("model")
     step_step_model = config.get("step_model")
 
@@ -1279,14 +1278,14 @@ async def _execute_step_once(
 
     for action_index, (action_type, action_config) in enumerate(actions):
         resolved_action_config = resolve_placeholders(action_config, merged_params)
-        merged_action_params = {**merged_params, **resolved_action_config}
-
         from squadron.pipeline.classification import with_model_param
 
+        # A step without a model writes ``model: None``, which must not hide the param (#473).
+        named_config = with_model_param(action_type, resolved_action_config, merged_params)
+        merged_action_params = {**merged_params, **named_config}
+
         # Same read the actions make, so the label matches what they resolve.
-        step_model = (
-            str(merged_action_params["step_model"]) if "step_model" in merged_action_params else None
-        )
+        _, step_model = asked_models(merged_action_params)
         _logger.info(
             "  action %d/%d: %s %s",
             action_index + 1,
@@ -1294,7 +1293,7 @@ async def _execute_step_once(
             action_type,
             _summarize_action_config(
                 action_type,
-                with_model_param(action_type, resolved_action_config, merged_params),
+                named_config,
                 resolver,
                 step_model,
             ),
