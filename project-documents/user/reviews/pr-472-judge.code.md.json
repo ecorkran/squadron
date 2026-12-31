@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-472-review.code.md",
+  "review_sha256": "da9376033b0549aa2801994199357a53d4697e298b3ec4ef5f9d4afe15692b1b",
+  "reviewed_sha": "7617824f4a42f3894b05817008df495089964d8e",
+  "judged_at": "2026-12-31T12:10:02Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 5,
+    "prompt_tokens": 65004,
+    "cached_tokens": 41211,
+    "cache_write_tokens": 23787,
+    "completion_tokens": 1736,
+    "reasoning_tokens": null,
+    "duration_seconds": 14.178282500011846,
+    "cost_usd": 0.117413,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "The claim holds: `_is_on_disk` (`review_outcome_edit.py:116-123`) pools every part's findings, so on a split tasks review a replaced part whose finding shares id and title with one in another part still passes `set` and draws no `show` warning. The trigger is uncommon; scope the match with the finding's `input_file`. The deleted-part half matters only for manual deletion, since `archive_stale_parts` removes a part only when a newer review has replaced it, and then the \"replaced\" message is accurate."
+    }
+  ]
+}
