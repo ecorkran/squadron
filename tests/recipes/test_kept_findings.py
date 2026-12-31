@@ -14,6 +14,7 @@ from squadron.recipes.kept_findings import (
     split_by_category,
     verifiable,
 )
+from squadron.review.coverage import COVERAGE_CATEGORY
 from tests.recipes.support import recall_finding
 
 KEEP = CombDecision(verdict=CombVerdict.KEEP)
@@ -105,3 +106,12 @@ def test_only_a_drop_disputes_a_finding() -> None:
     disputed = apply_verifier([f1, f2, f3, f4], {"F1": KEEP, "F2": DROP, "F3": undecided})
 
     assert disputed == (f2,)
+
+
+def test_squadrons_coverage_finding_always_gates() -> None:
+    """It says that the review read too little, which no category filter may hide (#478)."""
+    coverage = recall_finding(1, category=ReviewCategory.OTHER).model_copy(
+        update={"raw_category": COVERAGE_CATEGORY}
+    )
+
+    assert split_by_category([coverage], [CORRECT]) == ((coverage,), ())

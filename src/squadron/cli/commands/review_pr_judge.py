@@ -50,14 +50,18 @@ from squadron.recipes.pr_judge import (
 from squadron.recipes.recipe_search import production_recipe_dirs
 from squadron.recipes.sort_call import change_input
 from squadron.recipes.stage_config import stage_model
+from squadron.review.config_only import template_for_config_only
 from squadron.review.default_reviewer import PR_JUDGE_MODEL
+from squadron.review.diff_files import size_diff
 from squadron.review.finding_sort import SortAnswer
+from squadron.review.git_utils import changed_paths
 from squadron.review.models import StructuredFinding
 from squadron.review.persistence import archive_existing_review
 from squadron.review.postable_review import PostableReview
 from squadron.review.review_client import run_review_with_profile
 from squadron.review.rounds.changed_lines import DIFF_FORMAT_FLAGS
 from squadron.review.saved_pr_review import apply_sort
+from squadron.review.templates import BuiltinReviewTemplate, get_template, load_all_templates
 
 _logger = logging.getLogger(__name__)
 
@@ -71,6 +75,9 @@ _PRINT_ORDER = (
     SortAnswer.DROP,
 )
 _JSON_SUFFIX = ".json"
+#: Git's own default, whatever ``diff.context`` says.
+_CONTEXT_FLAG = "--unified=3"
+_TOTAL_LIMIT_KEY = "review.max_total_injection_bytes"
 
 
 def check_judge_options(
@@ -168,8 +175,11 @@ def run_judge(
 
 def _change(runner: ProcessRunner, fetched: FetchedRange, checkout_cwd: str) -> str:
     """The diff of the reviewed range as the judge is sent it (390 D4), or ``JudgeError``."""
+    patterns, hidden = _hidden_files(fetched, checkout_cwd)
     # The operator's git settings must not change what the judge is sent.
-    argv = ["git", "diff", *DIFF_FORMAT_FLAGS, fetched.diff_range]
+    argv = ["git", "diff", *DIFF_FORMAT_FLAGS, _CONTEXT_FLAG, fetched.diff_range]
+    if patterns:
+        argv += ["--", ".", *(f":!{pattern}" for pattern in patterns)]
     try:
         result = runner.run(argv, cwd=checkout_cwd, timeout=GIT_QUERY_TIMEOUT_SECONDS)
     except ProcessTimedOutError as exc:
@@ -180,10 +190,36 @@ def _change(runner: ProcessRunner, fetched: FetchedRange, checkout_cwd: str) -> 
         raise _no_diff(f"git diff {fetched.diff_range} is empty")
     try:
         max_file = get_typed_config("review.max_file_size_bytes", int, cwd=checkout_cwd)
-        max_total = get_typed_config("review.max_total_injection_bytes", int, cwd=checkout_cwd)
+        max_total = get_typed_config(_TOTAL_LIMIT_KEY, int, cwd=checkout_cwd)
     except ValueError as exc:
         raise _no_diff(str(exc)) from exc
-    return change_input(result.stdout, max_file_chars=max_file, max_total_chars=max_total)
+    sized = size_diff(result.stdout, max_file_chars=max_file, max_total_chars=max_total)
+    if sized.text is None:
+        Console(stderr=True).print(
+            f"[yellow]The judge was not shown the diff, only the names of its files: it is over "
+            f"{_TOTAL_LIMIT_KEY} ({max_total}).[/yellow]",
+            soft_wrap=True,
+        )
+    return change_input(sized, hidden=hidden)
+
+
+def _hidden_files(fetched: FetchedRange, checkout_cwd: str) -> tuple[list[str], list[str]]:
+    """The patterns that hide files from the reviewer, and the changed files they hide.
+
+    Both empty when they would hide every file, as a review then shows them all, and when git
+    cannot say: the judge's own ``git diff`` then gives the reason.
+    """
+    load_all_templates()
+    template = get_template(BuiltinReviewTemplate.CODE)
+    if template is None:
+        return [], []
+    template = template_for_config_only(template, fetched.diff_range, checkout_cwd)
+    patterns = template.diff_exclude_patterns or []
+    shown = changed_paths(fetched.diff_range, checkout_cwd, patterns)
+    changed = changed_paths(fetched.diff_range, checkout_cwd, None)
+    if not shown or changed is None:
+        return [], []
+    return patterns, [path for path in changed if path not in set(shown)]
 
 
 def _no_diff(reason: str) -> JudgeError:
@@ -207,6 +243,9 @@ def apply_judgement(
     # From the review before the sort, which still has the dropped findings.
     _print_judgement(console, judgement, review.findings)
     console.print(f"Verdict: {judged.verdict.value}")
+    if len(judged.coverage) < len(review.coverage):
+        for finding in review.coverage:
+            console.print(escape(f"  {finding.summary}"), soft_wrap=True)
     if not dry_run:
         if review_file is None:
             message = "Judge verdicts not saved: there is no saved review to put them beside."

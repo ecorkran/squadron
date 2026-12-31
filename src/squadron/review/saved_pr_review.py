@@ -18,7 +18,7 @@ from pydantic import BaseModel, ValidationError, field_validator
 from squadron.review.finding_sort import FindingSort, SortAnswer
 from squadron.review.models import Severity, StructuredFinding, Verdict
 from squadron.review.parsers import merged_verdict_from_severities
-from squadron.review.postable_review import PostableReview
+from squadron.review.postable_review import PostableReview, coverage_as_structured
 
 #: Appended to every load failure: the one remedy for a file that lacks what is read.
 SAVE_HINT = "Save the review with `sq review pr --json` from this version on."
@@ -55,6 +55,11 @@ class _SavedFinding(BaseModel):
         return value
 
 
+class _SavedCoverage(BaseModel):
+    summary: str
+    description: str
+
+
 class _SavedFile(BaseModel):
     pr: _SavedPr
     reviewed_sha: str
@@ -63,6 +68,8 @@ class _SavedFile(BaseModel):
     structured_findings: list[_SavedFinding]
     #: Absent in a file saved before 389: whether that review was whole is not known.
     complete: bool | None = None
+    #: Absent in a file saved before #478.
+    coverage_findings: list[_SavedCoverage] = []
 
     @field_validator("reviewed_sha")
     @classmethod
@@ -135,6 +142,10 @@ def load(path: Path) -> SavedPrReview:
         findings=findings,
         total_findings=len(findings),
         complete=saved.complete,
+        coverage=coverage_as_structured(
+            ((item.summary, item.description) for item in saved.coverage_findings),
+            after=len(findings),
+        ),
     )
     pr = saved.pr
     return SavedPrReview(pr.host, pr.owner, pr.repository, pr.number, pr.url, review)
@@ -145,9 +156,9 @@ def drop_findings(review: PostableReview, ids: Iterable[str]) -> PostableReview:
 
     An id the review does not have raises ``SavedReviewError`` naming it. Kept findings keep
     their ids. With at least one dropped, the verdict is the most-severe-wins rule over what
-    is left, and an incomplete review is never PASS (#424); with none, the saved verdict
-    stands. ``total_findings`` is unchanged, so the summary can say how many of how many it
-    posts.
+    is left, and neither an incomplete review (#424) nor one that read too little (#478) is
+    PASS; with none, the saved verdict stands. ``total_findings`` still counts the dropped
+    ones, so the summary can say how many of how many it posts.
     """
     wanted: Sequence[str] = list(ids)
     known = {finding.id for finding in review.findings}
@@ -157,7 +168,7 @@ def drop_findings(review: PostableReview, ids: Iterable[str]) -> PostableReview:
     if not wanted:
         return review
     kept = [finding for finding in review.findings if finding.id not in set(wanted)]
-    return replace(review, verdict=_verdict(review, (f.level for f in kept)), findings=kept)
+    return _settled(review, kept, (finding.level for finding in kept))
 
 
 def apply_sort(review: PostableReview, sort: FindingSort) -> PostableReview:
@@ -180,10 +191,26 @@ def apply_sort(review: PostableReview, sort: FindingSort) -> PostableReview:
         elif decision.answer is SortAnswer.BLOCK:
             counted.append(Severity.FAIL)
         kept.append(finding)
-    return replace(review, verdict=_verdict(review, counted), findings=kept, sort=sort)
+    return replace(_settled(review, kept, counted), sort=sort)
 
 
-def _verdict(review: PostableReview, severities: Iterable[Severity]) -> Verdict:
-    """Most severe wins; an incomplete review is never PASS (#424)."""
+def _settled(
+    review: PostableReview, kept: list[StructuredFinding], severities: Iterable[Severity]
+) -> PostableReview:
+    """``review`` with the findings *kept* and the verdict of *severities*: most severe wins.
+
+    An incomplete review is never PASS (#424). One that read too little is not either: its
+    coverage findings, held back until now, are then what is left to say (#478).
+    """
     # ``None`` is a file saved before 389, which does not say; it keeps the plain rule.
-    return merged_verdict_from_severities(severities, complete=review.complete is not False)
+    complete = review.complete is not False
+    verdict = merged_verdict_from_severities(severities, complete=complete)
+    if verdict is not Verdict.PASS or not review.coverage:
+        return replace(review, verdict=verdict, findings=kept)
+    return replace(
+        review,
+        verdict=merged_verdict_from_severities((f.level for f in review.coverage), complete=complete),
+        findings=[*review.coverage, *kept],
+        total_findings=review.total_findings + len(review.coverage),
+        coverage=(),
+    )

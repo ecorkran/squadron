@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from squadron.core.finding_categories import ReviewCategory
 from squadron.metrology.recall_run_models import CombDecision, CombVerdict, RecallFinding
 from squadron.recipes.comb_call import finding_id_at
+from squadron.review.coverage import COVERAGE_CATEGORY
 from squadron.review.models import SCORED_SEVERITIES, Severity
 
 
@@ -53,7 +54,8 @@ def split_by_category(
 
     Only CONCERN and FAIL findings can be not gating. A finding with no category is
     gating: an omitted category says nothing about the kind of defect, and the gate must
-    not lose a defect to an omission. ``keep`` of ``None`` means no filter.
+    not lose a defect to an omission. Squadron's own coverage finding is gating too: it says
+    that the review read too little (#478). ``keep`` of ``None`` means no filter.
     """
     if keep is None:
         return tuple(findings), ()
@@ -64,6 +66,7 @@ def split_by_category(
             finding.severity in SCORED_SEVERITIES
             and finding.category is not None
             and finding.category not in keep
+            and finding.raw_category != COVERAGE_CATEGORY
         )
         (not_gating if is_filtered_out else gating).append(finding)
     return tuple(gating), tuple(not_gating)

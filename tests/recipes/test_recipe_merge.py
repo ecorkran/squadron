@@ -34,6 +34,7 @@ from squadron.recipes.recipe_outcome import (
     ReviewerOutcome,
 )
 from squadron.recipes.recipe_search import shipped_recipes_dir
+from squadron.review.coverage import COVERAGE_CATEGORY
 from squadron.review.models import CommandRun, ReviewFinding, ReviewResult, Severity, Verdict
 from squadron.review.parsers import parse_review_output
 from squadron.review.persistence import NO_GATING_FINDINGS_LINE, format_review_markdown
@@ -645,3 +646,44 @@ def test_without_an_asked_effort_the_review_names_none() -> None:
 
     assert result.effort is None
     assert REVIEWER_EFFORT_LINE.split("{")[0] not in result.raw_output
+
+
+def _undercovered(findings: list[ReviewFinding]) -> ReviewResult:
+    """A reviewer's CONCERNS review that read too little of the diff."""
+    result = review_result(findings)
+    result.coverage_findings = [review_finding("read too little", category=COVERAGE_CATEGORY)]
+    return result
+
+
+@pytest.mark.parametrize(
+    ("category", "gating", "kept_apart"),
+    [(TEST_DEBT, ["read too little"], []), (CORRECT, ["a"], ["read too little"])],
+    ids=["nothing else gates", "a finding gates"],
+)
+def test_an_undercovered_review_never_passes_on_the_filter_alone(
+    filtered: Recipe, tmp_path: Path, category: str, gating: list[str], kept_apart: list[str]
+) -> None:
+    script: dict[str, list[Scripted]] = {
+        "rev-a": [_undercovered([review_finding("a", Severity.CONCERN, category)])],
+        "rev-b": [review_result([], Verdict.PASS)],
+    }
+    outcome = run_scripted(filtered, ScriptedReviewCall(script), tmp_path)
+
+    result = merge_recipe(outcome, filtered.name, "code", {"diff": "HEAD~1"})
+
+    assert result.verdict is Verdict.CONCERNS
+    assert [f.title for f in result.findings] == gating
+    assert [f.title for f in result.coverage_findings] == kept_apart
+    assert result.recipe is not None
+    assert result.recipe.finding_reviewers == (("rev-a",),)
+
+
+def test_a_repeated_reviewers_coverage_findings_name_the_run(deduped: Recipe, tmp_path: Path) -> None:
+    result = _deduped(
+        deduped, tmp_path, _groups('{"groups": []}'), _undercovered(RUN1), _undercovered(RUN2)
+    )
+
+    assert [f.description.splitlines()[-1] for f in result.coverage_findings] == [
+        "Reviewer: rev-a, run 1",
+        "Reviewer: rev-a, run 2",
+    ]

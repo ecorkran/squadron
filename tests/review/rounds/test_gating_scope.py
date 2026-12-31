@@ -258,3 +258,26 @@ def test_yaml_file_changed_in_the_range_gates(fixture: GitFixture) -> None:
     result = _result([_finding(f"{YAML_PATH}:2")], verdict=Verdict.CONCERNS)
     apply_gating_scope(result, fixture.diff_range, str(fixture.repo))
     assert len(result.findings) == 1
+
+
+@pytest.mark.parametrize("is_recipe", [False, True], ids=["one model", "recipe"])
+def test_an_undercovered_review_is_no_pass_when_every_finding_moves(
+    fixture: GitFixture, is_recipe: bool
+) -> None:
+    """It read too little, and its only finding is outside the change (#478)."""
+    coverage = _finding(None, title="read too little")
+    result = _result([_outside_finding()])
+    result.coverage_findings = [coverage]
+    if is_recipe:
+        result.recipe = RecipeReviewInfo(
+            name="duo", complete=True, stage_section="", finding_reviewers=(("a",),)
+        )
+
+    apply_gating_scope(result, fixture.diff_range, str(fixture.repo))
+
+    assert result.verdict is Verdict.CONCERNS
+    assert result.findings == [coverage]
+    assert result.coverage_findings == []
+    if is_recipe:
+        assert result.recipe is not None
+        assert result.recipe.finding_reviewers == ((),)

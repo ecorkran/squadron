@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 
 from squadron.config.manager import get_typed_config
@@ -12,7 +13,7 @@ COVERAGE_TITLE = "Too little of the diff was examined to support PASS"
 OUTPUT_COVERAGE_TITLE = "Output cut off at the model's output budget"
 OUTPUT_COVERAGE_DESCRIPTION = (
     "Output cut off at the model's output budget; findings after the cutoff are lost. "
-    "The model's own verdict was PASS."
+    "The model's own verdict was {verdict}."
 )
 
 
@@ -40,11 +41,17 @@ def load_coverage_limits(cwd: str) -> CoverageLimits:
     )
 
 
+def _own_verdict(result: ReviewResult) -> Verdict:
+    """The verdict before this module changed it: only a PASS is ever imposed on."""
+    return Verdict.PASS if result.verdict_source is VerdictSource.IMPOSED else result.verdict
+
+
 def _coverage_gap(result: ReviewResult, limits: CoverageLimits) -> str | None:
-    """Why a stated PASS rests on too little of the diff, or None when it does not."""
+    """Why the verdict rests on too little of the diff, or None when it does not."""
     injection = result.diff_injection
     if injection is None:
         return None
+    own_verdict = f"The model's own verdict was {_own_verdict(result).value}."
     total, injected = injection.total_chars, injection.injected_chars
     successful = result.successful_tool_calls
     if injection.truncated:
@@ -57,8 +64,8 @@ def _coverage_gap(result: ReviewResult, limits: CoverageLimits) -> str | None:
             return (
                 f"The diff was {total} characters; {injected} reached the model "
                 f"{limit_note}. The model made no successful tool calls, so the remaining "
-                f"{total - injected} characters were not reviewed{cut_note}. The model's own "
-                f"verdict was PASS. Raise the limits, narrow the diff, or use a tool-enabled model."
+                f"{total - injected} characters were not reviewed{cut_note}. {own_verdict} "
+                f"Raise the limits, narrow the diff, or use a tool-enabled model."
             )
         if (total - injected) / total > limits.max_unseen_fraction:
             return (
@@ -66,7 +73,7 @@ def _coverage_gap(result: ReviewResult, limits: CoverageLimits) -> str | None:
                 f"{limit_note}, more than review.max_unseen_diff_fraction "
                 f"({limits.max_unseen_fraction}) of it unseen{cut_note}. The model made "
                 f"{successful} successful tool call(s), which cannot stand in for the rest "
-                f"of the diff. The model's own verdict was PASS. Raise the limits or "
+                f"of the diff. {own_verdict} Raise the limits or "
                 f"narrow the diff."
             )
     if (
@@ -79,9 +86,47 @@ def _coverage_gap(result: ReviewResult, limits: CoverageLimits) -> str | None:
             f"{limits.large_diff_chars}) and the model made {successful} successful tool "
             f"call(s); review.min_tool_calls_large_diff is {limits.min_tool_calls_large_diff}. "
             f"The verdict rests mostly on the diff text, not on the code behind it. "
-            f"The model's own verdict was PASS."
+            f"{own_verdict}"
         )
     return None
+
+
+def _impose(result: ReviewResult, title: str, description: str) -> None:
+    """Record a coverage finding: as the reason a PASS is CONCERNS, else beside the findings.
+
+    A review that did not pass is held by its own findings. If they are later set aside, by
+    the PR judge, ``--drop`` or a recipe's filter, ``coverage_findings`` still holds it (#478).
+    """
+    finding = ReviewFinding(
+        severity=Severity.CONCERN,
+        title=title,
+        description=description,
+        category=COVERAGE_CATEGORY,
+        location=None,
+    )
+    if _own_verdict(result) is not Verdict.PASS:
+        result.coverage_findings = [*result.coverage_findings, finding]
+        return
+    result.findings = [finding, *result.findings]
+    result.verdict = Verdict.CONCERNS
+    result.verdict_source = VerdictSource.IMPOSED
+
+
+def hold_from_pass(result: ReviewResult, verdict: Verdict) -> Verdict:
+    """*verdict*, or CONCERNS when it is PASS and *result* read too little (#478).
+
+    For a verdict derived again after findings were set aside. The coverage findings then
+    move into ``findings``. In a recipe review they name no reviewer: they are squadron's.
+    """
+    held = result.coverage_findings
+    if verdict is not Verdict.PASS or not held:
+        return verdict
+    result.findings = [*held, *result.findings]
+    result.coverage_findings = []
+    if result.recipe is not None:
+        reviewers = (*(() for _ in held), *result.recipe.finding_reviewers)
+        result.recipe = dataclasses.replace(result.recipe, finding_reviewers=reviewers)
+    return Verdict.CONCERNS
 
 
 def impose_diff_coverage(result: ReviewResult, limits: CoverageLimits) -> None:
@@ -93,23 +138,14 @@ def impose_diff_coverage(result: ReviewResult, limits: CoverageLimits) -> None:
     No tools offered counts as zero successful calls.
 
     Mutates ``result`` in place: sets verdict to CONCERNS, verdict_source to
-    IMPOSED, and prepends a synthetic CONCERN finding. Otherwise a no-op.
+    IMPOSED, and prepends a synthetic CONCERN finding. A CONCERNS or FAIL verdict
+    stands, and the finding goes to ``coverage_findings``. Otherwise a no-op.
     """
-    if result.verdict is not Verdict.PASS:
+    if result.verdict is Verdict.UNKNOWN:
         return
     description = _coverage_gap(result, limits)
-    if description is None:
-        return
-    finding = ReviewFinding(
-        severity=Severity.CONCERN,
-        title=COVERAGE_TITLE,
-        description=description,
-        category=COVERAGE_CATEGORY,
-        location=None,
-    )
-    result.findings = [finding, *result.findings]
-    result.verdict = Verdict.CONCERNS
-    result.verdict_source = VerdictSource.IMPOSED
+    if description is not None:
+        _impose(result, COVERAGE_TITLE, description)
 
 
 def impose_output_coverage(result: ReviewResult) -> None:
@@ -118,21 +154,9 @@ def impose_output_coverage(result: ReviewResult) -> None:
     Truncation loses findings however much the model read, so unlike
     ``impose_diff_coverage`` the tool-call count is ignored.
 
-    Mutates ``result`` in place: sets verdict to CONCERNS, verdict_source to
-    IMPOSED, and prepends a synthetic CONCERN finding. Otherwise a no-op.
+    Mutates ``result`` in place, as ``impose_diff_coverage`` does.
     """
-    if not result.output_budget_exhausted:
+    if not result.output_budget_exhausted or result.verdict is Verdict.UNKNOWN:
         return
-    if result.verdict is not Verdict.PASS:
-        return
-
-    finding = ReviewFinding(
-        severity=Severity.CONCERN,
-        title=OUTPUT_COVERAGE_TITLE,
-        description=OUTPUT_COVERAGE_DESCRIPTION,
-        category=COVERAGE_CATEGORY,
-        location=None,
-    )
-    result.findings = [finding, *result.findings]
-    result.verdict = Verdict.CONCERNS
-    result.verdict_source = VerdictSource.IMPOSED
+    description = OUTPUT_COVERAGE_DESCRIPTION.format(verdict=_own_verdict(result).value)
+    _impose(result, OUTPUT_COVERAGE_TITLE, description)

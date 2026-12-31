@@ -8,6 +8,8 @@ import pytest
 
 from squadron.review.coverage import (
     COVERAGE_CATEGORY,
+    COVERAGE_TITLE,
+    OUTPUT_COVERAGE_TITLE,
     CoverageLimits,
     impose_diff_coverage,
     impose_output_coverage,
@@ -274,3 +276,50 @@ def test_saved_artifact_frontmatter_records_the_imposed_verdict(tmp_path: Path) 
     frontmatter = saved.read_text().split("---")[1]
     assert "verdict: CONCERNS" in frontmatter
     assert "verdictSource: imposed" in frontmatter
+
+
+@pytest.mark.parametrize("verdict", [Verdict.CONCERNS, Verdict.FAIL])
+def test_a_review_that_did_not_pass_keeps_its_coverage_findings_apart(verdict: Verdict) -> None:
+    """Without them, a sort that leaves nothing gating would make it PASS (#478)."""
+    result = _result(
+        verdict=verdict,
+        diff_injection=_TRUNCATED,
+        tool_calls_made=0,
+        failed_tool_calls=0,
+        output_budget_exhausted=True,
+    )
+
+    impose_diff_coverage(result, _NEUTRAL_LIMITS)
+    impose_output_coverage(result)
+
+    assert (result.verdict, result.findings) == (verdict, [])
+    assert [f.title for f in result.coverage_findings] == [COVERAGE_TITLE, OUTPUT_COVERAGE_TITLE]
+    assert all(f"verdict was {verdict.value}" in f.description for f in result.coverage_findings)
+
+
+def test_an_unread_verdict_has_no_coverage_findings() -> None:
+    result = _result(
+        verdict=Verdict.UNKNOWN, diff_injection=_TRUNCATED, tool_calls_made=0, failed_tool_calls=0
+    )
+
+    impose_diff_coverage(result, _NEUTRAL_LIMITS)
+
+    assert result.coverage_findings == []
+
+
+def test_a_pass_with_both_gaps_has_both_findings_and_says_pass() -> None:
+    result = _result(
+        verdict=Verdict.PASS,
+        diff_injection=_TRUNCATED,
+        tool_calls_made=0,
+        failed_tool_calls=0,
+        output_budget_exhausted=True,
+    )
+
+    impose_diff_coverage(result, _NEUTRAL_LIMITS)
+    impose_output_coverage(result)
+
+    assert result.verdict is Verdict.CONCERNS
+    assert [f.title for f in result.findings] == [OUTPUT_COVERAGE_TITLE, COVERAGE_TITLE]
+    assert all("verdict was PASS" in f.description for f in result.findings)
+    assert result.coverage_findings == []

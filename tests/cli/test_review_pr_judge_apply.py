@@ -22,7 +22,7 @@ from squadron.review.coverage import COVERAGE_CATEGORY
 from squadron.review.finding_sort import FindingSort, SortAnswer, SortDecision
 from squadron.review.models import Verdict
 from squadron.review.persistence import ARCHIVE_SUBDIR
-from squadron.review.postable_review import PostableReview
+from squadron.review.postable_review import PostableReview, coverage_as_structured
 from squadron.review.run_cost import RunCost
 from squadron.review.saved_pr_review import drop_findings
 from tests.cli.pr_judge_support import JUDGE_MODEL, REVIEWED_SHA, judge_finding, postable
@@ -364,3 +364,16 @@ def test_the_other_retry_texts(tmp_path: Path) -> None:
     assert str(markdown) in from_markdown and "a retry is a new review" in from_markdown
     assert "--from FILE" not in unsaved and "was not saved" in unsaved
     assert saved_review_retry(markdown) == f"{markdown} is unchanged: run the same command again."
+
+
+def test_an_undercovered_review_says_why_it_is_not_a_pass(
+    review_file: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    coverage = coverage_as_structured([("read too little", "why")], after=1)
+    review = replace(postable(judge_finding("F001")), coverage=coverage)
+
+    judged = _apply(review, {"F001": SKIP}, review_file)
+
+    assert judged.verdict is Verdict.CONCERNS
+    assert _record(review_file).verdict is Verdict.CONCERNS
+    assert "Verdict: CONCERNS\n  read too little\n" in capsys.readouterr().err
