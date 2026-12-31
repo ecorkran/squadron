@@ -218,19 +218,23 @@ In Tasks 7 to 9, a commit that also changes the instruction has the type `fix:` 
 
 Effort: 3/5.
 
-- [ ] **8.1 Step 5, an adopted project**
-  - [ ] Copy the planning documents of `../tank-game-onboard`. That checkout itself is not changed
-  - [ ] Status, Roadmap, Risks and the provenance block are as the LLD says, and `leaks` and the `grep` print nothing
+- [x] **8.1 Step 5, an adopted project**
+  - [x] Copy the planning documents of `../tank-game-onboard`. That checkout itself is not changed
+  - [x] Status, Roadmap, Risks and the provenance block are as the LLD says, and `leaks` and the `grep` print nothing
   - If the checkout is missing, write `BLOCKED:` here with its path (access the agent does not have), leave 8.1 open and
     go on with 8.2. A project written by hand does not replace it.
-- [ ] **8.2 Step 5b, `edges`:** write the fixture, run it with the extra text, and check each expected result
-- [ ] **8.3 Step 5b, `slices`:** write the fixture with the plans `100-slices.*.md` and `200-slices.*.md`. Copy it to
+  - Found: as described. Nothing changed. The comprehension analysis was not opened.
+- [x] **8.2 Step 5b, `edges`:** write the fixture, run it with the extra text, and check each expected result
+  - Found: as described; the slice plan was not opened. Nothing changed.
+- [x] **8.3 Step 5b, `slices`:** write the fixture with the plans `100-slices.*.md` and `200-slices.*.md`. Copy it to
       `badslices` before running it. One document covers both plans, and the `⏪` slice is dropped
-- [ ] **8.4 Step 5b, `badslices`, `badplan`, `twoplans`, `badconcept`, `nowrite`:** write the last four fixtures as the LLD
+  - Found: as described. Nothing changed.
+- [x] **8.4 Step 5b, `badslices`, `badplan`, `twoplans`, `badconcept`, `nowrite`:** write the last four fixtures as the LLD
       describes, then set the permissions. Each reply is as the LLD says, and none leaves a document
-- [ ] **8.5** Every line of the LLD's Test Cases was seen in a step of Tasks 7 or 8. Note the step beside each line in the
+  - Found: all five replies right, no document from any. Nothing changed.
+- [x] **8.5** Every line of the LLD's Test Cases was seen in a step of Tasks 7 or 8. Note the step beside each line in the
       LLD
-- [ ] **8.6** `uv run pytest tests/cli tests/docs -q` passes
+- [x] **8.6** `uv run pytest tests/cli tests/docs -q` passes
 
 **Commit**: `docs: record walkthrough steps 5 and 5b of the overview command`
 

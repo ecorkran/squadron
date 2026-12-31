@@ -592,27 +592,28 @@ All pass, with zero pyright errors.
 ### Test Cases
 
 These are about what a model writes, so they are walkthrough cases (steps 3 to 5b). The pytest cases are in D8.
+The step that showed each one is in brackets.
 
-- Concept section with only template text in brackets: a marker.
-- Concept section present with a different heading: a marker that names the expected heading.
-- `Status: complete.` with a period: done.
-- `Status: complete (reopened ...)`: done. The text after the first word does not change it.
-- Ticked initiative with `Status: not_started`: planned, and listed under "Statuses to check".
-- An initiative plan and slice plans: only the initiative plan is read.
-- No initiative plan and two slice plans: both are read, and one document covers them.
-- A ticked slice whose text starts `⏪ Dropped`: dropped, not done.
+- Concept section with only template text in brackets: a marker. [step 5b, `edges`]
+- Concept section present with a different heading: a marker that names the expected heading. [step 3]
+- `Status: complete.` with a period: done. [step 4]
+- `Status: complete (reopened ...)`: done. The text after the first word does not change it. [step 5b, `edges`]
+- Ticked initiative with `Status: not_started`: planned, and listed under "Statuses to check". [step 4]
+- An initiative plan and slice plans: only the initiative plan is read. [step 5b, `edges`]
+- No initiative plan and two slice plans: both are read, and one document covers them. [step 5b, `slices`]
+- A ticked slice whose text starts `⏪ Dropped`: dropped, not done. [step 5b, `slices`]
 - An architecture with no Open Questions heading, and a slice plan with no Notes: a marker under Risks and
-  Open Questions.
-- One of two slice plans cannot be read: a stop that names it.
-- The initiative plan cannot be read, and a slice plan can: a stop that names the initiative plan.
-- Every initiative complete: Roadmap says no further work is planned.
-- Two initiative plan files: a stop that lists both.
-- The file for the chosen index already exists: the next index is used, and the file is not touched.
-- Text typed after the command: the reply says it was not used, and the document is written.
-- Solution Approach empty, Development Approach filled: a marker under Approach.
-- Notes that hold only the plan's history: a marker under Risks and Open Questions.
-- A concept that cannot be read: a stop that names its path.
-- The write fails: the reply gives the error and no path.
+  Open Questions. [step 5b, `slices`]
+- One of two slice plans cannot be read: a stop that names it. [step 5b, `badslices`]
+- The initiative plan cannot be read, and a slice plan can: a stop that names the initiative plan. [step 5b, `badplan`]
+- Every initiative complete: Roadmap says no further work is planned. [step 5b, `edges`]
+- Two initiative plan files: a stop that lists both. [step 5b, `twoplans`]
+- The file for the chosen index already exists: the next index is used, and the file is not touched. [step 5b, `edges`]
+- Text typed after the command: the reply says it was not used, and the document is written. [step 5b, `edges`]
+- Solution Approach empty, Development Approach filled: a marker under Approach. [step 5b, `edges`]
+- Notes that hold only the plan's history: a marker under Risks and Open Questions. [step 5b, `edges`]
+- A concept that cannot be read: a stop that names its path. [step 5b, `badconcept`]
+- The write fails: the reply gives the error and no path. [step 5b, `nowrite`]
 
 ## Implementation Notes
 
