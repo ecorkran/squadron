@@ -1281,6 +1281,8 @@ async def _execute_step_once(
         resolved_action_config = resolve_placeholders(action_config, merged_params)
         merged_action_params = {**merged_params, **resolved_action_config}
 
+        from squadron.pipeline.classification import with_model_param
+
         # Same read the actions make, so the label matches what they resolve.
         step_model = (
             str(merged_action_params["step_model"]) if "step_model" in merged_action_params else None
@@ -1292,7 +1294,7 @@ async def _execute_step_once(
             action_type,
             _summarize_action_config(
                 action_type,
-                resolved_action_config,
+                with_model_param(action_type, resolved_action_config, merged_params),
                 resolver,
                 step_model,
             ),

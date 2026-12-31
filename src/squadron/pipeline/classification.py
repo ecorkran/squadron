@@ -70,6 +70,9 @@ def has_profile_param(params: Mapping[str, object]) -> bool:
     return PROFILE_PARAM in params
 
 
+#: The config and param key that names a model.
+_MODEL_KEY = "model"
+
 # Action types that dispatch to a model and must be classified. Step types
 # (e.g. ``design``/``tasks``/``implement``) expand into one or more of these
 # action types via ``StepType.expand()`` — the classifier walks the expansion
@@ -451,6 +454,22 @@ def _classify_pool_step(
     return dataclasses.replace(result, pool_name=pool_name, run_profiles=())
 
 
+def with_model_param(
+    action_type: str, action_config: dict[str, object], params: Mapping[str, object]
+) -> dict[str, object]:
+    """*action_config* with the ``model`` param when the action names no model.
+
+    The executor merges the params under every action's config, so that is the model the
+    action runs on, ahead of the pipeline's own. An action that may reuse the live session
+    is left alone: without a model of its own it is no reason to open one.
+    """
+    if _MODEL_KEY in action_config or _MODEL_KEY not in params:
+        return action_config
+    if action_type in _SESSION_MODEL_ACTION_TYPES:
+        return action_config
+    return {**action_config, _MODEL_KEY: params[_MODEL_KEY]}
+
+
 def action_model_candidate(
     resolver: ModelResolver,
     action_type: str,
@@ -463,7 +482,7 @@ def action_model_candidate(
     the classifier and the ``-v`` action label read the cascade (#179), so they
     cannot disagree: the resolver's cascade, then a review template's own default.
     """
-    action_model_raw = action_config.get("model")
+    action_model_raw = action_config.get(_MODEL_KEY)
     action_model = action_model_raw if isinstance(action_model_raw, str) else None
     candidates = resolver.cascade_candidates(action_model=action_model, step_model=step_model)
     candidate = next((c for c in candidates if c is not None), None)
@@ -633,6 +652,7 @@ def _classify_container_inner(
         if action_type not in _MODEL_DISPATCHING_ACTION_TYPES:
             continue
         resolved_cfg = resolve_placeholders(action_cfg, classify_params)
+        resolved_cfg = with_model_param(action_type, resolved_cfg, classify_params)
         if calls_no_new_model(action_type, resolved_cfg):
             continue
         _collect_unknown_template(action_type, resolved_cfg, alias_errors)
@@ -694,10 +714,7 @@ def _asking_resolve_steps(step: StepConfig, classify_params: dict[str, object]) 
         config = resolve_placeholders(resolve.config, classify_params)
         asks = readable_effort(config, EFFORT_KEY) is not None
         if asks and not runs_one_shot(ActionType.DISPATCH, config):
-            # A run merges its params under an action's config, so a resolve with no model of
-            # its own runs on the ``model`` param.
-            params_model = {k: v for k, v in classify_params.items() if k == "model"}
-            asking.append(dataclasses.replace(resolve, config={**params_model, **resolve.config}))
+            asking.append(resolve)
     return asking
 
 
@@ -824,6 +841,7 @@ def classify_pipeline(
             # pipeline-default params so the cascade sees the actual alias
             # (e.g. ``sonnet``) rather than the literal template string.
             resolved_cfg = resolve_placeholders(action_cfg, classify_params)
+            resolved_cfg = with_model_param(action_type, resolved_cfg, classify_params)
             if calls_no_new_model(action_type, resolved_cfg):
                 continue
             _collect_unknown_template(action_type, resolved_cfg, alias_errors)

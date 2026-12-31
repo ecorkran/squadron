@@ -323,6 +323,46 @@ def test_a_loops_resolve_without_a_model_is_classified_on_the_model_param(
     assert classified.session_effort is Effort.low
 
 
+def test_a_loops_resolve_keeps_its_own_model_over_the_model_param() -> None:
+    body = [{"dispatch": {"model": "minimax4"}}]
+    resolve = {"model": "minimax4", "effort": "low"}
+    loop = StepConfig("loop", "loop", {"max": 2, "steps": body, "resolve": resolve})
+    definition = PipelineDefinition(
+        name="p", description="", params={"model": "opus-high"}, steps=[loop]
+    )
+    assert classify_pipeline(definition, ModelResolver(), cwd=".").needs_persistent_session is False
+
+
+@pytest.mark.parametrize("pipeline_model", [None, "minimax4"], ids=["no-other", "pipeline-model"])
+@pytest.mark.parametrize("in_loop", [False, True], ids=["top-level", "in-loop"])
+@pytest.mark.parametrize(
+    ("step_type", "config"),
+    [("dispatch", {"prompt": "x"}), ("summary", {"template": "minimal-sdk"})],
+)
+def test_a_step_without_a_model_is_classified_on_the_model_param(
+    step_type: str, config: dict[str, object], in_loop: bool, pipeline_model: str | None
+) -> None:
+    """The model it runs on: a run merges the params under each action's config."""
+    step = StepConfig(step_type, "s", config)
+    if in_loop:
+        step = StepConfig("loop", "loop", {"max": 2, "steps": [{step_type: config}]})
+    definition = PipelineDefinition(
+        name="p", description="", params={"model": "opus-high"}, steps=[step], model=pipeline_model
+    )
+    resolver = ModelResolver(pipeline_model=pipeline_model)
+
+    (row,) = classify_pipeline(definition, resolver, cwd=".").steps
+
+    assert row.resolved_alias == "opus-high"
+
+
+def test_a_compact_without_a_model_does_not_open_a_session_for_the_model_param() -> None:
+    definition = PipelineDefinition(
+        name="p", description="", params={"model": "opus-high"}, steps=[StepConfig("compact", "c", {})]
+    )
+    assert classify_pipeline(definition, ModelResolver(), cwd=".").steps == ()
+
+
 def test_a_strict_session_only_a_pool_needs_opens_at_the_pool_steps_level() -> None:
     asks = _asking("low", "pool:mixed")
     strict = PoolClassificationPolicy.STRICT

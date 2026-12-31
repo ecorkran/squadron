@@ -27,6 +27,7 @@ from squadron.pipeline.classification import (
     action_model_candidate,
     calls_no_new_model,
     runs_one_shot,
+    with_model_param,
 )
 from squadron.pipeline.effort_validation import has_placeholder
 from squadron.pipeline.executor import resolve_placeholders
@@ -196,9 +197,7 @@ class _Walk:
             # The rendered instruction names the step's own model or none.
             candidate = action_model_candidate(ModelResolver(), action_type, config, None)
         else:
-            # The executor merges the params under the action's config.
-            if _MODEL_KEY not in config and _MODEL_KEY in params:
-                config = {**config, _MODEL_KEY: params[_MODEL_KEY]}
+            config = with_model_param(action_type, config, params)
             step_model = resolve_placeholders({_MODEL_KEY: step.config.get("step_model")}, params)
             raw = step_model[_MODEL_KEY]
             candidate = action_model_candidate(
