@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-479-review.code.md",
+  "review_sha256": "be61a7990b39604f3a25f431189b794642e75a86822f532c50fa6eda5ee08c94",
+  "reviewed_sha": "8de181c84e4613b838458d25f30fed35ada00728",
+  "judged_at": "2026-12-31T13:35:36Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 2,
+    "prompt_tokens": 38462,
+    "cached_tokens": 22086,
+    "cache_write_tokens": 16372,
+    "completion_tokens": 438,
+    "reasoning_tokens": null,
+    "duration_seconds": 5.600377457973082,
+    "cost_usd": 0.0732447,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "SKIP",
+      "reason": "The claim is true (`tests/tools/test_models.py:54` still passes `tmp_path` where a `JailSpec` is declared), but it only affects test typing: the test passes, pyright's `include = [\"src\"]` doesn't check `tests/`, and no product behavior is involved."
+    }
+  ]
+}
