@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-484-review.code.md",
+  "review_sha256": "26ad67f122631478ecf8d6bdc5276dc0609342d82922d2940ef7ec650ccc318d",
+  "reviewed_sha": "9948ed0474ab37c83f43a1d25c021d4cfcdab4ec",
+  "judged_at": "2026-12-31T23:07:52Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 3,
+    "prompt_tokens": 106668,
+    "cached_tokens": 72709,
+    "cache_write_tokens": 33953,
+    "completion_tokens": 826,
+    "reasoning_tokens": null,
+    "duration_seconds": 8.024229542003013,
+    "cost_usd": 0.1535395,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "With a `repeat: 2` recipe (the shipped `haiku-xhigh-x2`), if both runs under-read, `_coverage_findings` (`recipe_merge.py:281`) marks both findings `Reviewer: <alias>` with no run number, unlike every other finding. The `--json` output and posted review can't say which run read too little; only attribution is affected, not the verdict, and `reviewer_name`'s suffix logic fixes it."
+    }
+  ]
+}

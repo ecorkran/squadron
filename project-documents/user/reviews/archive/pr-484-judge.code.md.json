@@ -1,0 +1,36 @@
+{
+  "review_file": "pr-484-review.code.md",
+  "review_sha256": "319d4ab1308cfda0ed484023a5cf34e05e84f19f15709d78518fd30189dea80a",
+  "reviewed_sha": "9c027875f3edde5b9a97b4143a966927705d0e45",
+  "judged_at": "2026-12-31T23:02:03Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 7,
+    "prompt_tokens": 101941,
+    "cached_tokens": 66899,
+    "cache_write_tokens": 35036,
+    "completion_tokens": 2073,
+    "reasoning_tokens": null,
+    "duration_seconds": 15.166015374939889,
+    "cost_usd": 0.1695693,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "FAIL",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "BLOCK",
+      "reason": "Confirmed: `_rederive_verdict` (`gating_scope.py:125-138`) and `_apply_composition` (`review_round_finish.py:114`) use only `findings`, and `merged_verdict([])` is PASS. So an under-read CONCERNS review whose concerns are all outside the changed lines is saved and posted as PASS, on ordinary `sq review pr` and `sq review code --diff` runs. The gap predates this change, but it is the failure #478 and the new CHANGELOG line say is now prevented."
+    },
+    {
+      "id": "F002",
+      "answer": "FIX",
+      "reason": "A PASS with both an unread diff and an exhausted output budget makes `impose_output_coverage` see the already-imposed CONCERNS. It records \"The model's own verdict was CONCERNS\", which is false, and files the finding in `coverage_findings`; the text is saved, and posted if the first coverage finding is dropped. The verdict stays CONCERNS, and the trigger needs both gaps at once."
+    }
+  ]
+}
