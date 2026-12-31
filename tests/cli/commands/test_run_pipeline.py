@@ -390,6 +390,7 @@ class TestResumeDispatch:
             mock_asyncio.run.return_value = mock_result
             mock_mgr = MagicMock()
             mock_mgr.find_matching_run.return_value = sdk_state
+            mock_mgr.load.return_value = sdk_state
             mock_mgr.first_unfinished_step.return_value = "step1"
             mock_mgr_cls.return_value = mock_mgr
 
@@ -430,6 +431,7 @@ class TestResumeDispatch:
             mock_asyncio.run.return_value = mock_result
             mock_mgr = MagicMock()
             mock_mgr.find_matching_run.return_value = po_state
+            mock_mgr.load.return_value = po_state
             mock_mgr.first_unfinished_step.return_value = "step1"
             mock_mgr_cls.return_value = mock_mgr
 
