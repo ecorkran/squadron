@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-483-review.code.md",
+  "review_sha256": "bf394756beb31ff37a2cf9ccd6ea6672cfd91b66f1ff41c81f7320dd31b27840",
+  "reviewed_sha": "c4e330c81813cde36927d03a30c14e02e78cca05",
+  "judged_at": "2026-12-31T21:35:13Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 5,
+    "prompt_tokens": 49612,
+    "cached_tokens": 30800,
+    "cache_write_tokens": 18806,
+    "completion_tokens": 1196,
+    "reasoning_tokens": null,
+    "duration_seconds": 9.739029958029278,
+    "cost_usd": 0.0908114,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "True and introduced by this change: `implicit_from`, the resume iteration and the `_locked` decision use the `definition` loaded from the shell's directory (`run.py:1800`), while `_run_pipeline_sdk`/`_run_pipeline` reload by name after `enter_run_directory`. It takes an interactive resume from a different subdirectory of the same checkout, where the two directories resolve the name differently (e.g. a project override of a built-in). That uncommon case can resume at the wrong step, fail on the step name or skip the run lock, so reload with `_load_run_definition` after the move."
+    }
+  ]
+}
