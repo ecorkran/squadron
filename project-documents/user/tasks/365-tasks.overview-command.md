@@ -242,10 +242,10 @@ Effort: 3/5.
 
 Effort: 2/5.
 
-- [ ] **9.1** In `project-documents/user/project-guides/001-initiative-plan.squadron.md`, initiatives 380, 400, 420 and
+- [x] **9.1** In `project-documents/user/project-guides/001-initiative-plan.squadron.md`, initiatives 380, 400, 420 and
       440 say `Status: complete.` where they said `Status: not_started.`. Update `dateUpdated`. Change nothing else
-  - [ ] Each one's `{nnn}-slices.*.md` in `user/architecture/` has `status: complete`
-  - [ ] `cf validate frontmatter` on the plan reports no inconsistencies
+  - [x] Each one's `{nnn}-slices.*.md` in `user/architecture/` has `status: complete`
+  - [x] `cf validate frontmatter` on the plan reports no inconsistencies
 
 **Commit**: `docs: correct the status of four shipped initiatives`
 
