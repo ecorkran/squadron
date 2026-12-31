@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/sq:overview` (Codex: `$sq-overview`) writes an overview of your project for clients, managers and colleagues from its initiative plan or slice plans, and its concept if there is one. What those documents do not say is marked as a gap, not filled in. It needs no knowledge graph or plugin. To get it in an existing install, run `sq install-commands`, or `sq install-commands --ide codex` for Codex (#247).
 
 ### Fixed
+- `sq run` no longer offers to resume a paused run of another checkout. Answering yes ran the rest of its steps on the files of the checkout you were in. A run you do resume this way continues in the directory it started in, as with `--resume` (#474).
 - A pipeline step that names no model now runs on the next model in line: the `model` param, `-m`, the pipeline's `model:`, and for a review its default reviewer. A `review`, `design`, `tasks`, `implement` or `fix` step, or a `review:` without a model, failed with "unknown model alias 'None'" although the pipeline was reported valid (#473).
 - `sq review outcome set` and the MCP tool `record_finding_outcome` now refuse a finding that the review file no longer has. A review that passed, or one run outside a pipeline, replaces the file without opening an outcome record, so the outcome was written on the earlier review. `sq review outcome show` prints a warning for such a file (#417).
 

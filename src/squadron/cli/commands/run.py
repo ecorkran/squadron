@@ -157,6 +157,7 @@ from squadron.pipeline.steps import StepTypeName
 from squadron.pipeline.steps.dispatch import step_artifact_kind
 from squadron.pipeline.steps.utils import any_step_needs_context_forge
 from squadron.pipeline.until import UNTIL_FLAG, UntilError, narrow_until_for_params
+from squadron.review.git_utils import checkout_root
 
 _logger = logging.getLogger(__name__)
 
@@ -1821,7 +1822,10 @@ def run(
     if current_start_hook() is not None and not start_new:
         check_no_paused_run(state_mgr, recorded_name, params)
     if sys.stdin.isatty():
-        match = state_mgr.find_matching_run(recorded_name, params, status="paused")
+        # Only a run of this checkout: its other steps would work on these files (#474).
+        match = state_mgr.find_matching_run(
+            recorded_name, params, status="paused", project_root=checkout_root(Path.cwd())
+        )
         if match is not None:
             implicit_from = state_mgr.first_unfinished_step(match.run_id, definition)
             if implicit_from is not None and _held_pause(match, implicit_from):
@@ -1829,6 +1833,8 @@ def run(
                 if not typer.confirm("Start a new run instead?", default=False):
                     raise typer.Exit(0)
             elif typer.confirm(_resume_question(match, model), default=True):
+                # The match can be a run whose checkout cannot be told.
+                enter_run_directory(match.run_id, state_mgr)
                 implicit_params = match.resume_params(model)
                 _set_run_options(implicit_params, max_cost, io_dir)
                 if implicit_from is not None:

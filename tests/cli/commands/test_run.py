@@ -699,6 +699,7 @@ class TestImplicitResume:
             mock_sys.stdin.isatty.return_value = True
             mock_mgr = MagicMock()
             mock_mgr.find_matching_run.return_value = state
+            mock_mgr.load.return_value = state
             mock_mgr.first_unfinished_step.return_value = "design"
             mock_cls.return_value = mock_mgr
             mock_typer.confirm.return_value = True
