@@ -138,6 +138,7 @@ Effort: 1/5. The entry's text is in the LLD, "The capability entry".
 - [x] **3.6** `tests/cli/test_install_commands.py`: `overview.md` in `EXPECTED_FILES`
 - [x] **3.7 Success:** `uv run pytest tests/test_capabilities.py tests/docs tests/cli/test_install_commands.py
       tests/cli/test_overview.py tests/mcp_server -q` passes
+  - Ran it: 358 passed, with the tests of Task 4 included.
 
 ## Task 4 — Tests that keep the two files together
 
@@ -152,6 +153,8 @@ Effort: 2/5. Create `tests/cli/test_overview_surfaces.py` (D8). Follow the style
       order, in both files. The nine names are written once in the test
 - [x] The marker line is in both files and in `commands/analysis/understand.md`. It is written once in the test
 - [x] Success: the tests pass. Change one word in the twin and see the first test fail, then change it back
+  - Ran `tests/cli/test_overview_surfaces.py`: 8 passed. With words changed in the twin,
+    `test_both_files_hold_the_same_instruction` failed; the twin was put back.
 
 ## Task 5 — The onboarding sentence
 
@@ -170,8 +173,11 @@ Effort: 1/5.
 - [x] `tests/cli/test_onboard_surfaces.py`: in the `handoff` section only, each file names its own form of the
       overview command and the `adopt` step, and says not to start it. Compare with whitespace collapsed
 - [x] `uv run pytest tests/cli tests/docs tests/skills tests/test_capabilities.py tests/mcp_server -q` passes
+  - Ran it with `-n auto`, and again at close-out: 3086 passed both times.
 - [x] `uv run ruff format --check .`, `uv run ruff check .` and `uv run pyright` are clean
+  - Ran them, and again at close-out: 1896 files formatted, all checks passed, 0 errors.
 - [x] `git status --short` lists nothing under `src/squadron/cli` or `src/squadron/skills`
+  - Ran it: nothing listed. `git diff main --stat -- src` has only `capabilities.toml`.
 
 **Commit**: `feat: add /sq:overview, an overview of a project for outsiders`
 
@@ -235,6 +241,7 @@ Effort: 3/5.
 - [x] **8.5** Every line of the LLD's Test Cases was seen in a step of Tasks 7 or 8. Note the step beside each line in the
       LLD
 - [x] **8.6** `uv run pytest tests/cli tests/docs -q` passes
+  - Ran it with `-n auto`: 2701 passed.
 
 **Commit**: `docs: record walkthrough steps 5 and 5b of the overview command`
 
@@ -246,6 +253,7 @@ Effort: 2/5.
       440 say `Status: complete.` where they said `Status: not_started.`. Update `dateUpdated`. Change nothing else
   - [x] Each one's `{nnn}-slices.*.md` in `user/architecture/` has `status: complete`
   - [x] `cf validate frontmatter` on the plan reports no inconsistencies
+    - Ran it at verification: "No inconsistencies found (1 file checked)", exit 0.
 
 **Commit**: `docs: correct the status of four shipped initiatives`
 
@@ -259,12 +267,14 @@ The commit comes first because step 6 clones the repository, and a clone has onl
   - Found: as described, `946-analysis.overview.md`. Nothing changed.
 - [x] **9.3** `cf validate frontmatter` passes on a copy inside the repository, and `git status --short` does not list the
       copy afterwards
+  - Ran it: "No inconsistencies found (1 file checked)", and `git status --short` was empty afterwards.
   - If a stopped run left a copy, compare it with the clone's document, delete it when they are the same, and repeat.
 - [x] **9.4** If the instruction changed, `uv run pytest tests/cli tests/docs -q` passes
   - The instruction did not change in this task. The last change was in Task 7, and the tests passed after it (8.6).
 - [x] **9.5** Replace the LLD's Verification Walkthrough with the steps as they were run: real commands, real output, and
       no "Draft" line. The fixtures of steps 3, 4 and 5b are described well enough to write again
 - [x] **9.6** Make the scratch directory writable and delete it, as step 7 does. `ls -d /tmp/sq-365.*` finds nothing
+  - Looked again at close-out: no `/tmp/sq-365.*` directory.
 
 **Commit**: `docs: record the walkthrough of /sq:overview on squadron`
 
@@ -280,6 +290,7 @@ Effort: 1/5.
 - [x] **10.2** `CHANGELOG.md`, Unreleased: an `### Added` heading above `### Fixed`, with one bullet on the command that
       also gives both install commands and names #247
 - [x] **10.3** `uv run pytest tests/docs tests/cli/test_install_commands.py -q` passes
+  - Ran it with `-n auto`: 135 passed.
 
 **Commit**: `docs: describe /sq:overview in the README`, with `Fixes #247` in the body
 
@@ -289,7 +300,10 @@ Effort: 1/5.
 
 - [x] The full suite passes with `scripts/test-parallel`; `uv run ruff format --check .`, `uv run ruff check .` and
       `uv run pyright` are clean
+  - Ran it at `067aa2ee1`: 15892 passed and 20 skipped, then 20 timing tests passed. ruff clean, pyright 0 errors.
+    Only documents changed after that commit.
 - [x] `git diff main --stat` shows no change under `src/` except `src/squadron/data/capabilities.toml`
+  - Ran it: `capabilities.toml` is the only file under `src/`.
 - [x] Each of the LLD's success criteria was verified by a task above. Name the task beside each criterion in the LLD
 - [x] `DEVLOG.md` has an entry with what was delivered and what the walkthrough changed
 
