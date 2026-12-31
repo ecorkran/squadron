@@ -3,7 +3,7 @@ docType: slice-plan
 parent: 360-arch.document-intelligence.md
 project: squadron
 dateCreated: 20260818
-dateUpdated: 20261224
+dateUpdated: 20261231
 status: in_progress
 ---
 
@@ -141,7 +141,7 @@ where its analysis template is the direct comparable.
      README, and the two-question interview has no wording risk left to carry.
    - **Relative Effort:** 3/5
 
-4. [ ] **(364) Initiative Candidates** — Propose initiative-shaped work items from the graph, written
+4. [x] **(364) Initiative Candidates** — Propose initiative-shaped work items from the graph, written
    to their own `{index}-analysis.initiative-candidates.md` and never into
    `001-initiative-plan.{project}.md`. Each candidate is derived from one stated signal — a layer
    boundary from `layers[]`, or a complexity cluster from file-level `complexity` within a layer — and
@@ -158,6 +158,11 @@ where its analysis template is the direct comparable.
    graph does not support. With no concept, ordering falls back to signal strength and the
    degradation is stated in the body and in provenance. Hard dependencies remain [361] and [362];
    363's Integration Points line is qualified with *when a concept exists*.
+
+   **Adoption dropped 20261231 (PM).** The derivation flow shipped 20260823 and stays. `candidates
+   adopt` will not be built: it would only have copied chosen candidates into the initiative plan, and
+   the one candidates document produced (`945-analysis.initiative-candidates.md`) restates
+   per-layer complexity counts. The adoption text and criteria below are kept as history.
 
    **Reopened 20260824 — adoption is in scope.** Derivation alone shipped half a workflow: a
    candidates document whose only route into the initiative plan was hand-editing costs more to act

@@ -3,7 +3,7 @@ docType: slice-plan
 parent: 140-arch.pipeline-foundation.md
 project: squadron
 dateCreated: 20260327
-dateUpdated: 20261213
+dateUpdated: 20261231
 status: complete
 ---
 
@@ -133,13 +133,13 @@ Dependencies: [context-forge#72, context-forge#73]. Risk: Low. Effort: 1/5. **De
 
 1. [ ] **Flexible `sq run` Param Syntax** — Reduce friction for pipelines with multiple required params. Two related improvements: (1) additional positional arguments — bind beyond the first positional target by position or `key=value` syntax (e.g. `sq run review-only 123 arch`); (2) implicit `--param` expansion — unknown `--foo bar` flags treated as `--param foo=bar`, with known options taking precedence. Dependencies: [151]. Effort: 1/5
 
-2. [ ] **Context Forge as Agent Tools** — Expose CF commands as tools available to non-SDK agents during dispatch. Migrated from 100-band future work. Dependencies: [144, 200-series MCP Server]. Effort: 2/5
+2. [x] **Context Forge as Agent Tools** — *Shipped in slice 264 (the `cf_*` tools).* Expose CF commands as tools available to non-SDK agents during dispatch. Migrated from 100-band future work. Dependencies: [144, 200-series MCP Server]. Effort: 2/5
 
 3. [x] **(154) Prompt-Only Loops** — ⏪ Dropped 20261129 (PM). Original text: Extend prompt-only mode with `each`/collection loop support (executor returns successive iteration instructions via `--next`, caller doesn't need to know it's a loop). Deprioritized: the `/sq:summary --restore` workflow (slices 162-163) now covers the CLI↔IDE context handoff that prompt-only loops were meant to bridge. Dependencies: [153]. Effort: 2/5. **Design Complete: [154-slice.prompt-only-loops.md](../slices/154-slice.prompt-only-loops.md)**
 
 4. [~] **(165) Agent-Context Interactive Checkpoints** — **Deprecated (20261211, PM):** handled by later work. A paused run reaches Amoeba through `pipeline.on_pause_command` (#302), Amoeba answers from rules and precedent or queues the question for the PM, and the answer goes back in with `sq run --resume <id> --decision/--instructions` (#246). `/sq:run` already asks the user at a checkpoint in the conversation; its missing override-instructions option is left for an issue if it comes up. Original text: Interactive checkpoint resolution is currently CLI-only; when a pipeline runs via `/sq:run` or any agent-turn executor, `_is_interactive()` returns false and the checkpoint falls through to immediate PAUSED. Requires a tool-call-based protocol: executor suspends, surfaces a structured decision request to the orchestrating agent turn, agent presents options to the user, and on reply injects `override_instructions` into the resumed run state via `--resume`. Distinct from stdin-based resolution — requires coordination between executor, run-state schema, and the `/sq:run` skill layer. Dependencies: [160, 151]. Effort: 3/5
 
-5. [ ] **`/sq:summary --restore` Improvements** — Two gaps: (a) **key selection** — `--restore` always picks most-recent when multiple summaries exist; needs `--key` flag on `sq _summary-instructions` and skill prompt threading; (b) **clipboard summaries not restorable** — interactive runs should also write to `~/.config/squadron/runs/summaries/{project}-{template}.md` so they are available to `--restore` in a new session. Tracked: [ecorkran/squadron#7](https://github.com/ecorkran/squadron/issues/7). Dependencies: [162, 163]. Effort: 1/5
+5. [x] **`/sq:summary --restore` Improvements** — *Shipped; issue #7 is closed.* Two gaps: (a) **key selection** — `--restore` always picks most-recent when multiple summaries exist; needs `--key` flag on `sq _summary-instructions` and skill prompt threading; (b) **clipboard summaries not restorable** — interactive runs should also write to `~/.config/squadron/runs/summaries/{project}-{template}.md` so they are available to `--restore` in a new session. Tracked: [ecorkran/squadron#7](https://github.com/ecorkran/squadron/issues/7). Dependencies: [162, 163]. Effort: 1/5
 
 6. [ ] **Task-Kind Effort Rollup** *(added 20261016)* — [#218](https://github.com/ecorkran/squadron/issues/218), deferred from 176 (D7). Parse the per-task `**Kind**: <value>` field in `stats/planning_docs.py` and add the by-kind table to `sq stats slices` plus a kind column to `sq stats slice`. Blocked on [ai-project-guide#42](https://github.com/ecorkran/ai-project-guide/issues/42) (open), which defines the field; until task files carry it every task is untagged. Promote to a slice once #42 lands. Dependencies: [176; external ai-project-guide#42]. Effort: 2/5
 

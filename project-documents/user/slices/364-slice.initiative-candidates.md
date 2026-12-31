@@ -6,12 +6,14 @@ parent: 360-slices.document-intelligence.md
 dependencies: [361, 362]
 interfaces: [366]
 dateCreated: 20260823
-dateUpdated: 20260824
-status: in_progress
+dateUpdated: 20261231
+status: complete
 review: none
 ---
 
 # Slice Design: Initiative Candidates
+
+**Adoption dropped 20261231 (PM).** Only the derivation flow shipped. Every section on `candidates adopt` is history.
 
 ## Overview
 
