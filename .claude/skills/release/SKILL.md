@@ -38,8 +38,9 @@ Pick the bump yourself, state the version and the reason in one line, and procee
    - **Contents:** <slices and fixes included, with issue numbers>
    ```
    Update `dateUpdated` in the frontmatter.
-4. Run `ruff format`, `ruff check`, `pyright`, and the test suite (`uv run scripts/test-parallel`). Any failure stops the release; CI would block the publish anyway. These only check: if formatting or lint fails, stop, fix it in its own commit, and start the release again.
-5. Commit: `package: bump version to X.Y.Z`.
+4. docs/CHEATSHEET.html: if this release adds something most users would reach for, add it. It must still print on one page. A test catches commands and options that no longer exist, but not new ones.
+5. Run `ruff format`, `ruff check`, `pyright`, and the test suite (`uv run scripts/test-parallel`). Any failure stops the release; CI would block the publish anyway. These only check: if formatting or lint fails, stop, fix it in its own commit, and start the release again.
+6. Commit: `package: bump version to X.Y.Z`.
 
 ## 5. Delete a failed release's tag
 
