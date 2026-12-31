@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from squadron.tools.models import ToolDescriptor, ToolExecutor, ToolResult
+from squadron.tools.models import JailSpec, ToolDescriptor, ToolExecutor, ToolResult
 
 
 def test_tool_result_defaults_to_success() -> None:
@@ -20,9 +20,9 @@ def test_tool_result_is_frozen() -> None:
         result.content = "y"  # type: ignore[misc]
 
 
-def _probe_factory(cwd: Path) -> ToolExecutor:
+def _probe_factory(jail: JailSpec) -> ToolExecutor:
     async def _execute(args: dict[str, object]) -> ToolResult:
-        return ToolResult(f"{cwd}:{args}")
+        return ToolResult(f"{jail}:{args}")
 
     return _execute
 

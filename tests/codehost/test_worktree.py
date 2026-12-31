@@ -377,8 +377,19 @@ class _FakeRunnerCreatingWorktreeDir(FakeProcessRunner):
         super().__init__(script)
         self._created_dir = created_dir
 
-    def run(self, argv, *, cwd, timeout, env=None, stdin=None):
-        result = super().run(argv, cwd=cwd, timeout=timeout, env=env, stdin=stdin)
+    def run(
+        self,
+        argv: Sequence[str],
+        *,
+        cwd: str | None,
+        timeout: float,
+        env: Mapping[str, str] | None = None,
+        stdin: str | None = None,
+        replace_env: bool = False,
+    ) -> ProcessResult:
+        result = super().run(
+            argv, cwd=cwd, timeout=timeout, env=env, stdin=stdin, replace_env=replace_env
+        )
         if tuple(argv[:3]) == ("git", "worktree", "add"):
             self._created_dir.mkdir(parents=True, exist_ok=True)
         return result
@@ -474,8 +485,19 @@ def test_submodule_happy_path_populates_submodule_directory(tmp_path: Path) -> N
     expected_path = root / "github.com-acme-widgets-83-run1"
 
     class _FakeRunnerPopulatingSubmodule(_FakeRunnerCreatingWorktreeDir):
-        def run(self, argv, *, cwd, timeout, env=None, stdin=None):
-            result = super().run(argv, cwd=cwd, timeout=timeout, env=env, stdin=stdin)
+        def run(
+            self,
+            argv: Sequence[str],
+            *,
+            cwd: str | None,
+            timeout: float,
+            env: Mapping[str, str] | None = None,
+            stdin: str | None = None,
+            replace_env: bool = False,
+        ) -> ProcessResult:
+            result = super().run(
+                argv, cwd=cwd, timeout=timeout, env=env, stdin=stdin, replace_env=replace_env
+            )
             if tuple(argv[:4]) == ("git", "submodule", "update", "--init"):
                 (expected_path / "vendor" / "lib").mkdir(parents=True, exist_ok=True)
                 (expected_path / "vendor" / "lib" / "marker.txt").write_text("populated")

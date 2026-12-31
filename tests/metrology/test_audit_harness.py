@@ -842,11 +842,11 @@ def test_unpinned_model_is_recorded_as_none_not_the_provider_name() -> None:
     """
     from datetime import UTC, datetime
 
-    from squadron.metrology.models import AuditRun, ProjectId
+    from squadron.metrology.models import AuditRun, ProjectId, ProjectIdSource
 
     run = AuditRun(
         run_id="audit-1",
-        project_id=ProjectId(value="github.com/x/y", source="remote"),
+        project_id=ProjectId(value="github.com/x/y", source=ProjectIdSource.REMOTE),
         commit_sha="a" * 40,
         audit_prompt_hash="b" * 64,
         model=None,

@@ -22,7 +22,7 @@ def _make_template(profile: str | None = None, model: str | None = None) -> Revi
         system_prompt="You are a reviewer.",
         allowed_tools=[],
         permission_mode="bypassPermissions",
-        setting_sources=None,
+        setting_sources=[],
         required_inputs=[],
         optional_inputs=[],
         prompt_template="review {input}",

@@ -29,6 +29,7 @@ from tests.pipeline.conftest import session_reply
 
 class _FakeStepType:
     step_type = "fake-dispatch"
+    known_keys: frozenset[str] = frozenset()
 
     def validate(self, config):  # type: ignore[no-untyped-def]
         return []

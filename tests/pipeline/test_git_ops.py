@@ -220,12 +220,6 @@ _ENTRY = SliceEntry(
 )
 
 
-def _commit(repo: Path, filename: str) -> None:
-    (repo / filename).write_text(f"{filename}\n")
-    run_test_git(repo, "add", filename)
-    run_test_git(repo, "commit", "-q", "-m", f"add {filename}")
-
-
 def _slice_branch_with_work(repo: Path) -> None:
     """Create the slice branch with one commit of its own, then return to main."""
     run_test_git(repo, "checkout", "-q", "-b", _BRANCH)

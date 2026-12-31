@@ -21,6 +21,7 @@ from squadron.cli.commands.review_pr import assemble_pr_metadata
 from squadron.cli.commands.review_recipe import CliPersist
 from squadron.codehost.github_cli import GitHubCli
 from squadron.codehost.models import (
+    PullRequestRecord,
     PullRequestState,
     RefRole,
     ResolvedPullRequest,
@@ -123,21 +124,20 @@ def patched_host(monkeypatch: pytest.MonkeyPatch, hosts_file: Path) -> Iterator[
 # ---------------------------------------------------------------------------
 
 
-class _FakeHost:
-    """Minimal CodeHost stand-in exposing only list_unresolved_discussions."""
+class _FakeHost(GitHubCli):
+    """A host with fixed discussions. Any other call runs ``gh``, which nothing scripts."""
 
-    def __init__(self, discussions: list[object]) -> None:
+    def __init__(self, discussions: list[ReviewDiscussion]) -> None:
+        super().__init__(FakeProcessRunner([]), frozenset({GITHUB}))
         self._discussions = discussions
 
-    def list_unresolved_discussions(self, record: object) -> list[object]:
+    def list_unresolved_discussions(self, record: PullRequestRecord) -> list[ReviewDiscussion]:
         return self._discussions
 
 
 def _resolved(
     *, body: str = "PR body text", linked_issue_numbers: tuple[int, ...] = ()
 ) -> ResolvedPullRequest:
-    from squadron.codehost.models import PullRequestRecord
-
     record = PullRequestRecord(
         host=GITHUB,
         owner="ecorkran",
@@ -178,8 +178,6 @@ def test_assemble_pr_metadata_carries_linked_issue_numbers() -> None:
 
 
 def test_assemble_pr_metadata_carries_unresolved_discussions() -> None:
-    from squadron.codehost.models import ReviewDiscussion
-
     discussion = ReviewDiscussion(
         path="src/x.py",
         line=12,

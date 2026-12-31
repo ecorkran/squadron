@@ -14,6 +14,7 @@ from squadron.core.agent_registry import (
     reset_registry,
 )
 from squadron.core.models import AgentConfig, AgentState, Message
+from squadron.providers.base import ProviderCapabilities
 from squadron.providers.errors import ProviderError
 from squadron.providers.registry import (
     _REGISTRY as _PROVIDER_REGISTRY,  # pyright: ignore[reportPrivateUsage]
@@ -76,6 +77,10 @@ class MockProvider:
     @property
     def provider_type(self) -> str:
         return self._provider_type
+
+    @property
+    def capabilities(self) -> ProviderCapabilities:
+        return ProviderCapabilities()
 
     async def create_agent(self, config: AgentConfig) -> MockAgent:
         if self._create_error is not None:
