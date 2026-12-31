@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 
 from squadron.config.manager import get_typed_config
@@ -40,12 +41,17 @@ def load_coverage_limits(cwd: str) -> CoverageLimits:
     )
 
 
+def _own_verdict(result: ReviewResult) -> Verdict:
+    """The verdict before this module changed it: only a PASS is ever imposed on."""
+    return Verdict.PASS if result.verdict_source is VerdictSource.IMPOSED else result.verdict
+
+
 def _coverage_gap(result: ReviewResult, limits: CoverageLimits) -> str | None:
     """Why the verdict rests on too little of the diff, or None when it does not."""
     injection = result.diff_injection
     if injection is None:
         return None
-    own_verdict = f"The model's own verdict was {result.verdict.value}."
+    own_verdict = f"The model's own verdict was {_own_verdict(result).value}."
     total, injected = injection.total_chars, injection.injected_chars
     successful = result.successful_tool_calls
     if injection.truncated:
@@ -98,12 +104,29 @@ def _impose(result: ReviewResult, title: str, description: str) -> None:
         category=COVERAGE_CATEGORY,
         location=None,
     )
-    if result.verdict is not Verdict.PASS:
+    if _own_verdict(result) is not Verdict.PASS:
         result.coverage_findings = [*result.coverage_findings, finding]
         return
     result.findings = [finding, *result.findings]
     result.verdict = Verdict.CONCERNS
     result.verdict_source = VerdictSource.IMPOSED
+
+
+def hold_from_pass(result: ReviewResult, verdict: Verdict) -> Verdict:
+    """*verdict*, or CONCERNS when it is PASS and *result* read too little (#478).
+
+    For a verdict derived again after findings were set aside. The coverage findings then
+    move into ``findings``. In a recipe review they name no reviewer: they are squadron's.
+    """
+    held = result.coverage_findings
+    if verdict is not Verdict.PASS or not held:
+        return verdict
+    result.findings = [*held, *result.findings]
+    result.coverage_findings = []
+    if result.recipe is not None:
+        reviewers = (*(() for _ in held), *result.recipe.finding_reviewers)
+        result.recipe = dataclasses.replace(result.recipe, finding_reviewers=reviewers)
+    return Verdict.CONCERNS
 
 
 def impose_diff_coverage(result: ReviewResult, limits: CoverageLimits) -> None:
@@ -135,5 +158,5 @@ def impose_output_coverage(result: ReviewResult) -> None:
     """
     if not result.output_budget_exhausted or result.verdict is Verdict.UNKNOWN:
         return
-    description = OUTPUT_COVERAGE_DESCRIPTION.format(verdict=result.verdict.value)
+    description = OUTPUT_COVERAGE_DESCRIPTION.format(verdict=_own_verdict(result).value)
     _impose(result, OUTPUT_COVERAGE_TITLE, description)

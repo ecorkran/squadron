@@ -17,6 +17,7 @@ from pathlib import Path
 
 from squadron.review.addressed.verification import paths_match
 from squadron.review.cited_paths import UNVERIFIED_LOCATION, location_path, location_span
+from squadron.review.coverage import hold_from_pass
 from squadron.review.models import (
     ReviewFinding,
     ReviewResult,
@@ -130,7 +131,7 @@ def _rederive_verdict(result: ReviewResult) -> Verdict | None:
         return None
     before = result.verdict
     complete = result.recipe.complete if result.recipe is not None else True
-    after = merged_verdict(result.findings, complete)
+    after = hold_from_pass(result, merged_verdict(result.findings, complete))
     if after == before:
         return None
     result.verdict = after
@@ -160,7 +161,8 @@ def apply_gating_scope(
     finding gates, with one WARNING naming the command.
 
     The verdict is re-derived through ``merged_verdict`` (design D2 names
-    ``verdict_from_findings``): the same rule, plus that an incomplete recipe never passes.
+    ``verdict_from_findings``): the same rule, plus that an incomplete recipe never
+    passes, and neither does a review that read too little.
     It is touched only when it changes; ``stated_verdict`` is never written here.
     """
     whole = compute_changed_lines(whole_range, cwd)

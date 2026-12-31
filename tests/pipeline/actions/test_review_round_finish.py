@@ -231,3 +231,16 @@ def test_a_round_with_no_reviewer_names_the_missing_call_in_its_file(repo: Path)
     text = format_review_markdown(result, "code")
     assert NO_REVIEWER_CALLED_LINE in text
     assert "**Earlier findings:** carried 0, new 0, closed 0" in text
+
+
+@pytest.mark.asyncio
+async def test_an_undercovered_round_that_repeats_a_closed_finding_is_no_pass(repo: Path) -> None:
+    """Nothing is left open, but the reviewer read too little (#478)."""
+    reviewed = _reviewed([])
+    reviewed.verdict = Verdict.CONCERNS
+    reviewed.coverage_findings = [_new(title="read too little", category="review-coverage")]
+
+    result = await _finish(repo, [earlier_finding("F001", _INSIDE_ROUND)], reviewed, _addressed("F001"))
+
+    assert result.verdict is Verdict.CONCERNS
+    assert [f.title for f in result.findings] == ["read too little"]

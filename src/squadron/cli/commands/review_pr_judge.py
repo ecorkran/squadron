@@ -218,9 +218,9 @@ def _hidden_files(fetched: FetchedRange, checkout_cwd: str) -> tuple[list[str], 
     template = template_for_config_only(template, fetched.diff_range, checkout_cwd)
     patterns = template.diff_exclude_patterns or []
     shown = changed_paths(fetched.diff_range, checkout_cwd, patterns)
-    if not shown:
+    changed = changed_paths(fetched.diff_range, checkout_cwd, None)
+    if not shown or changed is None:
         return [], []
-    changed = changed_paths(fetched.diff_range, checkout_cwd, None) or []
     return patterns, [path for path in changed if path not in set(shown)]
 
 

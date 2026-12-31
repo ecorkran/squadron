@@ -305,3 +305,21 @@ def test_an_unread_verdict_has_no_coverage_findings() -> None:
     impose_diff_coverage(result, _NEUTRAL_LIMITS)
 
     assert result.coverage_findings == []
+
+
+def test_a_pass_with_both_gaps_has_both_findings_and_says_pass() -> None:
+    result = _result(
+        verdict=Verdict.PASS,
+        diff_injection=_TRUNCATED,
+        tool_calls_made=0,
+        failed_tool_calls=0,
+        output_budget_exhausted=True,
+    )
+
+    impose_diff_coverage(result, _NEUTRAL_LIMITS)
+    impose_output_coverage(result)
+
+    assert result.verdict is Verdict.CONCERNS
+    assert [f.title for f in result.findings] == [OUTPUT_COVERAGE_TITLE, COVERAGE_TITLE]
+    assert all("verdict was PASS" in f.description for f in result.findings)
+    assert result.coverage_findings == []

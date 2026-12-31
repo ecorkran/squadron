@@ -20,6 +20,7 @@ from squadron.pipeline.models import ActionContext
 from squadron.pipeline.usage_capture import combine_usage, stamp
 from squadron.providers.base import USAGE_KEY
 from squadron.review.addressed.models import concern_plus, records_from_dicts
+from squadron.review.coverage import hold_from_pass
 from squadron.review.models import (
     RecipeReviewInfo,
     ReviewFinding,
@@ -111,7 +112,8 @@ def _apply_composition(
     result.findings = findings
     if recipe is not None:
         result.recipe = dataclasses.replace(recipe, finding_reviewers=reviewers)
-    result.verdict = merged_verdict(findings, recipe.complete if recipe is not None else True)
+    verdict = merged_verdict(findings, recipe.complete if recipe is not None else True)
+    result.verdict = hold_from_pass(result, verdict)
     result.verdict_source = VerdictSource.DERIVED
     result.earlier_findings = list(checked.earlier)
 
