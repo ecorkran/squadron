@@ -25,6 +25,7 @@ from tests.pipeline.conftest import phase_artifact_cf_client
 REVIEW_MODULE = "squadron.pipeline.actions.review"
 # None of them needs a Claude session, which a dispatch would look for.
 HEADER, FLAG, PARAM = "minimax4", "glm53", "neon-medium"
+REVIEW_STEP = StepConfig("review", "r", {"template": "arch"})
 #: Resolver arguments, the run's params and the alias that must be used.
 CASCADE = [
     pytest.param({"pipeline_model": HEADER}, {}, HEADER, id="pipeline"),
@@ -62,14 +63,19 @@ async def _run(
         )
 
 
-async def _reviewed(cwd: Path, resolver: ModelResolver, params: dict[str, object]) -> object:
-    """The model a ``review`` step without a model was sent to."""
+async def _reviewed(
+    cwd: Path,
+    resolver: ModelResolver,
+    params: dict[str, object],
+    step: StepConfig = REVIEW_STEP,
+) -> object:
+    """The model the review of *step* was sent to."""
     call = AsyncMock(return_value=ReviewResult(Verdict.PASS, [], "PASS", "arch", {}))
     with (
         patch(f"{REVIEW_MODULE}.run_review_with_profile", call),
         patch(f"{REVIEW_MODULE}.save_review_result", return_value=cwd / "review.md"),
     ):
-        result = await _run(cwd, StepConfig("review", "r", {"template": "arch"}), resolver, params)
+        result = await _run(cwd, step, resolver, params)
     errors = [action.error for step in result.step_results for action in step.action_results]
     assert result.status is ExecutionStatus.COMPLETED, errors
     assert call.await_args is not None
@@ -109,6 +115,15 @@ async def test_a_phase_without_a_model(
     errors = [action.error for step in result.step_results for action in step.action_results]
     assert registry.spawn.call_args is not None, errors
     assert registry.spawn.call_args.args[0].model == _id_of(alias)
+
+
+@pytest.mark.asyncio
+async def test_a_phases_review_without_a_model(tmp_path: Path) -> None:
+    step = StepConfig("design", "d", {"phase": 4, "model": FLAG, "review": "arch"})
+    registry = make_registry(make_agent_mock("done"))
+    with patch(f"{DISPATCH_MODULE}.get_registry", return_value=registry):
+        model = await _reviewed(tmp_path, ModelResolver(pipeline_model=HEADER), {}, step)
+    assert model == _id_of(HEADER)
 
 
 @pytest.mark.parametrize(("resolver", "params", "alias"), CASCADE)
