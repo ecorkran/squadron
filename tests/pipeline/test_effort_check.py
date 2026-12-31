@@ -144,6 +144,25 @@ def test_a_summary_shares_the_session() -> None:
     assert "step 'sum' asks for effort high" in text
 
 
+def test_a_summary_without_a_model_is_the_sessions_whatever_the_pipelines_model() -> None:
+    """The summary action does not read the pipeline's model, so its levels do not count."""
+    asks = _step("summary", "sum", template="minimal-sdk", effort="low")
+    [text] = _refusals(asks, model="minimax4")
+    assert text == "step 'sum' asks for effort low, but it names no model"
+
+    silent = _step("summary", "sum", template="minimal-sdk")
+    [text] = _refusals(_dispatch("first", effort="low"), silent, model="minimax4")
+    assert "would change step 'sum'" in text
+    assert _refusals(_dispatch("first", effort="low"), asks, model="sonnet") == []
+
+
+def test_a_deep_claude_step_that_asks_is_refused_when_no_step_opens_a_session() -> None:
+    first = _dispatch("first", "{model}", effort="low")
+    deep = _each_loop(_in_body("deep", effort="high"))
+    [text] = _refusals(first, deep, params={"model": "minimax4"})
+    assert "step 'each/loop/deep' asks for effort high, but it is nested too deep" in text
+
+
 @pytest.mark.parametrize("effort", [{"effort": "high"}, {}], ids=["conflict", "no-key"])
 def test_a_dispatch_in_a_loop_in_an_each_is_checked(effort: dict[str, object]) -> None:
     deep = _each_loop(_in_body("deep", "opus-high", **effort))

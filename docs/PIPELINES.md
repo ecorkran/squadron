@@ -114,7 +114,8 @@ On any other step the key is an error, because nothing would read it. An empty v
 **One Claude session has one level.** The Claude steps of a run (dispatches and summaries) share one session, and its level is fixed when it opens, at the level of the first step in it. **So put the same level on every Claude step**, which one `"{effort}"` param does. These are refused before the run starts:
 
 - a step in the session that asks for another level than the session's;
-- a step without the key whose level another step's key would change.
+- a step without the key whose level another step's key would change;
+- a Claude `dispatch` two containers deep (a `loop` in an `each`) that asks for a level when no other step opens the session. Such a step cannot open it.
 
 `compact` takes no `effort:`. It runs in the session, at the session's level. Reviews, steps on other providers, `allowed_tools: []` dispatches and the branches of a `fan_out` are not in the session, so each can have any level.
 

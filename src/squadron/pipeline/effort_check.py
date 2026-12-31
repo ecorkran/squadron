@@ -89,6 +89,13 @@ class _ModelCall:
             if has_placeholder(name) or is_sdk_profile(resolve_model_alias(name)[1])
         )
 
+    @property
+    def in_claude_session(self) -> bool:
+        """Whether the call may run in the run's Claude session."""
+        # A summary with no model of its own is written by the session's.
+        uses_session_model = self.action_type == ActionType.SUMMARY and not self.models
+        return self.shares_a_session and (bool(self.claude_models) or uses_session_model)
+
 
 def effort_refusals(
     definition: PipelineDefinition,
@@ -123,8 +130,11 @@ def effort_refusals(
             refusals.extend(_level_refusals(call, level, cwd, classification is None))
         calls.append((call, level))
     asked = any(level is not None for _, level in calls)
-    if asked and classification is not None and classification.needs_persistent_session:
-        refusals.extend(_session_refusals(calls, classification))
+    if asked and classification is not None:
+        if classification.needs_persistent_session:
+            refusals.extend(_session_refusals(calls, classification))
+        else:
+            refusals.extend(_no_session_refusals(calls))
     # One step in a fan_out is one call per model, so the same text can come twice.
     return list(dict.fromkeys(refusals))
 
@@ -199,6 +209,11 @@ class _Walk:
             candidate = action_model_candidate(
                 self.resolver, action_type, config, raw if isinstance(raw, str) else None
             )
+            if action_type == ActionType.SUMMARY and not config.get(_MODEL_KEY):
+                # The action reads no other place for a model: without one the session writes
+                # the summary, so another provider's model named elsewhere is not used.
+                on_claude = candidate and is_sdk_profile(resolve_model_alias(candidate)[1])
+                candidate = candidate if on_claude else None
         return () if not candidate else self._members(candidate)
 
     def _branch_models(self, step: StepConfig, params: dict[str, object]) -> list[str]:
@@ -275,6 +290,24 @@ def _model_refusal(call: _ModelCall, model: str, level: Effort, cwd: str) -> str
     return None if refusal is None else f"step '{call.step}': {refusal}"
 
 
+def _no_session_refusals(calls: Sequence[tuple[_ModelCall, Effort | None]]) -> list[str]:
+    """The Claude steps that ask for a level in a run that opens no session.
+
+    Classification has a row for every other Claude step, so these are too deep for it to
+    see. A step whose model may not be a Claude one is left to the run.
+    """
+    return [
+        f"step '{call.step}' asks for effort {level}, but it is nested too deep to open the Claude "
+        "session it runs in; a Claude step before it must open one at that effort"
+        for call, level in calls
+        if level is not None
+        and call.shares_a_session
+        and call.models
+        and call.claude_models == call.models
+        and not any(has_placeholder(model) for model in call.models)
+    ]
+
+
 def _session_refusals(
     calls: Sequence[tuple[_ModelCall, Effort | None]], classification: PipelineClassification
 ) -> list[str]:
@@ -290,7 +323,7 @@ def _session_refusals(
 
     refusals: list[str] = []
     for call, level in calls:
-        if not call.shares_a_session or not call.claude_models:
+        if not call.in_claude_session:
             continue
         if level is not None:
             if level != session_level:
@@ -298,9 +331,12 @@ def _session_refusals(
                     f"step '{call.step}' asks for effort {level}, but it shares the Claude session "
                     f"that {opened_by} opens {at}; one run's session has one level"
                 )
-        elif changed and any(
-            has_placeholder(model) or model_effort(model) != session_level
-            for model in call.claude_models
+        elif changed and (
+            not call.claude_models
+            or any(
+                has_placeholder(model) or model_effort(model) != session_level
+                for model in call.claude_models
+            )
         ):
             refusals.append(
                 f"{opened_by} opens the "

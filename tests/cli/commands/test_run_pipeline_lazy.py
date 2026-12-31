@@ -297,6 +297,19 @@ class TestMidRunSessionHook:
         assert await self._lazy_connects(no_tools, keyless) == [None]
 
     @pytest.mark.asyncio
+    async def test_a_level_asked_for_another_providers_model_is_not_the_sessions(self) -> None:
+        """A ``{model}`` is read filled: only a step that runs on Claude sets the level."""
+        config: dict[str, object] = {"model": "{model}", "effort": "low"}
+        asks = StepConfig(step_type="dispatch", name="s1", config=config)
+        no_tools = StepConfig(
+            step_type="dispatch", name="s0", config={"model": "opus-high", "allowed_tools": []}
+        )
+
+        assert await self._lazy_connects(asks, params={"model": "minimax4"}) == [None]
+        assert await self._lazy_connects(asks, params={"model": "sonnet"}) == ["low"]
+        assert await self._lazy_connects(no_tools, asks, params={"model": "minimax4"}) == ["high"]
+
+    @pytest.mark.asyncio
     async def test_multiple_sdk_steps_reuse_same_session(self) -> None:
         """Two SDK steps: _connect_lazy_session called exactly once."""
         definition = _make_definition(

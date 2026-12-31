@@ -16,7 +16,7 @@ import os
 import re
 import sys
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
@@ -750,11 +750,11 @@ async def execute_pipeline(
                 definition.steps, resolver, merged_params
             )
             if sdk_candidate is not None and not passed_over:
-                asked = (
-                    None
-                    if runs_one_shot(step.step_type, resolved_config)
-                    else readable_effort(resolved_config, EFFORT_KEY)
+                in_session = (
+                    not runs_one_shot(step.step_type, resolved_config)
+                    and _claude_candidate(resolved_config, resolver, merged_params) is not None
                 )
+                asked = readable_effort(resolved_config, EFFORT_KEY) if in_session else None
                 try:
                     budget = remaining_budget(cost_cap, services.spend.known_usd)
                 except BudgetExhaustedError as exc:
@@ -914,11 +914,15 @@ def _step_sdk_candidate(
     - Steps whose resolved candidate is a pool reference (cannot confirm statically).
     - Any cascade level that resolves to a non-SDK profile.
 
+    A model that is still a ``{param}`` counts as Claude, whatever its value: a Claude step
+    too deep for classification to see fails without the session this opens. Only a level
+    needs the value, and its readers fill it first (slice 958 D6).
+
     Does not mutate resolver state and does not invoke pool selection.
     """
     if step.step_type not in PERSISTENT_SESSION_STEP_TYPES:
         return None
-    return _claude_candidate(step, resolver, params)
+    return _claude_candidate(step.config, resolver, params)
 
 
 def _session_level_asked(steps: Sequence[StepConfig], resolver: Any, params: dict[str, object]) -> bool:
@@ -934,7 +938,7 @@ def _session_level_asked(steps: Sequence[StepConfig], resolver: Any, params: dic
             step.step_type != StepTypeName.REVIEW
             and not runs_one_shot(step.step_type, config)
             and readable_effort(config, EFFORT_KEY) is not None
-            and _claude_candidate(step, resolver, params) is not None
+            and _claude_candidate(config, resolver, params) is not None
         ):
             return True
         if _session_level_asked(body_steps(get_step_type(step.step_type), step), resolver, params):
@@ -942,15 +946,17 @@ def _session_level_asked(steps: Sequence[StepConfig], resolver: Any, params: dic
     return False
 
 
-def _claude_candidate(step: Any, resolver: Any, params: dict[str, object]) -> str | None:
-    """The model name *step* statically resolves to when that runs on Claude, else None."""
+def _claude_candidate(
+    config: Mapping[str, object], resolver: Any, params: dict[str, object]
+) -> str | None:
+    """The model name a step's *config* resolves to when that runs on Claude, else None."""
     from squadron.models.aliases import resolve_model_alias
     from squadron.providers.profiles import is_sdk_profile
 
     action_model = str(params["model"]) if "model" in params else None
     step_model = str(params.get("step_model", "")) or None
-    step_action_model = step.config.get("model")
-    step_step_model = step.config.get("step_model")
+    step_action_model = config.get("model")
+    step_step_model = config.get("step_model")
 
     candidates = resolver.cascade_candidates(
         action_model=str(step_action_model) if isinstance(step_action_model, str) else action_model,

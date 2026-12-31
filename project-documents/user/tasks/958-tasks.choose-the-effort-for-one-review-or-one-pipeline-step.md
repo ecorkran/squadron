@@ -9,10 +9,10 @@ dependencies:
 - 484-background-reviews-and-review-tools
 - 941-review-and-revise-loop-from-sq-review-max
 - 957-claude-code-s-built-in-review-as-a-code-reviewer
-projectState: 0.26.15 released; slice 958 in implementation
+projectState: 0.26.15 released; slice 958 implemented, not yet reviewed or merged
 dateCreated: 20261230
 dateUpdated: 20261230
-status: in_progress
+status: complete
 turns: 12
 promptTokens: 2629413
 cachedTokens: 2563784
@@ -304,24 +304,27 @@ No step writes the key yet; the tests here put it in the action's params.
 
 Work through the design's Verification Walkthrough with the code of this branch (`uv run sq`). Scratch files go outside the repository. Write the real output of each step into the walkthrough, and correct its text where it differs.
 
-- [ ] **14.1** Step 1: a document review at `low` reports `"effort": "low"`
-- [ ] **14.2** Step 2: the default code review at `medium` reports the recipe's name and `medium`; the Recipe section has the added line
-- [ ] **14.3** Step 3: the five refusals, each with a non-zero exit and its reason
-- [ ] **14.4** Step 4: the two pipeline refusals
-- [ ] **14.5** Step 5: the prompt-only command, then the refusal on `sonnet`. Remove the run record with `sq runs prune {run-id} --yes`
-- [ ] **14.6** Step 6: the live run. The dispatch's row in `sq stats run` shows `low`, the review's `xhigh`, and the trailer or saved record of the run agrees
-- [ ] **14.7** One more live review through OpenRouter, `--model glm-flash --effort low`, reports `low`
+- [x] **14.1** Step 1: a document review at `low` reports `"effort": "low"`
+- [x] **14.2** Step 2: the default code review at `medium` reports the recipe's name and `medium`; the Recipe section has the added line
+- [x] **14.3** Step 3: the five refusals, each with a non-zero exit and its reason
+- [x] **14.4** Step 4: the two pipeline refusals
+- [x] **14.5** Step 5: the prompt-only command, then the refusal on `sonnet`. Remove the run record with `sq runs prune {run-id} --yes`
+- [x] **14.6** Step 6: the live run. The dispatch's row in `sq stats run` shows `low`, the review's `xhigh`, and the trailer or saved record of the run agrees
+- [x] **14.7** One more live review through OpenRouter, `--model glm-flash --effort low`, reports `low`
+
+Decided: the review of 14.2 read this slice's code and found two real bugs, both fixed with tests in `test_effort_check.py` and `test_run_pipeline_lazy.py`. The lazy hook could open the session at the level of a step whose `"{model}"` is another provider's. The check judged a `summary` with no model by the pipeline's `model:`, which the action does not read. A deep Claude step that asks for a level in a run that opens no session is now refused before the run too. The hook still opens a session for an unfilled `"{model}"` as before, because a deep Claude step without a key may rely on it (criterion 8).
 
 If `OPENROUTER_API_KEY` is not set on this machine, note that under 14.7 and use `--model sol --effort low` instead.
 
-- [ ] Effort: 2
+- [x] Effort: 2
 
 ## Task 15 — Validation
 
-- [ ] **15.1** The full test suite passes, with `ruff format --check`, `ruff check` and `pyright` at zero errors
-- [ ] **15.2** Without the flag or the key nothing changes (criterion 8): the existing `expand()`, `resolve_full`, prompt-only rendering, recipe merge and `session_effort` tests pass with no change to what they assert. Any test whose assertion did change is listed under its task with the decision that reversed it
-- [ ] **15.3** Each functional requirement of the design has a passing test or a recorded walkthrough step
-- [ ] **15.4** `cf validate design` passes for the design; its status and this file's status are updated
-- [ ] Effort: 1
+- [x] **15.1** The full test suite passes, with `ruff format --check`, `ruff check` and `pyright` at zero errors
+- [x] **15.2** Without the flag or the key nothing changes (criterion 8): the existing `expand()`, `resolve_full`, prompt-only rendering, recipe merge and `session_effort` tests pass with no change to what they assert. Any test whose assertion did change is listed under its task with the decision that reversed it
+- [x] **15.3** Each functional requirement of the design has a passing test or a recorded walkthrough step
+  - [x] 1: `test_review_effort.py`, `test_review_resolve_reviewer.py`, steps 1 and 7. 2: `test_recipe_runner.py`, step 2. 3: `test_effort_keys.py`, `test_effort_pipeline.py`, step 6. 4: steps 3 and 4, `test_run_effort.py`. 5: `test_aliases.py`, `test_effort_check.py`, step 3. 6: `test_effort_check.py`, `test_classification.py`, step 4. 7: `test_review_max_cli.py`, `test_review_background_code.py`, `test_prompt_renderer.py`, step 5. 8: 15.2
+- [x] **15.4** `cf validate design` passes for the design; its status and this file's status are updated
+- [x] Effort: 1
 
 **Commit**: `docs: record the slice 958 walkthrough`
