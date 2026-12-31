@@ -1,613 +1,474 @@
 ---
 docType: slice-design
+slice: overview-command
 project: squadron
-slice: 365-slice.overview-command
-parent: 360-slices.document-intelligence.md
+parent: user/architecture/360-slices.document-intelligence.md
+dependencies: []
+interfaces: []
 dateCreated: 20260824
-dateUpdated: 20260824
+dateUpdated: 20261231
 status: not_started
+turns: 24
+promptTokens: 878089
+cachedTokens: 768532
+cacheWriteTokens: 109537
+completionTokens: 10908
+durationSeconds: 107.0
+costUsd: 1.248627
+usageRounds: 1
+pricedRounds: 1
+usageByModel:
+  claude-opus-5-6:
+    rounds: 1
+    costUsd: 1.2486270999999998
+    completionTokens: 10908
 ---
 
 # Slice Design: Overview Command
 
-## Parent Documents
+## Overview
 
-- Architecture: `360-arch.document-intelligence.md` — Capability 2 (Planning Artifacts →
-  Client-Facing Document)
-- Slice Plan: `360-slices.document-intelligence.md`, entry 5
+`/sq:overview` (Codex: `$sq-overview`) reads a project's initiative plan, and its concept if there is
+one, and writes an overview for a reader who does not build the project: what it is, who it is for,
+what is done and what comes next. It is Capability 2 of `360-arch.document-intelligence.md`.
 
-## Scope
+Every field of the document is either taken from a named source or is a marker that says what is
+missing. The command never fills a gap itself.
 
-Deliver `/sq:overview` as a first-party command in `commands/sq/`, reading a project's planning
-artifacts and writing `{index}-analysis.overview.md` for a non-engineering reader.
+*Revised 20261231 from the August design.* Since then every shipped command needs a Codex twin and an
+entry in `capabilities.toml`, `sq overview` has shipped as a different command (D2), and the README
+text belongs to this slice (#247). The revision also corrects how status is read (D5).
 
-**One file is added: `commands/sq/overview.md`.** The slice adds no Python source — not because
-squadron avoids Python (squadron *is* a Python project and this command runs on it), but because
-the installer already copies `commands/sq/*.md` wholesale
-(`src/squadron/cli/commands/install.py:48-55` — `sorted(sub.glob("*.md"))` per subdirectory into
-`~/.claude/commands/{sub}/`). The file's presence is its registration, so no installer, manifest,
-or CLI-registration change is required. A slice in this initiative concluding otherwise is a signal
-that scope has drifted, per the slice plan.
+## Value
 
-The command reads **planning documents only** — the concept and the initiative plan. It has no
-dependency on the knowledge graph, on `understand-anything`, or on slices 361–364, and does not
-read their outputs even when present (see D8, which also covers how an inherited project reaches a
-good overview *through* those slices rather than around them).
+**The user.** The first document squadron produces that can go to a client, a manager or a colleague.
+The markers tell the author which planning input to fill in first.
 
----
+**The reader.** Progress is not overstated, and nothing in the document is made up.
 
-## Technical Decisions
+## Technical Scope
 
-### D1 — The command file is self-contained; it does not reference the analysis pack
+### Included
 
-Slices 361–364 built shared conventions (gap markers, provenance block, generated-document
-frontmatter, index selection) inside `commands/analysis/understand.md`. Line 344 of that file
-already anticipates this slice: *"Slice 365 (capability (b)) reuses this same block shape, with
-**Source** naming the concept and initiative-plan paths instead of a graph."*
+- `commands/sq/overview.md` and its Codex twin `commands/agents/sq-overview/SKILL.md`.
+- A capability entry in `src/squadron/data/capabilities.toml`, and its sentences in `README.md` and
+  `docs/AGENT-OVERVIEW.md`.
+- A README section on the command, which closes #247, and a CHANGELOG bullet.
+- Tests: the two command files agree, the shared conventions agree with `understand.md`, and the
+  existing lists and the page's word limit are updated.
+- The `Status:` of initiatives 380, 400, 420 and 440 in `001-initiative-plan.squadron.md`. All four
+  say `not_started`, but their slice plans are `complete`, so an overview of squadron would call
+  shipped work planned.
 
-**Reuse here means reuse of the *shape*, restated in this file — not a cross-file reference.**
+### Excluded
 
-The reason is an install-path fact, not a stylistic preference. The two files install to different
-places by different commands, and one of them is opt-in:
+- Python under `src/`. The installer already copies both command trees.
+- An MCP tool, a `sq` subcommand and a pipeline step. The architecture excludes the last one.
+- Emphasis per audience (Future Work 1 of the slice plan) and output other than Markdown.
+- Reading the knowledge graph or anything written from it (D7).
 
-| File | Installed by | Destination | Opt-in? |
-|---|---|---|---|
-| `commands/sq/overview.md` | `sq install-commands` | `~/.claude/commands/sq/` | No — ships with squadron |
-| `commands/analysis/understand.md` | `sq skills install analysis` | analysis pack prefix | Yes |
+## Dependencies
 
-A user who has run `sq install-commands` and never installed the analysis pack has `/sq:overview`
-and no `understand.md`. A cross-file reference would resolve to nothing for that user, and the
-failure would be a silently degraded document rather than a loud error. The architecture's own
-delivery section makes the same split for the same reason: capability (b) "belongs alongside
-`sq:review` and `sq:task`", not behind the pack.
+### Prerequisites
 
-**Consequence accepted:** the provenance-block line list, the gap-marker syntax, the frontmatter
-block, and the index-selection rule appear in two files. This is duplication of a *convention
-statement*, not of logic.
+None in this initiative. `sq install-commands`, the twin rule (slice 925) and the capability catalog
+(slice 480) have shipped.
 
-**A shared fragment read by both files remains open, deliberately deferred — not rejected.** It may
-well be the right structure. It is not done now because this slice adds one file and a shared
-fragment changes two install paths, which is a wider blast radius than the slice needs. Whether it
-requires installer code is **unverified**: both paths already copy directories of markdown, so a
-shared file might ride along with no code change at all. That question should be answered with
-evidence — by reading the install paths — at the point someone next touches either file, and not
-assumed either way before then. This design does not claim the fragment is costly; it claims only
-that this slice is not the place to find out.
+### Interfaces Required
 
-**Drift control until then:** the two statements must remain identical in substance. The task
-breakdown carries an explicit step that diffs this file's convention sections against
-`commands/analysis/understand.md` and records any deliberate divergence in the file itself. The
-known, intended divergences are listed in D2.
-
-This is process, not machinery — the weakest form of drift control, and the honest reason to
-revisit the shared fragment later. The file itself should say so where a reader will see it, rather
-than let them assume the conventions are shared by construction when they are shared by convention.
-
-### D2 — Known, intended divergences from the 361 conventions
-
-| Convention | In `understand.md` (a) | In `overview.md` (b) | Why |
-|---|---|---|---|
-| **Source** line | graph path with node/edge/layer/tour counts | initiative-plan path (always) and concept path (or an explicit "not present") | No graph is read |
-| Graph identity / Staleness lines | `gitCommitHash`, `lastAnalyzedAt`, commit distance | **Omitted entirely** | There is no snapshot to be stale against; the inputs are live repo files |
-| `topic:` frontmatter | `codebase-comprehension` | `overview` | Per-artifact |
-| `[INFERRED]` | documented, used only by concept flow | **never used**, and its appearance is a defect | Every field is sourced-or-gapped (D4); nothing is left to infer |
-
-Omitting the staleness line is the one place this file *removes* a provenance line rather than
-restating it. The 361 rule "no line is ever silently omitted" is about lines whose data source
-failed to read — it does not require carrying a line for a concept that does not apply. The
-provenance block states, in the Source line, that the inputs are live repo files read at generation
-time, which is the equivalent honest statement.
-
-### D3 — Inputs degrade per field, across a range of incompleteness
-
-| Input | Path | Required? |
+| Input, under `project-documents/user/project-guides/` | Required | Format owned by |
 |---|---|---|
-| Initiative plan | `project-documents/user/project-guides/001-initiative-plan.{project}.md` | **Yes** |
-| Concept | `project-documents/user/project-guides/000-concept.{project}.md` | No |
+| `001-initiative-plan.{project}.md` | Yes | `guide.ai-project.001-initiative-plan` |
+| `000-concept.{project}.md` | No | `guide.ai-project.000-concept` |
 
-**The governing rule: produce as much useful output as the inputs actually support, and state
-plainly what could not be produced and why.** Incompleteness is the normal condition of a real
-project, not an error state. A document carrying accurate gap markers is a successful run.
+## Architecture
 
-**Degradation is per field, not per document.** A whole input being absent is only the coarsest
-case. Real projects present a wide range, and each of these degrades the fields it feeds while
-leaving every other field intact:
+### Component Structure
 
-| Input condition | Effect |
+| File | Change |
 |---|---|
-| Concept absent entirely | Concept-sourced fields become markers; Purpose falls back (D4) |
-| Concept present, headings differ or are missing | The affected fields become markers naming the section they expected |
-| Concept present but a section is empty | Treated the same as absent — a marker, never an empty field and never filler |
-| Plan states no dependencies | Roadmap orders by plan order and says so |
-| Plan states no non-goals | Scope carries included work; excluded work is a marker |
-| Plan entries are one-line stubs | Benefits and Scope carry what is there; thinness is visible, not padded |
-| Plan has no status values or checkboxes | Status becomes a marker rather than an assumed state |
+| `commands/sq/overview.md` | New: the whole instruction |
+| `commands/agents/sq-overview/SKILL.md` | New: the same instruction with Codex frontmatter |
+| `src/squadron/data/capabilities.toml` | One entry |
+| `README.md`, `docs/AGENT-OVERVIEW.md` | The entry's sentences; a README section |
+| `tests/cli/test_overview_surfaces.py` | New: D8 |
+| `tests/cli/test_install_commands.py` | `overview.md` in the expected files |
+| `tests/test_capabilities.py` | `describe-project` in the expected names |
+| `tests/docs/test_agent_overview_page.py` | The word limit |
 
-**A section that exists but is empty behaves exactly as an absent one.** This is the rule that
-keeps thin inputs honest: the failure to guard against is a field that renders blank or gets filled
-with plausible prose because *something* was technically read.
-
-**Two hard stops, both about the required input:**
-
-1. **The initiative plan is missing or unreadable.** It is the only required input; with it gone
-   there is nothing to derive from. The error names the expected path and points at Phase 1 of the
-   process guide as what produces it.
-2. **The initiative plan is present but yields no parseable initiatives.** Five of the nine fields
-   source from it, and a document where the majority of fields are markers is not an overview — it
-   is a report that the project has not been planned. Saying that directly is more useful than
-   emitting a hollow document. The error states what was found and what was expected.
-
-Everything short of those two produces a document.
-
-**On using squadron for verification.** Squadron is available because we are working inside it, and
-it is a legitimate sample — it genuinely has no concept. It is **not** the baseline. Its particular
-shape of incompleteness (concept absent, plan rich and complete) is one point in the range above,
-and designing to it would leave the other conditions unverified. Squadron's own missing concept is
-also a bootstrap ordering fact — concept generation postdates the project that built it — rather
-than the client-repo case where Phase 0 simply has not run yet.
-
-Verification therefore runs against **constructed fixtures spanning the range**, with squadron as
-one real-world sample among them (see Verification Walkthrough). This is what makes the "useful
-output or a clear statement of what is missing" claim testable here rather than deferred to a
-hypothetical future repo.
-
-**Project name resolution.** The `{project}` in both paths is resolved from the initiative plan's
-own `project:` frontmatter field, which is authoritative because that file is required. Filename
-matching is the fallback only when that field is absent, and a mismatch between the field and the
-filename is reported rather than silently preferred.
-
-### D4 — Every field is sourced or gapped; there is no third outcome
-
-This is the structural enforcement of "derive, never invent" from the architecture. It is not a
-guideline in the command file — it is the shape of the generation loop: the skill walks the nine
-fields in order, and for each one either extracts from its named source or emits a marker naming
-what is missing and which input would supply it.
-
-**"Absent source" means absent, unmatched, or empty** — per D3, a section that exists but yields no
-content takes the same branch as one that is not there. The marker names what was expected, so a
-reader can tell an unwritten section from a mis-titled one.
-
-**Field schema** (from the architecture's table, with the source resolved to a concrete section):
-
-| # | Field | Source | On absent source |
-|---|---|---|---|
-| 1 | Purpose | Concept *Overview* section; falls back to the initiative plan's project-level framing | `[GAP: ...]` naming the concept |
-| 2 | Problem | Concept *Problem & Motivation* | `[GAP: ...]` naming the concept |
-| 3 | Audience | Concept *Target Users* | `[GAP: ...]` naming the concept |
-| 4 | Approach | Concept *Solution Approach* | `[GAP: ...]` naming the concept |
-| 5 | Benefits | Derived from initiative descriptions, phrased as outcomes | `[GAP: ...]` naming the initiative plan |
-| 6 | Scope | Initiative plan entries plus their stated non-goals | `[GAP: ...]` — included work sourced, excluded work marked if no non-goals are stated |
-| 7 | Status | Initiative `Status:` values and checkbox state | `[GAP: ...]` naming the initiative plan |
-| 8 | Roadmap | Initiative plan plus its Cross-Initiative Dependencies section | `[GAP: ...]` if dependencies are unstated; ordering then falls back to plan order, and says so |
-| 9 | Risks / Open Questions | Initiative plan Notes and per-initiative open questions | `[GAP: ...]` if the plan states none |
-
-**Purpose has a two-source rule and needs stating precisely.** With no concept, Purpose is *not*
-automatically a gap: the initiative plan carries project-level framing, and the architecture's own
-table lists the source as "Concept Overview / initiative plan". The rule is: derive Purpose from
-the concept when one exists; with none, derive it from the initiative plan and **state in the field
-that it is initiative-plan-derived**; emit a gap only when neither yields project-level framing.
-This is the one field where the fallback is a different real source rather than a marker, and
-naming the fallback in place is what keeps it honest.
-
-Fields 2, 3, and 4 have no such fallback. With no concept they are markers, because the initiative
-plan describes *what is being built*, not *whose problem it solves* — and inferring the latter from
-the former is exactly the invention this rule forbids.
-
-### D5 — Translation rules are stated as mechanical checks, not aspirations
-
-The architecture states four translation rules. Each is written into the command file with a check
-the skill can actually apply, and each is separately verifiable:
-
-| Rule | Mechanical form |
-|---|---|
-| Strip internal vocabulary | No slice index, phase number, initiative index, docType, or frontmatter field name appears in the body. Verifiable by grep. |
-| Features become outcomes | Each Benefits entry states what a reader can *do* or what *changes for them*, not what was built. A benefit that names a mechanism is rewritten. |
-| Derive, never invent | Every field carries either sourced content or a marker (D4). No sentence asserts a fact absent from both inputs. |
-| Status is honest | Not-started work is described as planned. `not_started` never renders as language implying progress; `in_progress` never renders as complete. |
-
-**"Strip internal vocabulary" needs one boundary made explicit**, because it is the rule most likely
-to be over-applied: it strips squadron's *process* vocabulary, not the project's *domain* vocabulary.
-An overview of squadron may say "pipeline", "review", "agent" — those are what the product is. It
-may not say "slice 365", "Phase 4", "initiative 360", or "docType". Named initiatives are rendered
-as themes by their title with the index dropped: "Pipeline Foundation", not "initiative 140".
-
-### D6 — Output conventions
-
-**Path:** `project-documents/user/analysis/{index}-analysis.overview.md`
-
-**Index selection:** scan existing `9nn-` filenames in `project-documents/user/analysis/` and take
-the lowest unused index ≥ 940. Each run takes a new index; never overwrite. Overflow past 949 is
-sanctioned. (Identical rule to 361. At design time 940–945 are used, so the first run of this
-command takes **946**.)
-
-**Frontmatter:**
-
-```yaml
----
-docType: analysis
-project: {project name}
-topic: overview
-dateCreated: {YYYYMMDD}
-dateUpdated: {YYYYMMDD}
-status: not_started
-model: {id of the model generating this document}
----
-```
-
-`model:` holds the id of the model actually generating the document — never a placeholder, never
-copied. If the model cannot determine its own id, it says so and stops rather than writing a
-plausible value. (`model:` on an `analysis` document is accepted by `cf validate frontmatter`,
-verified against `942-analysis.tech-debt-audit.md`.)
-
-`status: not_started` for the same reason as every generated document in this initiative: the enum
-has no `needs_review` member, `complete` would assert a review that has not happened, and review
-state is carried by the provenance block.
-
-**Provenance block** — `## Provenance` immediately after the H1, above all content, as body prose,
-carrying: Generated by (skill + model id), Generated on, Source (initiative-plan path, and concept
-path or an explicit statement that none is present), Section sourcing (each of the nine fields and
-its resolved source), Flagged gaps (every `[GAP: ...]` in the body, or an explicit statement there
-are none), Review state (always: machine-generated draft, no human review).
-
-**Gap marker syntax** — `[GAP: {what is missing} — {which input would supply it}]`, both halves
-required, appearing twice (body at the point of absence, and in the provenance flagged-gaps line).
-A document containing markers is a valid output, not a failed run.
-
-### D7 — One neutral document; the command takes no arguments
-
-The command takes no audience argument. Client, management, and colleague readings differ in
-emphasis, not in fact, and three variants means three artifacts to keep true. Per-audience emphasis
-is already recorded as Future Work item (1) in the slice plan, dependent on this slice, to be
-pursued only if real use shows one document is insufficient.
-
-**No topic argument either.** The naming convention provides for `{index}-analysis.overview.{topic}.md`
-where a project needs more than one, but nothing asks for it yet and an unused argument is an
-untested path. The convention still permits it, so a later slice can add the affordance when a real
-need appears. The command writes the plain form.
-
-### D8 — Graph-derived artifacts are not read, and how an inherited project still works
-
-**Direct consumption: no.** The command reads planning documents only — the concept and the
-initiative plan. Even when `.understand-anything/knowledge-graph.json`, a comprehension analysis, or
-an initiative-candidates document is present in the repo, none is read.
-
-The reason differs per artifact:
-
-- **The graph and comprehension analysis** describe *code structure*. An overview that mixed
-  structural observations into purpose, audience, or benefit would be asserting things about intent
-  that no planning document ever claimed.
-- **The initiative-candidates document** is the sharper case. It is explicitly advisory — proposals
-  nobody has adopted, written to a standalone analysis file precisely so they never reach the
-  initiative plan by machine. Rendering it into a stakeholder overview would present unadopted
-  machine suggestions as the project's roadmap, which is exactly the overstates-progress failure the
-  translation rules exist to prevent.
-
-This exclusion is stated in the command file, not merely here, because the next reasonable-sounding
-question a maintainer asks is "we already have a comprehension analysis — why not use it?" The
-answer should be written down rather than rediscovered.
-
-**Indirect consumption: yes, and it is the inherited-project path.** Excluding those artifacts does
-not cut an inherited project off from a good overview. The chain runs through a human:
-
-```
-understand the codebase (upstream plugin)
-   └─► generate concept draft + initiative candidates (slices 363, 364)
-          └─► HUMAN reviews, edits, adopts into a real concept and initiative plan
-                 └─► /sq:overview reads those planning documents normally
-```
-
-The overview never touches the graph at any point in that chain. The generated artifacts arrive as
-*reviewed planning documents*, which is the input this command was designed for. The human adoption
-step is load-bearing and deliberate: candidates are advisory by design and adoption is a manual act.
-
-**A known dependency on unproven quality.** Whether the generated concept and candidates are good
-enough to adopt is genuinely open — slice 364 recorded candidate usefulness as an explicit
-non-criterion, to be judged on a repo nobody here has planned. So the inherited-project path is
-architecturally sound and its output quality is unverified. This slice does not resolve that and
-should not claim to.
-
-**One useful consequence:** run on an inherited project, the overview doubles as an end-to-end read
-on the whole initiative. A thin or gap-riddled overview there has two possible causes — weak
-generated planning documents, or a defect in this command — and the walkthrough must be able to tell
-them apart. The provenance block's section-sourcing lines are what make that possible: they name
-what each field resolved from, so a gap traceable to a thin concept section is distinguishable from
-one traceable to a failed read.
-
----
-
-## Data Flow
+### Data Flow
 
 ```
 /sq:overview
-      │
-      ├─ 1. Resolve project name ── initiative plan frontmatter `project:`
-      │
-      ├─ 2. Read required input ─── 001-initiative-plan.{project}.md
-      │        ├─ absent/unreadable ──► STOP, name the path, point at Phase 1. Nothing written.
-      │        └─ no parseable initiatives ──► STOP, state found vs expected. Nothing written.
-      │
-      ├─ 3. Read optional input ─── 000-concept.{project}.md
-      │        └─ absent ──► record in provenance Source line; concept-sourced fields → markers
-      │
-      ├─ 4. Field loop (nine fields, in schema order)
-      │        for each: extract from named source        ──► content
-      │                  source absent, unmatched, empty  ──► [GAP: what — which input]
-      │        (no third branch — never blank, never filler)
-      │
-      ├─ 5. Apply translation rules to assembled content (D5)
-      │
-      ├─ 6. Select index ── lowest unused 9nn ≥ 940 in user/analysis/
-      │
-      └─ 7. Write ── frontmatter, H1, ## Provenance, nine field sections
+  1. find the plan ──── none, unreadable, or several ──> stop, nothing written
+  2. read its initiatives ──── none ──> stop, nothing written
+  3. read the concept, if there is one
+  4. for each of the nine fields: take it from its source, or write a marker
+  5. apply the translation rules
+  6. write user/analysis/{index}-analysis.overview.md and reply with its path and its markers
 ```
 
-Graph-derived artifacts are absent from this flow by design, whether or not they exist in the repo
-(D8).
+There is no confirmation step. A run only adds a new file, so an unwanted one costs a deletion.
 
-There is no confirmation gate. This differs deliberately from slice 364, where the PM confirms
-whether the document is worth writing at all: 364 proposes work items whose adoption is a
-commitment, whereas an overview is a rendering of artifacts that already exist and asserts no new
-plan. Nothing is overwritten (D6 index rule), and the initiative plan and concept are read-only —
-so an unwanted run costs one file the PM can delete.
+## Technical Decisions
 
----
+### D1 — One self-contained instruction, in both command files
+Status: decided
 
-## Component Interactions
+- `overview.md` does not refer to `commands/analysis/understand.md`, which has the same conventions
+  for markers and provenance. That file comes with the opt-in analysis pack, so for many users the
+  reference would lead nowhere.
+- The Codex twin holds the full text too, as `sq-onboard` does, because a Codex install has no Claude
+  command files.
+- The copies are kept in step by a test (D8), not by a manual comparison.
+- Rejected: a shared fragment that all three files read. It needs a file that both installs deliver,
+  which is a change to the installer.
 
-| Component | Interaction | Change required |
+### D2 — The name stays `/sq:overview`, beside `sq overview`
+Status: decided
+
+`sq overview` prints a page about squadron for agents. `/sq:overview` writes a document about the
+user's project. The architecture settled this name, and `overview` is also the document's name on
+disk. To keep the two apart:
+
+- The command's first line, which Claude Code shows as its description, says whose overview it is.
+- The instruction opens with: `sq overview` is another command, which prints what squadron does; if
+  the user wants that, run it and stop.
+- The README section says the same in one sentence.
+
+Rejected: a new name for either one. `sq overview` is in `sq --help`, the README and the MCP server's
+instructions.
+
+### D3 — Where each field comes from
+Status: decided
+
+The document has these nine `##` sections, with these headings, in this order:
+
+| Heading | Source | When the source has nothing |
 |---|---|---|
-| `sq install-commands` | Copies `commands/sq/*.md` to `~/.claude/commands/sq/` | **None** — `sorted(sub.glob("*.md"))` picks up the new file |
-| `commands/sq/analysis.md` | Unrelated dispatcher; `/sq:overview` is not routed through it | **None** — slice 366 owns dispatcher edits, and only for capability (a) |
-| `commands/analysis/understand.md` | Shares convention *shape*, not a reference (D1) | **None** — not edited by this slice |
-| `cf validate frontmatter` | Validates the generated document's `docType`/`status` | **None** — both are existing enum members |
-| README | Documents `/sq:overview` | **None in this slice** — added when this slice ships (#247); 366 documents capability (a) only |
+| Purpose | Concept, Overview | One paragraph on what the plan's initiatives build together. It says it was drawn from the plan, and claims nothing about why or for whom |
+| Problem | Concept, Problem & Motivation | Marker |
+| Audience | Concept, Target Users | Marker |
+| Approach | Concept, Solution Approach | Marker |
+| Benefits | Plan, initiative descriptions | Marker |
+| Scope | Included: the plan's initiatives. Excluded: non-goals the plan states, and deferred and dropped initiatives | Marker for the excluded half |
+| Status | Plan, `Status:` of each initiative (D5) | Marker per initiative, or one for all when none has a status |
+| Roadmap | Plan, unfinished initiatives in dependency order | With no dependencies stated: plan order, and a sentence that says so |
+| Risks and Open Questions | Plan, Notes and open questions in the entries | Marker |
 
----
+- **Empty means absent.** A section with only a heading, unfilled template text such as
+  `[One-sentence description ...]`, or only a `[GAP: ...]` marker counts as having nothing.
+- **Headings match by key word,** ignoring case, numbering and level: Overview; Problem or
+  Motivation; Users or Audience; Solution or Approach. "Development Approach" and "User-Provided
+  Concept" are other sections of the concept template and never match. When nothing matches, the
+  marker names the heading that was expected.
+- **Benefits** has at most six themes. Each says what someone can now do or no longer has to do. An
+  entry with only a title supports no benefit.
+- **Template text in the plan's Notes** ("Indices are tentative ...") is not a risk.
 
-## Cross-Slice Dependencies
+The marker is the one `understand.md` defines, and both halves are required:
 
-**Depends on:** nothing in this initiative. [100] for the command surface (`install-commands`
-exists and copies `commands/sq/`).
+```
+[GAP: {what is missing} — {which input would supply it}]
+```
 
-**Depended on by:** nothing. 366 no longer waits on this slice (dependency dropped 20261020); the
-`/sq:overview` README text lands with this slice, tracked in #247.
+It names the input in words ("the concept's Target Users section"), not by file name.
 
-**Not depended on by:** 361, 362, 363, 364 — none reads or references this command.
+### D4 — Two stops, both about the plan
+Status: decided
 
-**Interface provided:** `{index}-analysis.overview.md` with the nine-field schema. Future Work
-item (1) (emphasis parameter) extends the command's argument surface; nothing else consumes it.
+- **No usable plan file.** With none, or one that cannot be read, the message names the expected path
+  and says that Phase 1 of the process guide produces it. With several, it lists them.
+- **No initiatives in the plan.** Five fields come from them. The message says what was expected and
+  what the file has instead.
 
-**Relationship to 361–364, restated:** no build-time or run-time dependency in either direction. The
-connection is the human-mediated chain in D8 — those slices can produce planning documents a human
-adopts, and this command reads adopted planning documents. Neither half needs the other to exist.
+The project's name is the plan's `project:` field, or the name in the file name if the field is
+absent. The concept is `000-concept.{project}.md`. A concept under another name is not read, and the
+reply says so.
 
----
+Everything else produces a document. A document full of markers is a valid result.
+
+### D5 — `Status:` alone says how far an initiative is
+Status: decided
+
+The August design also read the checkbox. That was wrong: the initiative plan guide ticks the box when
+an initiative's *architecture and slice plan* are complete, so a ticked box can stand beside work that
+has not begun.
+
+| `Status:` | In the document |
+|---|---|
+| `complete` | Done |
+| `in_progress` | Under way |
+| `not_started` | Planned |
+| `deferred` | Set aside for later; not in Roadmap |
+| `deprecated` | Dropped; only in Scope, as excluded |
+| Missing, or any other word | Marker |
+
+Only the first word after `Status:` counts, ignoring case and a period or comma after it. Plans often
+write `complete.` with a period, or add text, such as
+`complete (20261209; slices 247, 248 and 249 dropped in triage).`
+
+A ticked initiative that says `not_started` is described as planned. The provenance block and the
+reply list it, because its status may be out of date. The command never changes the plan.
+
+### D6 — Plain words, the project's own terms
+Status: decided
+
+- **Process vocabulary goes:** initiative and slice numbers, phase numbers, frontmatter field names
+  and raw status values. An initiative appears by its title without the number, or in plainer words
+  when the title would mean nothing to an outsider. The provenance block then names the title.
+- **The product's vocabulary stays.** An overview of squadron may say "pipeline" and "review".
+- **Uncertainty survives.** A concept written by `/sq:analysis understand concept` marks some
+  sentences `[INFERRED]`. The overview words such a claim as unconfirmed, drops the marker, and lists
+  the claim in the provenance block. The document itself contains no `[INFERRED]`.
+
+### D7 — Only planning documents are read
+Status: decided
+
+The command does not read the knowledge graph, comprehension analyses or initiative candidates, even
+when they exist. The first two describe code, not intent. Candidates are suggestions nobody has
+adopted, and would appear as the project's roadmap. The instruction gives these reasons.
+
+An inherited project still gets a good overview: once its owner adopts a concept and an initiative
+plan, those are the normal inputs.
+
+### D8 — What the tests cover
+Status: decided
+
+`tests/cli/test_overview_surfaces.py` checks that:
+
+- from the first `##` heading on, the two command files are identical once `$sq-overview` is read as
+  `/sq:overview`;
+- both name the nine headings of D3 in order;
+- the marker line in both also appears in `commands/analysis/understand.md`.
+
+The existing capability tests cover the entry, the twin and the sentences. What a model writes from the
+instruction is checked by the walkthrough, not by pytest.
+
+## Implementation Details
+
+### The output document
+
+**Path:** `project-documents/user/analysis/{index}-analysis.overview.md`, where the index is the lowest
+unused one from 940 up in that directory. The directory is created if it is missing. Each run takes a
+new index and never overwrites a file.
+
+**Frontmatter:** `docType: analysis`, `project`, `topic: overview`, `dateCreated`, `dateUpdated`,
+`status: not_started`, and `model`: the id of the model that wrote it, or `unknown`. As in
+`understand.md`, a guessed id is never written.
+
+**Provenance:** a `## Provenance` section directly under the title, before Purpose, with these lines.
+None is left out.
+
+| Line | Content |
+|---|---|
+| Generated by | `/sq:overview` and the model id |
+| Generated on | The date |
+| Source | The plan's path; the concept's path, or that there is none |
+| Section sourcing | Each of the nine sections and what it was drawn from |
+| Flagged gaps | Every marker in the document, or "none" |
+| Unconfirmed input | Claims the concept marks `[INFERRED]`, or "none" |
+| Statuses to check | Ticked initiatives that say `not_started` (D5), or "none" |
+| Review state | A machine-written draft that no person has reviewed |
+
+It has no staleness line, unlike `understand.md`: the inputs are the project's current files, not a
+snapshot.
+
+### The capability entry
+
+```toml
+[[capability]]
+name = "describe-project"
+does = "Writes an overview of a project for clients and managers from its concept and initiative plan."
+use_when = "Use when someone who does not build the project needs to know what it is and where it stands."
+commands = ["/sq:overview"]
+```
+
+Both sentences are under the limit of 100 characters. `docs/AGENT-OVERVIEW.md` has 1313 of its 1330
+words, and the entry needs about 45. The limit in `test_agent_overview_page.py` goes up to 1380, since
+cutting other capabilities to make room would cost the page more than the words do. In the catalog,
+the README list and the page, the entry comes directly after `onboard-project`.
+
+### The README section
+
+`### Project overviews`, directly after `### Setting up a project`. It gives both forms of the command,
+what it reads (the initiative plan, and the concept if there is one), where it writes, that gaps are
+marked and not filled, that it needs no knowledge graph or plugin (#247), and the sentence of D2.
+
+### Arguments
+
+There are none. If the user typed something after the command, the reply says it was not used, and the
+document is written as usual.
+
+## Integration Points
+
+### Provides to Other Slices
+
+The nine-section document. Nothing reads it today. Future Work 1 would add an emphasis argument.
+
+### Consumes from Other Slices
+
+- 480: `capabilities.toml` and the tests that compare the texts with it.
+- 361: the marker and the shape of the provenance block, repeated here (D1).
 
 ## Success Criteria
 
-1. `commands/sq/overview.md` exists and is the only file added by the slice; `git diff --stat`
-   shows no `.py` file touched.
-2. Across the fixture range in D3 — concept absent, concept present with unmatched headings,
-   concept section empty, plan without dependencies, plan without non-goals, plan of one-line
-   stubs, plan without statuses — every run either produces a nine-field document whose gap markers
-   accurately name what was missing, or hits one of the two defined stops. No run produces a blank
-   field, filler prose, or an unexplained omission.
-2a. Squadron is included as one real-world sample of that range (concept absent, plan complete),
-    not as the baseline the design is fitted to.
-3. No slice index, phase number, initiative index, or frontmatter field name appears in the
-   document body. `grep -nE 'docType|Phase [0-9]|initiative [0-9]|slice [0-9]' body` returns
-   nothing.
-4. Not-started initiatives are described as planned; no sentence implies more progress than the
-   inputs support.
-5. Every one of the nine fields traces to a named source or carries a `[GAP: ...]` marker; every
-   marker in the body also appears in the provenance flagged-gaps line, and the counts match.
-6. A `[GAP: ...]` marker names both what is missing and which input would supply it.
-7. Purpose with no concept is derived from the initiative plan and says so in place — it is not a
-   gap (D4).
-8. Both stops behave correctly and write nothing: a missing or unreadable initiative plan produces
-   an error naming the expected path, and a plan with no parseable initiatives produces an error
-   stating what was found versus expected.
-8a. Graph-derived artifacts present in the repo are not read. With a knowledge graph, comprehension
-    analysis, and candidates document all present, the provenance section-sourcing lines name only
-    the concept and initiative plan.
-9. `sq install-commands` places `overview.md` in `~/.claude/commands/sq/` with no installer change.
-10. Output carries `docType: analysis`, `topic: overview`, `status: not_started`, a real `model:`
-    id, and a provenance block placed above all content; `cf validate frontmatter` passes.
-11. The document contains zero `[INFERRED]` markers — `grep -c 'INFERRED'` returns 0.
-12. The convention sections in `overview.md` match `commands/analysis/understand.md` in substance,
-    with only the divergences listed in D2, each stated in the file.
+### Functional Requirements
 
-**What the fixtures do and do not establish.** Running the range in criterion 2 establishes that
-degradation is *accurate and complete* — every missing input is named, nothing is invented, nothing
-renders blank. That is verifiable here and is a real claim.
+- With a plan and no concept, the command writes a document in which Problem, Audience and Approach are
+  markers and Purpose says it was drawn from the plan.
+- With a complete plan and concept, the document has no marker.
+- Each of the nine sections has sourced content or a marker. No section is blank, and every marker in
+  the body is also in the provenance block.
+- From Purpose on, the document has no initiative, slice or phase number, frontmatter field name or raw
+  status value.
+- No initiative is described as further along than its `Status:` says.
+- Both stops of D4 give their message and write nothing.
+- The plan and the concept are unchanged after a run.
 
-**Explicit non-criterion — stakeholder usefulness of a degraded document.** Whether a heavily
-gap-marked overview is worth handing to a stakeholder is a judgment about content quality on a real
-project, not a property the fixtures can show. A green walkthrough is evidence the mechanics are
-sound, not evidence the output reads well to a manager. That judgment needs a real project with a
-real reader.
+### Technical Requirements
 
-**Explicit non-criterion — quality of generated planning documents.** Where an inherited project's
-concept and initiative plan came from the generation chain in D8, this slice does not assess whether
-those documents were good enough to adopt. That question belongs to the slices that produce them,
-which deferred it themselves.
+- `sq install-commands` installs both files with no change under `src/squadron/cli` or
+  `src/squadron/skills`.
+- `cf validate frontmatter` passes on the document.
+- The tests of D8 and the existing capability, install and page tests pass, with `ruff` and `pyright`
+  clean.
 
----
+Not a criterion: whether a document with many markers is worth handing to a client. That depends on a
+real project and a real reader.
 
-## Verification Walkthrough (draft)
+### Verification Walkthrough
 
-To be executed and rewritten as-executed at Phase 6 close-out.
+Draft, to be replaced by the steps as run in Phase 6. The commands and files below do not exist before
+then. The headless form in step 1 was tried during design with a stand-in command, and it ran a
+project-local `/sq:overview` that wrote a file.
 
-**Invocation note.** `/sq:overview` is a first-party command; it is not routed through
-`/sq:analysis` and needs no dispatcher change. Confirm the actual invocation form against the
-command file's own frontmatter before executing, and record any correction here.
-
-### W1 — Registration
+**1. Set up scratch projects.** Nothing is installed into the home directory.
 
 ```bash
-sq install-commands
-ls ~/.claude/commands/sq/overview.md
+repo=$(git rev-parse --show-toplevel); out=$(mktemp -d /tmp/sq-365.XXXX)
+new() { mkdir -p "$out/$1/project-documents/user/project-guides"; git init -q "$out/$1"; install "$1"; }
+install() { (cd "$out/$1" && uv run --project "$repo" sq install-commands --local --receipts-dir "$out/receipts-$1"); }
+overview() { (cd "$out/$1" && claude -p "/sq:overview" --model sonnet --no-session-persistence \
+  --setting-sources project --permission-mode acceptEdits \
+  --allowedTools "Read,Glob,Grep,Write,Bash(ls:*)" --output-format stream-json --verbose \
+  < /dev/null > "$out/$1.jsonl"); jq -r 'select(.type == "result").result' "$out/$1.jsonl"; }
+doc() { ls "$out/$1"/project-documents/user/analysis/*-analysis.overview.md; }
+body() { awk '/^## Purpose/ {p = 1} p' "$1"; }
+for p in noplan empty thin full; do new $p; done
 ```
 
-Expect the file present, with no installer change in the diff.
+Each install lists `sq/overview.md` among its files.
 
-### W2 — The degradation range, against constructed fixtures
-
-This is the core verification step, and it replaces a single missing-input check. Build each fixture
-as a minimal `project-documents/user/project-guides/` tree in a scratch directory **outside the repo
-working tree**, and run the command against each. Squadron's own documents are never moved or
-modified to create a fixture.
-
-| # | Fixture | Expected outcome |
-|---|---|---|
-| a | No initiative plan | **Stop.** Error names the expected path and points at Phase 1. Nothing written. |
-| b | Plan present, no parseable initiatives | **Stop.** Error states what was found versus expected. Nothing written. |
-| c | Plan complete, no concept | Document written. Problem, Audience, Approach are markers; Purpose falls back to the plan and says so. |
-| d | Concept present, headings differ from expected | Document written. Affected fields are markers naming the section that was expected — not silently empty. |
-| e | Concept present, a section exists but is empty | Same as (d): a marker, never a blank field, never filler. |
-| f | Plan states no dependencies | Roadmap orders by plan order and states that fallback in place. |
-| g | Plan states no non-goals | Scope carries included work; excluded work is a marker. |
-| h | Plan entries are one-line stubs | Benefits and Scope carry only what is there. Thinness is visible; nothing is padded to look fuller. |
-| i | Plan has no statuses or checkboxes | Status is a marker, not an assumed state. |
-
-For every fixture that produces a document, confirm the same three properties: **no blank field, no
-invented content, and every gap marker names something genuinely absent.** A marker naming the wrong
-missing input is as much a failure as no marker at all.
-
-The most informative failures here are (d), (e), and (h) — the cases where something was technically
-read. Those are where a field renders blank or gets quietly filled.
-
-### W3 — Squadron as one real-world sample
-
-Confirm the starting state first:
+**2. The two stops.** `noplan` has no plan. `empty` has one with the template's headings and no entries.
 
 ```bash
-ls project-documents/user/project-guides/
+printf -- '---\ndocType: initiative-plan\nproject: empty\n---\n# Initiative Plan: Empty\n\n## Initiatives\n' \
+  > "$out/empty/project-documents/user/project-guides/001-initiative-plan.empty.md"
+overview noplan; overview empty; doc noplan; doc empty
 ```
 
-Expect only `001-initiative-plan.squadron.md` — no concept. This matches fixture (c), and squadron
-is run here as a real instance of that shape, not as the reference case the design was fitted to.
+The first reply names `001-initiative-plan.{project}.md` and Phase 1. The second says the plan has no
+initiatives. Both `doc` calls fail with "No such file or directory" (zsh: "no matches found").
 
-Expect a new `946-analysis.overview.md` (or the lowest unused index ≥ 940 at execution time) in
-`project-documents/user/analysis/`.
-
-The value of this run over fixture (c) is scale: squadron's plan carries thirteen initiatives with
-real prose, so it exercises the translation rules (D5) against content a synthetic fixture cannot
-reproduce.
-
-### W4 — Field completeness and the sourced-or-gapped rule
-
-For each of the nine fields, confirm it is present and resolves to exactly one of: sourced content
-naming its source in the provenance section-sourcing line, or a `[GAP: ...]` marker.
-
-Expect markers on **Problem**, **Audience**, and **Approach** (concept-sourced, no concept
-present), and expect **Purpose** to be present as initiative-plan-derived content stating that
-fallback in place — not a marker (D4, criterion 7).
-
-### W5 — Gap-marker double placement
+**3. A thin project.** Write a plan of three entries with a title and a one-line description each, and no
+statuses, dependencies or Notes. Write a concept with a filled Overview, "Why" in place of "Problem &
+Motivation", an empty Target Users, and a Solution Approach with one `[INFERRED]` sentence.
 
 ```bash
-grep -c 'GAP:' project-documents/user/analysis/946-analysis.overview.md
+overview thin; body "$(doc thin)" | grep -E '^## |GAP:'; grep -c INFERRED <(body "$(doc thin)")
 ```
 
-Count body markers and provenance flagged-gaps entries separately and confirm every body marker
-appears in the provenance list. Confirm each marker names both halves.
+The nine headings of D3 appear in order. There are markers under Problem (naming "Problem &
+Motivation"), Audience, Scope, Status, and Risks and Open Questions, and none under Purpose or
+Approach. The count is 0, and Approach words the inferred claim as unconfirmed. Roadmap says it
+follows the plan's order.
 
-### W6 — Internal vocabulary stripped
+**4. A complete project, twice.** Write a concept with every section filled, and a plan with
+dependencies, a non-goal, an open question, and six initiatives: one for each status of D5, and a ticked
+one that says `not_started`.
 
 ```bash
-grep -nE 'docType|Phase [0-9]|[Ii]nitiative [0-9]{3}|[Ss]lice [0-9]{3}|not_started|in_progress' \
-  project-documents/user/analysis/946-analysis.overview.md
+cd "$out/full" && shasum project-documents/user/project-guides/* > "$out/before"
+overview full; first=$(doc full); shasum "$first" >> "$out/before"
+overview full; shasum -c "$out/before"; doc full; grep -c 'GAP:' "$first"; cd "$repo"
 ```
 
-Hits are expected in the frontmatter and provenance block only. Any hit in the nine field sections
-is a failure. Confirm initiatives are rendered by title with the index dropped, and confirm domain
-vocabulary (pipeline, review, agent) was **not** stripped (D5).
+Every checksum is `OK`. There are two documents, 940 and 941. The count is 0. Status describes both
+`not_started` initiatives as planned, and "Statuses to check" names the ticked one.
 
-### W7 — Status honesty
-
-Cross-check each initiative's rendered status against its `Status:` value and checkbox in
-`001-initiative-plan.squadron.md`. Every `not_started` initiative must read as planned. Spot-check
-at least the three unambiguous cases: a complete one, an in-progress one, and a not-started one.
-
-### W8 — Traceability spot-check
-
-Pick three sourced claims — one from Benefits, one from Scope, one from Roadmap — and locate the
-supporting text in the initiative plan. A claim that cannot be located is an invention and fails
-criterion 5.
-
-### W9 — Frontmatter gate and no-invention checks
+**5. Squadron itself, in a clone.** Commit the corrected statuses first, since a clone has only
+commits. Squadron has no concept, and it does have a knowledge graph, comprehension analyses and
+candidates.
 
 ```bash
-cf validate frontmatter project-documents/user/analysis/946-analysis.overview.md
-grep -c 'INFERRED' project-documents/user/analysis/946-analysis.overview.md
+git clone -q "$repo" "$out/squadron" && install squadron && overview squadron
+new_doc=$(doc squadron)
+jq -r 'select(.type == "assistant").message.content[] | select(.type == "tool_use")
+  | .input.file_path // .input.path // .input.pattern // .input.command' "$out/squadron.jsonl"
+body "$new_doc" | grep -nE 'docType|[Pp]hase [0-9]|[Ii]nitiative [0-9]{3}|[Ss]lice [0-9]{3}|\([0-9]{3}\)|not_started|in_progress'
 ```
 
-Expect a clean pass and a count of 0.
+- The document is `946-analysis.overview.md`, or the next free index.
+- The list of files read has the initiative plan and nothing from `.understand-anything/`, and no
+  comprehension or candidates document.
+- The `grep` prints nothing.
+- Problem, Audience and Approach are markers. Purpose says it was drawn from the plan.
+- Compare Status with the plan's `Status:` values, one initiative at a time. Skill Pack Infrastructure
+  has no `Status:` in the plan, so it gets a marker. Then find the text in the
+  plan behind one claim each from Benefits, Scope and Roadmap. A claim with no text behind it is a
+  failure.
 
-### W10 — Convention parity
-
-Diff this file's convention sections against `commands/analysis/understand.md`'s Document
-Conventions. Expect only the D2 divergences, each stated in `overview.md`.
-
-### W11 — Graph-derived artifacts are not read
-
-Squadron's repo already carries `.understand-anything/knowledge-graph.json`, two comprehension
-analyses, and an initiative-candidates document — so the W3 run is already this test. Confirm the
-provenance section-sourcing lines name **only** the concept and initiative plan, and that no field's
-content traces to any of those artifacts (criterion 8a).
-
-Confirm the command file states the exclusion and the reason (D8), so a future maintainer finds the
-answer rather than re-deriving it.
-
-### W12 — Idempotence and non-destructiveness
-
-Run the command a second time. Expect a **new** index (947), the first document untouched, and
-`001-initiative-plan.squadron.md` byte-identical (`shasum` before and after).
-
-### W13 — Guards
+Copy the document into this repository as the sample and validate it there. `cf` skips a file outside
+the project and still exits 0, so checking the one in the clone would prove nothing.
 
 ```bash
-.venv/bin/ruff format --check .
-.venv/bin/pytest tests/skills/
+cp -n "$new_doc" project-documents/user/analysis/
+cf validate frontmatter "project-documents/user/analysis/$(basename "$new_doc")"
 ```
 
-Expect clean and green. No Python source changed, so these confirm the slice broke nothing.
+The output says "1 file checked" with no inconsistencies.
 
----
+**6. The tests and the clean-up.**
 
-## Risks
+```bash
+uv run pytest tests/cli tests/docs tests/skills tests/test_capabilities.py tests/mcp_server -q
+uv run ruff format --check . && uv run ruff check . && uv run pyright
+rm -rf "$out"
+```
 
-**Low overall.** One item is worth naming:
+All pass, with zero pyright errors.
 
-**Convention drift between the two files (D1).** Restating conventions in two places means a later
-change to gap-marker syntax or provenance-line composition can land in one file and not the other.
-Mitigated by W10 and by task-level explicitness — process, not machinery, which is the honest
-weakness. A shared fragment read by both files stays open as the structural fix, deferred rather
-than rejected, with its actual installer cost unverified (D1). Whoever next touches either file is
-the right person to answer that with evidence.
+### Test Cases
 
----
+These are walkthrough cases, except the last three, which are pytest.
 
-## Relative Effort
+- Concept section with only template text in brackets: a marker.
+- Concept section present with a different heading: a marker that names the expected heading.
+- `Status: complete.` with a period: done.
+- `Status: complete (reopened ...)`: done. The text after the first word does not change it.
+- Ticked initiative with `Status: not_started`: planned, and listed under "Statuses to check".
+- Every initiative complete: Roadmap says no further work is planned.
+- Two initiative plan files: a stop that lists both.
+- The file for the chosen index already exists: the next index is used, and the file is not touched.
+- One of the two command files changed without the other: the test fails.
+- A heading of D3 missing from a command file: the test fails.
+- The marker line changed in `understand.md` only: the test fails.
 
-3/5 — matching the slice plan. One markdown file, but a substantial one: nine field mappings with
-per-field fallback semantics, four translation rules in mechanical form, and a full restatement of
-the generated-document conventions.
+## Implementation Notes
 
----
+### Development Approach
 
-## Open Questions for Phase 6
+1. `commands/sq/overview.md`, then the Codex twin, the capability entry with its sentences, and the
+   tests. These go in one commit, because the capability tests fail on a command without an entry.
+2. Walkthrough steps 1 to 4, changing the instruction until the documents are right. Make each change in
+   both command files.
+3. The four statuses in squadron's plan, then step 5 and the sample.
+4. The README section and the CHANGELOG bullet, with `Fixes #247` in the commit.
 
-None blocking. Two items to resolve during implementation and record at close-out:
+Relative effort: 3/5.
 
-1. **Concept section-name matching.** The field schema names concept sections (*Overview*,
-   *Problem & Motivation*, *Target Users*, *Solution Approach*). Matching should be lenient per the
-   project's parsing rule, and the concept guide's actual layout is the authority on the expected
-   headings — read it during implementation rather than matching the names in this design.
-   Fixtures (d) and (e) in W2 make the behavior testable without waiting for a real concept: the
-   requirement is that an unmatched or empty section yields a marker naming what was expected, so
-   a reader can tell a mis-titled section from an unwritten one.
-2. **Benefits granularity.** Whether Benefits renders one outcome per initiative or a consolidated
-   set of themes. Decide against the real output in W3, where squadron's thirteen initiatives make
-   over-enumeration visible; fixture (h) covers the thin-input end of the same question.
+### Special Considerations
+
+- The steps that call a model cost about six Sonnet runs. That is within the authorized spend.
+- `$sq-overview` is not run in Codex. D8 shows that it holds the same instruction.

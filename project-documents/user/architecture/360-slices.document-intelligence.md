@@ -234,6 +234,11 @@ where its analysis template is the direct comparable.
    repo the absence means Phase 0 has not run yet and running it would resolve the absence; on
    squadron it is a bootstrap ordering fact. Verify the mechanics here; judge the degraded output's
    usefulness on a repo whose concept is genuinely pending.
+
+   **Revised 20261231.** The slice also ships the Codex twin `$sq-overview`, the command's entry in
+   `capabilities.toml` with its README and agent-page sentences, and the README section (#247). It
+   corrects four initiatives in squadron's own plan that say `not_started` though their slice plans
+   are complete. Status is read from `Status:` only: a ticked box means the planning is done.
    - **Value:** User value — the first artifact squadron produces that can be handed to a client,
      manager, or colleague.
    - **Success Criteria:**
