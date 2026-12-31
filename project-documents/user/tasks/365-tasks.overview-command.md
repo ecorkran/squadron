@@ -251,18 +251,20 @@ Effort: 2/5.
 
 The commit comes first because step 6 clones the repository, and a clone has only commits.
 
-- [ ] **9.2 Step 6, squadron in a clone**
-  - [ ] The document has the next free index, the files read include nothing that D7 excludes, and `leaks` prints
+- [x] **9.2 Step 6, squadron in a clone**
+  - [x] The document has the next free index, the files read include nothing that D7 excludes, and `leaks` prints
         nothing
-  - [ ] Status agrees with the plan for every initiative, one at a time. Skill Pack Infrastructure has a marker
-  - [ ] One claim each from Benefits, Scope and Roadmap has text behind it in the plan
-- [ ] **9.3** `cf validate frontmatter` passes on a copy inside the repository, and `git status --short` does not list the
+  - [x] Status agrees with the plan for every initiative, one at a time. Skill Pack Infrastructure has a marker
+  - [x] One claim each from Benefits, Scope and Roadmap has text behind it in the plan
+  - Found: as described, `946-analysis.overview.md`. Nothing changed.
+- [x] **9.3** `cf validate frontmatter` passes on a copy inside the repository, and `git status --short` does not list the
       copy afterwards
   - If a stopped run left a copy, compare it with the clone's document, delete it when they are the same, and repeat.
-- [ ] **9.4** If the instruction changed, `uv run pytest tests/cli tests/docs -q` passes
-- [ ] **9.5** Replace the LLD's Verification Walkthrough with the steps as they were run: real commands, real output, and
+- [x] **9.4** If the instruction changed, `uv run pytest tests/cli tests/docs -q` passes
+  - The instruction did not change in this task. The last change was in Task 7, and the tests passed after it (8.6).
+- [x] **9.5** Replace the LLD's Verification Walkthrough with the steps as they were run: real commands, real output, and
       no "Draft" line. The fixtures of steps 3, 4 and 5b are described well enough to write again
-- [ ] **9.6** Make the scratch directory writable and delete it, as step 7 does. `ls -d /tmp/sq-365.*` finds nothing
+- [x] **9.6** Make the scratch directory writable and delete it, as step 7 does. `ls -d /tmp/sq-365.*` finds nothing
 
 **Commit**: `docs: record the walkthrough of /sq:overview on squadron`
 
