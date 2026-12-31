@@ -49,3 +49,19 @@ def test_build_graph_step_excludes_cf_installed_tooling(surface: Path) -> None:
         ".context-forge/",
     ):
         assert needle in text
+
+
+@pytest.mark.parametrize(
+    ("surface", "overview"),
+    [(CLAUDE_COMMAND, "`/sq:overview`"), (CODEX_SKILL, "`$sq-overview`")],
+    ids=["claude", "codex"],
+)
+def test_handoff_mentions_the_overview_after_an_adoption(surface: Path, overview: str) -> None:
+    """Slice 365 D11: onboarding names the overview command and does not run it."""
+    text = surface.read_text(encoding="utf-8")
+    heading = f"### Step: {OnboardStep.HANDOFF.value}\n"
+    section = " ".join(text.split(heading, 1)[1].split("\n### ", 1)[0].split())
+    mention = section.split("Print the `notices`", 1)[0]
+    assert overview in mention
+    assert "`adopt` step in this run" in mention
+    assert "Do not start it." in mention

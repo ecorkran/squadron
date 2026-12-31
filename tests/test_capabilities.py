@@ -16,6 +16,7 @@ _EXPECTED_NAMES = [
     "hand-off-session",
     "open-pull-request",
     "onboard-project",
+    "describe-project",
     "report-usage",
     "compare-document-writers",
     "compare-code-writers",

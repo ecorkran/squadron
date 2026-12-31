@@ -26,6 +26,7 @@ Squadron also does these:
 - **Watch a run** (`/sq:monitor`). Watches a running pipeline until it stops, then fixes the review findings that matter.
 - **Open a pull request** (`sq pr`). Shows a pull request, or opens one described from the branch's own documents and commits.
 - **Set up a project** (`/sq:onboard`). Sets up a project for squadron and Context Forge, one step at a time.
+- **Describe a project** (`/sq:overview`). Writes an overview of a project for clients, managers and colleagues from its planning documents.
 - **Report usage** (`sq stats`). Reports the tokens, time and cost that runs and reviews spent.
 - **Compare document writers** (`sq replay`). Compares models by having each redo a past slice design or task breakdown.
 - **Compare code writers** (`sq benchmark`). Compares models by having each redo the code of completed slices, then ranks them.

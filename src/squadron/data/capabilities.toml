@@ -73,6 +73,12 @@ use_when = "Use when a project, new or existing, has not used squadron before."
 commands = ["sq onboard", "/sq:onboard"]
 
 [[capability]]
+name = "describe-project"
+does = "Writes an overview of a project for clients, managers and colleagues from its planning documents."
+use_when = "Use when the user asks for a document that tells an outsider what a project is and how it stands."
+commands = ["/sq:overview"]
+
+[[capability]]
 name = "report-usage"
 does = "Reports the tokens, time and cost that runs and reviews spent."
 use_when = "Use when asked what work cost, or how a slice's effort compared with its plan."

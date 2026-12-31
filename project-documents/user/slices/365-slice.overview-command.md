@@ -7,7 +7,7 @@ dependencies: [361, 440, 480]
 interfaces: []
 dateCreated: 20260824
 dateUpdated: 20261231
-status: not_started
+status: in_progress
 turns: 24
 promptTokens: 878089
 cachedTokens: 768532
@@ -190,8 +190,12 @@ Status: decided
   concept says nothing.
 
 The project's name is the plan's `project:` field, or the name in the initiative plan's file name if the
-field is absent. The concept is `000-concept.{project}.md`. A concept under another name is not read, and the
+field is absent. When no slice plan has the field, it is the name of the root directory, and the reply says
+so. The concept is `000-concept.{project}.md`. A concept under another name is not read, and the
 reply says so.
+
+An architecture that is missing or cannot be read does not stop the run, because only its open questions are
+used. The Section sourcing line and the reply say so.
 
 Everything else produces a document. A document full of markers is a valid result.
 

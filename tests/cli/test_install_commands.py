@@ -25,6 +25,7 @@ EXPECTED_FILES = {
     "benchmark.md",
     "monitor.md",
     "onboard.md",
+    "overview.md",
     "pr.md",
     "replay.md",
     "review.md",

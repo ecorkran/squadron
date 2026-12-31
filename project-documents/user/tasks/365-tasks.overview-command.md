@@ -11,7 +11,7 @@ projectState: '0.26.16 is released; two fixes (#473, #417) are unreleased on mai
   have shipped. The design is committed and every decision in it is decided.'
 dateCreated: 20261231
 dateUpdated: 20261231
-status: not_started
+status: in_progress
 turns: 28
 promptTokens: 1185804
 cachedTokens: 1038242
@@ -78,63 +78,65 @@ notes that test under the task. Known mechanical updates: `EXPECTED_FILES` in
 
 Effort: 3/5. Create `commands/sq/overview.md`. It must work alone: it refers to no other command file (D1).
 
-- [ ] **1.1 Opening**
-  - [ ] The first line is the entry's `does` sentence from the LLD, word for word. There is no frontmatter (D9)
-  - [ ] The next paragraph says that `sq overview` is another command, which prints what squadron does (D2),
+- [x] **1.1 Opening**
+  - [x] The first line is the entry's `does` sentence from the LLD, word for word. There is no frontmatter (D9)
+  - [x] The next paragraph says that `sq overview` is another command, which prints what squadron does (D2),
         and to write the document only when the user asked for one (D9)
-- [ ] **1.2 Input.** A `##` section: the command takes no arguments; text typed after it is not used, and the
+- [x] **1.2 Input.** A `##` section: the command takes no arguments; text typed after it is not used, and the
       reply says so. The file does not contain `$ARGUMENTS`
-- [ ] **1.3 Finding the plan** (D4, D10, "Interfaces Required")
-  - [ ] An initiative plan is always used when there is one, and the slice plans are then not read. Without one,
+- [x] **1.3 Finding the plan** (D4, D10, "Interfaces Required")
+  - [x] An initiative plan is always used when there is one, and the slice plans are then not read. Without one,
         every `{nnn}-slices.*.md` is read, and the `parent` architecture of each
-  - [ ] The three stops, each with what its message says. Nothing is written before a stop
-  - [ ] Where the project's name comes from, and that a concept under another name is not read but is reported
-- [ ] **1.4 The nine sections** (D3)
-  - [ ] D3's table, with the column headers `Heading`, `Source` and `When the source has nothing`, and the nine
+  - [x] The three stops, each with what its message says. Nothing is written before a stop
+  - [x] Where the project's name comes from, and that a concept under another name is not read but is reported
+- [x] **1.4 The nine sections** (D3)
+  - [x] D3's table, with the column headers `Heading`, `Source` and `When the source has nothing`, and the nine
         headings in order
-  - [ ] The rules under the table: empty means absent, headings match by key word, Roadmap as themes, what a
+  - [x] The rules under the table: empty means absent, headings match by key word, Roadmap as themes, what a
         benefit is, notes about the plan are not risks
-  - [ ] The marker on a line of its own, exactly as `commands/analysis/understand.md` defines it. It names the
+  - [x] The marker on a line of its own, exactly as `commands/analysis/understand.md` defines it. It names the
         input in words. The command never fills a gap itself
-- [ ] **1.5 How far the work is**
-  - [ ] D5's table and its rules: first word only; the checkbox is not progress for an initiative; a ticked
+- [x] **1.5 How far the work is**
+  - [x] D5's table and its rules: first word only; the checkbox is not progress for an initiative; a ticked
         initiative that says `not_started` is planned, and is listed in the provenance block and the reply
-  - [ ] D10's table and its rules for a project without an initiative plan: ticked, `retroactive`, unticked,
+  - [x] D10's table and its rules for a project without an initiative plan: ticked, `retroactive`, unticked,
         dropped, Future Work, grouping into themes, open questions of the architecture
-- [ ] **1.6 Wording** (D6): what is removed, what stays, and how an `[INFERRED]` claim is worded
-- [ ] **1.7 What is not read** (D7), with the reasons
-- [ ] **1.8 Writing and replying** ("The output document")
-  - [ ] The path, the index rule, and the second look at `{index}-*` directly before writing
-  - [ ] The frontmatter. `model` is the id of the model that writes the document, or `unknown` when it cannot tell
-  - [ ] The `## Provenance` section with all nine lines, placed under the title and before Purpose. The Section
+- [x] **1.6 Wording** (D6): what is removed, what stays, and how an `[INFERRED]` claim is worded
+- [x] **1.7 What is not read** (D7), with the reasons
+- [x] **1.8 Writing and replying** ("The output document")
+  - [x] The path, the index rule, and the second look at `{index}-*` directly before writing
+  - [x] The frontmatter. `model` is the id of the model that writes the document, or `unknown` when it cannot tell
+  - [x] The `## Provenance` section with all nine lines, placed under the title and before Purpose. The Section
         sourcing line says how many open questions were left out (D10)
-  - [ ] The reply gives the path and every marker. If the write fails, it gives the error and no path
-  - [ ] The plan and the concept are never changed, and there is no confirmation step
+  - [x] The reply gives the path and every marker. If the write fails, it gives the error and no path
+  - [x] The plan and the concept are never changed, and there is no confirmation step
+  - Decided (two cases the LLD left open, now in D4): with slice plans that have no `project` field, the name is
+    the root directory's and the reply says so; an architecture that is missing or unreadable does not stop the run.
 
 ## Task 2 — The Codex twin
 
 Effort: 1/5. Create `commands/agents/sq-overview/SKILL.md`.
 
-- [ ] Frontmatter: `name: sq-overview`, and a `description` that starts with the `does` sentence and says to use
+- [x] Frontmatter: `name: sq-overview`, and a `description` that starts with the `does` sentence and says to use
       it when the user asks (D2, D9)
-- [ ] An H1 `# sq overview`, then the whole text of Task 1 after its first line, the paragraph of 1.1 included.
+- [x] An H1 `# sq overview`, then the whole text of Task 1 after its first line, the paragraph of 1.1 included.
       The only difference is `$sq-overview` for `/sq:overview`. Line wrapping may differ
 
 ## Task 3 — Capability entry and its sentences
 
 Effort: 1/5. The entry's text is in the LLD, "The capability entry".
 
-- [ ] **3.1** `src/squadron/data/capabilities.toml`: `describe-project`, directly after `onboard-project`
-- [ ] **3.2** `README.md`, under `## What Squadron does`: a bullet **Describe a project** (`/sq:overview`) with
+- [x] **3.1** `src/squadron/data/capabilities.toml`: `describe-project`, directly after `onboard-project`
+- [x] **3.2** `README.md`, under `## What Squadron does`: a bullet **Describe a project** (`/sq:overview`) with
       the `does` sentence, directly after **Set up a project**. No link to the section of Task 10, which does
       not exist yet
-- [ ] **3.3** `docs/AGENT-OVERVIEW.md`: a paragraph **Describe a project.** with both sentences, then the bullet
+- [x] **3.3** `docs/AGENT-OVERVIEW.md`: a paragraph **Describe a project.** with both sentences, then the bullet
       ``- `/sq:overview`: only inside a session``. They go after the two bullets of **Set up a project.** and before
       **Report usage.**
-- [ ] **3.4** `tests/test_capabilities.py`: `describe-project` in `_EXPECTED_NAMES`, after `onboard-project`
-- [ ] **3.5** `tests/docs/test_agent_overview_page.py`: `_MAX_WORDS` is 1380
-- [ ] **3.6** `tests/cli/test_install_commands.py`: `overview.md` in `EXPECTED_FILES`
-- [ ] **3.7 Success:** `uv run pytest tests/test_capabilities.py tests/docs tests/cli/test_install_commands.py
+- [x] **3.4** `tests/test_capabilities.py`: `describe-project` in `_EXPECTED_NAMES`, after `onboard-project`
+- [x] **3.5** `tests/docs/test_agent_overview_page.py`: `_MAX_WORDS` is 1380
+- [x] **3.6** `tests/cli/test_install_commands.py`: `overview.md` in `EXPECTED_FILES`
+- [x] **3.7 Success:** `uv run pytest tests/test_capabilities.py tests/docs tests/cli/test_install_commands.py
       tests/cli/test_overview.py tests/mcp_server -q` passes
 
 ## Task 4 — Tests that keep the two files together
@@ -142,34 +144,34 @@ Effort: 1/5. The entry's text is in the LLD, "The capability entry".
 Effort: 2/5. Create `tests/cli/test_overview_surfaces.py` (D8). Follow the style of
 `tests/cli/test_onboard_surfaces.py`.
 
-- [ ] The Claude file after its first line, and the Codex file after its `# ` title, have the same text, with
+- [x] The Claude file after its first line, and the Codex file after its `# ` title, have the same text, with
       whitespace collapsed and `$sq-overview` read as `/sq:overview`
-- [ ] The Claude file has no `$sq-overview`, and the Codex file has no `/sq:overview`
-- [ ] The Codex file's `description` has the words "when the user asks"
-- [ ] The first column of the first table whose first header is `Heading` is exactly the nine headings of D3, in
+- [x] The Claude file has no `$sq-overview`, and the Codex file has no `/sq:overview`
+- [x] The Codex file's `description` has the words "when the user asks"
+- [x] The first column of the first table whose first header is `Heading` is exactly the nine headings of D3, in
       order, in both files. The nine names are written once in the test
-- [ ] The marker line is in both files and in `commands/analysis/understand.md`. It is written once in the test
-- [ ] Success: the tests pass. Change one word in the twin and see the first test fail, then change it back
+- [x] The marker line is in both files and in `commands/analysis/understand.md`. It is written once in the test
+- [x] Success: the tests pass. Change one word in the twin and see the first test fail, then change it back
 
 ## Task 5 — The onboarding sentence
 
 Effort: 1/5. In the `### Step: handoff` section of `commands/sq/onboard.md` and
 `commands/agents/sq-onboard/SKILL.md` (D11).
 
-- [ ] A sentence before the paragraph that starts "Print the `notices`": if you did the `adopt` step in this run,
+- [x] A sentence before the paragraph that starts "Print the `notices`": if you did the `adopt` step in this run,
       tell the user that the overview command can now write an overview for people outside the project, and do
       not start it. The Claude file names `/sq:overview`, the Codex file `$sq-overview`
-- [ ] The rest of the section is unchanged, including the text pinned by `tests/cli/test_command_gate_text.py`
+- [x] The rest of the section is unchanged, including the text pinned by `tests/cli/test_command_gate_text.py`
 
 ## Task 6 — Test of the onboarding sentence
 
 Effort: 1/5.
 
-- [ ] `tests/cli/test_onboard_surfaces.py`: in the `handoff` section only, each file names its own form of the
+- [x] `tests/cli/test_onboard_surfaces.py`: in the `handoff` section only, each file names its own form of the
       overview command and the `adopt` step, and says not to start it. Compare with whitespace collapsed
-- [ ] `uv run pytest tests/cli tests/docs tests/skills tests/test_capabilities.py tests/mcp_server -q` passes
-- [ ] `uv run ruff format --check .`, `uv run ruff check .` and `uv run pyright` are clean
-- [ ] `git status --short` lists nothing under `src/squadron/cli` or `src/squadron/skills`
+- [x] `uv run pytest tests/cli tests/docs tests/skills tests/test_capabilities.py tests/mcp_server -q` passes
+- [x] `uv run ruff format --check .`, `uv run ruff check .` and `uv run pyright` are clean
+- [x] `git status --short` lists nothing under `src/squadron/cli` or `src/squadron/skills`
 
 **Commit**: `feat: add /sq:overview, an overview of a project for outsiders`
 
