@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-469-review.code.md",
+  "review_sha256": "10f636e60e246765c4f5b78554e3bbaf26ccc0a05615cd651faa099fad01243e",
+  "reviewed_sha": "34888988c1733d5d86cda91876355b98d397fac3",
+  "judged_at": "2026-12-31T01:18:08Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 8,
+    "prompt_tokens": 77935,
+    "cached_tokens": 54211,
+    "cache_write_tokens": 23716,
+    "completion_tokens": 1721,
+    "reasoning_tokens": null,
+    "duration_seconds": 13.637774667004123,
+    "cost_usd": 0.1178076,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "SKIP",
+      "reason": "The claim holds (`dispatch.expand` omits `model`, and the classifier at `classification.py:640`/`:830` doesn't read `params[\"model\"]`), but that behaviour predates this change, which fixes the loop `resolve` case without making other steps or the `-v` label any worse. It is a reasonable separate follow-up."
+    }
+  ]
+}
