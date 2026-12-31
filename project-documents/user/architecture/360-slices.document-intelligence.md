@@ -214,7 +214,7 @@ where its analysis template is the direct comparable.
      selected in that run, appending without touching existing entries.
    - **Relative Effort:** 3/5 (2/5 derivation, shipped; +1 for the adoption flow)
 
-5. [ ] **(365) Overview Command** *(designed: `365-slice.overview-command.md`)* — Capability (b),
+5. [x] **(365) Overview Command** *(designed: `365-slice.overview-command.md`)* — Capability (b),
    independent of everything above: `/sq:overview`
    as a first-party command in `commands/sq/`, reading the initiative plan (required) and concept
    (optional) and writing `{index}-analysis.overview.md` for a non-engineering reader. Implements the

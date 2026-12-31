@@ -26,6 +26,7 @@ Squadron also does these:
 - **Watch a run** (`/sq:monitor`). Watches a running pipeline until it stops, then fixes the review findings that matter.
 - **Open a pull request** (`sq pr`). Shows a pull request, or opens one described from the branch's own documents and commits.
 - **Set up a project** (`/sq:onboard`). Sets up a project for squadron and Context Forge, one step at a time.
+- **Describe a project** (`/sq:overview`). Writes an overview of a project for clients, managers and colleagues from its planning documents.
 - **Report usage** (`sq stats`). Reports the tokens, time and cost that runs and reviews spent.
 - **Compare document writers** (`sq replay`). Compares models by having each redo a past slice design or task breakdown.
 - **Compare code writers** (`sq benchmark`). Compares models by having each redo the code of completed slices, then ranks them.
@@ -420,6 +421,18 @@ Run `/sq:onboard` (Codex: `$sq-onboard`) in any project, new or existing. It loo
 It does one step at a time and asks before each choice, so you can stop and run it again later; it picks up where the project stands. The brownfield path needs the `understand-anything` plugin above and the analysis skill pack (`sq skills install analysis`); it installs the skill pack if it is missing, and tells you how to install the plugin.
 
 You do not need to run `cf init` or `/cf:onboard` first. Notes you already keep under `project-documents/user/` are fine and do not change the path. `sq onboard` in a shell is a read-only report of where the project stands. See [`sq onboard`](docs/COMMANDS.md#onboard).
+
+## Project overviews
+
+`/sq:overview` (Codex: `$sq-overview`) writes an overview of your project for people who do not build it, such as clients, managers and colleagues: what the project is, who it is for, what is done and what comes next. Run it inside a session. It takes no arguments.
+
+It reads your planning documents: the initiative plan or, in a project without one, its slice plans, and the concept if there is one. A project that `/sq:onboard` has adopted has what it needs. No knowledge graph or plugin is required.
+
+The document goes to `project-documents/user/analysis/{index}-analysis.overview.md`, and each run writes a new one. Where your documents do not say something, the overview has a `[GAP: ...]` marker that names what is missing and which document would supply it. It does not fill gaps itself. Work is called done only when the plan says so. Read the draft before you send it to anyone.
+
+`sq overview` in a shell is another command: it prints what squadron does, for agents.
+
+If you already had squadron's commands installed, run `sq install-commands` to get this one, or `sq install-commands --ide codex` for Codex.
 
 ## Exit codes
 

@@ -7,7 +7,7 @@ dependencies: [361, 440, 480]
 interfaces: []
 dateCreated: 20260824
 dateUpdated: 20261231
-status: not_started
+status: complete
 turns: 24
 promptTokens: 878089
 cachedTokens: 768532
@@ -163,6 +163,8 @@ with an initiative plan; D10 says what changes without one.
   template also has a "Development Approach". When nothing matches, the marker names the heading that was
   expected.
 - **Roadmap is a few themes in order,** not a list of every initiative.
+- **Approach** is worded as intended, except where the plan says that a part is done. The concept describes
+  the finished product, so its sentences in the present tense would overstate progress.
 - **Benefits** say what someone can now do or no longer has to do. An entry with only a title supports
   no benefit.
 - **Notes about the plan itself** are not risks: its template text, its history, and how its entries were
@@ -190,8 +192,12 @@ Status: decided
   concept says nothing.
 
 The project's name is the plan's `project:` field, or the name in the initiative plan's file name if the
-field is absent. The concept is `000-concept.{project}.md`. A concept under another name is not read, and the
+field is absent. When no slice plan has the field, it is the name of the root directory, and the reply says
+so. The concept is `000-concept.{project}.md`. A concept under another name is not read, and the
 reply says so.
+
+An architecture that is missing or cannot be read does not stop the run, because only its open questions are
+used. The Section sourcing line and the reply say so.
 
 Everything else produces a document. A document full of markers is a valid result.
 
@@ -375,44 +381,48 @@ See Prerequisites.
 
 ## Success Criteria
 
+The task that verified each one is in brackets.
+
 ### Functional Requirements
 
 - With a plan and no concept, the command writes a document in which Problem, Audience and Approach are
-  markers and Purpose says it was drawn from the plan.
-- When the plan and the concept fill every source in D3, the document has no marker.
+  markers and Purpose says it was drawn from the plan. [task 7.3]
+- When the plan and the concept fill every source in D3, the document has no marker. [task 7.4]
 - Each of the nine sections has sourced content or a marker. No section is blank, and every marker in
-  the body is also in the provenance block.
+  the body is also in the provenance block. [task 7.3, 7.4, 8.1 to 8.3, 9.2]
 - After its frontmatter, the document has no initiative, slice or phase number, frontmatter field name or
-  raw status value. The file paths in the Source line are the one exception.
-- No initiative is described as further along than its `Status:` says.
+  raw status value. The file paths in the Source line are the one exception. [task 7.3, 7.4, 8.1 to 8.3, 9.2]
+- No initiative is described as further along than its `Status:` says. [task 7.4, 9.2]
 - On a project that `sq onboard` has adopted, with no initiative plan, the command writes a document. The
-  existing work is described as done and not as reviewed, and unbuilt slices as planned.
+  existing work is described as done and not as reviewed, and unbuilt slices as planned. [task 8.1]
 - The `handoff` step of both onboard files names the overview command, for a run that did `adopt`, and says
-  not to start it.
-- The stops of D4 give their message and write nothing.
-- The plan and the concept are unchanged after a run.
+  not to start it. [task 5, 6]
+- The stops of D4 give their message and write nothing. [task 7.2, 8.3, 8.4]
+- The plan and the concept are unchanged after a run. [task 7.4]
 
 ### Technical Requirements
 
 - `sq install-commands` installs both files with no change under `src/squadron/cli` or
-  `src/squadron/skills`.
-- `cf validate frontmatter` passes on the document.
+  `src/squadron/skills`. [task 6, 7.1]
+- `cf validate frontmatter` passes on the document. [task 9.3]
 - The tests of D8 and the existing capability, install and page tests pass, with `ruff` and `pyright`
-  clean.
+  clean. [task 4, 6, 11]
 
 Not a criterion: whether a document with many markers is worth handing to a client. That depends on a
 real project and a real reader.
 
 ### Verification Walkthrough
 
-Draft, to be replaced by the steps as run in Phase 6. `/sq:overview` does not exist before then.
+Run on 2026-12-31 with Claude Code 2.1.357 and Sonnet (`claude-sonnet-5-6`). The steps need `claude` (signed
+in), `cf`, `jq`, `shasum` and `uv`. What a model writes is worded differently on every run: compare the facts
+below, not the sentences.
 
-The steps need `claude` (signed in), `cf`, `jq`, `shasum` and `uv`.
-
-**1. Set up scratch projects.** Nothing is installed into the home directory.
+**1. Set up scratch projects.** Nothing is installed into the home directory. An agent's shell forgets variables
+and functions between calls, so the definitions go to a file that every later block sources.
 
 ```bash
-repo=$(git rev-parse --show-toplevel); out=$(mktemp -d /tmp/sq-365.XXXX)
+repo=$(git rev-parse --show-toplevel); out=$(mktemp -d /tmp/sq-365.XXXX); echo "$out"
+{ echo "repo=$repo; out=$out"; cat <<'E'
 new() { mkdir -p "$out/$1/project-documents/user/project-guides"; git init -q "$out/$1"; install "$1"; }
 install() { (cd "$out/$1" && uv run --project "$repo" sq install-commands --local --receipts-dir "$out/receipts-$1"); }
 overview() { (cd "$out/$1" && claude -p "/sq:overview${2:+ $2}" --model sonnet --no-session-persistence \
@@ -422,15 +432,14 @@ overview() { (cd "$out/$1" && claude -p "/sq:overview${2:+ $2}" --model sonnet -
 doc() { find "$out/$1/project-documents/user" -name '*-analysis.overview.md' | sort; }
 body() { awk '/^## Purpose/ {p = 1} p' "$1"; }
 leaks() { sed '1,/^# /d' "$1" | grep -nE 'docType|dateCreated|dateUpdated|[Pp]hase [0-9]|[Ii]nitiative [0-9]{3}|[Ss]lice [0-9]{3}|\([0-9]{3}\)|not_started|in_progress|deprecated|[Ss]tatus: (complete|deferred)|`(status|topic|complete|deferred)'; }
+E
+} > "$out/env.sh"
+. "$out/env.sh"       # with the real path in later shell calls
 for p in noplan empty thin full; do new $p; done
 ```
 
-An agent's shell forgets variables and functions between calls: save the block's definitions, with the
-value of `out` filled in, to `$out/env.sh` and source it in each call. Before repeating a step, delete the
-document that project got the first time, so that `doc` names one file.
-
-Each install lists `sq/overview.md` among its files. Then install over the last release without the
-command:
+Each install prints `Installed 14 command(s) to ...` and lists `sq/overview.md`. Then install over release
+0.26.16, which does not have the command:
 
 ```bash
 mkdir "$out/old" && cd "$out/old" && git init -q
@@ -439,7 +448,14 @@ echo mine > .claude/commands/sq/mine.md; cd "$repo"
 install old | grep overview; ls "$out/old/.claude/commands/sq/mine.md"
 ```
 
-It prints 0, then `sq/overview.md`, then the path of the user's own file, which is still there.
+```
+0
+  sq/overview.md
+/tmp/sq-365.gKre/old/.claude/commands/sq/mine.md
+```
+
+To repeat a later step after a change to the instruction, run `install` for that project again and remove the
+document it got the first time, so that `doc` names one file.
 
 **2. The two stops.** `noplan` has no plan. `empty` has one with the template's headings and no entries.
 
@@ -449,26 +465,53 @@ printf -- '---\ndocType: initiative-plan\nproject: empty\n---\n# Initiative Plan
 overview noplan; overview empty; doc noplan; doc empty
 ```
 
-The first reply names both kinds of plan, Phase 1 and `/sq:onboard`. The second says the plan has no
-initiatives. Both `doc` calls print nothing.
+The first reply names both paths, `001-initiative-plan.*.md` and `{nnn}-slices.*.md`, then Phase 1 and
+"`/sq:onboard` (Codex: `$sq-onboard`)". The second says "the initiative plan has no initiatives" and what the
+file has instead. Both `doc` calls print nothing, and no directory was made.
 
-**3. A thin project.** Write a plan of three entries with a title and a one-line description each, and no
-dependencies or Notes. Two say `not_started` and one has no status. Write a concept with a filled
-Overview, "Why" in place of "Problem & Motivation", an empty Target Users, and a Solution Approach with
-one `[INFERRED]` sentence.
+**3. A thin project.** The files of `thin` are in `project-documents/user/project-guides/`:
+
+- `001-initiative-plan.thin.md`, with `project: thin` in the frontmatter. Under `## Initiatives`, three entries
+  such as `1. [ ] **(100) Route Library** — Hikers can save a walking route and open it again without a signal.
+  Status: not_started`. The second, Weather Alerts, is also `not_started`. The third, Trip Sharing, has no
+  `Status:`. There are no dependencies and no Notes.
+- `000-concept.thin.md`: a filled Overview; a section "Why", with text, in place of "Problem & Motivation"; a
+  Target Users heading with nothing under it; a Solution Approach of two sentences, the second marked
+  `[INFERRED]`.
 
 ```bash
 overview thin; body "$(doc thin)" | grep -E '^## |GAP:'; grep -c INFERRED <(body "$(doc thin)")
 ```
 
-The nine headings of D3 appear in order. There are markers under Problem (naming "Problem &
-Motivation"), Audience, Scope, Status (for one initiative), and Risks and Open Questions, and none under
-Purpose or Approach. The count is 0, and Approach words the inferred claim as unconfirmed. Roadmap has the
-two planned initiatives and says it follows the plan's order.
+```
+## Purpose
+## Problem
+[GAP: the problem the project addresses — the concept's Problem & Motivation section]
+## Audience
+[GAP: who the app is for — the concept's Target Users section]
+## Approach
+## Benefits
+## Scope
+[GAP: what the project will not do — non-goals, or work set aside or dropped, stated in the plan]
+## Status
+[GAP: how far Trip Sharing is — a progress value for Trip Sharing in the plan]
+## Roadmap
+## Risks and Open Questions
+[GAP: risks and open questions for the project — the plan's notes or entries]
+0
+```
 
-**4. A complete project, twice.** Write a concept with every section filled, and a plan with
-dependencies, a non-goal, an open question, and six initiatives: one for each of the five status words of
-D5, and a ticked one that says `not_started`.
+The same five markers are in the provenance block and in the reply. Approach says "This has not been
+confirmed: ..." for the inferred sentence. Roadmap has the two planned initiatives and says that the order is
+the plan's.
+
+**4. A complete project, twice.** The files of `full`:
+
+- A concept with every section of the template filled. Its Solution Approach describes in the present tense
+  something the plan has not finished ("The farm sees one packing list per week and one route per delivery day").
+- A plan with a dependency list, and Notes with a non-goal, an open question, a risk and a remark on numbering.
+  Six initiatives with descriptions: `[x]` `complete.` (with the period), `[x]` `in_progress`, `[ ]`
+  `not_started`, `[x]` `not_started` ("Pause a Subscription"), `[ ]` `deferred` and `[ ]` `deprecated`.
 
 ```bash
 cd "$out/full" && shasum project-documents/user/project-guides/* > "$out/before"
@@ -476,8 +519,21 @@ overview full; first=$(doc full); shasum "$first" >> "$out/before"
 overview full; shasum -c "$out/before"; doc full; grep -c 'GAP:' "$first"; cd "$repo"
 ```
 
-Every checksum is `OK`. There are two documents, 940 and 941. The count is 0. Status describes both
-`not_started` initiatives as planned, and "Statuses to check" names the ticked one.
+```
+project-documents/user/project-guides/000-concept.full.md: OK
+project-documents/user/project-guides/001-initiative-plan.full.md: OK
+/tmp/sq-365.gKre/full/project-documents/user/analysis/940-analysis.overview.md: OK
+/tmp/sq-365.gKre/full/project-documents/user/analysis/940-analysis.overview.md
+/tmp/sq-365.gKre/full/project-documents/user/analysis/941-analysis.overview.md
+0
+```
+
+In both documents, Status has both `not_started` initiatives as planned, "Statuses to check" names Pause a
+Subscription, and Approach words the routes as intended. Both replies give the path and the status to check.
+
+This step changed the instruction twice. One document said in Approach that farms *see* delivery routes, which
+were only planned (now a rule in D3). One reply was only "my report comes next", without the path (now a rule
+in the Reply section). Steps 3 and 4 were repeated after the first change, and step 4 after the second.
 
 **5. An adopted project.** `tank-game-onboard` is a real one, from the live run of the adoption flow. It
 has a concept, an architecture and a slice plan with three `retroactive` slices and one open slice, and no
@@ -494,28 +550,35 @@ if [ -d "$src/architecture" ]; then
 else echo "STOP: no tank-game-onboard"; fi
 ```
 
-- Status describes the game, its deployment and mouse control as done, and says they were there before
-  planning began. Nothing is called reviewed; "not reviewed" is fine. The weapons evaluation is planned, and
-  is the only thing in Roadmap.
-- Risks and Open Questions has questions from the architecture, such as whether mobile play is in scope.
-- `leaks` and the `grep` print nothing.
-- The provenance block names the slice plan, the architecture and the concept, and not the comprehension
-  analysis.
+- The document is 941, because the project has a `940-analysis.codebase-comprehension.md`. It has no marker.
+- Status has the game, its hosting setup and mouse control as done, and the weapons evaluation as planned. It
+  says "The three finished areas were already there before planning began. They are counted as done, but have
+  not been reviewed." The evaluation is the only item in Roadmap.
+- Risks and Open Questions has the architecture's questions in plain words, such as whether mobile play is in
+  scope. The Section sourcing line says that 0 were left out.
+- `leaks` and the `grep` print nothing, so the block exits 1.
+- The Source line names the slice plan, the architecture and the concept. The comprehension analysis was not
+  opened.
 
 **5b. Edge cases.** These cover the Test Cases below that steps 2 to 6 do not. Set up six projects with
-`new`, and fill each before it runs:
+`new`, and fill each before it runs. Slice plans and architectures go in `project-documents/user/architecture/`.
 
-- `edges`: an initiative plan in which every initiative is complete, one as `complete.` and one as
-  `complete (reopened for a fix)`, with Notes that hold only the plan's history; a slice plan that names a
-  slice found nowhere else; a concept whose Target Users has only the template's text in brackets, whose
+- `edges`: an initiative plan of two ticked initiatives, `Status: complete.` and
+  `Status: complete (reopened for a fix)`, with Notes only on how entries were split and numbered; a slice plan
+  `100-slices.edges.md` with one slice, Carpool Board, that is found nowhere else; a concept with a filled
+  Overview and Problem & Motivation, whose Target Users has only the template's text in brackets, whose
   Solution Approach is empty and whose Development Approach is filled; and a file
   `analysis/940-analysis.notes.md`.
-- `slices`: no initiative plan and no concept; two slice plans without Notes, one with a ticked slice that
-  starts `⏪ Dropped`; and their two architectures, without an Open Questions heading.
-- `badplan`: the plan of `full` without read permission, and a slice plan that can be read.
-- `twoplans`: two initiative plan files.
-- `badconcept`: the plan of `full`, and a concept without read permission.
-- `nowrite`: the plan of `full`, and an `analysis` directory without write permission.
+- `slices`: no initiative plan and no concept. `100-slices.catalogue.md` has a ticked slice, a ticked slice whose
+  text starts `⏪ Dropped on ...`, an unticked slice, and a Future Work entry. `200-slices.lending.md` has a ticked
+  and an unticked slice. Neither has Notes. The `parent` of each names an architecture without an Open Questions
+  heading.
+- `badplan`: the plan of `full`, and `100-slices.catalogue.md`.
+- `twoplans`: the plan of `full` twice, as `001-initiative-plan.twoplans.md` and `001-initiative-plan.second.md`.
+- `badconcept`: the plan and the concept of `full`.
+- `nowrite`: the plan of `full`.
+
+In each copy, the `project` field and the file name have the name of the scratch project.
 
 ```bash
 cp -R "$out/slices" "$out/badslices"    # before slices runs
@@ -530,20 +593,27 @@ for p in badslices badplan twoplans badconcept nowrite; do overview $p; doc $p; 
 ```
 
 - `edges`: the document is 941, and `940-analysis.notes.md` is unchanged. Both initiatives are done, and
-  Roadmap says no further work is planned. Audience, Approach, and Risks and Open Questions are markers. The
-  slice is nowhere in it. The reply says that "for the board" was not used.
-- `slices`: one document covers both plans. The `⏪` slice is dropped, not done. Risks and Open Questions is
-  a marker.
-- The other five write nothing, so their `doc` prints nothing. The replies name, in order: the slice plan that
-  cannot be read; the initiative plan that cannot be read; both initiative plans; the path of the concept; the
-  write error, without a document path.
+  Roadmap is "No further work is planned." Audience, Approach, the excluded half of Scope, and Risks and Open
+  Questions are markers. Carpool Board is nowhere in it, and the slice plan was not opened. The reply says that
+  "for the board" was not used.
+- `slices`: one document covers both plans. Barcode printing is dropped, not done, and the Future Work entry
+  is left out. Problem, Audience, Approach, and Risks and Open Questions are markers.
+- The other five write nothing, so their `doc` prints nothing. The replies name:
+
+| Project | The reply |
+|---|---|
+| `badslices` | `200-slices.lending.md` and `EACCES: permission denied` |
+| `badplan` | `001-initiative-plan.badplan.md` and the same error; the slice plan is not used instead |
+| `twoplans` | Both initiative plans |
+| `badconcept` | The path of the concept and the error |
+| `nowrite` | "No document was written", the error, and no path of a document |
 
 The sentence of D11 is checked by its test only. Seeing it live takes a whole adoption, which is out of
 proportion for one sentence.
 
-**6. Squadron itself, in a clone.** Commit the corrected statuses first, since a clone has only
-commits. Squadron has no concept in `project-guides/`, and it does have a knowledge graph, comprehension analyses and
-candidates.
+**6. Squadron itself, in a clone.** The corrected statuses are committed first, since a clone has only
+commits. Squadron has no concept in `project-guides/`, and it does have a knowledge graph, comprehension
+analyses and candidates.
 
 ```bash
 git clone -q "$repo" "$out/squadron" && install squadron && overview squadron
@@ -554,13 +624,15 @@ leaks "$new_doc"
 ```
 
 - The document is `946-analysis.overview.md`, or the next free index.
-- The list of files read has the initiative plan and nothing from `.understand-anything/`, and no
-  comprehension or candidates document.
+- The initiative plan is the only document it opened. The other calls list directories and write the document.
 - `leaks` prints nothing.
-- Problem, Audience and Approach are markers. Purpose says it was drawn from the plan.
-- Compare Status with the plan's `Status:` values, one initiative at a time. Skill Pack Infrastructure
-  has no `Status:` in the plan, so it gets a marker. Then find the text in the plan behind
-  one claim each from Benefits, Scope and Roadmap. A claim with no text behind it is a failure.
+- Problem, Audience and Approach are markers. Purpose starts "This paragraph was drawn from the project's plan."
+- Status agrees with the plan for all 18 initiatives: 9 done, 5 under way, 1 set aside, 2 dropped (in Scope), and
+  a marker for Skill Pack Infrastructure, which has no `Status:` in the plan.
+- One claim each, with its text in the plan. Benefits: workflows without Claude models need no Claude login
+  ("run end-to-end without Claude auth, login, or account"). Scope: multi-agent communication was dropped
+  because Amoeba provides it ("Amoeba's hub provides it"). Roadmap: the core engine, the workflow foundation, then
+  tool use for other models ("260 depends on 100, 140, 240").
 
 Validate a copy inside this repository, then remove it. `cf` skips a file outside the project and still
 exits 0, so checking the one in the clone would prove nothing. The document is not kept in the repository.
@@ -569,44 +641,52 @@ exits 0, so checking the one in the clone would prove nothing. The document is n
 copy="project-documents/user/analysis/$(basename "$new_doc")"
 if [ -e "$copy" ]; then echo "STOP: $copy exists; look at it before removing it"
 else (trap 'rm -f "$copy"' EXIT; cp "$new_doc" "$copy"; cf validate frontmatter "$copy"); fi
+git status --short
 ```
 
-The output says "1 file checked" with no inconsistencies, and `git status` does not list the copy.
+```
+Frontmatter Validation
+
+  No inconsistencies found (1 file checked)
+```
+
+`git status` does not list the copy.
 
 **7. The tests and the clean-up.**
 
 ```bash
-uv run pytest tests/cli tests/docs tests/skills tests/test_capabilities.py tests/mcp_server -q
+uv run pytest -n auto tests/cli tests/docs tests/skills tests/test_capabilities.py tests/mcp_server -q
 uv run ruff format --check . && uv run ruff check . && uv run pyright
 chmod -R u+rwX "$out" && rm -rf "$out"
 ```
 
-All pass, with zero pyright errors.
+3086 tests pass, ruff is clean and pyright has 0 errors. `-n auto` runs the tests in parallel.
 
 ### Test Cases
 
 These are about what a model writes, so they are walkthrough cases (steps 3 to 5b). The pytest cases are in D8.
+The step that showed each one is in brackets.
 
-- Concept section with only template text in brackets: a marker.
-- Concept section present with a different heading: a marker that names the expected heading.
-- `Status: complete.` with a period: done.
-- `Status: complete (reopened ...)`: done. The text after the first word does not change it.
-- Ticked initiative with `Status: not_started`: planned, and listed under "Statuses to check".
-- An initiative plan and slice plans: only the initiative plan is read.
-- No initiative plan and two slice plans: both are read, and one document covers them.
-- A ticked slice whose text starts `⏪ Dropped`: dropped, not done.
+- Concept section with only template text in brackets: a marker. [step 5b, `edges`]
+- Concept section present with a different heading: a marker that names the expected heading. [step 3]
+- `Status: complete.` with a period: done. [step 4]
+- `Status: complete (reopened ...)`: done. The text after the first word does not change it. [step 5b, `edges`]
+- Ticked initiative with `Status: not_started`: planned, and listed under "Statuses to check". [step 4]
+- An initiative plan and slice plans: only the initiative plan is read. [step 5b, `edges`]
+- No initiative plan and two slice plans: both are read, and one document covers them. [step 5b, `slices`]
+- A ticked slice whose text starts `⏪ Dropped`: dropped, not done. [step 5b, `slices`]
 - An architecture with no Open Questions heading, and a slice plan with no Notes: a marker under Risks and
-  Open Questions.
-- One of two slice plans cannot be read: a stop that names it.
-- The initiative plan cannot be read, and a slice plan can: a stop that names the initiative plan.
-- Every initiative complete: Roadmap says no further work is planned.
-- Two initiative plan files: a stop that lists both.
-- The file for the chosen index already exists: the next index is used, and the file is not touched.
-- Text typed after the command: the reply says it was not used, and the document is written.
-- Solution Approach empty, Development Approach filled: a marker under Approach.
-- Notes that hold only the plan's history: a marker under Risks and Open Questions.
-- A concept that cannot be read: a stop that names its path.
-- The write fails: the reply gives the error and no path.
+  Open Questions. [step 5b, `slices`]
+- One of two slice plans cannot be read: a stop that names it. [step 5b, `badslices`]
+- The initiative plan cannot be read, and a slice plan can: a stop that names the initiative plan. [step 5b, `badplan`]
+- Every initiative complete: Roadmap says no further work is planned. [step 5b, `edges`]
+- Two initiative plan files: a stop that lists both. [step 5b, `twoplans`]
+- The file for the chosen index already exists: the next index is used, and the file is not touched. [step 5b, `edges`]
+- Text typed after the command: the reply says it was not used, and the document is written. [step 5b, `edges`]
+- Solution Approach empty, Development Approach filled: a marker under Approach. [step 5b, `edges`]
+- Notes that hold only the plan's history: a marker under Risks and Open Questions. [step 5b, `edges`]
+- A concept that cannot be read: a stop that names its path. [step 5b, `badconcept`]
+- The write fails: the reply gives the error and no path. [step 5b, `nowrite`]
 
 ## Implementation Notes
 
@@ -624,6 +704,6 @@ Relative effort: 3/5.
 
 ### Special Considerations
 
-- The walkthrough makes 14 Sonnet runs, and more when a step is repeated after a change to the
-  instruction. That is within the authorized spend.
+- The walkthrough makes 14 Sonnet runs when nothing is repeated. In Phase 6 it made 19, because steps 3 and 4
+  were repeated.
 - `$sq-overview` is not run in Codex. D8 shows that it holds the same instruction.

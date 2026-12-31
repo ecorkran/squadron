@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261230
+dateUpdated: 20261231
 ---
 
 # Development Log
@@ -10,6 +10,28 @@ dateUpdated: 20261230
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261231
+
+
+**p6: devlog-4**
+- branch-0:branch-0: PASS
+- implement-1:cf-op-0: PASS
+- implement-1:cf-op-1: PASS
+- implement-1:cf-op-2: PASS
+- implement-1:cf-op-3: PASS
+- implement-1:dispatch-4: PASS
+- implement-1:review-5: PASS (verdict: PASS)
+- implement-1:checkpoint-6: PASS
+- implement-1:commit-7: PASS
+- close-out:dispatch-0: PASS
+
+### Slice 365: overview command, implementation complete
+
+- **Delivered:** `/sq:overview` and `$sq-overview`, an instruction that writes a nine-section overview of a project for people who do not build it, from its initiative plan or slice plans and its concept. Gaps are marked, not filled. Also its capability entry, a README section (#247), a sentence in the onboarding `handoff` step, and a test that keeps the two command files the same. No Python under `src/` changed.
+- **What the walkthrough changed:** 19 Sonnet runs over 13 projects. One document described planned delivery routes as working, because the concept is written in the present tense; Approach is now worded as intended unless the plan calls it done. One reply ended without the document's path; the Reply section now rules that out.
+- **Also corrected:** initiatives 380, 400, 420 and 440 said `not_started` in the initiative plan although they had shipped.
+- **Next:** code review and merge (Phase 7).
 
 ## 20261230
 

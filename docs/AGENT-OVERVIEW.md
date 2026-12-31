@@ -48,6 +48,10 @@ A *slice* is one numbered unit of planned work. It has a design document, then a
 - `/sq:onboard`: do the setup
 - `sq onboard`: report the next step; changes nothing
 
+**Describe a project.** Writes an overview of a project for clients, managers and colleagues from its planning documents. Use when the user asks for a document that tells an outsider what a project is and how it stands.
+
+- `/sq:overview`: only inside a session
+
 **Report usage.** Reports the tokens, time and cost that runs and reviews spent. Use when asked what work cost, or how a slice's effort compared with its plan.
 
 - `sq stats run`: one run, step by step
