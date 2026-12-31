@@ -124,17 +124,26 @@ def test_text_added_after_the_review_does_not_count_as_replaced(
     assert record.findings[0].outcome is AuthorOutcome.WRONG
 
 
-def test_a_finding_of_another_part_can_be_set(store: MetrologyOutcomeStore, repo: Path) -> None:
+def test_a_split_reviews_finding_is_looked_for_in_its_own_part(
+    store: MetrologyOutcomeStore, repo: Path
+) -> None:
     parts = [_PART.format(1), _PART.format(2)]
-    findings = [outcome_finding(n, finding_id="F001") for n in (1, 2)]
+    findings = [
+        outcome_finding(n, finding_id="F001", title="same", input_file=source)
+        for n, source in enumerate(("a.md", "b.md"), 1)
+    ]
     save_record(repo, store, "rout-a", 1, *findings, review_files=parts)
-    for number, part in enumerate(parts, 1):
-        _review(repo, part, None, f"title {number}")
+    _review(repo, parts[0], "a.md", "same")
+    _review(repo, parts[1], "b.md", "same")
 
     _set(store, repo, 2, parts[0])
+    _review(repo, parts[1], "b.md")  # reviewed again, and passed
 
+    with pytest.raises(OutcomeRefusedError, match="no longer has finding 2"):
+        _set(store, repo, 2, parts[0])
     (record,) = records_for(store, repo, parts[0])
     assert record.findings[1].outcome is AuthorOutcome.WRONG
+    assert first_replaced(record, repo) == 2
 
 
 def test_a_file_that_is_not_a_review_is_refused(store: MetrologyOutcomeStore, repo: Path) -> None:

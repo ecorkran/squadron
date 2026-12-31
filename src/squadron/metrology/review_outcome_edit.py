@@ -117,10 +117,16 @@ def _is_on_disk(record: ReviewOutcomes, finding: OutcomeFinding, directory: Path
     if not paths:
         return True
     try:
-        held = [saved for path in paths for saved in read_saved_review(path)["findings"]]
+        reviews = [read_saved_review(path) for path in paths]
     except SavedReviewError as exc:
         raise OutcomeRefusedError(str(exc)) from exc
-    return any(_is_entry_of(finding, saved) for saved in held)
+    return any(
+        _is_entry_of(finding, saved)
+        for review in reviews
+        # Parts of a split review can share an id and title, so each is asked for its own only.
+        if finding in _entries_of(record, review["source_document"], directory)
+        for saved in review["findings"]
+    )
 
 
 def with_outcomes(review: SavedReview, store: OutcomeStore, directory: Path) -> SavedReview:
