@@ -463,7 +463,7 @@ def with_model_param(
     action runs on, ahead of the pipeline's own. An action that may reuse the live session
     is left alone: without a model of its own it is no reason to open one.
     """
-    if _MODEL_KEY in action_config or _MODEL_KEY not in params:
+    if action_config.get(_MODEL_KEY) is not None or params.get(_MODEL_KEY) is None:
         return action_config
     if action_type in _SESSION_MODEL_ACTION_TYPES:
         return action_config

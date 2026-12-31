@@ -16,7 +16,11 @@ from squadron.pipeline.actions import ActionType, register_action
 from squadron.pipeline.actions.cf_decisions import pending_decisions
 from squadron.pipeline.intelligence.pools.models import PoolNotFoundError
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
-from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError
+from squadron.pipeline.resolver import (
+    ModelPoolNotImplemented,
+    ModelResolutionError,
+    asked_models,
+)
 from squadron.pipeline.resume_command import resume_command
 from squadron.providers.profiles import is_sdk_profile
 
@@ -132,10 +136,7 @@ class CfOpAction:
                     build_args = ["build", "--json"]
                     # Use --embed when the step model can't read files natively,
                     # so the context prompt is self-contained for non-SDK dispatch.
-                    action_model = str(context.params["model"]) if "model" in context.params else None
-                    step_model = (
-                        str(context.params["step_model"]) if "step_model" in context.params else None
-                    )
+                    action_model, step_model = asked_models(context.params)
                     try:
                         _, alias_profile = context.resolver.resolve(action_model, step_model)
                         if not is_sdk_profile(alias_profile):

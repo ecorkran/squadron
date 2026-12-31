@@ -20,7 +20,7 @@ the ``(model_id, profile)`` pair it used to be.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -43,6 +43,19 @@ if TYPE_CHECKING:
     )
 
 POOL_PREFIX = "pool:"
+
+
+def asked_models(params: Mapping[str, object]) -> tuple[str | None, str | None]:
+    """The action's and the step's model in an action's *params*, each ``None`` when unnamed.
+
+    The step types write ``None`` for a step that names no model, so a key that is there
+    does not mean a model is (#473).
+    """
+    action_model, step_model = params.get("model"), params.get("step_model")
+    return (
+        None if action_model is None else str(action_model),
+        None if step_model is None else str(step_model),
+    )
 
 
 class ResolvedModel(NamedTuple):

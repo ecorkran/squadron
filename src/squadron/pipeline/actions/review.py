@@ -70,6 +70,7 @@ from squadron.pipeline.resolver import (
     ModelPoolNotImplemented,
     ModelResolutionError,
     ResolvedModel,
+    asked_models,
 )
 from squadron.pipeline.step_effort import step_effort_argument
 from squadron.pipeline.usage_capture import (
@@ -540,8 +541,7 @@ class ReviewAction:
     ) -> RecipeRef | None:
         """A ``RecipeRef`` when the winning candidate names a recipe this review can run
         (slice 434, D2); a recipe it cannot run raises ``ReviewModelError``."""
-        action_model = str(context.params["model"]) if "model" in context.params else None
-        step_model = str(context.params["step_model"]) if "step_model" in context.params else None
+        action_model, step_model = asked_models(context.params)
         candidates = context.resolver.cascade_candidates(
             action_model=action_model, step_model=step_model
         )
@@ -575,8 +575,7 @@ class ReviewAction:
         # as `sq review` does. Without this, a judge
         # template's declared default model is silently unreachable from any
         # pipeline `review:` step.
-        action_model = str(context.params["model"]) if "model" in context.params else None
-        step_model = str(context.params["step_model"]) if "step_model" in context.params else None
+        action_model, step_model = asked_models(context.params)
         # resolve_full, not resolve: the alias's tool_use gate and output budget can
         # only be read while its name is known (slice 924 D6).
         # The profile source is this step's own (param, template, config), not the
