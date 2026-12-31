@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from typer.testing import CliRunner
 
@@ -18,6 +18,7 @@ from squadron.cli.commands.doctor_checks import (
     CheckStatus,
     run_all_checks,
 )
+from squadron.cli.commands.setup_install import InstallOutcome
 from squadron.cli.commands.setup_steps import DOCS_ANCHOR
 
 runner = CliRunner()
@@ -338,11 +339,18 @@ def test_interactive_recheck_resolves_step() -> None:
             "squadron.cli.commands.setup_steps._RECHECK_MAP",
             {"context-forge": mock_check_context_forge},
         ),
+        # Unpatched, each Enter runs a real `npm install -g`, which takes `cf` away for a
+        # moment from every test running beside this one.
+        patch(
+            "squadron.cli.commands.setup.run_install",
+            return_value=InstallOutcome(succeeded=True, message="installed"),
+        ) as run_install,
     ):
         # Enter once -> MISSING recheck, enter again -> OK recheck
         result = runner.invoke(app, ["setup"], input="\n\n")
 
     assert result.exit_code == 0
+    assert run_install.call_args_list == [call("context-forge")] * 2
 
 
 # ---------------------------------------------------------------------------
