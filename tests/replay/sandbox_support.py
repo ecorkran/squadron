@@ -28,11 +28,14 @@ class HybridRunner:
         timeout: float,
         env: Mapping[str, str] | None = None,
         stdin: str | None = None,
+        replace_env: bool = False,
     ) -> ProcessResult:
         call = tuple(argv)
         self.calls.append(call)
         if call[0] != "cf":
-            return self._real.run(argv, cwd=cwd, timeout=timeout, env=env, stdin=stdin)
+            return self._real.run(
+                argv, cwd=cwd, timeout=timeout, env=env, stdin=stdin, replace_env=replace_env
+            )
         for prefix, stderr in self.cf_failures.items():
             if call[1 : 1 + len(prefix)] == prefix:
                 return ProcessResult(argv=call, returncode=1, stdout="", stderr=stderr)

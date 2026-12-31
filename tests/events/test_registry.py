@@ -29,6 +29,12 @@ class _FakeCfClient:
     def get_project(self) -> object:
         return object()
 
+    def get_config(self, key: str) -> str:
+        return ""
+
+    def list_worktrees(self) -> list[object]:
+        return []
+
 
 class _FakeAction:
     """Minimal class satisfying the EventAction protocol for testing."""

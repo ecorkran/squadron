@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -81,7 +81,7 @@ class FakeSandbox:
     def keep(self) -> None:
         self.kept = True
 
-    def producer_env(self, profile: ProfileName) -> dict[str, str]:
+    def producer_env(self, profile: ProfileName, tools: Sequence[str] = ()) -> dict[str, str]:
         raise AssertionError("the runner double never asks for a producer environment")
 
     def checkout_branch(self, name: str) -> None:

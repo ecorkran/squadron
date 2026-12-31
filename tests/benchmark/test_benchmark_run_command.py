@@ -458,7 +458,7 @@ class TestSamples:
 
 def test_help_lists_every_option() -> None:
     app = typer.Typer()
-    app.command("run")(make_run_command(lambda root: pytest.fail("no services for --help")))
+    app.command("run")(make_run_command(lambda *_: pytest.fail("no services for --help")))
     app.callback()(lambda: None)
     # Read the options off the command: CI forces colour, which splits option names in
     # the rendered --help text.

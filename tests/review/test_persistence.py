@@ -1217,10 +1217,13 @@ _FAILURE_MESSAGE = (
 
 def _failure_slice_info() -> SliceInfo:
     return {
-        "slice_name": "review-artifact-integrity",
         "index": 917,
-        "project": "squadron",
+        "name": "Review Artifact Integrity",
+        "slice_name": "review-artifact-integrity",
         "design_file": "project-documents/user/slices/917-slice.md",
+        "task_files": [],
+        "arch_file": "",
+        "project": "squadron",
     }
 
 

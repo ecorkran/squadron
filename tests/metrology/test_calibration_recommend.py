@@ -36,7 +36,7 @@ def _register(name: str) -> None:
             system_prompt="You are a judge.",
             allowed_tools=[],
             permission_mode="default",
-            setting_sources=None,
+            setting_sources=[],
             required_inputs=[],
             optional_inputs=[],
             model="minimax/minimax-m2.7",

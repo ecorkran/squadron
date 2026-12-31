@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -55,7 +56,7 @@ class FakeSandbox:
     def checkout_branch(self, name: str) -> None:
         self.branches.append(name)
 
-    def producer_env(self, profile: ProfileName) -> dict[str, str]:
+    def producer_env(self, profile: ProfileName, tools: Sequence[str] = ()) -> dict[str, str]:
         self.profiles.append(profile)
         return dict(PRODUCER_ENV)
 

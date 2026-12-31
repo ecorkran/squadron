@@ -531,7 +531,7 @@ async def test_non_sdk_review_injects_file_contents(tmp_path: Path) -> None:
         system_prompt="You are a reviewer.",
         allowed_tools=[],
         permission_mode="bypassPermissions",
-        setting_sources=None,
+        setting_sources=[],
         required_inputs=[
             InputDef(name="input", description="doc"),
             InputDef(name="against", description="ref"),

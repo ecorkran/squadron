@@ -299,7 +299,7 @@ class TestDefaultSystemPromptPresetLine:
         return result
 
     def test_preset_line_present_when_preset_was_used(self) -> None:
-        md = format_review_markdown(self._result(preset_used=True), SLICE_INFO)
+        md = format_review_markdown(self._result(preset_used=True), "code", SLICE_INFO)
 
         assert self._PRESET_MARKER in md
         # It must annotate the recorded prompt, not float somewhere else.
@@ -307,7 +307,7 @@ class TestDefaultSystemPromptPresetLine:
         assert md.index(self._PRESET_MARKER) < md.index("Review the diff.")
 
     def test_no_preset_line_when_preset_was_not_used(self) -> None:
-        md = format_review_markdown(self._result(preset_used=False), SLICE_INFO)
+        md = format_review_markdown(self._result(preset_used=False), "code", SLICE_INFO)
 
         assert self._PRESET_MARKER not in md
         assert "Review the diff." in md
@@ -319,7 +319,7 @@ class TestDefaultSystemPromptPresetLine:
         result = _make_result_no_findings()
         result.system_prompt_mode = SystemPromptMode.PRESET_APPEND
 
-        md = format_review_markdown(result, SLICE_INFO)
+        md = format_review_markdown(result, "code", SLICE_INFO)
 
         assert self._PRESET_MARKER not in md
 

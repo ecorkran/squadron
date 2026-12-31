@@ -59,7 +59,7 @@ def _template() -> ReviewTemplate:
         system_prompt="You are a reviewer.",
         allowed_tools=[],
         permission_mode="bypassPermissions",
-        setting_sources=None,
+        setting_sources=[],
         required_inputs=[],
         optional_inputs=[],
         prompt_template="Review: {input}",

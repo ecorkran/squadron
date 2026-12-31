@@ -43,7 +43,7 @@ def _make_result(
             ReviewFinding(
                 severity=Severity.PASS,
                 title="Looks good",
-                description=None,
+                description="",
                 file_ref=None,
             ),
         ],

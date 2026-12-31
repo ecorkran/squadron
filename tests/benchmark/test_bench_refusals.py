@@ -62,6 +62,16 @@ class _Runner:
     ) -> ProducerRun:
         raise AssertionError("a planning check must not run a producer")
 
+    def resume(
+        self,
+        config: BenchConfig,
+        sandbox: ReplaySandbox,
+        record_id: str,
+        answer: str,
+        max_cost_usd: float,
+    ) -> ProducerRun:
+        raise AssertionError("a planning check must not resume a producer")
+
     def classify(
         self,
         case: BenchmarkCase,

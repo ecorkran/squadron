@@ -31,7 +31,7 @@ def _make_template(
         system_prompt=system_prompt,
         allowed_tools=[],
         permission_mode="default",
-        setting_sources=None,
+        setting_sources=[],
         required_inputs=[],
         optional_inputs=[],
         model=model,

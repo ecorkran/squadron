@@ -21,7 +21,7 @@ def _make_template(name: str, *, is_judge: bool) -> ReviewTemplate:
         system_prompt="You are a reviewer.",
         allowed_tools=[],
         permission_mode="default",
-        setting_sources=None,
+        setting_sources=[],
         required_inputs=[],
         optional_inputs=[],
         prompt_template="Review this: {input}",

@@ -111,10 +111,8 @@ markers = [
 ]
 
 [tool.pyright]
-# The guide includes "tests" here — bugs in tests mask bugs in code. Strict mode
-# currently reports 868 errors across the existing test suite, so widening the
-# include is tracked with the ruff rule-set adoption above (issue #50) rather
-# than done piecemeal.
+# The guide includes "tests" here. Squadron leaves them out: strict reports over 2,000
+# errors there, nearly all typing noise in fakes and fixtures (issue #50, slice 914).
 include = ["src"]
 # The dataset export script runs in the SWE-bench harness's environment and imports its
 # libraries, which squadron's environment does not have (slice 429).
