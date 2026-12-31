@@ -113,6 +113,8 @@ One slice. The pieces are small and only make sense together.
 - **No changes to the adopted project's code or existing docs.**
 - **Adoption is never mandatory.** A declined repo is worked as a new project.
 - **No adoption baseline (404) in this pass.** Once `sq onboard` ships, either it offers 404 after `done` or 404 is dropped.
+- **No overview in the flow.** `/sq:overview` (365) reads what an adoption leaves. The `handoff` step names
+  it once after an adoption and does not run it.
 - **No initiative candidates in the flow.** 364 proposes forward work after adoption, as its own step the user chooses.
 
 ## Related Work

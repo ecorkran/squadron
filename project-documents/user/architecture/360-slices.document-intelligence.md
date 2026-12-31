@@ -238,7 +238,12 @@ where its analysis template is the direct comparable.
    **Revised 20261231.** The slice also ships the Codex twin `$sq-overview`, the command's entry in
    `capabilities.toml` with its README and agent-page sentences, and the README section (#247). It
    corrects four initiatives in squadron's own plan that say `not_started` though their slice plans
-   are complete. Status is read from `Status:` only: a ticked box means the planning is done.
+   are complete. An initiative's status is read from `Status:` only: a ticked box means the planning is
+   done.
+
+   **Revised 20261231 (PM), fit with `sq onboard`.** An adoption leaves a concept, an architecture and a
+   slice plan, and no initiative plan. The command therefore reads the slice plans when there is no
+   initiative plan, and `/sq:onboard` mentions the command once when an adoption ends.
    - **Value:** User value — the first artifact squadron produces that can be handed to a client,
      manager, or colleague.
    - **Success Criteria:**
@@ -252,8 +257,9 @@ where its analysis template is the direct comparable.
        and are listed in provenance.
      - `sq install-commands` picks up `commands/sq/overview.md` with no installer change.
      - Output carries `docType: analysis`, `status: not_started`, and a provenance block.
-   - **Dependencies:** None within this initiative. [100] for the command surface.
-   - **Interfaces:** Consumes `001-initiative-plan.{project}.md` and optionally
+   - **Dependencies:** None within this initiative. [100] for the command surface, [440] for what an
+     adoption leaves.
+   - **Interfaces:** Consumes `001-initiative-plan.{project}.md`, or the slice plans without one, and optionally
      `000-concept.{project}.md`. Reuses the provenance and gap-marker conventions from 361 if built
      after it; defines them itself if built first.
    - **Risk:** Low.

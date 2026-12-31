@@ -3,7 +3,7 @@ docType: slice-design
 slice: overview-command
 project: squadron
 parent: user/architecture/360-slices.document-intelligence.md
-dependencies: []
+dependencies: [361, 440, 480]
 interfaces: []
 dateCreated: 20260824
 dateUpdated: 20261231
@@ -28,9 +28,12 @@ usageByModel:
 
 ## Overview
 
-`/sq:overview` (Codex: `$sq-overview`) reads a project's initiative plan, and its concept if there is
-one, and writes an overview for a reader who does not build the project: what it is, who it is for,
+`/sq:overview` (Codex: `$sq-overview`) reads a project's plan, and its concept if there is one, and
+writes an overview for a reader who does not build the project: what it is, who it is for,
 what is done and what comes next. It is Capability 2 of `360-arch.document-intelligence.md`.
+
+The plan is the initiative plan or, on a project without one, its slice plans. `sq onboard` adopts
+existing code without writing an initiative plan, so an adopted project has only a slice plan (D10).
 
 Every field of the document is either taken from a named source or is a marker that says what is
 missing. The command never fills a gap itself.
@@ -51,6 +54,8 @@ The markers tell the author which planning input to fill in first.
   `docs/AGENT-OVERVIEW.md`.
 - A README section on the command, which closes #247, and a CHANGELOG bullet. Both say that an existing
   install gets the command with `sq install-commands`, and Codex with `sq install-commands --ide codex`.
+- One sentence in the `handoff` step of `/sq:onboard` and `$sq-onboard`: after an adoption, it says that
+  `/sq:overview` can now write a document for people outside the project (D11).
 - Tests: the two command files agree, the shared conventions agree with `understand.md`, and the
   existing lists and the page's word limit are updated.
 - The `Status:` of initiatives 380, 400, 420 and 440 in `001-initiative-plan.squadron.md`. All four
@@ -68,14 +73,16 @@ The markers tell the author which planning input to fill in first.
 
 ### Prerequisites
 
-None in this initiative. `sq install-commands`, the twin rule (slice 925) and the capability catalog
-(slice 480) have shipped.
+All have shipped: the gap marker of `understand.md` (slice 361), what an adoption leaves and the `handoff`
+step (440), the capability catalog (480), `sq install-commands` and the twin rule (925). If 361's marker is
+ever changed, the test of D8 fails until this command follows.
 
 ### Interfaces Required
 
 | Input, under `project-documents/user/project-guides/` | Required | Format owned by |
 |---|---|---|
-| `001-initiative-plan.{project}.md` | Yes | `guide.ai-project.001-initiative-plan` |
+| `001-initiative-plan.{project}.md` | One of the two plans | `guide.ai-project.001-initiative-plan` |
+| `../architecture/{nnn}-slices.*.md`, every one, and the `parent` architecture each names | Read only without an initiative plan | `guide.ai-project.003-slice-planning`; for adopted code, `guide.ai-project.brownfield-adoption` |
 | `000-concept.{project}.md` | No | `guide.ai-project.000-concept` |
 
 ## Architecture
@@ -86,27 +93,22 @@ None in this initiative. `sq install-commands`, the twin rule (slice 925) and th
 |---|---|
 | `commands/sq/overview.md` | New: the whole instruction |
 | `commands/agents/sq-overview/SKILL.md` | New: the same instruction, with Codex frontmatter (D2) |
+| `commands/sq/onboard.md`, `commands/agents/sq-onboard/SKILL.md` | The sentence of D11 |
 | `src/squadron/data/capabilities.toml` | One entry |
-| `README.md` | The entry's `does` sentence; a section on the command |
+| `README.md` | The entry's `does` sentence, under `## What Squadron does`; a section on the command |
 | `docs/AGENT-OVERVIEW.md` | Both sentences of the entry, and a bullet that names `/sq:overview` |
 | `tests/cli/test_overview_surfaces.py` | New: D8 |
+| `tests/cli/test_onboard_surfaces.py` | Both files name the overview command in `handoff` |
 | `tests/cli/test_install_commands.py` | `overview.md` in the expected files |
 | `tests/test_capabilities.py` | `describe-project` in the expected names |
 | `tests/docs/test_agent_overview_page.py` | The word limit |
 
 ### Data Flow
 
-```
-/sq:overview
-  1. find the plan ──── none, unreadable, or several ──> stop, nothing written
-  2. read its initiatives ──── none ──> stop, nothing written
-  3. read the concept, if there is one ──── unreadable ──> stop, nothing written
-  4. for each of the nine fields: take it from its source, or write a marker
-  5. apply the translation rules
-  6. write user/analysis/{index}-analysis.overview.md and reply with its path and its markers
-```
-
-There is no confirmation step. A run only adds a new file, so an unwanted one costs a deletion.
+Find the plan, read its initiatives or slices, read the concept if there is one, fill the nine fields in
+order, apply the translation rules, write the document, and reply with its path and its markers. A stop (D4)
+comes before anything is written. There is no confirmation step: a run only adds a new file, so an unwanted
+one costs a deletion.
 
 ## Technical Decisions
 
@@ -138,7 +140,8 @@ instructions.
 ### D3 — Where each field comes from
 Status: decided
 
-The document has these nine `##` sections, with these headings, in this order:
+The document has these nine `##` sections, with these headings, in this order. The table is for a project
+with an initiative plan; D10 says what changes without one.
 
 | Heading | Source | When the source has nothing |
 |---|---|---|
@@ -155,9 +158,11 @@ The document has these nine `##` sections, with these headings, in this order:
 - **Empty means absent.** A section with only a heading, unfilled template text such as
   `[One-sentence description ...]`, or only a `[GAP: ...]` marker counts as having nothing.
 - **Headings match by key word,** ignoring case, numbering and level: Overview; Problem or
-  Motivation; Users or Audience; Solution. "Approach" alone is not a key word, because the concept
+  Motivation; Users or Audience; Solution. In an architecture, only Open Questions counts (D10).
+  "Approach" alone is not a key word, because the concept
   template also has a "Development Approach". When nothing matches, the marker names the heading that was
   expected.
+- **Roadmap is a few themes in order,** not a list of every initiative.
 - **Benefits** say what someone can now do or no longer has to do. An entry with only a title supports
   no benefit.
 - **Notes about the plan itself** are not risks: its template text, its history, and how its entries were
@@ -174,15 +179,17 @@ It names the input in words ("the concept's Target Users section"), not by file 
 ### D4 — Three stops
 Status: decided
 
-- **No usable plan file.** With none, or one that cannot be read, the message names the expected path
-  and says that Phase 1 of the process guide produces it. With several, it lists them.
-- **No initiatives in the plan.** Most fields come from them. The message says what was expected and
-  what the file has instead.
+- **No usable plan.** With neither an initiative plan nor a slice plan, the message names both expected
+  paths, and says that Phase 1 of the process guide writes the first and that `/sq:onboard` sets up a
+  project with existing code. A plan that cannot be read is named; the command does not go on to the
+  other kind, and an unreadable slice plan stops the run even when others can be read. Several initiative plans are listed. Several slice plans are normal, and all are read.
+- **No initiatives in the plan, or no slices in any slice plan.** Most fields come from them. The message
+  says what was expected and what the file has instead.
 - **A concept that cannot be read.** The message names its path. Markers would tell the reader that the
   concept says nothing.
 
-The project's name is the plan's `project:` field, or the name in the file name if the field is
-absent. The concept is `000-concept.{project}.md`. A concept under another name is not read, and the
+The project's name is the plan's `project:` field, or the name in the initiative plan's file name if the
+field is absent. The concept is `000-concept.{project}.md`. A concept under another name is not read, and the
 reply says so.
 
 Everything else produces a document. A document full of markers is a valid result.
@@ -204,6 +211,8 @@ The checkbox is not read as progress. The initiative plan guide ticks it when an
 
 Only the first word after `Status:` counts, ignoring case and a period or comma after it.
 
+This table is for initiatives. For slices the checkbox does count (D10).
+
 A ticked initiative that says `not_started` is described as planned. The provenance block and the
 reply list it, because its status may be out of date. The command never changes the plan.
 
@@ -213,6 +222,8 @@ Status: decided
 - **Process vocabulary goes:** initiative and slice numbers, phase numbers, frontmatter field names
   and raw status values. An initiative appears by its title without the number, or in plainer words
   when the title would mean nothing to an outsider. The provenance block then names the title.
+- **Traces of the code go:** commit hashes, file paths and function names. A slice plan written by an
+  adoption is full of them.
 - **The product's vocabulary stays.** An overview of squadron may say "pipeline" and "review".
 - **Uncertainty survives.** A concept written by `/sq:analysis understand concept` marks some
   sentences `[INFERRED]`. The overview words such a claim as unconfirmed, drops the marker, and lists
@@ -225,8 +236,8 @@ The command does not read the knowledge graph, comprehension analyses or initiat
 when they exist. The first two describe code, not intent. Candidates are suggestions nobody has
 adopted, and would appear as the project's roadmap. The instruction gives these reasons.
 
-An inherited project still gets a good overview: once its owner adopts a concept and an initiative
-plan, those are the normal inputs.
+An inherited project still gets a good overview: `sq onboard` turns the analysis of its code into a
+concept, an architecture and a slice plan, and those are planning documents (D10).
 
 ### D8 — What the tests cover
 Status: decided
@@ -234,7 +245,8 @@ Status: decided
 `tests/cli/test_overview_surfaces.py` checks that:
 
 - from the first `##` heading on, the two command files have the same text, with whitespace collapsed
-  and `$sq-overview` read as `/sq:overview`. No other difference is allowed;
+  and `$sq-overview` read as `/sq:overview`. No other difference is allowed. The command takes no
+  arguments, so neither file has `$ARGUMENTS`, which a Codex skill may not contain;
 - both name the nine headings of D3 in order;
 - the marker line in both also appears in `commands/analysis/understand.md`.
 
@@ -247,8 +259,54 @@ Status: decided
 - The paragraph after the first line also says: write the document only when the user asked for one. The
   twin's `description` and the entry's `use_when` say "when the user asks".
 - `disable-model-invocation` is not set. A run only adds one file, and `/sq:review` and
-  `/sq:summary` write files without the flag too. The flag also needs frontmatter at the top of `overview.md`, where
-  the capability test expects the `does` sentence.
+  `/sq:summary` write files without the flag too. The flag would also need frontmatter, and `overview.md` has
+  none: the capability test expects the `does` sentence on its first line.
+
+### D10 — Without an initiative plan, the slice plans are the plan
+Status: decided
+
+`sq onboard` ends with a concept, an architecture and a slice plan of the existing code. It never writes
+an initiative plan, so requiring one would refuse every project that was just adopted.
+
+An initiative plan is always used when there is one, and the slice plans are then not read. Without one,
+the command reads every `{nnn}-slices.*.md`. These fields change:
+
+| Heading | Source without an initiative plan |
+|---|---|
+| Purpose, with no concept | What the slices build together, worded as in D3 |
+| Benefits | Slice descriptions |
+| Scope | Included: the slices. Excluded: non-goals a slice plan states, and dropped slices |
+| Status | The slice's checkbox and marks, as below |
+| Roadmap | Unticked slices, in dependency order |
+| Risks and Open Questions | A slice plan's Notes, and the open questions its `parent` architecture states |
+
+- **A ticked slice is done,** because a slice plan ticks an entry when the slice is complete. An entry
+  with a backticked `retroactive` straight after its title is work that existed when the project was adopted: it is done, and the document
+  says that it was there before planning began. It is never called reviewed.
+- **An unticked slice is planned.** Its design is not read, so a slice being built also counts as planned.
+- **An entry that opens with Dropped, Deferred or Deprecated** is described as that, whatever its box says.
+  The word comes first after the title, ignoring case, bold or italics, and a symbol such as `⏪` before it.
+  The word inside a description means nothing, and neither does a `retroactive` without backticks.
+- **Entries under "Future Work"** are ideas, not plans, and are left out.
+- **Status and Scope group slices into a few themes** too. A list of all of them is for engineers.
+- **Only open questions are taken from the architecture,** from a section whose heading has "Open
+  Questions" in it. With no such section there and nothing in the Notes, the field is a marker. The rest of it describes code (D7). A question
+  that only an engineer could follow is put in plain words or left out, and the provenance block says how
+  many were left out.
+- "Statuses to check" in the provenance block is "none": a slice has no second status to disagree with.
+
+Rejected: having `sq onboard` write an initiative plan. cf owns what an adoption produces, and a
+one-component project does not need the document for anything else.
+
+### D11 — Onboarding mentions the command and does not run it
+Status: decided
+
+`/sq:onboard` creates planning documents and `/sq:overview` reads them. They stay two commands: a new
+project needs an overview as much as an adopted one, and it is run again as the project moves on.
+
+In the `handoff` step, if the agent did the `adopt` step in this run, it adds one sentence before it hands
+over: `/sq:overview` (Codex: `$sq-overview`) can now write an overview for people outside the project. It
+does not start it (D9). No step is added to `sq onboard`, and its JSON does not change.
 
 ## Implementation Details
 
@@ -270,7 +328,7 @@ None is left out.
 |---|---|
 | Generated by | `/sq:overview` and the model id |
 | Generated on | The date |
-| Source | The plan's path; the concept's path, or that there is none |
+| Source | The path of each plan and architecture read; the concept's path, or that there is none |
 | Section sourcing | Each of the nine sections and what it was drawn from |
 | Flagged gaps | Every marker in the document, or "none" |
 | Unconfirmed input | Claims the concept marks `[INFERRED]`, or "none" |
@@ -297,7 +355,7 @@ the bullet `/sq:overview`, which the page's own test requires.
 ### The README section
 
 `## Project overviews`, directly before `## Exit codes`. It gives both forms of the command,
-what it reads (the initiative plan, and the concept if there is one), where it writes, that gaps are
+what it reads (the initiative plan or, without one, the slice plans; and the concept if there is one), where it writes, that gaps are
 marked and not filled, that it needs no knowledge graph or plugin (#247), and the sentence of D2.
 
 ## Integration Points
@@ -308,8 +366,7 @@ The nine-section document. Nothing reads it today. Future Work 1 would add an em
 
 ### Consumes from Other Slices
 
-- 480: `capabilities.toml` and the tests that compare the texts with it.
-- 361: the marker and the shape of the provenance block, repeated here (D1).
+See Prerequisites.
 
 ## Success Criteria
 
@@ -323,6 +380,10 @@ The nine-section document. Nothing reads it today. Future Work 1 would add an em
 - After its frontmatter, the document has no initiative, slice or phase number, frontmatter field name or
   raw status value. The file paths in the Source line are the one exception.
 - No initiative is described as further along than its `Status:` says.
+- On a project that `sq onboard` has adopted, with no initiative plan, the command writes a document. The
+  existing work is described as done and not as reviewed, and unbuilt slices as planned.
+- The `handoff` step of both onboard files names the overview command, for a run that did `adopt`, and says
+  not to start it.
 - The stops of D4 give their message and write nothing.
 - The plan and the concept are unchanged after a run.
 
@@ -340,6 +401,8 @@ real project and a real reader.
 ### Verification Walkthrough
 
 Draft, to be replaced by the steps as run in Phase 6. `/sq:overview` does not exist before then.
+
+The steps need `claude` (signed in), `cf`, `jq`, `shasum` and `uv`.
 
 **1. Set up scratch projects.** Nothing is installed into the home directory.
 
@@ -376,7 +439,7 @@ printf -- '---\ndocType: initiative-plan\nproject: empty\n---\n# Initiative Plan
 overview noplan; overview empty; doc noplan; doc empty
 ```
 
-The first reply names `001-initiative-plan.{project}.md` and Phase 1. The second says the plan has no
+The first reply names both kinds of plan, Phase 1 and `/sq:onboard`. The second says the plan has no
 initiatives. Both `doc` calls fail with "No such file or directory" (zsh: "no matches found").
 
 **3. A thin project.** Write a plan of three entries with a title and a one-line description each, and no
@@ -406,8 +469,31 @@ overview full; shasum -c "$out/before"; doc full; grep -c 'GAP:' "$first"; cd "$
 Every checksum is `OK`. There are two documents, 940 and 941. The count is 0. Status describes both
 `not_started` initiatives as planned, and "Statuses to check" names the ticked one.
 
-**5. Squadron itself, in a clone.** Commit the corrected statuses first, since a clone has only
-commits. Squadron has no concept, and it does have a knowledge graph, comprehension analyses and
+**5. An adopted project.** `tank-game-onboard` is a real one, from the live run of the adoption flow. It
+has a concept, an architecture and a slice plan with three `retroactive` slices and one open slice, and no
+initiative plan. It must be checked out beside this repository. Its working tree is left alone: only its
+planning documents are copied. The first line stops with a message when it is not there.
+
+```bash
+src="$repo/../tank-game-onboard/project-documents/user"; ls "${src:?}/architecture" || echo "STOP: no tank-game-onboard"
+new adopted
+cp -R "$src/architecture" "$src/project-guides" "$src/analysis" "$out/adopted/project-documents/user/"
+overview adopted; body "$(doc adopted)"
+body "$(doc adopted)" | grep -nEi 'retroactive|reviewed|\([0-9]{3}\)|\b[0-9a-f]{7}\b|\.tsx?'
+```
+
+- Status describes the game, its deployment and mouse control as done, and says they were there before
+  planning began. The weapons evaluation is planned, and is the only thing in Roadmap.
+- Risks and Open Questions has questions from the architecture, such as whether mobile play is in scope.
+- The `grep` prints nothing.
+- The provenance block names the slice plan, the architecture and the concept, and not the comprehension
+  analysis.
+
+The sentence of D11 is checked by its test only. Seeing it live takes a whole adoption, which is out of
+proportion for one sentence.
+
+**6. Squadron itself, in a clone.** Commit the corrected statuses first, since a clone has only
+commits. Squadron has no concept in `project-guides/`, and it does have a knowledge graph, comprehension analyses and
 candidates.
 
 ```bash
@@ -432,12 +518,13 @@ exits 0, so checking the one in the clone would prove nothing. The document is n
 
 ```bash
 copy="project-documents/user/analysis/$(basename "$new_doc")"
-[ ! -e "$copy" ] && cp "$new_doc" "$copy" && { cf validate frontmatter "$copy"; rm "$copy"; }
+if [ -e "$copy" ]; then echo "STOP: $copy exists; look at it before removing it"
+else (trap 'rm -f "$copy"' EXIT; cp "$new_doc" "$copy"; cf validate frontmatter "$copy"); fi
 ```
 
 The output says "1 file checked" with no inconsistencies, and `git status` does not list the copy.
 
-**6. The tests and the clean-up.**
+**7. The tests and the clean-up.**
 
 ```bash
 uv run pytest tests/cli tests/docs tests/skills tests/test_capabilities.py tests/mcp_server -q
@@ -456,6 +543,12 @@ These are about what a model writes, so they are walkthrough cases. The pytest c
 - `Status: complete.` with a period: done.
 - `Status: complete (reopened ...)`: done. The text after the first word does not change it.
 - Ticked initiative with `Status: not_started`: planned, and listed under "Statuses to check".
+- An initiative plan and slice plans: only the initiative plan is read.
+- No initiative plan and two slice plans: both are read, and one document covers them.
+- A ticked slice whose text starts `⏪ Dropped`: dropped, not done.
+- An architecture with no Open Questions heading, and a slice plan with no Notes: a marker under Risks and
+  Open Questions.
+- One of two slice plans cannot be read: a stop that names it.
 - Every initiative complete: Roadmap says no further work is planned.
 - Two initiative plan files: a stop that lists both.
 - The file for the chosen index already exists: the next index is used, and the file is not touched.
@@ -470,15 +563,16 @@ These are about what a model writes, so they are walkthrough cases. The pytest c
 ### Development Approach
 
 1. `commands/sq/overview.md`, then the Codex twin, the capability entry with its sentences, and the
-   tests. These go in one commit, because the capability tests fail on a command without an entry.
-2. Walkthrough steps 1 to 4, changing the instruction until the documents are right. Make each change in
+   tests. These go in one commit, because the capability tests fail on a command without an entry. The
+   sentence in the two onboard files and its test go in the same commit.
+2. Walkthrough steps 1 to 5, changing the instruction until the documents are right. Make each change in
    both command files.
-3. The four statuses in squadron's plan, then step 5.
+3. The four statuses in squadron's plan, then step 6.
 4. The README section and the CHANGELOG bullet, with `Fixes #247` in the commit.
 
 Relative effort: 3/5.
 
 ### Special Considerations
 
-- The steps that call a model cost about six Sonnet runs. That is within the authorized spend.
+- The steps that call a model cost about eight Sonnet runs. That is within the authorized spend.
 - `$sq-overview` is not run in Codex. D8 shows that it holds the same instruction.

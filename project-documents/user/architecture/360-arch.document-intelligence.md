@@ -287,6 +287,9 @@ problem the upstream design avoids.
 ### Inputs
 
 - **Required:** the initiative plan (`001-initiative-plan.{project}.md`).
+  *Amendment (20261231, slice 365):* or, on a project without one, its slice plans, with the open
+  questions of their architectures. `sq onboard` (440) adopts existing code without writing an initiative
+  plan.
 - **Optional:** the concept (`000-concept.{project}.md`). When absent, the skill degrades gracefully
   and sources purpose from the initiative plan, rather than failing. This is the
   common case for retroactively planned projects — squadron itself included — so it is the tested
