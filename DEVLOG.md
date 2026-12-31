@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261230
 
+### Release 0.26.16
+
+- **Contents:** slice 958, effort for one review or one pipeline step (#357), with its follow-up for steps that name no model (PR 469). Architecture reviews that walk the design as the person who runs it (#318). Fixes: `sq review pr` worktree errors (#350, #362), `sq replay` parent conflicts (#409). The printable cheat sheet (PR 251) and a test of its commands (PR 470).
+
 
 **p456: devlog-11**
 - design-0:cf-op-0: PASS

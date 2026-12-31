@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.16] - 20261230
+
 ### Added
 - `--effort LEVEL` on `sq review slice`, `tasks`, `arch`, `code` and `pr` sets the reasoning effort of one review (`none`, `low`, `medium`, `high`, `xhigh`) in place of the one the model's alias sets. With a recipe, the default code reviewer included, it applies to every reviewer; with `--max`, to the reviewer in every round (#357).
 - An `effort:` key on the `dispatch`, `design`, `tasks`, `implement`, `fix`, `review` and `summary` steps of a pipeline, and in a step's `review:` block, does the same for one step. It can be a param, so `-p effort=low` sets it for one run (#357).
@@ -27,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A pipeline step that names no model is now checked before the run on the pipeline's `model` param, which is what it runs on. Such a pipeline was refused with "has no model at any cascade level", or checked on the pipeline's own `model:` instead. Pipelines that name a model on each step were not affected.
 - `sq review pr` now reports a worktree creation error with the cause when `git worktree add` or `ps` times out or cannot be run, instead of crashing with a traceback. Cleaning up old review worktrees no longer stops the review when one of them cannot be checked (#350).
 - `sq replay` no longer counts a run that paused on a conflict with the parent document as a failure of the model under test. It gets its own outcome, `parent_conflict`, left out of the failed and accepted counts and named under the `sq replay report` table (#409). Replays recorded before this keep their old outcome.
+
+### Documentation
+- A one-page printable cheat sheet, `docs/CHEATSHEET.html`, linked from the README. Thanks to Jake (@Jake-clarios) for writing it (#251).
 
 ## [0.26.15] - 20261230
 
