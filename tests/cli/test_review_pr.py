@@ -125,7 +125,7 @@ def patched_host(monkeypatch: pytest.MonkeyPatch, hosts_file: Path) -> Iterator[
 
 
 class _FakeHost(GitHubCli):
-    """A host with fixed discussions. Any other call runs ``gh``, which nothing scripts."""
+    """A host with fixed discussions. Nothing is scripted, so a call that runs a command fails."""
 
     def __init__(self, discussions: list[ReviewDiscussion]) -> None:
         super().__init__(FakeProcessRunner([]), frozenset({GITHUB}))

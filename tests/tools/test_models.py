@@ -22,7 +22,7 @@ def test_tool_result_is_frozen() -> None:
 
 def _probe_factory(jail: JailSpec) -> ToolExecutor:
     async def _execute(args: dict[str, object]) -> ToolResult:
-        return ToolResult(f"{jail}:{args}")
+        return ToolResult(f"{jail.root}:{args}")
 
     return _execute
 
@@ -51,7 +51,7 @@ def test_descriptor_is_frozen() -> None:
 async def test_factory_returns_callable_executor(tmp_path: Path) -> None:
     descriptor = ToolDescriptor("probe", "a probe", {}, _probe_factory)
 
-    executor = descriptor.factory(tmp_path)
+    executor = descriptor.factory(JailSpec(root=tmp_path))
 
     assert callable(executor)
     result = await executor({"k": "v"})
