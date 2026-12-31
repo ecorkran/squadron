@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `sq review outcome set` and the MCP tool `record_finding_outcome` now refuse a finding that the review file no longer has. A review that passed, or one run outside a pipeline, replaces the file without opening an outcome record, so the outcome was written on the earlier review. `sq review outcome show` prints a warning for such a file (#417).
+
 ## [0.26.16] - 20261230
 
 ### Added
