@@ -112,6 +112,7 @@ class CallRecord:
     no_tools: bool | None = None
     rules_content: str | None = None
     ruling: str | None = None
+    effort: Effort | None = None
 
 
 @dataclass
@@ -140,6 +141,7 @@ class ScriptedReviewCall:
                 no_tools=kwargs.get("no_tools"),
                 rules_content=kwargs.get("rules_content"),
                 ruling=kwargs.get("ruling"),
+                effort=kwargs.get("effort"),
             )
         )
         if self.delay_s:
@@ -215,6 +217,7 @@ def run_scripted(
     *,
     changed: Sequence[str] = ("src/app.py",),
     progress: RecipeProgress | None = None,
+    reviewer_effort: Effort | None = None,
 ) -> RecipeOutcome:
     """Run *recipe* on the ``code`` template with scripted model answers."""
     call = RecipeReviewCall(
@@ -224,6 +227,7 @@ def run_scripted(
         review_call=scripted,
         comb_call=call_comb,
         dedupe_call=call_dedupe if recipe.dedupe is not None else None,
+        reviewer_effort=reviewer_effort,
     )
     return asyncio.run(
         run_recipe(

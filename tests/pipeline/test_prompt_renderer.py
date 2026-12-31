@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import json
 import logging
+import shlex
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+import typer
 
+from squadron.cli.commands import run as run_module
 from squadron.core.models import Effort
+from squadron.models.aliases import EffortRefusedError
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.dispatch_keys import DISPATCH_IO_KEYS
 from squadron.pipeline.loop_commit import CommitScopeUnknownError
@@ -31,7 +36,8 @@ from squadron.pipeline.prompt_renderer import (
     render_loop_round_commit,
     render_step_instructions,
 )
-from squadron.pipeline.resolver import ResolvedModel
+from squadron.pipeline.resolver import ModelResolver, ResolvedModel
+from squadron.pipeline.step_effort import STEP_EFFORT_KEY
 from squadron.pr.tasks import block_reasons_sentence
 from tests.conftest import run_test_git
 
@@ -795,6 +801,75 @@ class TestRenderSummaryEffort:
 
         assert result.command is not None
         assert "--effort" not in result.command
+
+
+class TestAskedEffort:
+    """Slice 958 D7: the printed commands carry the step's level, and one is refused where
+    the step would run in the user's own session. Aliases are the shipped ones."""
+
+    @pytest.mark.parametrize(("asked", "sent"), [("low", "low"), (None, "medium"), ("", "medium")])
+    @pytest.mark.parametrize("render", [_render_dispatch, _render_summary])
+    def test_the_command_has_the_asked_level_else_the_alias_level(
+        self, render: Callable[..., ActionInstruction], asked: str | None, sent: str
+    ) -> None:
+        result = render({"model": "neon-medium", STEP_EFFORT_KEY: asked}, {}, ModelResolver())
+
+        assert result.command is not None
+        parsed = shlex.split(result.command)
+        assert parsed[parsed.index("--effort") + 1] == sent
+
+    @pytest.mark.parametrize("model", ["sonnet", None])
+    @pytest.mark.parametrize("render", [_render_dispatch, _render_summary])
+    def test_a_step_in_the_users_session_is_refused_only_with_a_level(
+        self, render: Callable[..., ActionInstruction], model: str | None
+    ) -> None:
+        with pytest.raises(PromptOnlyUnsupportedError, match="effort low cannot be set.*sq run"):
+            render({"model": model, STEP_EFFORT_KEY: "low"}, {}, ModelResolver())
+
+        result = render({"model": model}, {}, ModelResolver())
+        assert result.command is None
+        assert result.model_switch == (f"/model {model}" if model else None)
+
+    @pytest.mark.parametrize("model", ["haiku", "haiku-line-pass", None])
+    def test_the_review_command_has_the_level(self, model: str | None) -> None:
+        config: dict[str, object] = {"template": "code", "model": model, STEP_EFFORT_KEY: "low"}
+        result = _render_review(config, {"slice": "152"}, ModelResolver())
+
+        named = f" --model {model}" if model else ""
+        assert result.command == f"sq review code 152{named} --effort low"
+
+    @pytest.mark.parametrize(
+        ("model", "refused"),
+        [("ember-deepseek", PromptOnlyUnsupportedError), ("glm-flash", EffortRefusedError)],
+    )
+    def test_a_review_its_model_cannot_run_at_the_level_prints_no_command(
+        self, model: str, refused: type[Exception]
+    ) -> None:
+        config: dict[str, object] = {"template": "code", "model": model, STEP_EFFORT_KEY: "medium"}
+        with pytest.raises(refused, match="does not take effort 'medium'"):
+            _render_review(config, {"slice": "152"}, ModelResolver())
+
+    def test_the_cli_prints_a_refused_level_and_exits(
+        self, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+    ) -> None:
+        refusal = EffortRefusedError("gemma4 takes no effort level")
+        with (
+            patch.object(run_module, "render_step_instructions", side_effect=refusal),
+            pytest.raises(typer.Exit) as exited,
+        ):
+            run_module._render_prompt_only_step(  # pyright: ignore[reportPrivateUsage]
+                StepConfig(step_type="dispatch", name="work", config={}),
+                step_index=0,
+                total_steps=1,
+                params={},
+                resolver=ModelResolver(),
+                run_id="run-1",
+                verbosity=0,
+            )
+
+        assert exited.value.exit_code == 1
+        assert "step 'work': gemma4 takes no effort level" in capsys.readouterr().err
+        assert not [record for record in caplog.records if record.exc_info]
 
 
 @pytest.mark.parametrize("step_type", ["each", "loop", "fan_out"])

@@ -18,6 +18,7 @@ import typer
 from typer.core import TyperOption
 
 from squadron.cli.commands.param_parsing import was_passed
+from squadron.core.models import Effort
 from squadron.integrations.context_forge import ContextForgeClient
 from squadron.pipeline.actions.review_outputs import ReviewOutputKey
 from squadron.pipeline.branch_ops import dirty_paths, slice_facts
@@ -44,7 +45,9 @@ from squadron.review.templates import BuiltinReviewTemplate
 # The only options `--max` honors (D6), by Python parameter name. Any other option given
 # on the command line is refused: the loop's review steps cannot honor it, and silently
 # ignoring it would be a fallback. Options added to `sq review` later are refused by default.
-MAX_SUPPORTED_OPTIONS = frozenset({"max_rounds", "model", "param", "revise_model", "cwd", "verbose"})
+MAX_SUPPORTED_OPTIONS = frozenset(
+    {"max_rounds", "model", "effort", "param", "revise_model", "cwd", "verbose"}
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -186,14 +189,18 @@ def run_review_revise(
     revise_model: str | None,
     max_rounds: int,
     cwd: str,
+    *,
+    review_effort: Effort | None = None,
 ) -> int:
     """Run one review and up to *max_rounds* revise-and-review rounds; return the exit code.
+
+    *review_effort* is the reviewer's level in every round; the reviser keeps its own.
 
     Holds the project run lock, as ``sq run`` does for a mutating pipeline: every round
     commits, so two runs in one checkout would interleave their commits.
     """
     try:
-        definition = build_review_revise_definition(kind)
+        definition = build_review_revise_definition(kind, review_effort)
     except ValueError as exc:
         typer.echo(f"Error: {exc}", err=True)
         return EXIT_RUN_FAILED

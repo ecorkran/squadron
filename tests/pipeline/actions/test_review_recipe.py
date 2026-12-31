@@ -12,6 +12,7 @@ import pytest
 
 from squadron.config.keys import COST_CAP_KEY
 from squadron.config.manager import set_config
+from squadron.core.models import Effort
 from squadron.core.usage import CostBasis, TokenUsage, UsageRecord
 from squadron.metrology.project_id import ProjectId, ProjectIdSource
 from squadron.metrology.recall_run_models import StageOutcome
@@ -210,6 +211,11 @@ def _recipe_file(tmp_path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(RECIPE_TEXT, encoding="utf-8")
     return path
+
+
+@pytest.mark.parametrize("effort", [Effort.low, None])
+def test_usage_record_names_the_asked_effort(repo: Path, tmp_path: Path, effort: Effort | None) -> None:
+    assert recipe_usage_record(RECIPE_NAME, _stages(tmp_path), effort).effort is effort
 
 
 def test_usage_record_all_priced(repo: Path, tmp_path: Path) -> None:
@@ -542,7 +548,7 @@ async def test_aborted_part_stamps_the_spend_of_earlier_parts(
     context = _context(repo, FakeRecipeSink())
     spent: list[RecipeStageResult] = []
     part = RecipePart(
-        ref=_recipe_ref(repo),
+        ref=replace(_recipe_ref(repo), reviewer_effort=Effort.low),
         template=builtin_template("code"),
         inputs={"cwd": str(repo), "diff": "HEAD~1"},
         rules_content=None,
@@ -559,13 +565,18 @@ async def test_aborted_part_stamps_the_spend_of_earlier_parts(
             success=True, action_type="review", outputs={}, verdict=result.verdict.value
         )
 
-    await run_recipe_part(part, context, save=save, to_action_result=to_result, pricing_warned=set())
+    finished = await run_recipe_part(
+        part, context, save=save, to_action_result=to_result, pricing_warned=set()
+    )
+    usage = finished.metadata[USAGE_KEY]
+    assert isinstance(usage, dict) and usage["effort"] == Effort.low
     with pytest.raises(RecipePartAborted) as raised:
         await run_recipe_part(
             part, context, save=save, to_action_result=to_result, pricing_warned=set()
         )
     record = raised.value.record
     assert record is not None and record.cost_usd is not None
+    assert record.effort is Effort.low
     # Part 1: two reviews and four combs; part 2: rev-a and its two combs before rev-b raised.
     assert record.cost_usd == pytest.approx(2 * 0.01 + 4 * 0.002 + 0.01 + 2 * 0.002)
 

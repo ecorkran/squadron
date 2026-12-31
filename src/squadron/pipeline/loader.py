@@ -17,6 +17,7 @@ from typing import Any, cast
 import yaml
 from pydantic import ValidationError as PydanticValidationError
 
+from squadron.core.models import Effort
 from squadron.core.yaml_file import load_yaml_file
 from squadron.data import data_dir
 from squadron.pipeline.actions.gate import policy_contract
@@ -25,9 +26,11 @@ from squadron.pipeline.dispatch_keys import REPLY_FROM_KEY
 from squadron.pipeline.loop_config import NOT_CONVERGING_KEY, PARENT_CONFLICT_KEY
 from squadron.pipeline.models import PipelineDefinition, StepConfig, ValidationError
 from squadron.pipeline.schema import PipelineSchema
+from squadron.pipeline.step_effort import EFFORT_KEY
 from squadron.pipeline.steps import StepTypeName
 from squadron.recipes.model_ref import (
     AliasRef,
+    RecipeRef,
     ReviewModelError,
     resolve_review_model_ref,
 )
@@ -365,11 +368,11 @@ def unknown_key_errors(steps: Sequence[StepConfig]) -> list[ValidationError]:
                     action_type=step.step_type,
                 )
             )
-        errors.extend(unknown_key_errors(_body_steps(step_impl, step)))
+        errors.extend(unknown_key_errors(body_steps(step_impl, step)))
     return errors
 
 
-def _body_steps(step_impl: object, step: StepConfig) -> list[StepConfig]:
+def body_steps(step_impl: object, step: StepConfig) -> list[StepConfig]:
     """The steps a container step runs as its body; empty for a leaf step.
 
     Same shape of test classification.py uses for ``inner_steps``: only container types
@@ -397,7 +400,7 @@ def parent_conflict_key_errors(
     for step in steps:
         errors.extend(_misplaced_pause_keys(step, nested=nested))
         if step.step_type in registered:
-            body = _body_steps(get_step_type(step.step_type), step)
+            body = body_steps(get_step_type(step.step_type), step)
             errors.extend(parent_conflict_key_errors(body, nested=True))
     return errors
 
@@ -444,6 +447,7 @@ def validate_pipeline(
     """
     from squadron.models.aliases import resolve_model_alias
     from squadron.pipeline.control_params import reserved_param_error
+    from squadron.pipeline.effort_validation import effort_key_errors
     from squadron.pipeline.steps import (
         bootstrap_step_types,
         get_step_type,
@@ -486,9 +490,9 @@ def validate_pipeline(
             errors.extend(step_impl.validate(step))
 
         # Model aliases and review templates, for the step and every step in its body (#414)
-        _validate_step_names(step, errors, cwd)
+        _validate_step_names(step, errors, cwd, definition.params)
         for nested in _nested_steps(step, registered):
-            _validate_step_names(nested, errors, cwd)
+            _validate_step_names(nested, errors, cwd, definition.params)
 
         # Validate param placeholders
         _validate_param_placeholders(step, declared_params, errors)
@@ -504,6 +508,7 @@ def validate_pipeline(
 
     errors.extend(implement_branch_errors(definition.steps))
     errors.extend(parent_conflict_key_errors(definition.steps))
+    errors.extend(effort_key_errors(definition.steps, definition.params))
     if strict:
         from squadron.pipeline.isolation_validation import no_tools_isolation_errors
 
@@ -526,17 +531,23 @@ def _nested_steps(step: StepConfig, registered: list[str]) -> Iterator[StepConfi
         yield from _nested_steps(inner, registered)
 
 
-def _validate_step_names(step: StepConfig, errors: list[ValidationError], cwd: str) -> None:
+def _validate_step_names(
+    step: StepConfig, errors: list[ValidationError], cwd: str, params: dict[str, object]
+) -> None:
     """Check the model aliases and the review template one step names."""
+    from squadron.pipeline.effort_validation import possible_levels
+
     model_val = step.config.get("model")
     if isinstance(model_val, str):
         if step.step_type == StepTypeName.REVIEW:
-            _validate_review_model(model_val, f"steps[{step.name}].model", errors, cwd)
+            levels = possible_levels(step.config.get(EFFORT_KEY), params)
+            _validate_review_model(model_val, f"steps[{step.name}].model", errors, cwd, levels)
         else:
             _validate_model_alias(model_val, f"steps[{step.name}].model", errors, None)
     review_model = _review_dict_model(step)
     if review_model is not None:
-        _validate_review_model(review_model, f"steps[{step.name}].review.model", errors, cwd)
+        levels = possible_levels(_review_dict_value(step, EFFORT_KEY), params)
+        _validate_review_model(review_model, f"steps[{step.name}].review.model", errors, cwd, levels)
     _validate_review_template(step, errors, None)
 
 
@@ -564,33 +575,52 @@ def _validate_model_alias(
 
 def _review_dict_model(step: StepConfig) -> str | None:
     """The ``model`` of a step's ``review: {template, model}`` block, if it names one."""
-    review_val = step.config.get("review")
-    if not isinstance(review_val, dict):
-        return None
-    model: object = cast(dict[str, Any], review_val).get("model")
+    model = _review_dict_value(step, "model")
     return model if isinstance(model, str) else None
 
 
-def _validate_review_model(name: str, field: str, errors: list[ValidationError], cwd: str) -> None:
+def _review_dict_value(step: StepConfig, key: str) -> object:
+    """What a step's ``review: {…}`` block holds under ``key``, if anything."""
+    review_val = step.config.get("review")
+    return cast(dict[str, object], review_val).get(key) if isinstance(review_val, dict) else None
+
+
+def _validate_review_model(
+    name: str,
+    field: str,
+    errors: list[ValidationError],
+    cwd: str,
+    levels: Sequence[Effort | None] = (None,),
+) -> None:
     """A review model name may be an alias or a recipe (slice 434, D2). Skip placeholders.
 
     An alias keeps the alias check; a recipe has its member aliases checked. The template
     and profile refusals run at the pre-run classification, where the step is resolved.
+    ``levels`` are the efforts the step may run at; the model is refused, with the reason
+    for the first, only when it can run at none of them (slice 958 D5).
     """
     if "{" in name:
         return
-    try:
-        ref = resolve_review_model_ref(
-            name,
-            profile_source=False,
-            search_dirs=production_recipe_dirs(Path(cwd)),
-            template=None,
-            has_diff=False,
-            explicit_profile=None,
-            no_tools=False,
-        )
-    except ReviewModelError as exc:
-        errors.append(ValidationError(field=field, message=str(exc), action_type="pipeline"))
+    refusals: list[ReviewModelError] = []
+    ref: AliasRef | RecipeRef | None = None
+    for level in levels:
+        try:
+            ref = resolve_review_model_ref(
+                name,
+                profile_source=False,
+                search_dirs=production_recipe_dirs(Path(cwd)),
+                template=None,
+                has_diff=False,
+                explicit_profile=None,
+                no_tools=False,
+                effort=level,
+            )
+            break
+        except ReviewModelError as exc:
+            refusals.append(exc)
+    if ref is None:
+        message = str(refusals[0])
+        errors.append(ValidationError(field=field, message=message, action_type="pipeline"))
         return
     if isinstance(ref, AliasRef):
         _validate_model_alias(name, field, errors, None)
@@ -715,7 +745,7 @@ def _reject_nested_reply_from(step: StepConfig, errors: list[ValidationError]) -
 
     if step.step_type not in list_step_types():
         return
-    for inner in _body_steps(get_step_type(step.step_type), step):
+    for inner in body_steps(get_step_type(step.step_type), step):
         if REPLY_FROM_KEY in inner.config:
             errors.append(
                 ValidationError(

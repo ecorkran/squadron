@@ -12,7 +12,7 @@ from typing import cast
 from squadron.core.models import Effort
 from squadron.core.tool_calls import read_summary
 from squadron.core.usage import UsageRecord
-from squadron.models.aliases import UnknownModelAliasError
+from squadron.models.aliases import EffortRefusedError, UnknownModelAliasError
 from squadron.pipeline.actions import ActionType, register_action
 from squadron.pipeline.actions.judge import Provenance, judge_verdict
 from squadron.pipeline.actions.review_fold import fold_review_parts
@@ -71,6 +71,7 @@ from squadron.pipeline.resolver import (
     ModelResolutionError,
     ResolvedModel,
 )
+from squadron.pipeline.step_effort import step_effort_argument
 from squadron.pipeline.usage_capture import (
     effort_sent_by_profile,
     require_capture,
@@ -269,6 +270,7 @@ class ReviewAction:
             ModelResolutionError,
             ModelPoolNotImplemented,
             UnknownModelAliasError,
+            EffortRefusedError,
             KeyError,
             DiffRangeUnresolvedError,
             DiffSpecError,
@@ -559,6 +561,7 @@ class ReviewAction:
             explicit_profile=self._explicit_profile(context),
             no_tools=no_tools,
             caller_rules=RULES_CONTENT_KEY in context.params,
+            **step_effort_argument(context.params),
         )
         if not isinstance(ref, RecipeRef):
             return None
@@ -579,16 +582,19 @@ class ReviewAction:
         # The profile source is this step's own (param, template, config), not the
         # run-level one, so the alias check agrees with `sq review` (#175, #184).
         profile_source = review_profile_source(self._explicit_profile(context) is not None, template)
+        effort = step_effort_argument(context.params)
         try:
             return context.resolver.resolve_full(
-                action_model, step_model, profile_source=profile_source
+                action_model, step_model, profile_source=profile_source, **effort
             )
         except ModelResolutionError:
             # A recipe that can run was already chosen by ``_classify_recipe``.
             default = default_reviewer(template, recipe_can_run=False)
             if default is None:
                 raise
-            return context.resolver.resolve_full(default, step_model, profile_source=profile_source)
+            return context.resolver.resolve_full(
+                default, step_model, profile_source=profile_source, **effort
+            )
 
     @staticmethod
     def _explicit_profile(context: ActionContext) -> str | None:

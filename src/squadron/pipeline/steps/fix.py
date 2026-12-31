@@ -24,13 +24,22 @@ from squadron.pipeline.fix_keys import (
 )
 from squadron.pipeline.models import StepConfig, ValidationError
 from squadron.pipeline.producer_only import config_without_keys
+from squadron.pipeline.step_effort import EFFORT_KEY, forwarded_effort
 from squadron.pipeline.steps import StepTypeName, register_step_type
 from squadron.pipeline.steps.phase import RULES_STEP_PARAM
 
 MODEL_KEY = "model"
 REVIEW_KEY = "review"
 _ALLOWED_KEYS = frozenset(
-    {ISSUE_PARAM, MODEL_KEY, ISSUE_FILE_PARAM, COMMIT_TO_PARAM, OUTSIDE_TEXT_PARAM, REVIEW_KEY}
+    {
+        ISSUE_PARAM,
+        MODEL_KEY,
+        EFFORT_KEY,
+        ISSUE_FILE_PARAM,
+        COMMIT_TO_PARAM,
+        OUTSIDE_TEXT_PARAM,
+        REVIEW_KEY,
+    }
 )
 # A value that is exactly one ``{name}`` token is a param still to be bound (the loader
 # validates before params are bound); the resolved value is checked when the action runs.
@@ -58,7 +67,12 @@ def _review_config(review: object) -> dict[str, object]:
     if isinstance(review, str):
         return {"template": review, "model": None, "slice": None}
     review_dict = cast(dict[str, object], review)
-    return {"template": review_dict["template"], "model": review_dict.get("model"), "slice": None}
+    return {
+        "template": review_dict["template"],
+        "model": review_dict.get("model"),
+        "slice": None,
+        **forwarded_effort(review_dict),
+    }
 
 
 class FixStepType:
@@ -130,7 +144,11 @@ class FixStepType:
             # workspace-write) and picks the project rules a fix gets (#330).
             (
                 ActionType.DISPATCH,
-                {MODEL_KEY: cfg.get(MODEL_KEY), RULES_STEP_PARAM: StepTypeName.FIX},
+                {
+                    MODEL_KEY: cfg.get(MODEL_KEY),
+                    RULES_STEP_PARAM: StepTypeName.FIX,
+                    **forwarded_effort(cfg),
+                },
             ),
             (ActionType.COMMIT, {SUBJECT_PARAM: CommitSubject.FIX}),
         ]

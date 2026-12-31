@@ -19,6 +19,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from squadron.core.models import Effort
 from squadron.metrology.recall_run_models import (
     RecallFinding,
     StageKind,
@@ -68,6 +69,9 @@ class RecipeReviewCall:
     #: The review of a reviewer with ``command`` (slice 957), called like ``review_call``; a
     #: recipe with one refuses to run without it.
     command_call: ReviewCall | None = None
+    #: The level asked for in this review, sent to every reviewer in place of its alias's.
+    #: No other stage reads it (slice 958 D5).
+    reviewer_effort: Effort | None = None
 
 
 async def run_recipe(
@@ -169,7 +173,7 @@ async def _run_reviewer(run: StageRun, required: RequiredStage) -> ReviewerOutco
         model=model.model,
         model_allows_tools=model.allows_tools,
         max_output_tokens=model.max_output_tokens,
-        effort=model.effort,
+        effort=model.effort if call.reviewer_effort is None else call.reviewer_effort,
         alias=reviewer,
     )
     try:

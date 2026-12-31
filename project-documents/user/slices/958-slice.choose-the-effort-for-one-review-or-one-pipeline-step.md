@@ -12,7 +12,7 @@ dependencies:
 interfaces: []
 dateCreated: 20261230
 dateUpdated: 20261230
-status: not_started
+status: complete
 turns: 54
 promptTokens: 4572153
 cachedTokens: 4233316
@@ -171,6 +171,10 @@ Status: decided
 
 It walks the steps itself instead of reading the classification rows. Classification looks one level into a container, so it has no row for a dispatch inside a `loop` inside an `each`, which is how the plan batch pipelines are built. Making classification go deeper would change which runs open a session.
 
+So a Claude dispatch that deep gets a session only when another step opens one. When none does and the deep step asks for a level, the check refuses it: at run time it would fail for want of a session, or run in one that opened at another level.
+
+A `summary` reads its model only from its own `model` or the run's `model` param. Without one the session writes it, so the check does not take the pipeline's `model:` for it when that is another provider's.
+
 `classify_for_run`, which every classified run path uses, calls it after `classify_pipeline` and raises its refusals together as one `ClassificationError`. So `effort_check` imports the session rules from `classification.py`, and nothing there imports it back. `--prompt-only` does not classify: it calls the check directly, without a classification, before it creates the run, and there any asked level on a Claude session step is refused (D7).
 
 One path does not pass the check: `sq run --resume` of a run that `--prompt-only` started does not classify, and `--model` may name another model there. For that path the resolver refuses a level the resolved model does not take, and dispatch and summary compare `step_effort` with the session's level before the call and fail the step if they differ. Only a step with the key has `step_effort`, so an alias's own mismatch still gets today's warning from `usage_capture`, which does not change.
@@ -200,7 +204,7 @@ The step that opens the session is the row `session_effort` picks, and the check
 
 So a pipeline with several Claude steps puts the same level on each of them, which one `{effort}` param does. `compact` has no level of its own and runs at the session's. Where no step has the key, the first alias decides and today's warning stays.
 
-Not session steps, so free to use any level: reviews, steps on other providers, `allowed_tools: []` dispatches and `fan_out` branches, which both run one-shot. Classification counts the last two as Claude session steps today. When a session step has the key, `session_effort` skips them; without one, `session_effort` picks as it does now, for criterion (a). The lazy hook follows the same rule.
+Not session steps, so free to use any level: reviews, steps on other providers, `allowed_tools: []` dispatches and `fan_out` branches, which both run one-shot. Classification counts the last two as Claude session steps today. When a session step has the key, `session_effort` skips them; without one, `session_effort` picks as it does now, for criterion (a). The lazy hook follows the same rule. It reads a step's `"{model}"` filled when it asks whose level counts, so a step on another provider never sets the session's level.
 
 Rejected: a new session for a step at another level, because later steps rely on the conversation it would lose.
 
@@ -257,6 +261,7 @@ Messages, with the parts in braces filled in:
 | Model with no list | `squadron does not know which effort levels {name} ({model}) takes; set effort_levels on an alias of that model in {path}` |
 | Session conflict | `step '{step}' asks for effort {level}, but it shares the Claude session that step '{first}' opens at {session level}; one run's session has one level` |
 | Step without the key in a session a key changed | `step '{first}' opens the Claude session at effort {session level}, which would change step '{step}'; give it the same effort` |
+| Claude step too deep to open the session, and no other step opens one | `step '{step}' asks for effort {level}, but it is nested too deep to open the Claude session it runs in; a Claude step before it must open one at that effort` |
 | Level or model without a value before the run | `step '{step}': effort '{value}' has no value before the run starts`, `step '{step}' asks for effort {level}, but its model '{model}' is not known before the run starts` |
 | `effort` param nothing declares | `pipeline '{name}' has no 'effort' param, so 'effort' would do nothing; add effort: to a step of a copy` |
 | `--effort` with no model to be found | `--effort needs a model; pass --model` |
@@ -297,7 +302,7 @@ An unknown `--effort` is Typer's own usage error, which lists the choices.
 
 ### Verification Walkthrough
 
-The option and the key do not exist yet; the output below is what each step must show. Pipeline files go in a scratch directory outside the repository. Steps 1, 2 and 6 make model calls.
+Run on 20261230 from the branch's checkout with `uv run sq` in place of `sq`; the output below is what each step printed. Messages wrap at the terminal's width. Steps 1, 2, 6 and 7 make model calls, so their verdicts, costs and token counts vary. Files go in a scratch directory outside the repository, `{scratch}` below.
 
 1. **A document review at another level.** `haiku-xhigh` sets `xhigh`; the flag replaces it.
 
@@ -305,54 +310,131 @@ The option and the key do not exist yet; the output below is what each step must
    sq review slice 958 --model haiku-xhigh --effort low --output json --no-save | jq '{model, effort}'
    ```
 
-   Expected: `"effort": "low"`.
+   ```json
+   { "model": "claude-haiku-5-5", "effort": "low" }
+   ```
 
 2. **The default code reviewer, a recipe.**
 
    ```bash
-   sq review code --diff HEAD~3 --effort medium --output-path /tmp/958-code.json --output file
-   jq '{model, effort}' /tmp/958-code.json
+   sq review code --diff HEAD~3 --effort medium --output-path {scratch}/958-code.json --output file -v
+   jq '{model, effort}' {scratch}/958-code.json
    ```
 
-   Expected: the model is `sonnet-high-behavior` and the effort is `medium`. With `-v`, the Recipe section ends its stage table with `Reviewer effort for this review: medium.`
+   ```json
+   { "model": "sonnet-high-behavior", "effort": "medium" }
+   ```
+
+   The Recipe section that `-v` prints ends its stage table with `Reviewer effort for this review: medium.` A `--diff` review has no slice number, so the command also says that no review file was saved.
+
+   This run reviewed the slice's own code and found two bugs in it, which were then fixed; see D4 and D6.
 
 3. **Refusals on the command line.** None makes a model call.
 
-   ```bash
-   sq review slice 958 --effort hgh                        # usage error that lists the five levels
-   sq review slice 958 --model glm-flash --effort medium   # does not take 'medium'; it takes low, high
-   sq review slice 958 --model gemma4 --effort low         # levels not known; add effort_levels
-   sq review slice 958 --model sonnet --effort none        # does not take 'none'
-   sq review pr 1 --from /tmp/none.json --post --effort low   # --effort cannot be used with --from
+   ```text
+   $ sq review slice 958 --effort hgh                                     (exit 2)
+   Invalid value for '--effort': Value error, 'hgh' is not one of 'none', 'low', 'medium', 'high', 'xhigh'.
+   $ sq review slice 958 --model glm-flash --effort medium                (exit 1)
+   Error: glm-flash (z-ai/glm-5.3-flash) does not take effort 'medium'; it takes low, high
+   $ sq review slice 958 --model gemma4 --effort low                      (exit 1)
+   Error: squadron does not know which effort levels gemma4 (google/gemma-4-31b-it) takes; set effort_levels on an alias of that model in {home}/.config/squadron/models.toml
+   $ sq review slice 958 --model sonnet --effort none                     (exit 1)
+   Error: sonnet (claude-sonnet-5-6) does not take effort 'none'; it takes low, medium, high, xhigh
+   $ sq review pr 1 --from /tmp/none.json --post --effort low             (exit 1)
+   --effort cannot be used with --from: no review runs, so it would do nothing
    ```
 
-   Expected: each prints the reason in its comment and exits with a non-zero code.
+   The last message is printed twice, as it is for every option `--from` refuses.
 
-4. **Refusals in a pipeline.** Write `bad.yaml` with a `dispatch` step that has `effort: "{effort}"` and the param default `effort: hgh`, and a `compact` step with `effort: low`. Write `session.yaml` with two `dispatch` steps on `sonnet`, the first with `effort: low` and the second with `effort: high`.
+4. **Refusals in a pipeline.** `bad.yaml`:
 
-   ```bash
-   sq run {scratch}/bad.yaml --validate
-   sq run {scratch}/session.yaml --dry-run
+   ```yaml
+   description: a bad level and a misplaced key
+   params:
+     effort: hgh
+   steps:
+     - dispatch: { name: ask, model: sonnet, prompt: "Say hello.", effort: "{effort}" }
+     - compact: { name: shrink, effort: low }
    ```
 
-   Expected: both exit 1. The first lists the valid levels and says `'effort' has no effect on a compact step`. The second names both steps and both levels.
+   `session.yaml`:
 
-5. **Prompt-only commands.** Write `prompt.yaml` with a `dispatch` step on `glm-flash` with `effort: low`.
-
-   ```bash
-   sq run {scratch}/prompt.yaml --prompt-only | jq -r '.actions[].command'
+   ```yaml
+   description: two levels in one Claude session
+   steps:
+     - dispatch: { name: first, model: sonnet, prompt: "Say one.", effort: low }
+     - dispatch: { name: second, model: sonnet, prompt: "Say two.", effort: high }
    ```
 
-   Expected: a `sq _dispatch-run` command with `--effort low`. With the model changed to `sonnet`, the command exits 1 and creates no run. The first command leaves a run record; `sq runs prune {run-id} --yes` removes it.
+   ```text
+   $ sq run {scratch}/bad.yaml --validate                                 (exit 1)
+   Validation errors for 'bad':
+     steps[ask].effort: unknown effort 'hgh'; valid: none, low, medium, high, xhigh
+     steps[shrink].effort: 'effort' has no effect on a compact step
+   $ sq run {scratch}/session.yaml --dry-run                              (exit 1)
+   Error: Pipeline classification failed — step 'second' asks for effort high, but it shares the Claude session that step 'first' opens at low; one run's session has one level
+   ```
 
-6. **A live run with a param.** In a scratch git repository with one commit, write `live.yaml` with the param `effort: ""`, a `dispatch` step on `sonnet` with `effort: "{effort}"` whose prompt asks for a small `calc.py` and a commit of it, and a `review` step with the `code` template on `haiku-xhigh` without the key. The review names no slice, so it reads the commits the run made.
+5. **Prompt-only commands.** `prompt.yaml`:
+
+   ```yaml
+   description: a level on a non-Claude dispatch
+   steps:
+     - dispatch: { name: ask, model: glm-flash, prompt: "Say hello.", effort: low }
+   ```
+
+   ```text
+   $ sq run {scratch}/prompt.yaml --prompt-only | jq -r '.actions[].command'
+   sq _dispatch-run --prompt-file {tmp_path} --model z-ai/glm-5.3-flash --profile openrouter --effort low --param run_id={run-id}
+   ```
+
+   With the model changed to `sonnet` it creates no run and exits 1:
+
+   ```text
+   Error: step 'ask': effort low cannot be set: in prompt-only mode 'sonnet' runs in your own Claude Code session, whose effort squadron cannot change; run the pipeline with `sq run`
+   ```
+
+   The first command leaves a run record; `sq runs prune {run-id} --yes` removes it.
+
+6. **A live run with a param.** In a scratch git repository with one commit, `live.yaml`:
+
+   ```yaml
+   description: one step takes the param, the other does not
+   params:
+     effort: ""
+   steps:
+     - dispatch:
+         name: write
+         model: sonnet
+         effort: "{effort}"
+         prompt: "Create calc.py with one function add(a, b) that returns their sum, with type hints. Then commit it with git: git add calc.py && git commit -m 'feat: add calc'. Do nothing else."
+     - review: { name: check, template: code, model: haiku-xhigh }
+   ```
+
+   The review names no slice, so it reads the commits the run made.
 
    ```bash
    sq run {scratch}/live.yaml -p effort=low
    sq stats run {run-id}
    ```
 
-   Expected: the dispatch's row shows `low` and the review's shows `xhigh`: the param did not reach the step without the key.
+   ```text
+     Step   Action    Model / effort       Turns  …
+     write  dispatch  sonnet / low         2      …
+     check  review    haiku-xhigh / xhigh  7      …
+   ```
+
+   The param did not reach the step without the key. The review file has `effort: xhigh`. The run also prints that review outcomes were not recorded, because a scratch repository has no remote to identify it by.
+
+7. **A review through OpenRouter.** Needs `OPENROUTER_API_KEY`. It took more than five minutes.
+
+   ```bash
+   sq review slice 958 --model glm-flash --effort low --output json --no-save | jq '{model, effort}'
+   ```
+
+   ```json
+   { "model": "z-ai/glm-5.3-flash", "effort": "low" }
+   ```
 
 ### Test Cases
 
@@ -377,6 +459,8 @@ The option and the key do not exist yet; the output below is what each step must
 - `EffortRefusedError` while `--prompt-only` renders a step: exit 1 with the message and no traceback.
 - `--prompt-only` with `effort: low` on a dispatch that names no model: refused, and no run is created.
 - `--prompt-only` for a step on `neon-medium` without the key: the command has `--effort medium`, as now.
+- A first dispatch on `"{model}"` = `minimax4` asks for `low`, and a dispatch on `sonnet` inside a `loop` inside an `each` asks for `high`: refused before the run. The lazy hook does not open a session at the first step's `low`.
+- A `summary` with `effort: low` and no model in a pipeline with `model: minimax4`: refused before the run.
 - `effort_levels = "low"` or `["hgh"]`: a warning naming the alias and the file, and the list is skipped.
 - `effort_levels = []`: any asked level is refused, saying the model takes none.
 - A user alias that replaces a shipped one and has no `effort_levels`: the shipped list for that model id is used.

@@ -39,6 +39,7 @@ def _resolve(
     *,
     template_name: str = "code",
     has_diff: bool = True,
+    effort: Effort | None = None,
 ) -> ResolvedReviewer:
     return resolve_reviewer(
         template_name,
@@ -47,6 +48,7 @@ def _resolve(
         profile_flag=profile,
         recipe_dir=directory,
         has_diff=has_diff,
+        effort_flag=effort,
     )
 
 
@@ -124,3 +126,52 @@ def test_the_default_of_a_code_review(tmp_path: Path, recipe_can_run: bool, name
     assert reviewer.name == name
     assert isinstance(reviewer.runs, RecipeRef) is recipe_can_run
     assert reviewer.profiles == ((CODE_REVIEW_MODEL, ProfileName.SDK),)
+
+
+# --- --effort (slice 958) -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("asked", "expected"), [(Effort.low, Effort.low), (None, Effort.xhigh)], ids=["asked", "alias"]
+)
+def test_an_asked_effort_replaces_the_alias_effort(
+    tmp_path: Path, asked: Effort | None, expected: Effort
+) -> None:
+    reviewer = _resolve(tmp_path, "haiku-xhigh", effort=asked)
+    assert isinstance(reviewer.runs, SingleModel)
+    assert reviewer.runs.effort is expected
+
+
+@pytest.mark.parametrize(
+    ("model", "effort", "reason"),
+    [
+        ("glm-flash", Effort.medium, "does not take effort 'medium'"),
+        ("gemma4", Effort.low, "set effort_levels"),
+        ("ember-deepseek", Effort.medium, "reviewer deepseek4-flash"),
+    ],
+)
+def test_an_effort_that_cannot_be_sent_is_refused(
+    tmp_path: Path, model: str, effort: Effort, reason: str
+) -> None:
+    with pytest.raises(StartFailure, match=reason) as raised:
+        _resolve(tmp_path, model, effort=effort)
+    assert raised.value.kind is StartFailureKind.CLASSIFICATION_FAILED
+
+
+def test_an_effort_needs_a_model(tmp_path: Path) -> None:
+    with pytest.raises(StartFailure, match="--effort needs a model; pass --model"):
+        resolve_reviewer(
+            "slice",
+            replace(_template("slice"), model=None, profile=None),
+            model_flag=None,
+            profile_flag=None,
+            recipe_dir=tmp_path,
+            has_diff=False,
+            effort_flag=Effort.low,
+        )
+
+
+def test_a_recipe_carries_the_effort(tmp_path: Path) -> None:
+    reviewer = _resolve(tmp_path, CODE_REVIEW_RECIPE, effort=Effort.medium)
+    assert isinstance(reviewer.runs, RecipeRef)
+    assert reviewer.runs.reviewer_effort is Effort.medium

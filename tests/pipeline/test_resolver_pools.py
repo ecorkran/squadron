@@ -6,6 +6,8 @@ from datetime import datetime
 
 import pytest
 
+from squadron.core.models import Effort
+from squadron.models.aliases import EffortRefusedError
 from squadron.pipeline.intelligence.pools.models import (
     ModelPool,
     PoolNotFoundError,
@@ -159,3 +161,25 @@ def test_no_callback_does_not_raise() -> None:
     )
     model_id, _ = resolver.resolve()
     assert model_id  # just verify it completed
+
+
+# ---------------------------------------------------------------------------
+# An asked effort (slice 958 D1)
+# ---------------------------------------------------------------------------
+
+
+def test_asked_effort_applies_to_the_picked_member() -> None:
+    resolver = ModelResolver(pipeline_model="pool:high", pool_backend=StubPoolBackend())
+    assert resolver.resolve_full(effort=Effort.low).effort is Effort.low
+
+
+def test_asked_effort_the_picked_member_does_not_take_is_refused() -> None:
+    selections: list[PoolSelection] = []
+    resolver = ModelResolver(
+        pipeline_model="pool:high",
+        pool_backend=StubPoolBackend(),
+        on_pool_selection=selections.append,
+    )
+    with pytest.raises(EffortRefusedError, match="^opus "):
+        resolver.resolve_full(effort=Effort.none)
+    assert selections == []

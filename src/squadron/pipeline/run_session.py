@@ -10,11 +10,13 @@ from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 
 from squadron.pipeline.classification import (
+    ClassificationError,
     PipelineClassification,
     PoolClassificationPolicy,
     classify_pipeline,
     has_profile_param,
 )
+from squadron.pipeline.effort_check import effort_refusals
 from squadron.pipeline.intelligence.pools.backend import DefaultPoolBackend, PoolBackend
 from squadron.pipeline.models import PipelineDefinition
 from squadron.pipeline.resolver import ModelResolver
@@ -33,8 +35,8 @@ def classify_for_run(
 
     Owns the policy (YAML ``auth_policy`` < ``--strict``), the classification
     pool backend and resolver, and the ``classify_pipeline`` call, so a run,
-    ``--explain`` and ``--dry-run`` cannot disagree. Raises ``ClassificationError``;
-    each caller words its own message.
+    ``--explain`` and ``--dry-run`` cannot disagree. Then checks every effort a step asks
+    for (slice 958 D4). Raises ``ClassificationError``; each caller words its own message.
     """
     policy = PoolClassificationPolicy.LAZY
     if definition.auth_policy == PoolClassificationPolicy.STRICT or strict:
@@ -44,7 +46,20 @@ def classify_for_run(
     resolver = run_resolver(
         definition, model_override=model_override, params=params, pool_backend=pool_backend
     )
-    return classify_pipeline(definition, resolver, pool_backend, policy=policy, params=params, cwd=cwd)
+    classification = classify_pipeline(
+        definition, resolver, pool_backend, policy=policy, params=params, cwd=cwd
+    )
+    refusals = effort_refusals(
+        definition,
+        params,
+        resolver=resolver,
+        pool_backend=pool_backend,
+        cwd=cwd,
+        classification=classification,
+    )
+    if refusals:
+        raise ClassificationError("; ".join(refusals))
+    return classification
 
 
 def run_resolver(

@@ -24,6 +24,23 @@ Run structured reviews using built-in templates.
 
 Every review command except `list`, `show` and `outcome` takes `--background`, which starts the review and returns: [review --background](#review---background).
 
+### review --effort
+
+`--effort LEVEL` sets the reasoning effort of one review, in place of the one the model's alias sets. `arch`, `slice`, `tasks`, `code` and `pr` take it. The levels are `none`, `low`, `medium`, `high` and `xhigh`; `none` turns reasoning off.
+
+```bash
+sq review slice 305 --effort low
+sq review code 305 --model opus --effort medium
+```
+
+- **The level is sent or refused.** A level the model does not take is refused before any model call, and the message lists the ones it takes. So is any level for a model whose levels squadron does not know; [`effort_levels`](PIPELINES.md#effort-levels-of-a-model) in your `models.toml` tells it.
+- **With a recipe** every reviewer runs at the level, and all of them must take it. The recipe's comb, dedupe and verifier models keep their own. The default code reviewer is a recipe, so this is what `sq review code --effort LEVEL` does.
+- **With `--max`** the reviewer runs at the level in every round. The reviser keeps its own.
+- **With `sq review pr --judge`** the judge keeps its own level. `--from` runs no review and refuses `--effort`.
+- The review file's `effort` key, and the same key of the JSON output, show the level.
+
+For one step of a pipeline, use the step's [`effort:` key](PIPELINES.md#effort-of-a-step).
+
 ### review arch
 
 Run an architectural review comparing a document against an architecture reference.
@@ -38,6 +55,7 @@ sq review arch <INPUT_FILE> --against <ARCH_DOC> [OPTIONS]
 | `--against` | string | yes | — | Architecture document to review against |
 | `--cwd` | string | no | config or `.` | Working directory |
 | `--model` | string | no | config or template default | Model override (e.g. `opus`, `sonnet`) |
+| `--effort` | string | no | the model's alias | Reasoning effort of this review: `none`, `low`, `medium`, `high` or `xhigh`. See [Effort](#review---effort) |
 | `-v`, `--verbose` | count | no | config or `0` | Verbosity level (use `-v` or `-vv`) |
 | `--output` | string | no | `terminal` | Output format: `terminal`, `json`, `file` |
 | `--output-path` | string | no | — | File path (required when `--output file`) |
@@ -46,6 +64,32 @@ sq review arch <INPUT_FILE> --against <ARCH_DOC> [OPTIONS]
 sq review arch slice-design.md --against hld.md -v
 sq review arch spec.md --against arch.md --output json
 sq review arch spec.md --against arch.md --model sonnet
+```
+
+### review slice
+
+Review a slice design against its architecture document.
+
+```
+sq review slice <INPUT_FILE> [--against <ARCH_DOC>] [OPTIONS]
+```
+
+| Argument/Option | Type | Required | Default | Description |
+|----------------|------|----------|---------|-------------|
+| `INPUT_FILE` | string | yes | — | Slice design to review, or a slice number, which finds the design and its architecture document |
+| `--against` | string | with a file | — | Architecture document to review against |
+| `--cwd` | string | no | config or `.` | Working directory |
+| `--model` | string | no | config or template default | Model override (e.g. `opus`, `sonnet`) |
+| `--effort` | string | no | the model's alias | Reasoning effort of this review: `none`, `low`, `medium`, `high` or `xhigh`. See [Effort](#review---effort) |
+| `--max` | int | no | — | Revise and review again, up to this many rounds. Needs a slice number |
+| `--revise-model` | string | no | the pipeline's | Model that revises between reviews. Requires `--max` |
+| `-v`, `--verbose` | count | no | config or `0` | Verbosity level |
+| `--output` | string | no | `terminal` | Output format |
+| `--output-path` | string | no | — | File path for `--output file` |
+
+```bash
+sq review slice 305 -v
+sq review slice 305-slice.md --against 300-arch.md --effort low
 ```
 
 ### review tasks
@@ -62,6 +106,7 @@ sq review tasks <INPUT_FILE> --against <SLICE_DOC> [OPTIONS]
 | `--against` | string | yes | — | Parent slice design to review against |
 | `--cwd` | string | no | config or `.` | Working directory |
 | `--model` | string | no | config or template default | Model override (e.g. `opus`, `sonnet`) |
+| `--effort` | string | no | the model's alias | Reasoning effort of this review: `none`, `low`, `medium`, `high` or `xhigh`. See [Effort](#review---effort) |
 | `-v`, `--verbose` | count | no | config or `0` | Verbosity level |
 | `--output` | string | no | `terminal` | Output format |
 | `--output-path` | string | no | — | File path for `--output file` |
@@ -93,6 +138,7 @@ sq review code [OPTIONS] [SLICE_NUMBER]
 | `--rules-dir` | string | no | — | Rules directory override |
 | `--no-rules` | flag | no | off | Suppress all rule injection |
 | `--model` | string | no | `sonnet-high-behavior` | Model override (e.g. `opus`, `sonnet`) |
+| `--effort` | string | no | the model's alias | Reasoning effort of this review: `none`, `low`, `medium`, `high` or `xhigh`. See [Effort](#review---effort) |
 | `--profile` | string | no | config | Provider profile (`sdk`, `openrouter`, `openai`, `local`, …) |
 | `-v`, `--verbose` | count | no | config or `0` | Verbosity level |
 | `--output` | string | no | `terminal` | Output format |
@@ -155,6 +201,7 @@ sq review pr [OPTIONS] [TARGET]
 | `--rules-dir` | string | no | — | Rules directory override |
 | `--no-rules` | flag | no | off | Suppress all rule injection |
 | `--model` | string | no | `sonnet-high-behavior` | Model override (e.g. `opus`, `sonnet`) |
+| `--effort` | string | no | the model's alias | Reasoning effort of this review: `none`, `low`, `medium`, `high` or `xhigh`. See [Effort](#review---effort) |
 | `--no-tools` | flag | no | off | Run this review without tools, even if the template declares them |
 | `--profile` | string | no | config | Provider profile (`sdk`, `openrouter`, `openai`, `local`, …) |
 | `-v`, `--verbose` | count | no | config or `0` | Verbosity level |
@@ -218,7 +265,7 @@ Threads: 2 posted, 1 already on the pull request, 3 in the summary only
 
 With `--dry-run` the same plan is printed (`would be posted`) and nothing is written. If the review post fails after the summary was written, the summary stays and the command exits 1; a pending review of yours on the pull request must be submitted or discarded on the host first. The hidden markers are specified in [PR-MARKERS.md](PR-MARKERS.md).
 
-`--from FILE` takes the JSON that `sq review pr --json` saved, which names the pull request and the reviewed sha. It runs no review and does not change the file. Without `--judge` it calls no model and saves nothing. It exits 0 when the post goes through. It refuses (exit 1, nothing written) `--model`, `--profile`, `--rules`, `--rules-dir`, `--no-rules`, `--no-tools`, `--output`, `--output-path`, `--reviews-dir`, `--json` and `--no-save`; a file that is not a saved PR review; a file for another pull request than TARGET; and, with `--inline`, a pull request that has moved past the file's `reviewed_sha`. `--drop` takes ids as the file gives them; the summary then says how many findings it posts and its verdict follows what is left. An incomplete review never becomes PASS: it is FAIL while a `concern` or `fail` finding is left, otherwise UNKNOWN.
+`--from FILE` takes the JSON that `sq review pr --json` saved, which names the pull request and the reviewed sha. It runs no review and does not change the file. Without `--judge` it calls no model and saves nothing. It exits 0 when the post goes through. It refuses (exit 1, nothing written) `--model`, `--effort`, `--profile`, `--rules`, `--rules-dir`, `--no-rules`, `--no-tools`, `--output`, `--output-path`, `--reviews-dir`, `--json` and `--no-save`; a file that is not a saved PR review; a file for another pull request than TARGET; and, with `--inline`, a pull request that has moved past the file's `reviewed_sha`. `--drop` takes ids as the file gives them; the summary then says how many findings it posts and its verdict follows what is left. An incomplete review never becomes PASS: it is FAIL while a `concern` or `fail` finding is left, otherwise UNKNOWN.
 
 `--judge` sorts the findings with a second model. One call sends it the diff of the reviewed range and every `concern` and `fail` finding, except squadron's own coverage finding. It reads the code at the reviewed commit and gives each finding one of four answers:
 

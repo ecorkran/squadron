@@ -28,6 +28,7 @@ from squadron.pipeline.executor import (
     ExecutionStatus,
     LazySessionConnectError,
     PipelineResult,
+    _session_level_asked,
     _step_sdk_candidate,
     execute_pipeline,
 )
@@ -254,6 +255,69 @@ class TestMidRunSessionHook:
 
         reader.assert_called_once_with("sonnet")
         assert mock_connect.await_args.kwargs["effort"] is Effort.high
+
+    async def _lazy_connects(
+        self, *steps: StepConfig, params: dict[str, object] | None = None
+    ) -> list[Any]:
+        """The effort of each lazy connect a run of *steps* makes."""
+        with patch(
+            "squadron.pipeline.executor._connect_lazy_session",
+            new_callable=AsyncMock,
+            return_value=MagicMock(),
+        ) as mock_connect:
+            await execute_pipeline(
+                _make_definition(steps=list(steps)),
+                params or {},
+                resolver=ModelResolver(),
+                cf_client=self._make_cf_client(),
+                pool_policy=PoolClassificationPolicy.LAZY,
+                _action_registry=self._make_action_registry(),
+            )
+        return [call.kwargs["effort"] for call in mock_connect.await_args_list]
+
+    @pytest.mark.asyncio
+    async def test_lazy_session_opens_at_the_steps_asked_level(self) -> None:
+        """Slice 958 D6: the step's own level replaces its alias's."""
+        asks = StepConfig(
+            step_type="dispatch", name="s1", config={"model": "opus-high", "effort": "{level}"}
+        )
+        assert await self._lazy_connects(asks, params={"level": "low"}) == ["low"]
+        assert await self._lazy_connects(asks, params={"level": ""}) == ["high"]
+
+    @pytest.mark.asyncio
+    async def test_lazy_session_passes_over_a_no_tools_dispatch_when_a_level_is_asked(self) -> None:
+        no_tools = StepConfig(
+            step_type="dispatch", name="s1", config={"model": "haiku", "allowed_tools": []}
+        )
+        asks = StepConfig(
+            step_type="dispatch", name="s2", config={"model": "opus-high", "effort": "low"}
+        )
+        keyless = StepConfig(step_type="dispatch", name="s2", config={"model": "opus-high"})
+
+        assert await self._lazy_connects(no_tools, asks) == ["low"]
+        assert await self._lazy_connects(no_tools, keyless) == [None]
+
+    def test_a_loops_resolve_counts_as_a_step_that_asks(self) -> None:
+        def asked(**resolve: object) -> bool:
+            config: dict[str, object] = {"max": 2, "steps": [], "resolve": resolve}
+            return _session_level_asked([StepConfig("loop", "loop", config)], ModelResolver(), {})
+
+        assert asked(model="opus-high", effort="low")
+        assert not asked(model="opus-high")
+        assert not asked(model="minimax4", effort="low")
+
+    @pytest.mark.asyncio
+    async def test_a_level_asked_for_another_providers_model_is_not_the_sessions(self) -> None:
+        """A ``{model}`` is read filled: only a step that runs on Claude sets the level."""
+        config: dict[str, object] = {"model": "{model}", "effort": "low"}
+        asks = StepConfig(step_type="dispatch", name="s1", config=config)
+        no_tools = StepConfig(
+            step_type="dispatch", name="s0", config={"model": "opus-high", "allowed_tools": []}
+        )
+
+        assert await self._lazy_connects(asks, params={"model": "minimax4"}) == [None]
+        assert await self._lazy_connects(asks, params={"model": "sonnet"}) == ["low"]
+        assert await self._lazy_connects(no_tools, asks, params={"model": "minimax4"}) == ["high"]
 
     @pytest.mark.asyncio
     async def test_multiple_sdk_steps_reuse_same_session(self) -> None:

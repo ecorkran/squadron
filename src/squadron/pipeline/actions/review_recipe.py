@@ -15,6 +15,7 @@ from pathlib import Path
 
 from squadron.config.keys import REVIEW_RECIPE_STAGE_SLOW_KEY
 from squadron.config.manager import get_positive_int_config
+from squadron.core.models import Effort
 from squadron.core.usage import UsageRecord
 from squadron.metrology.recall_run_models import StageOutcome
 from squadron.pipeline.actions.tool_support import DispatchRoute, tool_isolation_failure
@@ -112,11 +113,14 @@ class RecipePart:
     ruling: str | None = None
 
 
-def recipe_usage_record(recipe_name: str, stages: Sequence[RecipeStageResult]) -> UsageRecord:
+def recipe_usage_record(
+    recipe_name: str, stages: Sequence[RecipeStageResult], effort: Effort | None = None
+) -> UsageRecord:
     """The step's usage record: summed spend under the recipe name (D9).
 
     With an unpriced stage the cost is a floor (the priced stages' sum), and each unpriced
-    stage is named in one WARNING; with no priced stage it is ``None``.
+    stage is named in one WARNING; with no priced stage it is ``None``. *effort* is the
+    level asked for in this review (958 D8); without one the record names none.
     """
     called = [s for s in stages if s.made_call]
     unpriced = [s.label for s in called if s.usage.cost_usd is None]
@@ -132,7 +136,7 @@ def recipe_usage_record(recipe_name: str, stages: Sequence[RecipeStageResult]) -
         model=None,
         alias=recipe_name,
         profile=None,
-        effort=None,
+        effort=effort,
         turns=totals.turns,
         duration_seconds=totals.duration_s,
         usage=totals.tokens,
@@ -157,7 +161,7 @@ async def run_recipe_part(
     sink = context.recipe_sink
     if sink is None:
         raise RecipeSinkMissingError(f"review step {context.step_name} has no recipe record sink")
-    recipe = part.ref.recipe
+    recipe, effort = part.ref.recipe, part.ref.reviewer_effort
     # Off the loop: the config read opens and parses TOML files.
     slow_after_s = await asyncio.to_thread(
         get_positive_int_config, REVIEW_RECIPE_STAGE_SLOW_KEY, context.cwd
@@ -175,6 +179,7 @@ async def run_recipe_part(
         changed_files=part.changed_files,
         cwd=Path(context.cwd),
         slow_after_s=slow_after_s,
+        reviewer_effort=effort,
     )
     saved: list[str | None] = []
 
@@ -200,7 +205,8 @@ async def run_recipe_part(
         # spend of this part's finished stages and every earlier part's, as a provider
         # failure's does (D5, D9).
         part.spent.extend(progress.stages)
-        raise RecipePartAborted(exc, recipe_usage_record(recipe.name, part.spent)) from exc
+        record = recipe_usage_record(recipe.name, part.spent, effort)
+        raise RecipePartAborted(exc, record) from exc
     part.spent.extend(output.outcome.stages)
     result = output.result
     action_result = to_action_result(result, saved[0] if saved else None)
@@ -209,7 +215,7 @@ async def run_recipe_part(
         "complete": output.outcome.complete,
         "record_id": output.record_id if output.record_id is not None else RECORD_NOT_WRITTEN,
     }
-    stamp(action_result.metadata, recipe_usage_record(recipe.name, output.outcome.stages))
+    stamp(action_result.metadata, recipe_usage_record(recipe.name, output.outcome.stages, effort))
     if result.verdict is not Verdict.UNKNOWN:
         return action_result
     error = f"recipe {recipe.name} is incomplete with nothing kept; failed stages: " + _failed_stages(

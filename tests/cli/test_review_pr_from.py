@@ -233,6 +233,7 @@ def test_drop_without_from_is_refused(cli_runner: CliRunner, patched_host: dict[
 
 _OPTION_VALUES = {
     "--model": ["opus"],
+    "--effort": ["low"],
     "--profile": ["sdk"],
     "--rules": ["rules.md"],
     "--rules-dir": ["rules"],
@@ -248,7 +249,7 @@ _OPTION_VALUES = {
 
 def test_every_refused_option_is_in_the_table_once() -> None:
     assert [flag for _, flag in REVIEW_RUN_OPTIONS] == list(_OPTION_VALUES)
-    assert len(REVIEW_RUN_OPTIONS) == 11
+    assert len(REVIEW_RUN_OPTIONS) == 12
 
 
 @pytest.mark.parametrize("flag", list(_OPTION_VALUES), ids=list(_OPTION_VALUES))

@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 from typing import cast
 
+from squadron.core.models import Effort
 from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.loop_config import (
     NOT_CONVERGING_KEY,
@@ -18,6 +19,7 @@ from squadron.pipeline.loop_config import (
 )
 from squadron.pipeline.loop_rules import is_merge_loop
 from squadron.pipeline.models import PipelineDefinition, StepConfig
+from squadron.pipeline.step_effort import EFFORT_KEY
 from squadron.pipeline.steps import StepTypeName, unpack_inner_steps
 from squadron.review.templates import BuiltinReviewTemplate
 
@@ -31,13 +33,18 @@ REVISE_PIPELINE_BY_KIND: dict[BuiltinReviewTemplate, str] = {
 REVIEW_STEP_NAME = "review"
 
 
-def build_review_revise_definition(kind: BuiltinReviewTemplate) -> PipelineDefinition:
+def build_review_revise_definition(
+    kind: BuiltinReviewTemplate, review_effort: Effort | None = None
+) -> PipelineDefinition:
     """Return ``[review, loop]`` for *kind*, taken from its mapped pipeline.
 
     The loaded pipeline's steps are copied, never mutated. Each of the loop's pauses
     waits for ``sq run --resume``, and no resumable state is written here, so its
     ``on_exhaust`` becomes ``fail`` and its ``on_parent_conflict`` and
     ``on_not_converging`` are removed (D4, slice 438 D4, slice 952 D3).
+
+    *review_effort* is the level of every round's review: it goes on the leading review and
+    on the loop's own, never on the revise step (slice 958 D7).
 
     Raises:
         ValueError: *kind* has no mapped pipeline, or the loaded pipeline's loop does
@@ -49,11 +56,14 @@ def build_review_revise_definition(kind: BuiltinReviewTemplate) -> PipelineDefin
         raise ValueError(f"No revise pipeline is mapped for review kind '{kind}'")
     base = load_pipeline(pipeline_name)
     loop_step = _single_revise_loop(base, pipeline_name)
-    review_config = _body_review_config(loop_step, pipeline_name)
+    review_config = copy.deepcopy(_body_review_config(loop_step, pipeline_name))
     loop_config = copy.deepcopy(loop_step.config)
     loop_config["on_exhaust"] = ExhaustBehavior.FAIL.value
     loop_config.pop(PARENT_CONFLICT_KEY, None)
     loop_config.pop(NOT_CONVERGING_KEY, None)
+    if review_effort is not None:
+        review_config[EFFORT_KEY] = review_effort.value
+        _set_body_review_effort(loop_config, review_effort)
     return PipelineDefinition(
         name=f"review-revise-{kind}",
         description=f"Review, then revise until the {kind} review passes (from {pipeline_name})",
@@ -62,7 +72,7 @@ def build_review_revise_definition(kind: BuiltinReviewTemplate) -> PipelineDefin
             StepConfig(
                 step_type=StepTypeName.REVIEW,
                 name=REVIEW_STEP_NAME,
-                config=copy.deepcopy(review_config),
+                config=review_config,
             ),
             StepConfig(
                 step_type=StepTypeName.LOOP,
@@ -89,6 +99,13 @@ def _single_revise_loop(pipeline: PipelineDefinition, pipeline_name: str) -> Ste
             f"found {len(loops)}"
         )
     return loops[0]
+
+
+def _set_body_review_effort(loop_config: dict[str, object], effort: Effort) -> None:
+    """Put *effort* on the one review step in *loop_config*'s body, which is a copy."""
+    for step in cast(list[dict[str, dict[str, object]]], loop_config["steps"]):
+        if StepTypeName.REVIEW in step:
+            step[StepTypeName.REVIEW][EFFORT_KEY] = effort.value
 
 
 def _body_review_config(loop_step: StepConfig, pipeline_name: str) -> dict[str, object]:

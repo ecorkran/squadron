@@ -9,6 +9,7 @@ lands in the loop's single document commit instead of a hand-made second one.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import cast
 
 from squadron.pipeline.actions.dispatch import DispatchFeedback
 from squadron.pipeline.actions.review_outputs import latest_review, review_file
@@ -55,6 +56,18 @@ def final_review(
 def has_notes(review: ActionResult) -> bool:
     """Whether ``review`` left findings to resolve."""
     return any(isinstance(finding, dict) for finding in review.findings)
+
+
+def configured_resolve_steps(step: StepConfig) -> list[StepConfig]:
+    """The dispatch a loop's ``resolve:`` configures; empty for any other step.
+
+    It is not part of the loop's body: the loop runs it once, after its last round.
+    """
+    raw = step.config.get(RESOLVE_KEY)
+    if step.step_type != StepTypeName.LOOP or not isinstance(raw, dict):
+        return []
+    config = dict(cast(dict[str, object], raw))
+    return [StepConfig(StepTypeName.DISPATCH, RESOLVE_STEP_NAME, config)]
 
 
 def resolve_step(resolve_config: Mapping[str, object], review: ActionResult) -> StepConfig:

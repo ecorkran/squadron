@@ -17,6 +17,7 @@ from squadron.pipeline.dispatch_keys import (
     path_error,
 )
 from squadron.pipeline.models import StepConfig, ValidationError
+from squadron.pipeline.step_effort import EFFORT_KEY, forwarded_effort
 from squadron.pipeline.steps import StepTypeName, register_step_type
 from squadron.pipeline.steps.phase import ArtifactKind, PhaseStepType
 from squadron.pipeline.steps.utils import validate_allowed_tools
@@ -35,7 +36,7 @@ DISPATCH_FORWARDED_KEYS: tuple[str, ...] = (
     *DISPATCH_IO_KEYS,
 )
 
-_KNOWN_KEYS = frozenset(DISPATCH_FORWARDED_KEYS) | {ARTIFACT_KEY}
+_KNOWN_KEYS = frozenset(DISPATCH_FORWARDED_KEYS) | {ARTIFACT_KEY, EFFORT_KEY}
 
 
 class DispatchStepType:
@@ -178,6 +179,7 @@ class DispatchStepType:
         action_config: dict[str, object] = {
             key: cfg[key] for key in DISPATCH_FORWARDED_KEYS if key in cfg
         }
+        action_config.update(forwarded_effort(cfg))
 
         return [("dispatch", action_config)]
 

@@ -83,6 +83,7 @@ The CLI automatically:
 Additional flags:
 - `--json`: output and save as JSON instead of markdown
 - `--no-save`: suppress the review file save
+- `--effort LEVEL`: reasoning effort of this review
 - `-v`/`-vv`: verbosity level
 
 Show the review results. If the verdict is FAIL or CONCERNS, highlight the key findings.
@@ -102,6 +103,7 @@ Optional flags:
 - `--rules-dir DIR`: rules directory override
 - `--no-rules`: suppress all rule injection
 - `--model MODEL`: model override — accepts aliases (e.g., `opus`, `sol`) or full model IDs. Aliases automatically set the correct profile. Run `sq models list` for available aliases.
+- `--effort LEVEL`: reasoning effort of this review (`none`, `low`, `medium`, `high`, `xhigh`), in place of the one the model's alias sets; with a recipe, every reviewer's. A level the model does not take is refused.
 - `--profile PROFILE`: provider profile (e.g., `openrouter`, `openai`, `local`, `sdk`). Resolved from model alias when omitted, defaults to `sdk`.
 
 For non-SDK providers, file contents and git diffs are automatically injected into the prompt so models can review actual content.
@@ -137,6 +139,7 @@ This is a **holistic review** answering: "does this slice design effectively cov
 Additional flags:
 - `--json`: output and save as JSON instead of markdown
 - `--no-save`: suppress the review file save
+- `--effort LEVEL`: reasoning effort of this review
 - `-v`/`-vv`: verbosity level
 
 Show the review results. If the verdict is FAIL or CONCERNS, highlight the key findings.
@@ -151,9 +154,11 @@ Required arguments:
 - Positional: path to the document to review
 - `--against PATH`: architecture or context document to review against
 
-Optional: `--cwd DIR`, `--model MODEL`, `--profile PROFILE`, `-v`/`-vv` for verbosity, `--json`, `--no-save`.
+Optional: `--cwd DIR`, `--model MODEL`, `--effort LEVEL`, `--profile PROFILE`, `-v`/`-vv` for verbosity, `--json`, `--no-save`.
 
 The `--model` flag accepts aliases (e.g., `opus`, `sonnet`, `sol`) or full model IDs. Aliases automatically set the correct profile. Run `sq models list` to see available aliases. Users can add custom aliases in `~/.config/squadron/models.toml`.
+
+The `--effort` flag sets the reasoning effort of this review (`none`, `low`, `medium`, `high`, `xhigh`) in place of the one the model's alias sets. A level the model does not take is refused.
 
 The `--profile` flag routes the review through a specific provider (e.g., `openrouter`, `openai`, `local`, `sdk`). When omitted, the profile is resolved from the model alias or defaults to `sdk`.
 
@@ -183,6 +188,7 @@ The CLI automatically:
 Additional flags:
 - `--json`: output and save as JSON instead of markdown
 - `--no-save`: suppress the review file save
+- `--effort LEVEL`: reasoning effort of this review
 - `-v`/`-vv`: verbosity level
 
 Show the review results. If the verdict is FAIL or CONCERNS, highlight the key findings.
@@ -197,9 +203,11 @@ Required arguments:
 - Positional: path to the task breakdown file
 - `--against PATH`: parent slice design to review against
 
-Optional: `--cwd DIR`, `--model MODEL`, `--profile PROFILE`, `-v`/`-vv` for verbosity, `--json`, `--no-save`.
+Optional: `--cwd DIR`, `--model MODEL`, `--effort LEVEL`, `--profile PROFILE`, `-v`/`-vv` for verbosity, `--json`, `--no-save`.
 
 The `--model` flag accepts aliases (e.g., `opus`, `sonnet`, `sol`) or full model IDs. Aliases automatically set the correct profile. Run `sq models list` to see available aliases. Users can add custom aliases in `~/.config/squadron/models.toml`.
+
+The `--effort` flag sets the reasoning effort of this review (`none`, `low`, `medium`, `high`, `xhigh`) in place of the one the model's alias sets. A level the model does not take is refused.
 
 The `--profile` flag routes the review through a specific provider (e.g., `openrouter`, `openai`, `local`, `sdk`). When omitted, the profile is resolved from the model alias or defaults to `sdk`.
 
@@ -226,6 +234,7 @@ The CLI resolves the architecture document by initiative index and saves the rev
 Additional flags:
 - `--json`: output and save as JSON instead of markdown
 - `--no-save`: suppress the review file save
+- `--effort LEVEL`: reasoning effort of this review
 - `-v`/`-vv`: verbosity level
 
 Show the review results. If the verdict is FAIL or CONCERNS, highlight the key findings.
@@ -242,6 +251,7 @@ Required arguments:
 Optional flags:
 - `--cwd DIR`: working directory override
 - `--model MODEL`: model override (e.g., `opus`, `sonnet`) or full model ID
+- `--effort LEVEL`: reasoning effort of this review (`none`, `low`, `medium`, `high`, `xhigh`), in place of the one the model's alias sets; with a recipe, every reviewer's. A level the model does not take is refused.
 - `--profile PROFILE`: provider profile (e.g., `openrouter`, `openai`, `local`, `sdk`)
 - `-v`/`-vv`: verbosity level
 - `--json`: output and save as JSON instead of markdown
@@ -280,6 +290,9 @@ Optional flags:
 - `--rules-dir DIR`: rules directory override
 - `--no-rules`: suppress all rule injection
 - `--model TEXT`: model override (e.g. `opus`, `sonnet`)
+- `--effort LEVEL`: reasoning effort of this review (`none`, `low`, `medium`, `high`, `xhigh`), in
+  place of the one the model's alias sets; with a recipe, every reviewer's. A level the model does
+  not take is refused. Not with `--from`
 - `--no-tools`: run this review without tools, even if the template declares them
 - `--profile TEXT`: provider profile (e.g. `openrouter`, `openai`, `local`, `sdk`)
 - `--verbose`/`-v`/`-vv`: verbosity level

@@ -34,7 +34,7 @@ def dispatch_run(
     effort: Effort | None = typer.Option(
         None,
         "--effort",
-        help="Reasoning effort of the resolved alias (slice 931); omitted when it sets none.",
+        help="Reasoning effort: the step's level or the alias's; omitted when neither sets one.",
     ),
 ) -> None:
     """[hidden] Run a one-shot dispatch via a non-SDK provider profile."""

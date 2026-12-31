@@ -13,6 +13,46 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261230
 
+
+**p456: devlog-11**
+- design-0:cf-op-0: PASS
+- design-0:cf-op-1: PASS
+- design-0:cf-op-2: PASS
+- design-0:dispatch-3: PASS
+- design-0:review-4: PASS (verdict: FAIL)
+- design-0:checkpoint-5: PASS
+- design-0:commit-6: PASS
+- revise-design:dispatch-0: PASS
+- revise-design:review-1: PASS (verdict: CONCERNS)
+- revise-design:commit-2: PASS
+- revise-design:dispatch-3: PASS
+- revise-design:commit-4: PASS
+- tasks-2:cf-op-0: PASS
+- tasks-2:cf-op-1: PASS
+- tasks-2:cf-op-2: PASS
+- tasks-2:dispatch-3: PASS
+- tasks-2:review-4: PASS (verdict: CONCERNS)
+- tasks-2:checkpoint-5: PASS
+- tasks-2:commit-6: PASS
+- revise-tasks:dispatch-0: PASS
+- revise-tasks:commit-1: PASS
+- summary-4:summary-0: PASS
+- compact-5:compact-0: PASS
+- summary-6:summary-0: PASS
+- branch-7:branch-0: PASS
+- implement-8:cf-op-0: PASS
+- implement-8:cf-op-1: PASS
+- implement-8:cf-op-2: PASS
+- implement-8:cf-op-3: PASS
+- implement-8:dispatch-4: PASS
+- implement-8:review-5: PASS (verdict: CONCERNS)
+- implement-8:checkpoint-6: PASS
+- implement-8:commit-7: PASS
+- close-out:dispatch-0: PASS
+- revise-code:dispatch-0: PASS
+- revise-code:review-1: PASS (verdict: PASS)
+- revise-code:commit-2: PASS
+
 ### Release 0.26.15
 
 - **Contents:** #459 (`sq review pr --post` and `sq pr create` work with a GitHub App's installation token; PR 464); #428 (`sq pipelines list` leaves out a pipeline whose file is broken; PR 465).

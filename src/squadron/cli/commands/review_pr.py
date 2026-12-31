@@ -26,6 +26,7 @@ from squadron.cli.commands.pr import (
     render_code_host_error,
 )
 from squadron.cli.commands.review import (
+    EFFORT_OPTION_HELP,
     SaveOutcome,
     _exit_on,  # pyright: ignore[reportPrivateUsage]
     _resolve_save_outcome,  # pyright: ignore[reportPrivateUsage]
@@ -71,6 +72,7 @@ from squadron.codehost.models import PullRequestRecord, ResolvedPullRequest
 from squadron.codehost.protocol import CodeHost
 from squadron.codehost.worktree import ScratchWorktree, WorktreeError
 from squadron.config.manager import get_config
+from squadron.core.models import Effort
 from squadron.integrations.context_forge import cf_project_name
 from squadron.pipeline.background_review import ReviewType
 from squadron.pipeline.review_job import ReviewFailureKind
@@ -268,6 +270,7 @@ def review_pr(
     rules_dir_flag: str | None = typer.Option(None, "--rules-dir", help="Rules directory override"),
     no_rules: bool = typer.Option(False, "--no-rules", help="Suppress all rule injection"),
     model: str | None = typer.Option(None, "--model", help="Model override (e.g. opus, sonnet)"),
+    effort: Effort | None = typer.Option(None, "--effort", help=EFFORT_OPTION_HELP),
     no_tools: bool = typer.Option(
         False,
         "--no-tools",
@@ -409,6 +412,7 @@ def review_pr(
                 "code",
                 code_template,
                 model_flag=reviewer_name,
+                effort_flag=effort,
                 profile_flag=profile,
                 recipe_dir=Path(checkout_cwd),
                 has_diff=True,
@@ -537,6 +541,7 @@ def review_pr(
             verbosity,
             loaded_rules.content,
             model_flag=reviewer_name,
+            effort_flag=effort,
             profile_flag=profile,
             no_tools=no_tools,
             failure_target=None,

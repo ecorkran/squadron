@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `--effort LEVEL` on `sq review slice`, `tasks`, `arch`, `code` and `pr` sets the reasoning effort of one review (`none`, `low`, `medium`, `high`, `xhigh`) in place of the one the model's alias sets. With a recipe, the default code reviewer included, it applies to every reviewer; with `--max`, to the reviewer in every round (#357).
+- An `effort:` key on the `dispatch`, `design`, `tasks`, `implement`, `fix`, `review` and `summary` steps of a pipeline, and in a step's `review:` block, does the same for one step. It can be a param, so `-p effort=low` sets it for one run (#357).
+- `effort_levels` in `models.toml` lists the levels a model takes, and the built-in aliases have it. A level the model does not take, or one for a model with no list, is refused before any model call instead of being changed quietly by the provider. So is a level that would change another step in the same Claude session (#357).
+
 ### Changed
 - Architecture reviews now walk the design as the person who runs it, as slice reviews already do: how each state ends, what happens when a cap or timeout is reached, what is written where and what removes it, and whether anything waits on a person or on real use (#318).
 

@@ -218,6 +218,100 @@ def test_session_effort_none_without_a_session_step() -> None:
     assert pc.session_effort is None
 
 
+def _haiku_without_tools() -> StepConfig:
+    return StepConfig(
+        step_type="dispatch", name="first", config={"model": "haiku", "allowed_tools": []}
+    )
+
+
+def _asking(effort: object, model: str = "opus-high", name: str = "asks") -> StepConfig:
+    return StepConfig(step_type="dispatch", name=name, config={"model": model, "effort": effort})
+
+
+def _session_effort(
+    *steps: StepConfig, policy: PoolClassificationPolicy = PoolClassificationPolicy.LAZY
+) -> Effort | None:
+    definition = PipelineDefinition(name="p", description="", params={}, steps=list(steps))
+    pools = SpyPoolBackend({"mixed": ModelPool("mixed", "", ["sonnet", "minimax4"], "random")})
+    classified = classify_pipeline(definition, ModelResolver(), pools, policy=policy, cwd=".")
+    return classified.session_effort
+
+
+def test_session_opens_at_the_first_session_steps_asked_level() -> None:
+    assert _session_effort(_asking("low")) is Effort.low
+    assert _session_effort(_asking("none", "opus4")) is Effort.none
+    assert _session_effort(_asking("")) is Effort.high
+
+
+def test_a_level_that_does_not_parse_leaves_the_alias_level() -> None:
+    """The check before the run reports it (slice 958 D4)."""
+    assert _session_effort(_asking("hgh")) is Effort.high
+
+
+@pytest.mark.parametrize(
+    "one_shot",
+    [
+        _haiku_without_tools(),
+        StepConfig(
+            step_type="fan_out",
+            name="fan",
+            config={"models": ["haiku", "sonnet"], "inner": {"dispatch": {"prompt": "x"}}},
+        ),
+    ],
+    ids=["no-tools", "fan-out"],
+)
+def test_a_one_shot_step_does_not_open_a_session_a_later_step_asks_a_level_for(
+    one_shot: StepConfig,
+) -> None:
+    assert _session_effort(one_shot, _asking("low")) is Effort.low
+    # Without the key the pick is what it was: the first row, which sets no level.
+    keyless = StepConfig(step_type="dispatch", name="plain", config={"model": "opus-high"})
+    assert _session_effort(one_shot, keyless) is None
+
+
+def test_a_one_shot_steps_own_level_is_not_the_sessions() -> None:
+    first = _haiku_without_tools()
+    first.config["effort"] = "low"
+    assert _session_effort(first, _asking("")) is None
+
+
+def test_a_step_in_a_loop_opens_the_session_at_its_asked_level() -> None:
+    loop = StepConfig(
+        step_type="loop",
+        name="loop",
+        config={"max": 2, "steps": [{"dispatch": {"model": "opus-high", "effort": "low"}}]},
+    )
+    assert _session_effort(_haiku_without_tools(), loop) is Effort.low
+
+
+@pytest.mark.parametrize(
+    ("resolve", "opens"),
+    [
+        ({"model": "opus-high", "effort": "{level}"}, True),
+        ({"model": "opus-high"}, False),
+        ({"model": "opus-high", "effort": "low", "allowed_tools": []}, False),
+        ({"model": "minimax4", "effort": "low"}, False),
+    ],
+    ids=["asks", "no-key", "no-tools", "other-provider"],
+)
+def test_a_loops_resolve_opens_a_session_only_when_it_asks_a_level_there(
+    resolve: dict[str, object], opens: bool
+) -> None:
+    body = [{"dispatch": {"model": "minimax4"}}]
+    loop = StepConfig("loop", "loop", {"max": 2, "steps": body, "resolve": resolve})
+    definition = PipelineDefinition(name="p", description="", params={"level": "low"}, steps=[loop])
+    classified = classify_pipeline(definition, ModelResolver(), cwd=".")
+    assert classified.needs_persistent_session is opens
+    assert classified.session_effort is (Effort.low if opens else None)
+
+
+def test_a_strict_session_only_a_pool_needs_opens_at_the_pool_steps_level() -> None:
+    asks = _asking("low", "pool:mixed")
+    strict = PoolClassificationPolicy.STRICT
+    assert _session_effort(asks, policy=strict) is Effort.low
+    assert _session_effort(_asking("", "pool:mixed"), policy=strict) is None
+
+
 def test_needs_persistent_session_false_for_sdk_review_only() -> None:
     pc = PipelineClassification(
         pipeline_name="p",
