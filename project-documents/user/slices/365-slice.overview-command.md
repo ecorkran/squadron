@@ -35,10 +35,6 @@ what is done and what comes next. It is Capability 2 of `360-arch.document-intel
 Every field of the document is either taken from a named source or is a marker that says what is
 missing. The command never fills a gap itself.
 
-*Revised 20261231 from the August design.* Since then every shipped command needs a Codex twin and an
-entry in `capabilities.toml`, `sq overview` has shipped as a different command (D2), and the README
-text belongs to this slice (#247). The revision also corrects how status is read (D5).
-
 ## Value
 
 **The user.** The first document squadron produces that can go to a client, a manager or a colleague.
@@ -53,7 +49,8 @@ The markers tell the author which planning input to fill in first.
 - `commands/sq/overview.md` and its Codex twin `commands/agents/sq-overview/SKILL.md`.
 - A capability entry in `src/squadron/data/capabilities.toml`, and its sentences in `README.md` and
   `docs/AGENT-OVERVIEW.md`.
-- A README section on the command, which closes #247, and a CHANGELOG bullet.
+- A README section on the command, which closes #247, and a CHANGELOG bullet. Both say that an existing
+  install gets the command with `sq install-commands`, and Codex with `sq install-commands --ide codex`.
 - Tests: the two command files agree, the shared conventions agree with `understand.md`, and the
   existing lists and the page's word limit are updated.
 - The `Status:` of initiatives 380, 400, 420 and 440 in `001-initiative-plan.squadron.md`. All four
@@ -88,9 +85,10 @@ None in this initiative. `sq install-commands`, the twin rule (slice 925) and th
 | File | Change |
 |---|---|
 | `commands/sq/overview.md` | New: the whole instruction |
-| `commands/agents/sq-overview/SKILL.md` | New: the same instruction with Codex frontmatter |
+| `commands/agents/sq-overview/SKILL.md` | New: the same instruction, with Codex frontmatter (D2) |
 | `src/squadron/data/capabilities.toml` | One entry |
-| `README.md`, `docs/AGENT-OVERVIEW.md` | The entry's sentences; a README section |
+| `README.md` | The entry's `does` sentence; a section on the command |
+| `docs/AGENT-OVERVIEW.md` | Both sentences of the entry, and a bullet that names `/sq:overview` |
 | `tests/cli/test_overview_surfaces.py` | New: D8 |
 | `tests/cli/test_install_commands.py` | `overview.md` in the expected files |
 | `tests/test_capabilities.py` | `describe-project` in the expected names |
@@ -102,7 +100,7 @@ None in this initiative. `sq install-commands`, the twin rule (slice 925) and th
 /sq:overview
   1. find the plan ──── none, unreadable, or several ──> stop, nothing written
   2. read its initiatives ──── none ──> stop, nothing written
-  3. read the concept, if there is one
+  3. read the concept, if there is one ──── unreadable ──> stop, nothing written
   4. for each of the nine fields: take it from its source, or write a marker
   5. apply the translation rules
   6. write user/analysis/{index}-analysis.overview.md and reply with its path and its markers
@@ -116,10 +114,8 @@ There is no confirmation step. A run only adds a new file, so an unwanted one co
 Status: decided
 
 - `overview.md` does not refer to `commands/analysis/understand.md`, which has the same conventions
-  for markers and provenance. That file comes with the opt-in analysis pack, so for many users the
-  reference would lead nowhere.
-- The Codex twin holds the full text too, as `sq-onboard` does, because a Codex install has no Claude
-  command files.
+  for markers and provenance. A Codex install does not have that file, and a Claude user can delete it.
+- The Codex twin holds the full text too, because a Codex install has no Claude command files.
 - The copies are kept in step by a test (D8), not by a manual comparison.
 - Rejected: a shared fragment that all three files read. It needs a file that both installs deliver,
   which is a change to the installer.
@@ -128,13 +124,13 @@ Status: decided
 Status: decided
 
 `sq overview` prints a page about squadron for agents. `/sq:overview` writes a document about the
-user's project. The architecture settled this name, and `overview` is also the document's name on
-disk. To keep the two apart:
+user's project. The architecture chose the name.
 
-- The command's first line, which Claude Code shows as its description, says whose overview it is.
-- The instruction opens with: `sq overview` is another command, which prints what squadron does; if
-  the user wants that, run it and stop.
-- The README section says the same in one sentence.
+- The first line of `overview.md` is the entry's `does` sentence, word for word. The twin's frontmatter
+  has `name: sq-overview` and a `description` that starts with the same sentence. The capability tests
+  require both.
+- The paragraph after it, in both files, says that `sq overview` is another command, which prints what
+  squadron does. The README section says the same in one sentence.
 
 Rejected: a new name for either one. `sq overview` is in `sq --help`, the README and the MCP server's
 instructions.
@@ -153,18 +149,19 @@ The document has these nine `##` sections, with these headings, in this order:
 | Benefits | Plan, initiative descriptions | Marker |
 | Scope | Included: the plan's initiatives. Excluded: non-goals the plan states, and deferred and dropped initiatives | Marker for the excluded half |
 | Status | Plan, `Status:` of each initiative (D5) | Marker per initiative, or one for all when none has a status |
-| Roadmap | Plan, unfinished initiatives in dependency order | With no dependencies stated: plan order, and a sentence that says so |
-| Risks and Open Questions | Plan, Notes and open questions in the entries | Marker |
+| Roadmap | Plan, initiatives whose `Status:` is `not_started` or `in_progress`, in dependency order | With no dependencies stated: plan order, and a sentence that says so. With no such initiative: a sentence that no further work is planned, or a marker if any initiative has no usable status |
+| Risks and Open Questions | Plan, risks and open questions stated in the Notes or the entries | Marker |
 
 - **Empty means absent.** A section with only a heading, unfilled template text such as
   `[One-sentence description ...]`, or only a `[GAP: ...]` marker counts as having nothing.
 - **Headings match by key word,** ignoring case, numbering and level: Overview; Problem or
-  Motivation; Users or Audience; Solution or Approach. "Development Approach" and "User-Provided
-  Concept" are other sections of the concept template and never match. When nothing matches, the
-  marker names the heading that was expected.
-- **Benefits** has at most six themes. Each says what someone can now do or no longer has to do. An
-  entry with only a title supports no benefit.
-- **Template text in the plan's Notes** ("Indices are tentative ...") is not a risk.
+  Motivation; Users or Audience; Solution. "Approach" alone is not a key word, because the concept
+  template also has a "Development Approach". When nothing matches, the marker names the heading that was
+  expected.
+- **Benefits** say what someone can now do or no longer has to do. An entry with only a title supports
+  no benefit.
+- **Notes about the plan itself** are not risks: its template text, its history, and how its entries were
+  numbered, split or moved.
 
 The marker is the one `understand.md` defines, and both halves are required:
 
@@ -174,13 +171,15 @@ The marker is the one `understand.md` defines, and both halves are required:
 
 It names the input in words ("the concept's Target Users section"), not by file name.
 
-### D4 — Two stops, both about the plan
+### D4 — Three stops
 Status: decided
 
 - **No usable plan file.** With none, or one that cannot be read, the message names the expected path
   and says that Phase 1 of the process guide produces it. With several, it lists them.
-- **No initiatives in the plan.** Five fields come from them. The message says what was expected and
+- **No initiatives in the plan.** Most fields come from them. The message says what was expected and
   what the file has instead.
+- **A concept that cannot be read.** The message names its path. Markers would tell the reader that the
+  concept says nothing.
 
 The project's name is the plan's `project:` field, or the name in the file name if the field is
 absent. The concept is `000-concept.{project}.md`. A concept under another name is not read, and the
@@ -191,9 +190,8 @@ Everything else produces a document. A document full of markers is a valid resul
 ### D5 — `Status:` alone says how far an initiative is
 Status: decided
 
-The August design also read the checkbox. That was wrong: the initiative plan guide ticks the box when
-an initiative's *architecture and slice plan* are complete, so a ticked box can stand beside work that
-has not begun.
+The checkbox is not read as progress. The initiative plan guide ticks it when an initiative's
+*architecture and slice plan* are complete, so a ticked box can stand beside work that has not begun.
 
 | `Status:` | In the document |
 |---|---|
@@ -204,9 +202,7 @@ has not begun.
 | `deprecated` | Dropped; only in Scope, as excluded |
 | Missing, or any other word | Marker |
 
-Only the first word after `Status:` counts, ignoring case and a period or comma after it. Plans often
-write `complete.` with a period, or add text, such as
-`complete (20261209; slices 247, 248 and 249 dropped in triage).`
+Only the first word after `Status:` counts, ignoring case and a period or comma after it.
 
 A ticked initiative that says `not_started` is described as planned. The provenance block and the
 reply list it, because its status may be out of date. The command never changes the plan.
@@ -237,21 +233,31 @@ Status: decided
 
 `tests/cli/test_overview_surfaces.py` checks that:
 
-- from the first `##` heading on, the two command files are identical once `$sq-overview` is read as
-  `/sq:overview`;
+- from the first `##` heading on, the two command files have the same text, with whitespace collapsed
+  and `$sq-overview` read as `/sq:overview`. No other difference is allowed;
 - both name the nine headings of D3 in order;
 - the marker line in both also appears in `commands/analysis/understand.md`.
 
 The existing capability tests cover the entry, the twin and the sentences. What a model writes from the
 instruction is checked by the walkthrough, not by pytest.
 
+### D9 — An agent may start it, but only when the user asks
+Status: decided
+
+- The paragraph after the first line also says: write the document only when the user asked for one. The
+  twin's `description` and the entry's `use_when` say "when the user asks".
+- `disable-model-invocation` is not set. A run only adds one file, and `/sq:review` and
+  `/sq:summary` write files without the flag too. The flag also needs frontmatter at the top of `overview.md`, where
+  the capability test expects the `does` sentence.
+
 ## Implementation Details
 
 ### The output document
 
 **Path:** `project-documents/user/analysis/{index}-analysis.overview.md`, where the index is the lowest
-unused one from 940 up in that directory. The directory is created if it is missing. Each run takes a
-new index and never overwrites a file.
+number from 940 up that no file in that directory starts with, whatever its topic. The directory is
+created if it is missing. Directly before writing, the command lists `{index}-*` again and takes the next
+free number if anything matches, so a run never overwrites a file.
 
 **Frontmatter:** `docType: analysis`, `project`, `topic: overview`, `dateCreated`, `dateUpdated`,
 `status: not_started`, and `model`: the id of the model that wrote it, or `unknown`. As in
@@ -268,37 +274,31 @@ None is left out.
 | Section sourcing | Each of the nine sections and what it was drawn from |
 | Flagged gaps | Every marker in the document, or "none" |
 | Unconfirmed input | Claims the concept marks `[INFERRED]`, or "none" |
-| Statuses to check | Ticked initiatives that say `not_started` (D5), or "none" |
+| Statuses to check | Ticked initiatives that the document describes as planned (D5), or "none" |
+| Staleness | Not checked, because no graph was read |
 | Review state | A machine-written draft that no person has reviewed |
-
-It has no staleness line, unlike `understand.md`: the inputs are the project's current files, not a
-snapshot.
 
 ### The capability entry
 
 ```toml
 [[capability]]
 name = "describe-project"
-does = "Writes an overview of a project for clients and managers from its concept and initiative plan."
-use_when = "Use when someone who does not build the project needs to know what it is and where it stands."
+does = "Writes an overview of a project for clients, managers and colleagues from its planning documents."
+use_when = "Use when the user asks for a document that tells an outsider what a project is and how it stands."
 commands = ["/sq:overview"]
 ```
 
 Both sentences are under the limit of 100 characters. `docs/AGENT-OVERVIEW.md` has 1313 of its 1330
 words, and the entry needs about 45. The limit in `test_agent_overview_page.py` goes up to 1380, since
 cutting other capabilities to make room would cost the page more than the words do. In the catalog,
-the README list and the page, the entry comes directly after `onboard-project`.
+the README list and the page, the entry comes directly after `onboard-project`. On the page it ends with
+the bullet `/sq:overview`, which the page's own test requires.
 
 ### The README section
 
-`### Project overviews`, directly after `### Setting up a project`. It gives both forms of the command,
+`## Project overviews`, directly before `## Exit codes`. It gives both forms of the command,
 what it reads (the initiative plan, and the concept if there is one), where it writes, that gaps are
 marked and not filled, that it needs no knowledge graph or plugin (#247), and the sentence of D2.
-
-### Arguments
-
-There are none. If the user typed something after the command, the reply says it was not used, and the
-document is written as usual.
 
 ## Integration Points
 
@@ -317,13 +317,13 @@ The nine-section document. Nothing reads it today. Future Work 1 would add an em
 
 - With a plan and no concept, the command writes a document in which Problem, Audience and Approach are
   markers and Purpose says it was drawn from the plan.
-- With a complete plan and concept, the document has no marker.
+- When the plan and the concept fill every source in D3, the document has no marker.
 - Each of the nine sections has sourced content or a marker. No section is blank, and every marker in
   the body is also in the provenance block.
-- From Purpose on, the document has no initiative, slice or phase number, frontmatter field name or raw
-  status value.
+- After its frontmatter, the document has no initiative, slice or phase number, frontmatter field name or
+  raw status value. The file paths in the Source line are the one exception.
 - No initiative is described as further along than its `Status:` says.
-- Both stops of D4 give their message and write nothing.
+- The stops of D4 give their message and write nothing.
 - The plan and the concept are unchanged after a run.
 
 ### Technical Requirements
@@ -339,9 +339,7 @@ real project and a real reader.
 
 ### Verification Walkthrough
 
-Draft, to be replaced by the steps as run in Phase 6. The commands and files below do not exist before
-then. The headless form in step 1 was tried during design with a stand-in command, and it ran a
-project-local `/sq:overview` that wrote a file.
+Draft, to be replaced by the steps as run in Phase 6. `/sq:overview` does not exist before then.
 
 **1. Set up scratch projects.** Nothing is installed into the home directory.
 
@@ -358,7 +356,17 @@ body() { awk '/^## Purpose/ {p = 1} p' "$1"; }
 for p in noplan empty thin full; do new $p; done
 ```
 
-Each install lists `sq/overview.md` among its files.
+Each install lists `sq/overview.md` among its files. Then install over the last release without the
+command:
+
+```bash
+mkdir "$out/old" && cd "$out/old" && git init -q
+uvx --from squadron-ai==0.26.16 sq install-commands --local --receipts-dir "$out/receipts-old" | grep -c overview
+echo mine > .claude/commands/sq/mine.md; cd "$repo"
+install old | grep overview; ls "$out/old/.claude/commands/sq/mine.md"
+```
+
+It prints 0, then `sq/overview.md`, then the path of the user's own file, which is still there.
 
 **2. The two stops.** `noplan` has no plan. `empty` has one with the template's headings and no entries.
 
@@ -372,21 +380,22 @@ The first reply names `001-initiative-plan.{project}.md` and Phase 1. The second
 initiatives. Both `doc` calls fail with "No such file or directory" (zsh: "no matches found").
 
 **3. A thin project.** Write a plan of three entries with a title and a one-line description each, and no
-statuses, dependencies or Notes. Write a concept with a filled Overview, "Why" in place of "Problem &
-Motivation", an empty Target Users, and a Solution Approach with one `[INFERRED]` sentence.
+dependencies or Notes. Two say `not_started` and one has no status. Write a concept with a filled
+Overview, "Why" in place of "Problem & Motivation", an empty Target Users, and a Solution Approach with
+one `[INFERRED]` sentence.
 
 ```bash
 overview thin; body "$(doc thin)" | grep -E '^## |GAP:'; grep -c INFERRED <(body "$(doc thin)")
 ```
 
 The nine headings of D3 appear in order. There are markers under Problem (naming "Problem &
-Motivation"), Audience, Scope, Status, and Risks and Open Questions, and none under Purpose or
-Approach. The count is 0, and Approach words the inferred claim as unconfirmed. Roadmap says it
-follows the plan's order.
+Motivation"), Audience, Scope, Status (for one initiative), and Risks and Open Questions, and none under
+Purpose or Approach. The count is 0, and Approach words the inferred claim as unconfirmed. Roadmap has the
+two planned initiatives and says it follows the plan's order.
 
 **4. A complete project, twice.** Write a concept with every section filled, and a plan with
-dependencies, a non-goal, an open question, and six initiatives: one for each status of D5, and a ticked
-one that says `not_started`.
+dependencies, a non-goal, an open question, and six initiatives: one for each of the five status words of
+D5, and a ticked one that says `not_started`.
 
 ```bash
 cd "$out/full" && shasum project-documents/user/project-guides/* > "$out/before"
@@ -406,7 +415,7 @@ git clone -q "$repo" "$out/squadron" && install squadron && overview squadron
 new_doc=$(doc squadron)
 jq -r 'select(.type == "assistant").message.content[] | select(.type == "tool_use")
   | .input.file_path // .input.path // .input.pattern // .input.command' "$out/squadron.jsonl"
-body "$new_doc" | grep -nE 'docType|[Pp]hase [0-9]|[Ii]nitiative [0-9]{3}|[Ss]lice [0-9]{3}|\([0-9]{3}\)|not_started|in_progress'
+sed '1,/^# /d' "$new_doc" | grep -nE 'docType|[Pp]hase [0-9]|[Ii]nitiative [0-9]{3}|[Ss]lice [0-9]{3}|\([0-9]{3}\)|not_started|in_progress'
 ```
 
 - The document is `946-analysis.overview.md`, or the next free index.
@@ -415,19 +424,18 @@ body "$new_doc" | grep -nE 'docType|[Pp]hase [0-9]|[Ii]nitiative [0-9]{3}|[Ss]li
 - The `grep` prints nothing.
 - Problem, Audience and Approach are markers. Purpose says it was drawn from the plan.
 - Compare Status with the plan's `Status:` values, one initiative at a time. Skill Pack Infrastructure
-  has no `Status:` in the plan, so it gets a marker. Then find the text in the
-  plan behind one claim each from Benefits, Scope and Roadmap. A claim with no text behind it is a
-  failure.
+  has no `Status:` in the plan, so it gets a marker. Then find the text in the plan behind
+  one claim each from Benefits, Scope and Roadmap. A claim with no text behind it is a failure.
 
-Copy the document into this repository as the sample and validate it there. `cf` skips a file outside
-the project and still exits 0, so checking the one in the clone would prove nothing.
+Validate a copy inside this repository, then remove it. `cf` skips a file outside the project and still
+exits 0, so checking the one in the clone would prove nothing. The document is not kept in the repository.
 
 ```bash
-cp -n "$new_doc" project-documents/user/analysis/
-cf validate frontmatter "project-documents/user/analysis/$(basename "$new_doc")"
+copy="project-documents/user/analysis/$(basename "$new_doc")"
+[ ! -e "$copy" ] && cp "$new_doc" "$copy" && { cf validate frontmatter "$copy"; rm "$copy"; }
 ```
 
-The output says "1 file checked" with no inconsistencies.
+The output says "1 file checked" with no inconsistencies, and `git status` does not list the copy.
 
 **6. The tests and the clean-up.**
 
@@ -441,7 +449,7 @@ All pass, with zero pyright errors.
 
 ### Test Cases
 
-These are walkthrough cases, except the last three, which are pytest.
+These are about what a model writes, so they are walkthrough cases. The pytest cases are in D8.
 
 - Concept section with only template text in brackets: a marker.
 - Concept section present with a different heading: a marker that names the expected heading.
@@ -451,9 +459,11 @@ These are walkthrough cases, except the last three, which are pytest.
 - Every initiative complete: Roadmap says no further work is planned.
 - Two initiative plan files: a stop that lists both.
 - The file for the chosen index already exists: the next index is used, and the file is not touched.
-- One of the two command files changed without the other: the test fails.
-- A heading of D3 missing from a command file: the test fails.
-- The marker line changed in `understand.md` only: the test fails.
+- Text typed after the command: the reply says it was not used, and the document is written.
+- Solution Approach empty, Development Approach filled: a marker under Approach.
+- Notes that hold only the plan's history: a marker under Risks and Open Questions.
+- A concept that cannot be read: a stop that names its path.
+- The write fails: the reply gives the error and no path.
 
 ## Implementation Notes
 
@@ -463,7 +473,7 @@ These are walkthrough cases, except the last three, which are pytest.
    tests. These go in one commit, because the capability tests fail on a command without an entry.
 2. Walkthrough steps 1 to 4, changing the instruction until the documents are right. Make each change in
    both command files.
-3. The four statuses in squadron's plan, then step 5 and the sample.
+3. The four statuses in squadron's plan, then step 5.
 4. The README section and the CHANGELOG bullet, with `Fixes #247` in the commit.
 
 Relative effort: 3/5.
