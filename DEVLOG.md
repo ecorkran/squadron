@@ -13,6 +13,19 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261231
 
+
+**p6: devlog-4**
+- branch-0:branch-0: PASS
+- implement-1:cf-op-0: PASS
+- implement-1:cf-op-1: PASS
+- implement-1:cf-op-2: PASS
+- implement-1:cf-op-3: PASS
+- implement-1:dispatch-4: PASS
+- implement-1:review-5: PASS (verdict: PASS)
+- implement-1:checkpoint-6: PASS
+- implement-1:commit-7: PASS
+- close-out:dispatch-0: PASS
+
 ### Slice 365: overview command, implementation complete
 
 - **Delivered:** `/sq:overview` and `$sq-overview`, an instruction that writes a nine-section overview of a project for people who do not build it, from its initiative plan or slice plans and its concept. Gaps are marked, not filled. Also its capability entry, a README section (#247), a sentence in the onboarding `handoff` step, and a test that keeps the two command files the same. No Python under `src/` changed.
