@@ -7,7 +7,7 @@ dependencies: [361, 440, 480]
 interfaces: []
 dateCreated: 20260824
 dateUpdated: 20261231
-status: in_progress
+status: complete
 turns: 24
 promptTokens: 878089
 cachedTokens: 768532
@@ -381,30 +381,32 @@ See Prerequisites.
 
 ## Success Criteria
 
+The task that verified each one is in brackets.
+
 ### Functional Requirements
 
 - With a plan and no concept, the command writes a document in which Problem, Audience and Approach are
-  markers and Purpose says it was drawn from the plan.
-- When the plan and the concept fill every source in D3, the document has no marker.
+  markers and Purpose says it was drawn from the plan. [task 7.3]
+- When the plan and the concept fill every source in D3, the document has no marker. [task 7.4]
 - Each of the nine sections has sourced content or a marker. No section is blank, and every marker in
-  the body is also in the provenance block.
+  the body is also in the provenance block. [task 7.3, 7.4, 8.1 to 8.3, 9.2]
 - After its frontmatter, the document has no initiative, slice or phase number, frontmatter field name or
-  raw status value. The file paths in the Source line are the one exception.
-- No initiative is described as further along than its `Status:` says.
+  raw status value. The file paths in the Source line are the one exception. [task 7.3, 7.4, 8.1 to 8.3, 9.2]
+- No initiative is described as further along than its `Status:` says. [task 7.4, 9.2]
 - On a project that `sq onboard` has adopted, with no initiative plan, the command writes a document. The
-  existing work is described as done and not as reviewed, and unbuilt slices as planned.
+  existing work is described as done and not as reviewed, and unbuilt slices as planned. [task 8.1]
 - The `handoff` step of both onboard files names the overview command, for a run that did `adopt`, and says
-  not to start it.
-- The stops of D4 give their message and write nothing.
-- The plan and the concept are unchanged after a run.
+  not to start it. [task 5, 6]
+- The stops of D4 give their message and write nothing. [task 7.2, 8.3, 8.4]
+- The plan and the concept are unchanged after a run. [task 7.4]
 
 ### Technical Requirements
 
 - `sq install-commands` installs both files with no change under `src/squadron/cli` or
-  `src/squadron/skills`.
-- `cf validate frontmatter` passes on the document.
+  `src/squadron/skills`. [task 6, 7.1]
+- `cf validate frontmatter` passes on the document. [task 9.3]
 - The tests of D8 and the existing capability, install and page tests pass, with `ruff` and `pyright`
-  clean.
+  clean. [task 4, 6, 11]
 
 Not a criterion: whether a document with many markers is worth handing to a client. That depends on a
 real project and a real reader.

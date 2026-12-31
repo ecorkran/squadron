@@ -11,7 +11,7 @@ projectState: '0.26.16 is released; two fixes (#473, #417) are unreleased on mai
   have shipped. The design is committed and every decision in it is decided.'
 dateCreated: 20261231
 dateUpdated: 20261231
-status: in_progress
+status: complete
 turns: 28
 promptTokens: 1185804
 cachedTokens: 1038242
@@ -287,10 +287,13 @@ Effort: 1/5.
 
 Effort: 1/5.
 
-- [ ] The full suite passes with `scripts/test-parallel`; `uv run ruff format --check .`, `uv run ruff check .` and
+- [x] The full suite passes with `scripts/test-parallel`; `uv run ruff format --check .`, `uv run ruff check .` and
       `uv run pyright` are clean
-- [ ] `git diff main --stat` shows no change under `src/` except `src/squadron/data/capabilities.toml`
-- [ ] Each of the LLD's success criteria was verified by a task above. Name the task beside each criterion in the LLD
-- [ ] `DEVLOG.md` has an entry with what was delivered and what the walkthrough changed
+- [x] `git diff main --stat` shows no change under `src/` except `src/squadron/data/capabilities.toml`
+- [x] Each of the LLD's success criteria was verified by a task above. Name the task beside each criterion in the LLD
+- [x] `DEVLOG.md` has an entry with what was delivered and what the walkthrough changed
+
+Decided: `cf check --fix` also set the dropped initiative 200 from `deprecated` to `complete`, in its architecture and
+its slice plan. Both were put back. Only its check-off of slice 365 in the slice plan was kept.
 
 **Commit**: `docs: close out slice 365 implementation`
