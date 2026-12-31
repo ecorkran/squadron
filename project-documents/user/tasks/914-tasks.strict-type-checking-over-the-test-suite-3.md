@@ -6,9 +6,9 @@ lldReference: project-documents/user/slices/914-slice.strict-type-checking-over-
 parent: project-documents/user/architecture/900-slices.maintenance-and-refactoring.md
 dependencies: [913, 923]
 projectState: Design complete. 913 and 923 both merged (status complete). No code changes made yet for 914.
-status: not_started
+status: deprecated
 dateCreated: 20260927
-dateUpdated: 20260927
+dateUpdated: 20261231
 ---
 
 # Tasks: Strict Type Checking Over the Test Suite (3 of 3)

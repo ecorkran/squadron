@@ -6,8 +6,8 @@ parent: project-documents/user/architecture/900-slices.maintenance-and-refactori
 dependencies: [913, 923]
 interfaces: []
 dateCreated: 20260817
-dateUpdated: 20260926
-status: not_started
+dateUpdated: 20261231
+status: deprecated
 ---
 
 # Slice Design: Strict Type Checking Over the Test Suite

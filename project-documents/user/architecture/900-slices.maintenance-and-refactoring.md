@@ -180,7 +180,9 @@ Sequence A → B → C: A is noise reduction that makes C's diff readable. Delib
 
 Implementation confirmed two sites matched issue #49's shape exactly, not just structurally similar: `prompt_renderer.py`'s dispatch and summary model-resolution fallbacks (`except Exception: model_id = alias; profile = None`), and `cf_op.py`'s `--embed` detection (the exact site #49 was filed against). All three are fixed as real bugs — the catch removed or narrowed to the resolver's actual raisable set, letting a misconfigured `pool:` reference propagate rather than silently degrading into a wrong-but-plausible dispatch. 13 `# noqa: BLE001` sites remain (down from 28 pre-slice violations), each with a justifying comment and a `logger.exception`/`logger.warning(exc_info=True)` call, audited individually (Task 3.6).
 
-12. [ ] **(914) Strict Type Checking Over the Test Suite**
+12. [x] **(914) Strict Type Checking Over the Test Suite**
+⏪ Dropped 20261231 (PM), replaced by a small test cleanup. Strict reports 2,349 errors in 370 test files (905 in 104 at design), pyright's "standard" level 469 in 131, and most are typing noise. The cleanup fixes the fakes that no longer match their interface and the tests that pass wrong inputs. The checker stays off for `tests/`. Original text:
+
 Closes the fourth step of [issue #50](https://github.com/ecorkran/squadron/issues/50). `[tool.pyright] include = ["src"]`; the guide specifies `["src", "tests"]`, on the rationale that bugs in tests mask bugs in code. Widening the include reports **868 errors across 234 test files** under `typeCheckingMode = "strict"` — volume rather than difficulty, concentrated in untyped fixtures, `MagicMock` returns, and unannotated helper signatures.
 
 Worth doing on evidence, not principle: slice 305's F001 was a severity-case mismatch that survived a full slice because every test fixture hand-wrote the finding dict instead of routing through the production path, and nothing type-checked the difference. Strict typing over tests would not have caught that specific string-value bug, but the class of drift it belongs to — fixtures that no longer resemble what production emits — is exactly what typed fixtures make visible.
@@ -189,7 +191,7 @@ Worth doing on evidence, not principle: slice 305's F001 was a severity-case mis
 
 **Risk corrected from Low:** D3 resolves 172 `reportPrivateUsage` sites by re-exporting or renaming production symbols, so the slice is no longer strictly test-only. The edits are signature-only with no behavior change.
 
-**Status:** not started · **Risk:** Low-Medium (signature-only production edits per D3) · **Effort:** 4/5 · **Dependencies:** [913 — sequencing only, so two large mechanical diffs do not interleave; 923 — sequencing only, so the conftest fixtures it adds and moves are typed once]
+**Status:** dropped · **Risk:** Low-Medium (signature-only production edits per D3) · **Effort:** 4/5 · **Dependencies:** [913 — sequencing only, so two large mechanical diffs do not interleave; 923 — sequencing only, so the conftest fixtures it adds and moves are typed once]
 
 13. [x] **(915) Loop Checkpoint-Pause Resume Correctness**
 Fixes [issue #48](https://github.com/ecorkran/squadron/issues/48): a checkpoint that fires inside a `loop:` body pauses the run mid-iteration, but the loop step is recorded as **completed** anyway — `on_step_complete`/`_append_step` run before the `PAUSED` status is checked (`executor.py:930-933`, `state.py:304`). On resume, `first_unfinished_step` sees the loop in `completed_steps` and skips it entirely (`state.py:438-446`), silently abandoning whatever iterations never ran. Affects any loop whose body contains a checkpoint: phase-bodied loops (`checkpoint` emitted unconditionally by `PhaseStepType.expand`), gate-bearing bodies with `checkpoint:` set, and `review:` steps with their own `checkpoint:`.
