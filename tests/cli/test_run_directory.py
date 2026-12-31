@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -107,15 +108,25 @@ def test_every_resume_entry_enters_the_run_directory(flag: str) -> None:
 class TestTheOfferToResumeAPausedRun:
     """A plain ``sq run`` offers only a paused run of this checkout (#474)."""
 
-    def _start(self, state_mgr: StateManager, answer: str) -> tuple[Result, MagicMock]:
-        definition = PipelineDefinition(
+    def _definition(self, step: str = "tasks") -> PipelineDefinition:
+        return PipelineDefinition(
             name="p5",
             description="",
             params={"slice": "required"},
-            steps=[StepConfig(step_type="phase", name="tasks", config={})],
+            steps=[StepConfig(step_type="phase", name=step, config={})],
         )
+
+    def _start(
+        self,
+        state_mgr: StateManager,
+        answer: str,
+        load: Callable[[str], PipelineDefinition] | None = None,
+    ) -> tuple[Result, MagicMock]:
         with (
-            patch("squadron.cli.commands.run.load_pipeline", return_value=definition),
+            patch(
+                "squadron.cli.commands.run.load_pipeline",
+                side_effect=load or (lambda _name: self._definition()),
+            ),
             patch("squadron.cli.commands.run.StateManager", return_value=state_mgr),
             patch("squadron.cli.commands.run._check_cf"),
             patch("squadron.cli.commands.run.sys") as mock_sys,
@@ -173,3 +184,34 @@ class TestTheOfferToResumeAPausedRun:
         assert f"Found a paused run ({run_id})" in result.output
         assert result.exit_code == 1
         started.assert_not_called()
+
+    def test_the_step_comes_from_the_pipeline_of_the_run_directory(
+        self, state_mgr: StateManager, shell_dir: Path
+    ) -> None:
+        """Project pipelines are found from the working directory, so the two can differ."""
+        run_test_git(shell_dir, "init", "-q")
+        started_in = shell_dir / "sub"
+        started_in.mkdir()
+        self._paused(state_mgr, started_in, shell_dir)
+
+        def load(_name: str) -> PipelineDefinition:
+            in_run_directory = Path.cwd().resolve() == started_in.resolve()
+            return self._definition("override" if in_run_directory else "tasks")
+
+        _, started = self._start(state_mgr, "y\n", load)
+
+        assert started.call_args.kwargs["from_step"] == "override"
+
+    def test_a_run_with_nothing_left_does_not_move_the_new_one(
+        self, state_mgr: StateManager, shell_dir: Path
+    ) -> None:
+        run_test_git(shell_dir, "init", "-q")
+        started_in = shell_dir / "sub"
+        started_in.mkdir()
+        self._paused(state_mgr, started_in, shell_dir)
+
+        with patch.object(state_mgr, "first_unfinished_step", return_value=None):
+            _, started = self._start(state_mgr, "y\n")
+
+        assert started.call_args.kwargs.get("run_id") is None
+        assert Path.cwd().resolve() == shell_dir.resolve()

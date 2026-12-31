@@ -1833,11 +1833,16 @@ def run(
                 if not typer.confirm("Start a new run instead?", default=False):
                     raise typer.Exit(0)
             elif typer.confirm(_resume_question(match, model), default=True):
-                # The match can be a run whose checkout cannot be told.
-                enter_run_directory(match.run_id, state_mgr)
                 implicit_params = match.resume_params(model)
                 _set_run_options(implicit_params, max_cost, io_dir)
                 if implicit_from is not None:
+                    # As --resume does: move first, then find the pipeline and its step there.
+                    enter_run_directory(match.run_id, state_mgr)
+                    definition = _load_run_definition(match, file=sys.stderr)
+                    implicit_from = state_mgr.first_unfinished_step(match.run_id, definition)
+                    if implicit_from is None:
+                        rprint("[yellow]All steps already completed. Nothing to resume.[/yellow]")
+                        raise typer.Exit(0)
                     implicit_iteration = _resolve_resume_iteration(
                         state_mgr, match.run_id, implicit_from
                     )
