@@ -331,3 +331,78 @@ def test_a_size_limit_that_is_no_number_is_a_judge_error(
         _run(real_checkout, HybridRunner([]))
 
     assert call.seen == []
+
+
+def _commit(checkout: Path, files: dict[str, str], branch: str = "feature/x") -> None:
+    """Commit *files* on *branch*, and leave the checkout on ``main``."""
+    run_git(["checkout", "-q", branch], checkout)
+    for name, text in files.items():
+        (checkout / name).write_text(text)
+    run_git(["add", "-A"], checkout)
+    run_git(["commit", "-q", "-m", "more"], checkout)
+    run_git(["checkout", "-q", "main"], checkout)
+
+
+@pytest.mark.parametrize("setting", ["diff.context", "diff.interHunkContext"])
+def test_the_operators_context_settings_do_not_widen_the_diff_sent(
+    real_checkout: Path, monkeypatch: pytest.MonkeyPatch, setting: str
+) -> None:
+    lines = [f"line_{number} = 0\n" for number in range(60)]
+    _commit(real_checkout, {"long.py": "".join(lines)}, "main")
+    run_git(["checkout", "-q", "feature/x"], real_checkout)
+    run_git(["merge", "-q", "--no-edit", "main"], real_checkout)
+    lines[10], lines[40] = "line_10 = 1\n", "line_40 = 1\n"
+    _commit(real_checkout, {"long.py": "".join(lines)})
+    run_git(["config", setting, "400"], real_checkout)
+    call = _script(monkeypatch, _block())
+
+    _run(real_checkout, HybridRunner([]))
+
+    (seen,) = call.seen
+    assert "+line_10 = 1" in seen.inputs["change"]
+    assert "line_25 = 0" not in seen.inputs["change"]
+
+
+def test_files_hidden_from_the_reviewer_are_only_named_to_the_judge(
+    real_checkout: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A big fixture used to push the whole diff over the total limit (#478)."""
+    _commit(real_checkout, {"fixture.json": '"fixture text"\n' * 100})
+    set_config("review.max_total_injection_bytes", "1000", project=True, cwd=str(real_checkout))
+    call = _script(monkeypatch, _block())
+
+    _run(real_checkout, HybridRunner([]))
+
+    (seen,) = call.seen
+    change = seen.inputs["change"]
+    assert "+value = 2" in change
+    assert "fixture text" not in change
+    assert "- fixture.json" in change
+    assert "not shown" not in capsys.readouterr().err
+
+
+def test_a_diff_with_only_hidden_files_is_shown(
+    real_checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_git(["checkout", "-q", "feature/x"], real_checkout)
+    run_git(["checkout", "-q", "main", "--", "app.py"], real_checkout)
+    _commit(real_checkout, {"notes.md": "a note\n"})
+    call = _script(monkeypatch, _block())
+
+    _run(real_checkout, HybridRunner([]))
+
+    (seen,) = call.seen
+    assert "+a note" in seen.inputs["change"]
+
+
+def test_a_diff_left_out_whole_is_said_on_the_terminal(
+    real_checkout: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    set_config("review.max_total_injection_bytes", "40", project=True, cwd=str(real_checkout))
+    _script(monkeypatch, _block())
+
+    _run(real_checkout, HybridRunner([]))
+
+    err = " ".join(capsys.readouterr().err.split())
+    assert "The judge was not shown the diff" in err
+    assert "review.max_total_injection_bytes" in err

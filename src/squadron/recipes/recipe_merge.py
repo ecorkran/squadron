@@ -275,6 +275,16 @@ def _stage_tool_calls(results: list[ReviewResult]) -> list[ToolCallRecord] | Non
     return [record for result in results for record in result.tool_calls or []]
 
 
+def _coverage_findings(outcome: RecipeOutcome) -> list[Attributed]:
+    """What squadron found that a reviewer did not read, kept apart from its findings (#478)."""
+    return [
+        (_marked(finding, stage.reviewer, None), (stage.reviewer,))
+        for stage in outcome.stages
+        if stage.kind is StageKind.REVIEW and stage.result is not None
+        for finding in stage.result.coverage_findings
+    ]
+
+
 def merge_recipe(
     outcome: RecipeOutcome,
     recipe_name: str,
@@ -291,12 +301,19 @@ def merge_recipe(
     """
     findings, finding_reviewers = merged_findings(outcome)
     verdict = merged_verdict(findings, outcome.complete)
+    coverage = _coverage_findings(outcome)
+    if verdict is Verdict.PASS and coverage:
+        # What held the reviewer from PASS was filtered out; that it read too little was not.
+        findings = [*(finding for finding, _ in coverage), *findings]
+        finding_reviewers = (*(raisers for _, raisers in coverage), *finding_reviewers)
+        verdict, coverage = merged_verdict(findings, outcome.complete), []
     section = render_stage_section(outcome, recipe_name, verdict, reviewer_effort)
     totals = stage_totals(outcome.stages)
     results = [stage.result for stage in outcome.stages if stage.result is not None]
     return ReviewResult(
         verdict=verdict,
         findings=findings,
+        coverage_findings=[finding for finding, _ in coverage],
         raw_output=_summary(verdict, section, findings),
         template_name=template_name,
         input_files=input_files,

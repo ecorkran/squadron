@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A review that saw too little of the diff can no longer end as PASS once its findings are set aside. `sq review pr --judge`, `--drop` and a recipe that lets only some categories set the verdict, the default code reviewer among them, all lost the finding that says so. Such a review is now CONCERNS (#478).
+- The judge of `sq review pr --judge` gets the same diff whatever your git `diff.context` and `diff.interHunkContext` are, and without the files the reviewer is not shown, such as JSON fixtures and lock files. It is told their names. When the diff is still over `review.max_total_injection_bytes` and is left out, the command says so (#478).
+
 ## [0.26.17] - 20261231
 
 ### Added

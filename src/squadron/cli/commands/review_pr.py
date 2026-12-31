@@ -83,7 +83,7 @@ from squadron.review.default_reviewer import PR_JUDGE_MODEL
 from squadron.review.git_utils import EmptyScopeError, assert_reviewable_scope
 from squadron.review.models import ReviewResult
 from squadron.review.persistence import save_review_result
-from squadron.review.postable_review import PostableReview, review_complete
+from squadron.review.postable_review import PostableReview, postable_json_fields
 from squadron.review.pr_markers import THREAD_MARKER_PREFIX
 from squadron.review.reviews_dir import resolve_reviews_dir
 from squadron.review.rules import RULES_SOURCE_FIELD, ReviewRules, RulesSource, resolve_rules_dir
@@ -494,7 +494,7 @@ def review_pr(
                 input_file=resolved.record.url,
                 target=target,
                 project_name=cf_project_name(),
-                json_fields={**target.json_fields(), "complete": review_complete(result)},
+                json_fields={**target.json_fields(), **postable_json_fields(result)},
             )
         except OSError as exc:
             # Never a fall-through to the next precedence rule: writing

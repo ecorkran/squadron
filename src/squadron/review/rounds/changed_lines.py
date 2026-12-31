@@ -21,13 +21,15 @@ CHANGED_LINES_MARGIN = 3
 
 #: Flags that pin the diff's format whatever the user's git configuration says, so the
 #: hunk parser always reads ``+++ b/<path>`` and plain text (no color, no external
-#: diff, no text conversion, which would move the line numbers).
+#: diff, no text conversion, which would move the line numbers), and hunks are never joined
+#: over unchanged lines. The lines of context are the caller's to set.
 DIFF_FORMAT_FLAGS = (
     "--no-ext-diff",
     "--no-textconv",
     "--no-color",
     "--src-prefix=a/",
     "--dst-prefix=b/",
+    "--inter-hunk-context=0",
     SUBMODULE_POINTERS_ONLY,
 )
 #: Paths are printed as they are, not octal-escaped.

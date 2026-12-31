@@ -18,7 +18,7 @@ from squadron.review.coverage import COVERAGE_CATEGORY
 from squadron.review.finding_sort import FindingSort, SortAnswer, SortDecision
 from squadron.review.models import ReviewFinding, ReviewResult, Severity, Verdict
 from squadron.review.persistence import save_review_result
-from squadron.review.postable_review import PostableReview
+from squadron.review.postable_review import PostableReview, postable_json_fields
 from squadron.review.rules import RulesSource
 from squadron.review.saved_pr_review import (
     SAVE_HINT,
@@ -304,3 +304,57 @@ def test_what_was_not_sent_still_counts(
     review = _review_of(_finding("one", Severity.CONCERN), *findings, complete=complete)
 
     assert _sorted(review, *answers).verdict is expected
+
+
+def _undercovered(*findings: ReviewFinding) -> ReviewResult:
+    result = _result(*findings)
+    result.coverage_findings = [_coverage()]
+    return result
+
+
+def _round_trip(result: ReviewResult, tmp_path: Path) -> PostableReview:
+    """*result* as ``--json`` saves it and ``--from`` loads it."""
+    target = PrTarget(_record(), RulesSource.PROJECT, qualify=False)
+    path = save_review_result(
+        result,
+        "code",
+        as_json=True,
+        reviews_dir=tmp_path,
+        target=target,
+        json_fields={**target.json_fields(), **postable_json_fields(result)},
+    )
+    return load(path).review
+
+
+@pytest.mark.parametrize("saved", [False, True], ids=["new", "saved"])
+def test_a_sort_never_makes_an_undercovered_review_pass(tmp_path: Path, saved: bool) -> None:
+    """The reviewer said CONCERNS, so nothing else says it read too little (#478)."""
+    result = _undercovered(_finding("one", Severity.CONCERN), _finding("two", Severity.CONCERN))
+    review = _round_trip(result, tmp_path) if saved else PostableReview.from_result(result, HEAD)
+
+    judged = _sorted(review, SortAnswer.SKIP, SortAnswer.DROP)
+
+    assert judged.verdict is Verdict.CONCERNS
+    assert [(f.id, f.category) for f in judged.findings] == [
+        ("F003", COVERAGE_CATEGORY),
+        ("F001", "logic"),
+    ]
+    assert judged.total_findings == 3
+
+
+def test_a_blocked_undercovered_review_is_only_failed() -> None:
+    review = PostableReview.from_result(_undercovered(_finding("one", Severity.CONCERN)), HEAD)
+
+    judged = _sorted(review, SortAnswer.BLOCK)
+
+    assert judged.verdict is Verdict.FAIL
+    assert [f.id for f in judged.findings] == ["F001"]
+
+
+def test_dropping_every_finding_of_an_undercovered_review_is_not_a_pass() -> None:
+    review = PostableReview.from_result(_undercovered(_finding("one", Severity.CONCERN)), HEAD)
+
+    dropped = drop_findings(review, ["F001"])
+
+    assert dropped.verdict is Verdict.CONCERNS
+    assert [f.category for f in dropped.findings] == [COVERAGE_CATEGORY]

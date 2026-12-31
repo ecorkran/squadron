@@ -355,6 +355,10 @@ class ReviewResult:
     # truncated): that gives a gate three distinguishable states instead of collapsing
     # "no diff" and "saw it all" together.
     diff_injection: DiffInjection | None = None
+    # Squadron's own findings that a CONCERNS or FAIL review read too little (#478). Not in
+    # ``findings``: they count only if what holds the review from PASS is set aside. A PASS
+    # with such a gap became CONCERNS and has the finding in ``findings`` instead.
+    coverage_findings: list[ReviewFinding] = field(default_factory=list["ReviewFinding"])
     # Which conventions file the review injected (slice 935 D7). None on a hand-built
     # result; a review run always sets it, to NONE when no file was found.
     conventions_source: ConventionsSource | None = None
