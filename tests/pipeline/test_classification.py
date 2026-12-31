@@ -305,6 +305,24 @@ def test_a_loops_resolve_opens_a_session_only_when_it_asks_a_level_there(
     assert classified.session_effort is (Effort.low if opens else None)
 
 
+@pytest.mark.parametrize("pipeline_model", [None, "minimax4"], ids=["no-other", "pipeline-model"])
+def test_a_loops_resolve_without_a_model_is_classified_on_the_model_param(
+    pipeline_model: str | None,
+) -> None:
+    """A run gives it the ``model`` param, ahead of the pipeline's own model."""
+    body = [{"dispatch": {"model": "minimax4"}}]
+    loop = StepConfig("loop", "loop", {"max": 2, "steps": body, "resolve": {"effort": "low"}})
+    definition = PipelineDefinition(
+        name="p", description="", params={"model": "opus-high"}, steps=[loop], model=pipeline_model
+    )
+    resolver = ModelResolver(pipeline_model=pipeline_model)
+
+    classified = classify_pipeline(definition, resolver, cwd=".")
+
+    assert classified.needs_persistent_session is True
+    assert classified.session_effort is Effort.low
+
+
 def test_a_strict_session_only_a_pool_needs_opens_at_the_pool_steps_level() -> None:
     asks = _asking("low", "pool:mixed")
     strict = PoolClassificationPolicy.STRICT

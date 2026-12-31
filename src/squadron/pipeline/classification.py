@@ -694,7 +694,10 @@ def _asking_resolve_steps(step: StepConfig, classify_params: dict[str, object]) 
         config = resolve_placeholders(resolve.config, classify_params)
         asks = readable_effort(config, EFFORT_KEY) is not None
         if asks and not runs_one_shot(ActionType.DISPATCH, config):
-            asking.append(resolve)
+            # A run merges its params under an action's config, so a resolve with no model of
+            # its own runs on the ``model`` param.
+            params_model = {k: v for k, v in classify_params.items() if k == "model"}
+            asking.append(dataclasses.replace(resolve, config={**params_model, **resolve.config}))
     return asking
 
 
