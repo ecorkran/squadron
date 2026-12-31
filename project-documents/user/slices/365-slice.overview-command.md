@@ -163,6 +163,8 @@ with an initiative plan; D10 says what changes without one.
   template also has a "Development Approach". When nothing matches, the marker names the heading that was
   expected.
 - **Roadmap is a few themes in order,** not a list of every initiative.
+- **Approach** is worded as intended, except where the plan says that a part is done. The concept describes
+  the finished product, so its sentences in the present tense would overstate progress.
 - **Benefits** say what someone can now do or no longer has to do. An entry with only a title supports
   no benefit.
 - **Notes about the plan itself** are not risks: its template text, its history, and how its entries were

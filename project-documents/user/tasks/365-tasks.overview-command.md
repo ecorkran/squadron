@@ -191,17 +191,24 @@ Rules for Tasks 7 to 9:
 - Each project runs its own installed copy. Before every repeated run, in any project, run `install` for it again.
 - Note under each step what was found and what was changed.
 
-- [ ] **7.1 Step 1, installs.** Each install lists `sq/overview.md`. Over release 0.26.16 the count is 0 before and
+- [x] **7.1 Step 1, installs.** Each install lists `sq/overview.md`. Over release 0.26.16 the count is 0 before and
       the file is listed after, and the user's own file is still there
-- [ ] **7.2 Step 2, two stops.** `noplan` and `empty` give their messages and write nothing
-- [ ] **7.3 Step 3, `thin`**
-  - [ ] Write its plan and concept as the LLD describes
-  - [ ] The headings, the markers and the wording of the inferred claim are as the LLD says. The marker under
+  - Found: as described. Nothing changed.
+- [x] **7.2 Step 2, two stops.** `noplan` and `empty` give their messages and write nothing
+  - Found: both messages right, nothing written, no directory made. Nothing changed.
+- [x] **7.3 Step 3, `thin`**
+  - [x] Write its plan and concept as the LLD describes
+  - [x] The headings, the markers and the wording of the inferred claim are as the LLD says. The marker under
         Problem names the expected heading. Every marker in the body is in the provenance block
-- [ ] **7.4 Step 4, `full`, twice**
-  - [ ] Write its plan and concept as the LLD describes. The `complete` initiative is written `complete.`
-  - [ ] No marker, two documents (940 and 941), every checksum `OK`, and the ticked `not_started` initiative is
+  - Found: as described, 5 markers. Run again after the Approach rule of 7.4; still right.
+- [x] **7.4 Step 4, `full`, twice**
+  - [x] Write its plan and concept as the LLD describes. The `complete` initiative is written `complete.`
+  - [x] No marker, two documents (940 and 941), every checksum `OK`, and the ticked `not_started` initiative is
         planned and listed under "Statuses to check"
+  - Found: one document said in Approach that farms see delivery routes, which are only planned. Changed: Approach
+    now words as intended whatever the plan does not call done (added to D3).
+  - Found: one run ended on "my report comes next", without the path. Changed: the Reply section says that the
+    message after the write is the whole reply. Both documents and replies are right after the changes.
 
 **Commit**: `docs: record walkthrough steps 1 to 4 of the overview command`
 

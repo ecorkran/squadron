@@ -95,6 +95,9 @@ Without an initiative plan, these change:
   alone is not a key word, because the template also has a "Development Approach", which is not a source.
 - **A section under any other heading is not a source,** even when its text would fit. The marker then
   names the heading that was expected, and does not repeat what the other section says.
+- **Approach** comes from the concept, which describes what is intended. Say that something exists or
+  works only when the plan says that it is done. Word the rest as intended, for example "The farm is
+  meant to see one list a week".
 - **Benefits** say what someone can now do, or no longer has to do. An entry with only a title supports
   no benefit. Do not present the benefit of unfinished work as if it were there already.
 - **Roadmap** is a few themes in order, not a list of every initiative or slice. When the plan states no
@@ -212,6 +215,9 @@ Never change the plan, the concept or any other file. Do not ask the user to con
 adds a new file.
 
 ## Reply
+
+Writing the file is your last action. The message after it is the reply, and it is the only message the
+user is sure to see. It must be complete in itself: do not end with a note that a report will follow.
 
 Give the path of the document and every marker in it, or say that it has none. Add what the sections
 above told you to say in the reply. If the write failed, give the error, say that no document was written,
