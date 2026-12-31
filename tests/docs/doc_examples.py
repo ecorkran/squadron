@@ -1,4 +1,6 @@
-"""Collect the ``sq`` examples in a document's ``bash`` blocks and parse them for real.
+"""Collect the ``sq`` examples in a document and parse them for real.
+
+Markdown examples come from ``bash`` blocks, HTML ones from the page's visible text.
 
 An example is parsed against the Click command it names, without invoking it, so an unknown
 command, an unknown flag or a flag without its value is an error that names the example.
@@ -8,6 +10,7 @@ from __future__ import annotations
 
 import re
 import shlex
+from html.parser import HTMLParser
 
 import typer
 from typer.core import TyperCommand, TyperGroup
@@ -44,6 +47,36 @@ def extract_examples(text: str, prefixes: tuple[str, ...]) -> list[str]:
                 examples.append(joined)
             i += 1
     return examples
+
+
+class _VisibleText(HTMLParser):
+    """Each run of text between two tags, without the page's styles and scripts."""
+
+    _HIDDEN = ("style", "script")
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.runs: list[str] = []
+        self._hidden = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._hidden = tag in self._HIDDEN
+
+    def handle_endtag(self, tag: str) -> None:
+        self._hidden = False
+
+    def handle_data(self, data: str) -> None:
+        if not self._hidden:
+            self.runs.append(data)
+
+
+def extract_html_examples(html: str) -> list[str]:
+    """Every ``sq`` command in an HTML page's text, one per line or between ``·`` marks."""
+    parser = _VisibleText()
+    parser.feed(html)
+    parser.close()
+    pieces = (piece.strip() for run in parser.runs for piece in re.split(r"[\n·]", run))
+    return [piece for piece in pieces if re.match(r"sq\s", piece)]
 
 
 def _resolve_command(example: str) -> tuple[TyperCommand | TyperGroup, list[str]]:
