@@ -286,6 +286,7 @@ No step writes the key yet; the tests here put it in the action's params.
 ## Task 13 — Documentation
 
 - [x] **13.1 `docs/COMMANDS.md`**: `--effort` in the option table of each of the five review commands; which levels exist; that a level the model does not take is refused; `--from` and `--max`
+  - Close-out: `docs/COMMANDS.md` had no `review slice` section, so its table was missing the option. The section was added with the command's own options
 - [x] **13.2 `docs/PIPELINES.md`**
   - [x] Which steps take `effort:`, the `review:` block, and the param form with `effort: ""`
   - [x] The shared Claude session: one level per run, put the same level on each Claude step, what is refused, and that `compact` follows. This stands next to the key
@@ -296,6 +297,7 @@ No step writes the key yet; the tests here put it in the action's params.
 - [x] **13.5 `commands/agents/sq-review/SKILL.md`**: the same option, edited by hand
 - [x] **13.6 `CHANGELOG.md`**, under Unreleased: the flag, the key and `effort_levels`, closing #357
 - [x] **13.7** The docs and command-text tests pass (`tests/docs`, `tests/cli/test_command_gate_text.py`); pinned texts updated
+  - Close-out: `uv run pytest tests/docs tests/cli/test_command_gate_text.py tests/cli/test_command_surface.py` passes with the new section
 - [x] Effort: 2
 
 **Commit**: `docs: document --effort, the effort key and effort_levels`
@@ -305,12 +307,19 @@ No step writes the key yet; the tests here put it in the action's params.
 Work through the design's Verification Walkthrough with the code of this branch (`uv run sq`). Scratch files go outside the repository. Write the real output of each step into the walkthrough, and correct its text where it differs.
 
 - [x] **14.1** Step 1: a document review at `low` reports `"effort": "low"`
+  - Ran walkthrough step 1: `model: claude-haiku-5-5`, `effort: low`
 - [x] **14.2** Step 2: the default code review at `medium` reports the recipe's name and `medium`; the Recipe section has the added line
+  - Ran step 2: `model: sonnet-high-behavior`, `effort: medium`, and the line `Reviewer effort for this review: medium.`
 - [x] **14.3** Step 3: the five refusals, each with a non-zero exit and its reason
+  - Ran the five commands of step 3: exit 2 for `hgh`, exit 1 for the other four, each with its reason
 - [x] **14.4** Step 4: the two pipeline refusals
+  - Ran step 4: `bad.yaml --validate` exits 1 with both errors; `session.yaml --dry-run` exits 1 and names both steps and levels
 - [x] **14.5** Step 5: the prompt-only command, then the refusal on `sonnet`. Remove the run record with `sq runs prune {run-id} --yes`
+  - Ran step 5: the command has `--effort low`; on `sonnet` it exits 1 and creates no run; `sq runs prune` removed the first run's record
 - [x] **14.6** Step 6: the live run. The dispatch's row in `sq stats run` shows `low`, the review's `xhigh`, and the trailer or saved record of the run agrees
+  - Ran step 6, again after the fixes below: `sonnet / low` for the dispatch, `haiku-xhigh / xhigh` for the review, and `effort: xhigh` in the review file
 - [x] **14.7** One more live review through OpenRouter, `--model glm-flash --effort low`, reports `low`
+  - Ran step 7 with the key set: `model: z-ai/glm-5.3-flash`, `effort: low`
 
 Decided: the review of 14.2 read this slice's code and found two real bugs, both fixed with tests in `test_effort_check.py` and `test_run_pipeline_lazy.py`. The lazy hook could open the session at the level of a step whose `"{model}"` is another provider's. The check judged a `summary` with no model by the pipeline's `model:`, which the action does not read. A deep Claude step that asks for a level in a run that opens no session is now refused before the run too. The hook still opens a session for an unfilled `"{model}"` as before, because a deep Claude step without a key may rely on it (criterion 8).
 
@@ -321,10 +330,13 @@ If `OPENROUTER_API_KEY` is not set on this machine, note that under 14.7 and use
 ## Task 15 — Validation
 
 - [x] **15.1** The full test suite passes, with `ruff format --check`, `ruff check` and `pyright` at zero errors
+  - Close-out: ran the whole suite on the final code: 7352 passed in `tests/pipeline` and `tests/cli`, 8486 in the rest, 20 `timing` tests, 0 failed (20 skipped). `ruff format --check`, `ruff check` and `pyright` report nothing
 - [x] **15.2** Without the flag or the key nothing changes (criterion 8): the existing `expand()`, `resolve_full`, prompt-only rendering, recipe merge and `session_effort` tests pass with no change to what they assert. Any test whose assertion did change is listed under its task with the decision that reversed it
+  - Close-out: read every line `git diff main...HEAD -- tests` removes. Two pinned sets changed, the `--from` options (5.4) and the `fix` step's keys (8.1's tests); the rest are imports and arguments. No other assertion changed
 - [x] **15.3** Each functional requirement of the design has a passing test or a recorded walkthrough step
   - [x] 1: `test_review_effort.py`, `test_review_resolve_reviewer.py`, steps 1 and 7. 2: `test_recipe_runner.py`, step 2. 3: `test_effort_keys.py`, `test_effort_pipeline.py`, step 6. 4: steps 3 and 4, `test_run_effort.py`. 5: `test_aliases.py`, `test_effort_check.py`, step 3. 6: `test_effort_check.py`, `test_classification.py`, step 4. 7: `test_review_max_cli.py`, `test_review_background_code.py`, `test_prompt_renderer.py`, step 5. 8: 15.2
 - [x] **15.4** `cf validate design` passes for the design; its status and this file's status are updated
+  - Ran `cf validate design` on the design: PASS. Both files have `status: complete`
 - [x] Effort: 1
 
 **Commit**: `docs: record the slice 958 walkthrough`

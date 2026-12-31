@@ -66,6 +66,32 @@ sq review arch spec.md --against arch.md --output json
 sq review arch spec.md --against arch.md --model sonnet
 ```
 
+### review slice
+
+Review a slice design against its architecture document.
+
+```
+sq review slice <INPUT_FILE> [--against <ARCH_DOC>] [OPTIONS]
+```
+
+| Argument/Option | Type | Required | Default | Description |
+|----------------|------|----------|---------|-------------|
+| `INPUT_FILE` | string | yes | — | Slice design to review, or a slice number, which finds the design and its architecture document |
+| `--against` | string | with a file | — | Architecture document to review against |
+| `--cwd` | string | no | config or `.` | Working directory |
+| `--model` | string | no | config or template default | Model override (e.g. `opus`, `sonnet`) |
+| `--effort` | string | no | the model's alias | Reasoning effort of this review: `none`, `low`, `medium`, `high` or `xhigh`. See [Effort](#review---effort) |
+| `--max` | int | no | — | Revise and review again, up to this many rounds. Needs a slice number |
+| `--revise-model` | string | no | the pipeline's | Model that revises between reviews. Requires `--max` |
+| `-v`, `--verbose` | count | no | config or `0` | Verbosity level |
+| `--output` | string | no | `terminal` | Output format |
+| `--output-path` | string | no | — | File path for `--output file` |
+
+```bash
+sq review slice 305 -v
+sq review slice 305-slice.md --against 300-arch.md --effort low
+```
+
 ### review tasks
 
 Run a task plan review comparing a task breakdown against its parent slice design.
