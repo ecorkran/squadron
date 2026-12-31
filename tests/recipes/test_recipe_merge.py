@@ -676,3 +676,14 @@ def test_an_undercovered_review_never_passes_on_the_filter_alone(
     assert [f.title for f in result.coverage_findings] == kept_apart
     assert result.recipe is not None
     assert result.recipe.finding_reviewers == (("rev-a",),)
+
+
+def test_a_repeated_reviewers_coverage_findings_name_the_run(deduped: Recipe, tmp_path: Path) -> None:
+    result = _deduped(
+        deduped, tmp_path, _groups('{"groups": []}'), _undercovered(RUN1), _undercovered(RUN2)
+    )
+
+    assert [f.description.splitlines()[-1] for f in result.coverage_findings] == [
+        "Reviewer: rev-a, run 1",
+        "Reviewer: rev-a, run 2",
+    ]

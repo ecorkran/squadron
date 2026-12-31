@@ -74,7 +74,7 @@ def _marked(finding: ReviewFinding, reviewer: str, failed_comb: str | None) -> R
     return dataclasses.replace(finding, description=f"{finding.description}\n\n{mark}")
 
 
-def reviewer_name(reviewer: ReviewerOutcome) -> str:
+def reviewer_name(reviewer: ReviewerOutcome | RecipeStageResult) -> str:
     """The reviewer, and its run when it ran more than once."""
     if reviewer.repeat_count > 1:
         return f"{reviewer.reviewer}, run {reviewer.repeat}"
@@ -278,7 +278,7 @@ def _stage_tool_calls(results: list[ReviewResult]) -> list[ToolCallRecord] | Non
 def _coverage_findings(outcome: RecipeOutcome) -> list[Attributed]:
     """What squadron found that a reviewer did not read, kept apart from its findings (#478)."""
     return [
-        (_marked(finding, stage.reviewer, None), (stage.reviewer,))
+        (_marked(finding, reviewer_name(stage), None), (stage.reviewer,))
         for stage in outcome.stages
         if stage.kind is StageKind.REVIEW and stage.result is not None
         for finding in stage.result.coverage_findings

@@ -61,7 +61,7 @@ from squadron.review.postable_review import PostableReview
 from squadron.review.review_client import run_review_with_profile
 from squadron.review.rounds.changed_lines import DIFF_FORMAT_FLAGS
 from squadron.review.saved_pr_review import apply_sort
-from squadron.review.templates import get_template, load_all_templates
+from squadron.review.templates import BuiltinReviewTemplate, get_template, load_all_templates
 
 _logger = logging.getLogger(__name__)
 
@@ -77,8 +77,6 @@ _PRINT_ORDER = (
 _JSON_SUFFIX = ".json"
 #: Git's own default, whatever ``diff.context`` says.
 _CONTEXT_FLAG = "--unified=3"
-#: The template a pull request is reviewed with.
-_REVIEW_TEMPLATE = "code"
 _TOTAL_LIMIT_KEY = "review.max_total_injection_bytes"
 
 
@@ -212,7 +210,7 @@ def _hidden_files(fetched: FetchedRange, checkout_cwd: str) -> tuple[list[str], 
     cannot say: the judge's own ``git diff`` then gives the reason.
     """
     load_all_templates()
-    template = get_template(_REVIEW_TEMPLATE)
+    template = get_template(BuiltinReviewTemplate.CODE)
     if template is None:
         return [], []
     template = template_for_config_only(template, fetched.diff_range, checkout_cwd)
