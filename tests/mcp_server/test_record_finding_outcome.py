@@ -125,6 +125,7 @@ async def test_wrong_arguments(tmp_path: Path, changed: dict[str, object], named
 
 async def test_calls_at_once_and_a_pipelines_answers_are_all_kept(reviewed_project: Path) -> None:
     by_hand = range(1, 6)
+    save_review_file(reviewed_project, findings=7)
     store = _record(reviewed_project, *(outcome_finding(number) for number in range(1, 8)))
     review = review_of(finding(number=6), finding(number=7))
     review.metadata[OUTCOME_RECORD_KEY] = _RECORD
@@ -142,6 +143,7 @@ async def test_calls_at_once_and_a_pipelines_answers_are_all_kept(reviewed_proje
 async def test_the_command_in_another_process_loses_nothing(
     scratch: Scratch, reviewed_project: Path
 ) -> None:
+    save_review_file(reviewed_project, findings=6)
     store = _record(reviewed_project, *(outcome_finding(number) for number in range(1, 7)))
     commands = [
         scratch.start_sq("review", "outcome", "set", REVIEW_FILE, n, "wrong", "--reason", "no")

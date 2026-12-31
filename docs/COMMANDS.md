@@ -371,7 +371,7 @@ sq review outcome show <REVIEW_FILE> [--json]
 | `REVIEW_FILE` | path | yes | — | The saved review file |
 | `--json` | flag | no | off | Print the records as a JSON list |
 
-Lists every record for the file, oldest first: run id, step and loop iteration, then each finding with its number, severity, title, location, outcome, who recorded it (`reviser` or `after_run`) and the reason. Exits 1 when the file has no record.
+Lists every record for the file, oldest first: run id, step and loop iteration, then each finding with its number, severity, title, location, outcome, who recorded it (`reviser` or `after_run`) and the reason. Exits 1 when the file has no record. A warning on stderr says when a later review replaced the file without opening a record, so the newest record is not about the review you see.
 
 ### review outcome set
 
@@ -389,7 +389,7 @@ sq review outcome set <REVIEW_FILE> <NUMBER> <OUTCOME> --reason <TEXT> [--json]
 | `--reason` | string | yes | — | Why, in one line |
 | `--json` | flag | no | off | Print the finding as recorded, as one JSON object |
 
-It writes to the file's newest record. A reviser's answer is not replaced; an `unanswered` or `unknown` finding, or an earlier `set`, is. Exits 1 when the file has no record, the number is not in it or the finding has the reviser's answer, and 2 when `OUTCOME` is not one of the four.
+It writes to the file's newest record. A reviser's answer is not replaced; an `unanswered` or `unknown` finding, or an earlier `set`, is. Exits 1 when the file has no record, the number is not in it, the finding has the reviser's answer or the file no longer has the finding because a later review replaced it, and 2 when `OUTCOME` is not one of the four.
 
 ```bash
 sq review outcome show project-documents/user/reviews/105-review.slice.example.md

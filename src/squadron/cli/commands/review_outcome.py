@@ -16,11 +16,13 @@ import typer
 from squadron.metrology.errors import MetrologyIdentityError, MetrologyStoreError
 from squadron.metrology.review_outcome_edit import (
     OutcomeRefusedError,
+    first_replaced,
     no_record_message,
     records_for,
+    replaced_message,
     set_finding_outcome,
 )
-from squadron.metrology.review_outcome_models import OutcomeFinding
+from squadron.metrology.review_outcome_models import OutcomeFinding, ReviewOutcomes
 from squadron.metrology.review_outcome_store import metrology_outcome_store
 from squadron.review.outcomes.vocabulary import ANSWERABLE_OUTCOMES, AuthorOutcome
 
@@ -58,6 +60,17 @@ def _finding_lines(finding: OutcomeFinding) -> list[str]:
     ]
 
 
+def _warn_replaced(newest: ReviewOutcomes, review_file: str) -> None:
+    """Say on stderr when the file on disk is not the review *newest* was opened for."""
+    try:
+        number = first_replaced(newest, Path.cwd())
+    except OutcomeRefusedError as exc:
+        typer.echo(f"Warning: {exc}", err=True)
+        return
+    if number is not None:
+        typer.echo(f"Warning: {replaced_message(review_file, number)}", err=True)
+
+
 @outcome_app.command("show")
 def show(
     review_file: str = typer.Argument(..., help="The saved review file."),
@@ -68,6 +81,7 @@ def show(
         records = records_for(metrology_outcome_store(str(Path.cwd())), Path.cwd(), review_file)
     if not records:
         raise _fail(no_record_message(review_file))
+    _warn_replaced(records[-1], review_file)
     if as_json:
         typer.echo(json.dumps([r.model_dump(mode="json") for r in records], indent=2))
         return

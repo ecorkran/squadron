@@ -118,8 +118,9 @@ RECORD_FINDING_OUTCOME = ToolSpec(
     name="record_finding_outcome",
     details=(
         "For a finding that no reviser of the run answered; one that was answered is refused, and "
-        "so is a review without a record. An outcome recorded here earlier is replaced. The "
-        f"outcomes: {_MEANINGS}. The result is the finding as recorded. {JUDGE_MODEL_TEXT}"
+        "so is a review without a record, or a file that a later review replaced. An outcome "
+        f"recorded here earlier is replaced. The outcomes: {_MEANINGS}. "
+        f"The result is the finding as recorded. {JUDGE_MODEL_TEXT}"
     ),
     arguments=RecordFindingOutcomeArguments,
     output_keys=tuple(OutcomeFinding.model_fields),
