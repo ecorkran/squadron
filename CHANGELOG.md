@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Architecture reviews now walk the design as the person who runs it, as slice reviews already do: how each state ends, what happens when a cap or timeout is reached, what is written where and what removes it, and whether anything waits on a person or on real use (#318).
 
 ### Fixed
+- A pipeline step that names no model is now checked before the run on the pipeline's `model` param, which is what it runs on. Such a pipeline was refused with "has no model at any cascade level", or checked on the pipeline's own `model:` instead. Pipelines that name a model on each step were not affected.
 - `sq review pr` now reports a worktree creation error with the cause when `git worktree add` or `ps` times out or cannot be run, instead of crashing with a traceback. Cleaning up old review worktrees no longer stops the review when one of them cannot be checked (#350).
 - `sq replay` no longer counts a run that paused on a conflict with the parent document as a failure of the model under test. It gets its own outcome, `parent_conflict`, left out of the failed and accepted counts and named under the `sq replay report` table (#409). Replays recorded before this keep their old outcome.
 
