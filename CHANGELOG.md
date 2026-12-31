@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.17] - 20261231
+
 ### Added
 - `/sq:overview` (Codex: `$sq-overview`) writes an overview of your project for clients, managers and colleagues from its initiative plan or slice plans, and its concept if there is one. What those documents do not say is marked as a gap, not filled in. It needs no knowledge graph or plugin. To get it in an existing install, run `sq install-commands`, or `sq install-commands --ide codex` for Codex (#247).
 

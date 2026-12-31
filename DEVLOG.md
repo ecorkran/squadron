@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261231
 
+### Release 0.26.17
+
+- **Contents:** slice 365, `/sq:overview` (#247). Fixes: a paused run of another checkout is no longer offered for resume (#474, PR 483), pipeline steps that name no model (#473, PR 480), review outcomes set on a finding the file no longer has (#417, PR 472). Test fakes that match their protocols (#50, PR 479).
+
 
 **p6: devlog-4**
 - branch-0:branch-0: PASS
