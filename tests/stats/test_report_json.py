@@ -73,6 +73,7 @@ def test_run_report_with_a_row_without_usage_and_an_unreadable_one() -> None:
                 "round": 2,
                 "action": "dispatch",
                 "unreadable": False,
+                "skipped": False,
                 "usage": record.to_dict(),
             },
             {
@@ -80,6 +81,7 @@ def test_run_report_with_a_row_without_usage_and_an_unreadable_one() -> None:
                 "round": None,
                 "action": "dispatch",
                 "unreadable": False,
+                "skipped": False,
                 "usage": None,
             },
             {
@@ -87,6 +89,7 @@ def test_run_report_with_a_row_without_usage_and_an_unreadable_one() -> None:
                 "round": None,
                 "action": "review",
                 "unreadable": True,
+                "skipped": False,
                 "usage": None,
             },
         ],
