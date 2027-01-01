@@ -22,6 +22,7 @@ from squadron.core.yaml_file import load_yaml_file
 from squadron.data import data_dir
 from squadron.pipeline.actions.gate import policy_contract
 from squadron.pipeline.branch_rules import implement_branch_errors
+from squadron.pipeline.control_params import REMOVED_STEP_MODEL
 from squadron.pipeline.dispatch_keys import REPLY_FROM_KEY
 from squadron.pipeline.loop_config import NOT_CONVERGING_KEY, PARENT_CONFLICT_KEY
 from squadron.pipeline.models import PipelineDefinition, StepConfig, ValidationError
@@ -342,7 +343,7 @@ _REMOVED_STEP_TYPES: dict[str, str] = {
 
 # Step keys that are refused in every run, not only with ``--strict``, and what to use instead.
 _REMOVED_STEP_KEYS: dict[str, str] = {
-    "step_model": (
+    REMOVED_STEP_MODEL: (
         "'step_model' never had any effect and is no longer accepted; use 'model:', "
         "and 'review.model:' for the step's review"
     ),

@@ -41,6 +41,10 @@ RUN_UNTIL = "run_until"
 # check on the resumed round; the executor pops it when the loop's rounds end.
 PARENT_CONFLICT_RULING = "parent_conflict_ruling"
 
+# Once chose the model of every step without one (#481). Nothing reads it now, so it is
+# refused: the run would go on with another model and not say so.
+REMOVED_STEP_MODEL = "step_model"
+
 # Each reserved key and the CLI flag that sets it, for the rejection message.
 RESERVED_PARAMS: dict[str, str] = {
     OVERRIDE_INSTRUCTIONS: "--instructions",
@@ -52,6 +56,7 @@ RESERVED_PARAMS: dict[str, str] = {
     RUN_FIRST_HEAD: "nothing (sq run records it when the run is created)",
     RUN_PRODUCER_ONLY: "--producer-only",
     RUN_UNTIL: "--until",
+    REMOVED_STEP_MODEL: "--model, or a step's 'model:' key",
     PARENT_CONFLICT_RULING: "--instructions (on a parent-conflict pause)",
     STEP_EFFORT_KEY: "an 'effort:' key on the step",
 }

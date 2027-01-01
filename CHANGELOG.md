@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sq run` refuses a `summary` without a model that another step's `effort:` would change, also when the pipeline's model is a pool of models that do not run on Claude. It was let through and ran at the other step's level (#477).
 
 ### Removed
-- The step key `step_model`. It was accepted and never used: the step ran on the next model in line. A pipeline that has it is now refused with a message that says to use `model:`, or `review.model` for the step's review (#481).
+- The step key `step_model`. It was accepted and never used: the step ran on the next model in line. A pipeline that has it is now refused with a message that says to use `model:`, or `review.model` for the step's review. The undocumented param of that name (`-p step_model=...`), which did choose a model, is refused too: use `--model` (#481).
 
 ## [0.26.18] - 20261231
 
