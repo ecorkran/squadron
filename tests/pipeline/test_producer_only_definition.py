@@ -131,3 +131,12 @@ def test_the_fix_pipeline_selects_its_step_with_nothing_skipped() -> None:
     assert selection.step_name == definition.steps[0].name
     assert selection.skipped == ()
     assert selection.definition.steps == definition.steps
+
+
+def test_an_unknown_step_type_is_refused_naming_the_step() -> None:
+    """Issue 475: it was a KeyError, which ended ``sq runs list`` for every run."""
+    definition = load_pipeline("P4")
+    definition.steps.append(StepConfig(step_type="devlgo", name="log", config={}))
+
+    with pytest.raises(ProducerOnlyError, match="'log'.*'devlgo'"):
+        select_producer_step(definition)

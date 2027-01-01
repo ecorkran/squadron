@@ -15,7 +15,7 @@ from typing import Protocol, runtime_checkable
 
 from squadron.pipeline.control_params import RUN_PRODUCER_ONLY
 from squadron.pipeline.models import PipelineDefinition, StepConfig
-from squadron.pipeline.steps import bootstrap_step_types, get_step_type
+from squadron.pipeline.steps import bootstrap_step_types, get_step_type, list_step_types
 
 _logger = logging.getLogger(__name__)
 
@@ -45,7 +45,7 @@ def config_without_keys(config: StepConfig, keys: Iterable[str]) -> StepConfig:
 
 
 class ProducerOnlyError(ValueError):
-    """The pipeline has no single producer step, so ``--producer-only`` cannot apply."""
+    """``--producer-only`` cannot apply: no single producer step, or a step type is unknown."""
 
 
 @dataclass(frozen=True)
@@ -61,8 +61,21 @@ class ProducerOnlySelection:
 
 
 def _producer_candidates(definition: PipelineDefinition) -> list[StepConfig]:
-    """Top-level steps whose registered step type is a ``ProducerStep``."""
+    """Top-level steps whose registered step type is a ``ProducerStep``.
+
+    An unknown step type raises ``ProducerOnlyError``: it may be a misspelled producer. A
+    resume and ``sq runs list`` read the file before it is validated (#475).
+    """
     bootstrap_step_types()
+    registered = list_step_types()
+    for step in definition.steps:
+        if step.step_type not in registered:
+            message = (
+                f"step '{step.name}' of pipeline '{definition.name}' has the unknown step type "
+                f"'{step.step_type}'"
+            )
+            _logger.warning("producer-only refused: %s", message)
+            raise ProducerOnlyError(message)
     return [
         step for step in definition.steps if isinstance(get_step_type(step.step_type), ProducerStep)
     ]
@@ -74,7 +87,8 @@ def select_producer_step(definition: PipelineDefinition) -> StepConfig:
     Steps nested inside ``loop`` or ``each`` are not candidates.
 
     Raises:
-        ProducerOnlyError: when no step, or more than one, is a producer step.
+        ProducerOnlyError: when no step, or more than one, is a producer step, or a step
+            has an unknown type.
     """
     candidates = _producer_candidates(definition)
     if len(candidates) == 1:
