@@ -9,11 +9,21 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from squadron.pipeline.batch_report import ItemDecision
+from squadron.pipeline.control_params import RUN_UNTIL
 from squadron.pipeline.item_resume import ResumeExit, ResumeRequest, resume_item
+from squadron.pipeline.loader import project_pipelines_dir
 from squadron.pipeline.run_lock import project_run_lock
 from squadron.pipeline.state import StateManager
 from tests.conftest import run_test_git
 from tests.pipeline.item_resume_support import Project, make_project
+from tests.pipeline.run_listing_support import (
+    EACH_STEP,
+    SECOND_EACH_STEP,
+    begin,
+    mixed_records,
+    write_batch_pipeline,
+    write_report,
+)
 
 
 def test_exit_codes_are_the_d8_table() -> None:
@@ -177,6 +187,31 @@ def test_retryable_indices_are_the_flagged_and_not_run_items_in_order(project: P
     indices = retryable_indices(project.run_id, StateManager(runs_dir=project.runs_dir))
 
     assert indices == ["401", "402", "404"]
+
+
+@pytest.mark.parametrize(
+    ("until", "refusal"),
+    [("slices", None), ("fixes", "has 2 each steps"), ("removed", "changed shape")],
+)
+def test_the_each_step_is_looked_for_in_the_steps_the_run_had(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, until: str, refusal: str | None
+) -> None:
+    """Issue 475: ``sq runs list`` offered ``--flagged`` for the first run, and it was refused."""
+    from squadron.pipeline.item_resume import ResumeOutcome, retryable_indices
+
+    write_batch_pipeline(project_pipelines_dir(tmp_path), "batch", (EACH_STEP, SECOND_EACH_STEP))
+    monkeypatch.chdir(tmp_path)
+    sm = StateManager(runs_dir=tmp_path / "runs")
+    run_id = begin(sm, "batch", {"plan": "180", RUN_UNTIL: until})
+    write_report(sm, "batch", run_id, mixed_records())
+
+    found = retryable_indices(run_id, sm)
+
+    if refusal is None:
+        assert found == ["1", "2", "3"]
+    else:
+        assert isinstance(found, ResumeOutcome) and found.exit is ResumeExit.REJECTED
+        assert refusal in found.message
 
 
 def test_retryable_indices_of_an_unknown_run_is_rejected(project: Project) -> None:
