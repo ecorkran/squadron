@@ -150,15 +150,15 @@ def test_cascade_candidates_returns_ordered_inputs() -> None:
         pipeline_model="d",
         config_default="e",
     )
-    result = resolver.cascade_candidates(action_model="b", step_model="c")
-    # #215: the CLI model sits below the action and step models.
-    assert result == ("b", "c", "a", "d", "e")
+    result = resolver.cascade_candidates(action_model="b")
+    # #215: the CLI model sits below the action's model.
+    assert result == ("b", "a", "d", "e")
 
 
 def test_cascade_candidates_nones_for_unspecified() -> None:
     resolver = ModelResolver(pipeline_model="d")
     result = resolver.cascade_candidates()
-    assert result == (None, None, None, "d", None)
+    assert result == (None, None, "d", None)
 
 
 def test_resolve_consumes_cascade_candidates() -> None:
@@ -1060,7 +1060,7 @@ def test_label_shows_the_cli_alias_when_the_action_names_none() -> None:
     )
 
     resolver = make_resolver(cli_override="haiku", pipeline_model="sonnet")
-    assert _summarize_action_config("dispatch", {}, resolver, None) == "model=haiku"
+    assert _summarize_action_config("dispatch", {}, resolver) == "model=haiku"
 
 
 def test_label_keeps_the_action_model_over_the_cli_alias() -> None:
@@ -1070,7 +1070,7 @@ def test_label_keeps_the_action_model_over_the_cli_alias() -> None:
     )
 
     resolver = make_resolver(cli_override="haiku", pipeline_model="sonnet")
-    label = _summarize_action_config("dispatch", {"model": "sonnet"}, resolver, None)
+    label = _summarize_action_config("dispatch", {"model": "sonnet"}, resolver)
     assert label == "model=sonnet"
 
 
@@ -1080,7 +1080,7 @@ def test_label_shows_pool_reference() -> None:
     )
 
     resolver = make_resolver(pipeline_model="pool:review")
-    assert _summarize_action_config("dispatch", {}, resolver, None) == "model=pool:review"
+    assert _summarize_action_config("dispatch", {}, resolver) == "model=pool:review"
 
 
 def test_compact_label_shows_its_model_not_a_template() -> None:
@@ -1089,7 +1089,7 @@ def test_compact_label_shows_its_model_not_a_template() -> None:
         _summarize_action_config,  # pyright: ignore[reportPrivateUsage]
     )
 
-    assert _summarize_action_config("compact", {}, make_resolver(), None) == "model=session"
+    assert _summarize_action_config("compact", {}, make_resolver()) == "model=session"
 
 
 def test_review_label_keeps_template_and_shows_model() -> None:
@@ -1098,29 +1098,20 @@ def test_review_label_keeps_template_and_shows_model() -> None:
     )
 
     resolver = make_resolver(config_default="opus")
-    label = _summarize_action_config("review", {"template": "slice", "model": "haiku"}, resolver, None)
+    label = _summarize_action_config("review", {"template": "slice", "model": "haiku"}, resolver)
     assert label == "template=slice, model=haiku"
-
-
-def test_label_shows_step_model_when_nothing_above_it_is_set() -> None:
-    from squadron.pipeline.executor import (
-        _summarize_action_config,  # pyright: ignore[reportPrivateUsage]
-    )
-
-    resolver = make_resolver(pipeline_model="sonnet")
-    assert _summarize_action_config("dispatch", {}, resolver, "opus") == "model=opus"
 
 
 def test_no_candidate_labels_session_for_session_reusing_actions() -> None:
     from squadron.pipeline.classification import action_model_label
 
-    assert action_model_label(make_resolver(), "compact", {}, None) == "model=session"
+    assert action_model_label(make_resolver(), "compact", {}) == "model=session"
 
 
 def test_no_candidate_never_labels_default_or_none() -> None:
     from squadron.pipeline.classification import action_model_label
 
-    label = action_model_label(make_resolver(), "dispatch", {}, None)
+    label = action_model_label(make_resolver(), "dispatch", {})
     assert label == "model=unresolved"
 
 
@@ -1146,7 +1137,7 @@ def test_label_and_classifier_agree(
     )
     row = result.steps[0]
     expected = row.resolved_alias or f"pool:{row.pool_name}"
-    assert action_model_label(resolver, "dispatch", config, None) == f"model={expected}"
+    assert action_model_label(resolver, "dispatch", config) == f"model={expected}"
 
 
 def test_review_template_returns_a_known_template() -> None:
@@ -1208,7 +1199,7 @@ def test_template_name_holding_a_placeholder_is_skipped() -> None:
 
 
 def test_unknown_template_name_does_not_raise_from_the_labelling_path() -> None:
-    label = action_model_label(make_resolver(), "review", {"template": "no-such-template"}, None)
+    label = action_model_label(make_resolver(), "review", {"template": "no-such-template"})
     assert label == "model=unresolved"
 
 
@@ -1231,7 +1222,7 @@ async def test_run_time_unknown_template_fails_through_the_review_action() -> No
         cwd="/tmp/test",
         usage_capture=UsageCapture(set()),
     )
-    label = action_model_label(context.resolver, "review", dict(context.params), None)
+    label = action_model_label(context.resolver, "review", dict(context.params))
     assert label == "model=sonnet"
     result = await ReviewAction().execute(context)
     assert result.success is False

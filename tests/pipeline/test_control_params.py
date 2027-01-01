@@ -24,6 +24,7 @@ runner = CliRunner()
         ),
         ("run_until", "'run_until' is reserved; use --until"),
         ("step_effort", "'step_effort' is reserved; use an 'effort:' key on the step"),
+        ("step_model", "'step_model' is reserved; use --model, or a step's 'model:' key"),
     ],
 )
 def test_a_reserved_p_key_is_rejected_before_anything_runs(key: str, message: str) -> None:
@@ -43,6 +44,7 @@ def test_a_reserved_p_key_is_rejected_before_anything_runs(key: str, message: st
         ("parent_conflict_ruling", "--instructions (on a parent-conflict pause)"),
         ("run_until", "--until"),
         ("step_effort", "an 'effort:' key on the step"),
+        ("step_model", "--model, or a step's 'model:' key"),
     ],
 )
 def test_a_reserved_key_in_a_pipeline_params_block_is_rejected(key: str, flag: str) -> None:

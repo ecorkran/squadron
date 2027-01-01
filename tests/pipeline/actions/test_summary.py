@@ -307,7 +307,7 @@ async def test_execute_summary_resolves_model_alias() -> None:
             action_type="summary",
         )
 
-    ctx.resolver.resolve_full.assert_called_once_with(action_model="haiku", step_model=None)
+    ctx.resolver.resolve_full.assert_called_once_with(action_model="haiku")
     session.capture_summary.assert_called_once()
     call_kwargs = session.capture_summary.call_args.kwargs
     assert call_kwargs["summary_model"] == "haiku-resolved"

@@ -561,17 +561,15 @@ class TestRenderStepInstructions:
         """Design step with phase 4, model opus, review slice/glm5, checkpoint."""
         resolver = MagicMock()
 
-        def _resolve(
-            action_model: str | None = None, step_model: str | None = None
-        ) -> tuple[str, str | None]:
+        def _resolve(action_model: str | None = None) -> tuple[str, str | None]:
             models = {"opus": "claude-opus-4-20250514", "glm5": "glm5-resolved"}
             if action_model and action_model in models:
                 return (models[action_model], None)
             return ("default-model", None)
 
         resolver.resolve.side_effect = _resolve
-        resolver.resolve_full.side_effect = lambda action_model=None, step_model=None: ResolvedModel(
-            *_resolve(action_model, step_model)
+        resolver.resolve_full.side_effect = lambda action_model=None: ResolvedModel(
+            *_resolve(action_model)
         )
 
         step = StepConfig(

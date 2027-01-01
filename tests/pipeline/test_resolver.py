@@ -1,4 +1,4 @@
-"""Tests for ModelResolver 5-level cascade."""
+"""Tests for ModelResolver 4-level cascade."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def test_action_model_beats_cli_model() -> None:
         pipeline_model="opus",
         config_default="haiku",
     )
-    model_id, _ = resolver.resolve(action_model="haiku", step_model="opus")
+    model_id, _ = resolver.resolve(action_model="haiku")
     assert "haiku" in model_id.lower()
 
 
@@ -33,15 +33,9 @@ def test_cli_model_beats_pipeline_model() -> None:
     assert "sonnet" in model_id.lower()
 
 
-def test_action_model_over_step() -> None:
+def test_action_model_over_pipeline() -> None:
     resolver = ModelResolver(pipeline_model="opus", config_default="haiku")
-    model_id, _ = resolver.resolve(action_model="sonnet", step_model="opus")
-    assert "sonnet" in model_id.lower()
-
-
-def test_step_model_over_pipeline() -> None:
-    resolver = ModelResolver(pipeline_model="opus", config_default="haiku")
-    model_id, _ = resolver.resolve(step_model="sonnet")
+    model_id, _ = resolver.resolve(action_model="sonnet")
     assert "sonnet" in model_id.lower()
 
 

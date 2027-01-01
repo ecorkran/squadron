@@ -156,6 +156,27 @@ def test_a_summary_without_a_model_is_the_sessions_whatever_the_pipelines_model(
     assert _refusals(_dispatch("first", effort="low"), asks, model="sonnet") == []
 
 
+@pytest.mark.parametrize("model", ["minimax4", "pool:remote"])
+def test_a_pool_does_not_hide_a_summary_the_session_writes(model: str) -> None:
+    """Issue 477: with the pool it was allowed, and the summary ran at low."""
+    silent = _step("summary", "sum", template="minimal-sdk")
+    [text] = _refusals(_dispatch("first", effort="low"), silent, model=model)
+    assert "would change step 'sum'" in text
+
+
+@pytest.mark.parametrize("level", ["low", "high"])
+def test_a_compact_first_does_not_stand_in_the_way_of_a_level(level: str) -> None:
+    """Issue 477: a compact takes no effort, so the refusal left nothing to change."""
+    compact = _step("compact", "compact", model="sonnet")
+    assert _refusals(compact, _dispatch("asks", effort=level)) == []
+
+
+def test_a_compact_first_does_not_hide_a_step_the_level_would_change() -> None:
+    compact = _step("compact", "compact", model="sonnet")
+    [text] = _refusals(compact, _dispatch("first"), _dispatch("asks", effort="low"))
+    assert "step 'first' opens without an effort" in text
+
+
 def test_a_deep_claude_step_that_asks_is_refused_when_no_step_opens_a_session() -> None:
     first = _dispatch("first", "{model}", effort="low")
     deep = _each_loop(_in_body("deep", effort="high"))

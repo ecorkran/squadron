@@ -223,7 +223,7 @@ async def test_judge_block_model_overrides_the_cascade() -> None:
             diff=_diff("src/x.py"),
         )
 
-    context.resolver.resolve_full.assert_called_once_with("haiku", None)  # pyright: ignore[reportFunctionMemberAccess]
+    context.resolver.resolve_full.assert_called_once_with("haiku")  # pyright: ignore[reportFunctionMemberAccess]
 
 
 @pytest.mark.asyncio
@@ -247,7 +247,7 @@ async def test_judge_block_and_template_fallback_each_send_their_own_effort() ->
     transport = AsyncMock(return_value=_review_result("F001: addressed"))
     efforts = {"block-alias": Effort.low, "template-alias": Effort.xhigh}
 
-    def _resolve_full(model: str, _step_model: str | None) -> ResolvedModel:
+    def _resolve_full(model: str) -> ResolvedModel:
         if model not in efforts:
             raise ModelResolutionError("no model")
         return ResolvedModel(model, "sdk", effort=efforts[model])
@@ -516,10 +516,10 @@ async def test_a_judge_call_that_failed_records_no_usage() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_given_model_is_resolved_alone_whatever_the_cascade_and_step_say() -> None:
-    """954: the review path names the judge's alias; ``-m`` and the step model cannot pick it."""
+async def test_a_given_model_is_resolved_alone_whatever_the_cascade_says() -> None:
+    """954: the review path names the judge's alias; ``-m`` cannot pick it."""
     transport = AsyncMock(return_value=_review_result("F001: addressed"))
-    context = _context(step_model="recipe-name", judge={"model": "haiku"})
+    context = _context(model="recipe-name", judge={"model": "haiku"})
     context.resolver.resolve_full.return_value = ResolvedModel(  # pyright: ignore[reportAttributeAccessIssue]
         "judge-model", "openrouter"
     )

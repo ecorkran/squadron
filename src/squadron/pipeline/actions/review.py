@@ -70,7 +70,7 @@ from squadron.pipeline.resolver import (
     ModelPoolNotImplemented,
     ModelResolutionError,
     ResolvedModel,
-    asked_models,
+    asked_model,
 )
 from squadron.pipeline.step_effort import step_effort_argument
 from squadron.pipeline.usage_capture import (
@@ -541,10 +541,8 @@ class ReviewAction:
     ) -> RecipeRef | None:
         """A ``RecipeRef`` when the winning candidate names a recipe this review can run
         (slice 434, D2); a recipe it cannot run raises ``ReviewModelError``."""
-        action_model, step_model = asked_models(context.params)
-        candidates = context.resolver.cascade_candidates(
-            action_model=action_model, step_model=step_model
-        )
+        action_model = asked_model(context.params)
+        candidates = context.resolver.cascade_candidates(action_model=action_model)
         candidate = next((c for c in candidates if c is not None), None)
         if candidate is None:
             recipe_can_run = has_diff and not no_tools and self._explicit_profile(context) is None
@@ -575,7 +573,7 @@ class ReviewAction:
         # as `sq review` does. Without this, a judge
         # template's declared default model is silently unreachable from any
         # pipeline `review:` step.
-        action_model, step_model = asked_models(context.params)
+        action_model = asked_model(context.params)
         # resolve_full, not resolve: the alias's tool_use gate and output budget can
         # only be read while its name is known (slice 924 D6).
         # The profile source is this step's own (param, template, config), not the
@@ -583,17 +581,13 @@ class ReviewAction:
         profile_source = review_profile_source(self._explicit_profile(context) is not None, template)
         effort = step_effort_argument(context.params)
         try:
-            return context.resolver.resolve_full(
-                action_model, step_model, profile_source=profile_source, **effort
-            )
+            return context.resolver.resolve_full(action_model, profile_source=profile_source, **effort)
         except ModelResolutionError:
             # A recipe that can run was already chosen by ``_classify_recipe``.
             default = default_reviewer(template, recipe_can_run=False)
             if default is None:
                 raise
-            return context.resolver.resolve_full(
-                default, step_model, profile_source=profile_source, **effort
-            )
+            return context.resolver.resolve_full(default, profile_source=profile_source, **effort)
 
     @staticmethod
     def _explicit_profile(context: ActionContext) -> str | None:

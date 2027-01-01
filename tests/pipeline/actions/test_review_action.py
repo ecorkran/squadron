@@ -319,7 +319,7 @@ class TestReviewModelResolution:
 
         ctx = _make_context(params={"template": "code", "model": "opus"})
         await ReviewAction().execute(ctx)
-        ctx.resolver.resolve_full.assert_called_once_with("opus", None, profile_source=False)
+        ctx.resolver.resolve_full.assert_called_once_with("opus", profile_source=False)
 
     @pytest.mark.asyncio
     @patch(f"{_P}.save_review_result", return_value=Path("/tmp/reviews/review.md"))
@@ -415,7 +415,7 @@ class TestReviewModelResolution:
         result = await ReviewAction().execute(ctx)
         assert result.success is True
         assert ctx.resolver.resolve_full.call_count == 2
-        ctx.resolver.resolve_full.assert_called_with("opus", None, profile_source=False)
+        ctx.resolver.resolve_full.assert_called_with("opus", profile_source=False)
 
 
 class TestReviewAliasParity:

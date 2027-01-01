@@ -102,7 +102,7 @@ from squadron.pipeline.resolver import (
     ModelPoolNotImplemented,
     ModelResolutionError,
     ResolvedModel,
-    asked_models,
+    asked_model,
 )
 from squadron.pipeline.sdk_session import DispatchStalledError
 from squadron.pipeline.step_effort import require_session_effort, step_effort_argument
@@ -759,10 +759,8 @@ class DispatchAction:
             )
 
         capture = require_capture(context.usage_capture, self.action_type)
-        action_model, step_model = asked_models(context.params)
-        resolved = context.resolver.resolve_full(
-            action_model, step_model, **step_effort_argument(context.params)
-        )
+        action_model = asked_model(context.params)
+        resolved = context.resolver.resolve_full(action_model, **step_effort_argument(context.params))
         require_session_effort(context.params, context.step_name, session.effort)
         model_id = resolved.model_id
 
@@ -774,7 +772,7 @@ class DispatchAction:
         try:
             await session.set_model(model_id)
         except ProviderError as exc:
-            alias = action_model or step_model or model_id
+            alias = action_model or model_id
             named = ProviderError(f"model {alias}: {exc}")
             return _stamped(self._provider_failure(context, named, None, None), effort_sent)
 
@@ -1247,15 +1245,13 @@ class DispatchAction:
 
     def _resolve_model(self, context: ActionContext) -> tuple[str, str | None]:
         """Return (model_id, alias_profile) from the context param cascade."""
-        action_model, step_model = asked_models(context.params)
-        return context.resolver.resolve(action_model, step_model)
+        action_model = asked_model(context.params)
+        return context.resolver.resolve(action_model)
 
     async def _dispatch_via_agent(self, context: ActionContext) -> ActionResult:
         """Dispatch via a one-shot agent from the registry (existing path)."""
-        action_model, step_model = asked_models(context.params)
-        resolved = context.resolver.resolve_full(
-            action_model, step_model, **step_effort_argument(context.params)
-        )
+        action_model = asked_model(context.params)
+        resolved = context.resolver.resolve_full(action_model, **step_effort_argument(context.params))
         model_id = resolved.model_id
         profile_name = self._agent_profile_name(context, resolved.profile)
 

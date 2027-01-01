@@ -178,7 +178,6 @@ _DISPATCH_INTERNAL_PARAM_KEYS = frozenset(
         "prompt",
         "system_prompt",
         "model",
-        "step_model",
         "profile",
     }
 )

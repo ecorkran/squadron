@@ -146,7 +146,7 @@ async def test_session_dispatch_returns_action_result_with_response(
 
 
 @pytest.mark.asyncio
-async def test_session_dispatch_uses_model_and_step_model_params(
+async def test_session_dispatch_uses_the_model_param(
     action: DispatchAction,
 ) -> None:
     session = _make_session()
@@ -154,7 +154,7 @@ async def test_session_dispatch_uses_model_and_step_model_params(
     ctx = ActionContext(
         pipeline_name="p",
         run_id="r",
-        params={"prompt": "go", "model": "opus", "step_model": "haiku"},
+        params={"prompt": "go", "model": "opus"},
         step_name="design",
         step_index=0,
         prior_outputs={},
@@ -167,7 +167,7 @@ async def test_session_dispatch_uses_model_and_step_model_params(
     await action.execute(ctx)
     # _dispatch calls resolver once for routing; _dispatch_via_session calls it
     # again for the model switch — both with the same args.
-    resolver.resolve.assert_any_call("opus", "haiku")
+    resolver.resolve.assert_any_call("opus")
     session.set_model.assert_called_once_with("claude-opus-4-6")
 
 

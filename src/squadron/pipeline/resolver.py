@@ -1,11 +1,10 @@
-"""ModelResolver — 5-level cascade model selection for pipeline execution.
+"""ModelResolver — 4-level cascade model selection for pipeline execution.
 
 Resolution priority (highest to lowest):
-  1. Action-level model (per-action config)
-  2. Step-level model (per-step config)
-  3. CLI model (--model flag; the run's default, not a global override, #215)
-  4. Pipeline-level model (pipeline definition header)
-  5. Config default (squadron.toml / environment default)
+  1. Action-level model (the step's ``model:``, or its ``review.model:``)
+  2. CLI model (--model flag; the run's default, not a global override, #215)
+  3. Pipeline-level model (pipeline definition header)
+  4. Config default (squadron.toml / environment default)
 
 Pool-based model selection (``pool:`` prefix) is handled transparently:
 when a candidate starts with ``pool:``, the named pool is queried via the
@@ -45,17 +44,14 @@ if TYPE_CHECKING:
 POOL_PREFIX = "pool:"
 
 
-def asked_models(params: Mapping[str, object]) -> tuple[str | None, str | None]:
-    """The action's and the step's model in an action's *params*, each ``None`` when unnamed.
+def asked_model(params: Mapping[str, object]) -> str | None:
+    """The model an action's *params* name, or ``None``.
 
     The step types write ``None`` for a step that names no model, so a key that is there
     does not mean a model is (#473).
     """
-    action_model, step_model = params.get("model"), params.get("step_model")
-    return (
-        None if action_model is None else str(action_model),
-        None if step_model is None else str(step_model),
-    )
+    model = params.get("model")
+    return None if model is None else str(model)
 
 
 class ResolvedModel(NamedTuple):
@@ -122,7 +118,7 @@ class ModelPoolNotImplemented(Exception):
 
 
 class ModelResolver:
-    """Resolves the active model for a pipeline action via a 5-level cascade."""
+    """Resolves the active model for a pipeline action via a 4-level cascade."""
 
     def __init__(
         self,
@@ -145,13 +141,12 @@ class ModelResolver:
     def cascade_candidates(
         self,
         action_model: str | None = None,
-        step_model: str | None = None,
     ) -> tuple[str | None, ...]:
         """Return the cascade inputs in priority order.
 
         Mirrors the candidate ordering used by ``resolve()`` but performs
         no alias resolution and no pool selection. Pure read of the
-        resolver's configuration plus the two per-call inputs.
+        resolver's configuration plus the per-call input.
 
         Used by the classification pre-scan (slice 243) to inspect which
         tier wins *before* deciding whether to invoke pool selection.
@@ -164,7 +159,6 @@ class ModelResolver:
         # action that names its own model (e.g. ``"{review-model}"``) keeps it (#215).
         return (
             action_model,
-            step_model,
             self._cli_override,
             self._pipeline_model,
             self._config_default,
@@ -173,16 +167,14 @@ class ModelResolver:
     def resolve(
         self,
         action_model: str | None = None,
-        step_model: str | None = None,
     ) -> tuple[str, str | None]:
         """Resolve the model to use for an action.
 
-        Iterates the 5-level cascade and returns the first non-None value
+        Iterates the 4-level cascade and returns the first non-None value
         after alias resolution.
 
         Args:
             action_model: Action-level model override (highest priority).
-            step_model: Step-level model override.
 
         Returns:
             A ``(model_id, profile_or_none)`` tuple from
@@ -194,13 +186,12 @@ class ModelResolver:
                 ``pool:`` and no ``PoolBackend`` is configured.
             ModelResolutionError: If all levels are None.
         """
-        resolved = self.resolve_full(action_model, step_model)
+        resolved = self.resolve_full(action_model)
         return resolved.model_id, resolved.profile
 
     def resolve_full(
         self,
         action_model: str | None = None,
-        step_model: str | None = None,
         *,
         profile_source: bool | None = None,
         effort: Effort | None = None,
@@ -221,12 +212,12 @@ class ModelResolver:
         resolve through here (slice 266).
         """
         effective_source = self._profile_source if profile_source is None else profile_source
-        for candidate in self.cascade_candidates(action_model, step_model):
+        for candidate in self.cascade_candidates(action_model):
             if candidate is None:
                 continue
             if candidate.startswith(POOL_PREFIX):
                 pool_name = candidate.removeprefix(POOL_PREFIX)
-                return self._resolve_pool(pool_name, action_model, step_model, effective_source, effort)
+                return self._resolve_pool(pool_name, action_model, effective_source, effort)
             return _resolved(candidate, profile_source=effective_source, effort=effort)
 
         raise ModelResolutionError(
@@ -238,7 +229,6 @@ class ModelResolver:
         self,
         pool_name: str,
         action_model: str | None,
-        step_model: str | None,
         profile_source: bool,
         effort: Effort | None,
     ) -> ResolvedModel:
@@ -264,7 +254,7 @@ class ModelResolver:
 
         context = SelectionContext(
             pool_name=pool_name,
-            action_type=action_model or step_model or "",
+            action_type=action_model or "",
         )
         alias = self._pool_backend.select(pool_name, context)
         result = _resolved(alias, profile_source=profile_source, effort=effort)
@@ -278,7 +268,7 @@ class ModelResolver:
                 selected_alias=alias,
                 strategy=pool.strategy,
                 step_name="",
-                action_type=action_model or step_model or "",
+                action_type=action_model or "",
                 timestamp=datetime.now(UTC),
             )
             self._on_pool_selection(selection)
