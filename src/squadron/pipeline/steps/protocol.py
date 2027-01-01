@@ -7,9 +7,8 @@ from typing import Protocol, runtime_checkable
 from squadron.pipeline.models import StepConfig, ValidationError
 
 #: Keys the executor reads on any step, whatever its type: ``loop`` (a per-step retry
-#: block, executor.py ``_execute_step``) and ``step_model`` (the model cascade level,
-#: executor.py ``_step_resolves_to_sdk``). Not part of any step type's own keys.
-EXECUTOR_STEP_KEYS = frozenset({"loop", "step_model"})
+#: block, executor.py ``_execute_step``). Not part of any step type's own keys.
+EXECUTOR_STEP_KEYS = frozenset({"loop"})
 
 
 @runtime_checkable

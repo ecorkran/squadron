@@ -340,6 +340,33 @@ _REMOVED_STEP_TYPES: dict[str, str] = {
     "squash": "The 'squash' step was removed in 0.24.12; delete it from this pipeline file.",
 }
 
+# Step keys that are refused in every run, not only with ``--strict``, and what to use instead.
+_REMOVED_STEP_KEYS: dict[str, str] = {
+    "step_model": (
+        "'step_model' never had any effect and is no longer accepted; use 'model:', "
+        "and 'review.model:' for the step's review"
+    ),
+}
+
+
+def removed_key_errors(steps: Sequence[StepConfig]) -> list[ValidationError]:
+    """One error per removed key a step has, at any depth (#481)."""
+    from squadron.pipeline.steps import get_step_type, list_step_types
+
+    registered = list_step_types()
+    errors: list[ValidationError] = []
+    for step in steps:
+        errors.extend(
+            ValidationError(
+                field=f"steps[{step.name}].{key}", message=message, action_type=step.step_type
+            )
+            for key, message in _REMOVED_STEP_KEYS.items()
+            if key in step.config
+        )
+        if step.step_type in registered:
+            errors.extend(removed_key_errors(body_steps(get_step_type(step.step_type), step)))
+    return errors
+
 
 def unknown_key_errors(steps: Sequence[StepConfig]) -> list[ValidationError]:
     """One error per config key a step's type does not read (slice 949 D7, D8).
@@ -353,12 +380,13 @@ def unknown_key_errors(steps: Sequence[StepConfig]) -> list[ValidationError]:
 
     bootstrap_step_types()
     registered = list_step_types()
+    accepted = EXECUTOR_STEP_KEYS | _REMOVED_STEP_KEYS.keys()  # removed ones have their own error
     errors: list[ValidationError] = []
     for step in steps:
         if step.step_type not in registered:
             continue
         step_impl = get_step_type(step.step_type)
-        for key in sorted(set(step.config) - step_impl.known_keys - EXECUTOR_STEP_KEYS):
+        for key in sorted(set(step.config) - step_impl.known_keys - accepted):
             errors.append(
                 ValidationError(
                     field=f"steps[{step.name}].{key}",
@@ -506,6 +534,7 @@ def validate_pipeline(
         prior_step_names.add(step.name)
         prior_step_types[step.name] = step.step_type
 
+    errors.extend(removed_key_errors(definition.steps))
     errors.extend(implement_branch_errors(definition.steps))
     errors.extend(parent_conflict_key_errors(definition.steps))
     errors.extend(effort_key_errors(definition.steps, definition.params))

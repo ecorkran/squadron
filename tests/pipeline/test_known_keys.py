@@ -68,8 +68,26 @@ def test_unknown_key_is_one_error_naming_the_step(step_type: str) -> None:
     assert _unknown_key_fields(step_type, config, strict=True) == ["steps[under-test].colour"]
 
 
+@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize("container", [None, "loop", "each", "fan_out"])
+def test_step_model_is_refused_at_any_depth(container: str | None, strict: bool) -> None:
+    """Issue 481: it was accepted and the step ran on another model."""
+    config: dict[str, object] = {"prompt": "hello", "step_model": "haiku"}
+    step_type = "dispatch"
+    if container is not None:
+        body = {"dispatch": {"name": "under-test", **config}}
+        nested = {"inner": body} if container == "fan_out" else {"steps": [body]}
+        step_type, config = container, {**_VALID_CONFIGS[container], **nested}
+
+    errors = validate_pipeline(_definition(*_steps_for(step_type, config)), strict=strict, cwd=".")
+
+    [error] = [e for e in errors if "step_model" in e.field]
+    assert error.field == "steps[under-test].step_model"
+    assert "use 'model:'" in error.message
+
+
 def test_executor_keys_are_accepted_on_any_step() -> None:
-    config = {"prompt": "hello", "step_model": "sonnet", "loop": {"max": 2}}
+    config = {"prompt": "hello", "loop": {"max": 2}}
     steps = _steps_for("dispatch", config)
     assert validate_pipeline(_definition(*steps), strict=True, cwd=".") == []
 

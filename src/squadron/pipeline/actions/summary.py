@@ -282,7 +282,6 @@ async def _execute_summary(
         if summary_model_alias:
             resolved = context.resolver.resolve_full(
                 action_model=summary_model_alias,
-                step_model=None,
                 **step_effort_argument(context.params),
             )
             model_id, profile = resolved.model_id, resolved.profile

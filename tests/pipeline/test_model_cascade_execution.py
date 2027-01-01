@@ -83,7 +83,7 @@ async def _reviewed(
 
 
 def _id_of(alias: str) -> str:
-    return ModelResolver().resolve(alias, None)[0]
+    return ModelResolver().resolve(alias)[0]
 
 
 @pytest.mark.asyncio
@@ -131,4 +131,4 @@ def test_the_check_before_the_run_finds_the_same_model(
     resolver: dict[str, str], params: dict[str, object], alias: str
 ) -> None:
     config = with_model_param("review", {"template": "arch", "model": None}, params)
-    assert action_model_candidate(ModelResolver(**resolver), "review", config, None) == alias
+    assert action_model_candidate(ModelResolver(**resolver), "review", config) == alias

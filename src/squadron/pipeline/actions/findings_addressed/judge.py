@@ -14,7 +14,7 @@ from dataclasses import replace
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.findings_addressed.screens import RoundDiff
 from squadron.pipeline.models import ActionContext
-from squadron.pipeline.resolver import ModelResolutionError, ResolvedModel, asked_models
+from squadron.pipeline.resolver import ModelResolutionError, ResolvedModel
 from squadron.pipeline.usage_capture import require_capture
 from squadron.providers.base import ProfileName
 from squadron.review.addressed.judge import (
@@ -56,13 +56,12 @@ def _resolve_model(context: ActionContext, template_model: str | None) -> tuple[
         if isinstance(raw_model, str):
             block_model = raw_model
 
-    _, step_model = asked_models(context.params)
     try:
-        resolved = context.resolver.resolve_full(block_model, step_model)
+        resolved = context.resolver.resolve_full(block_model)
     except ModelResolutionError:
         if template_model is None:
             raise
-        resolved = context.resolver.resolve_full(template_model, step_model)
+        resolved = context.resolver.resolve_full(template_model)
 
     profile_name = (
         str(context.params["profile"])

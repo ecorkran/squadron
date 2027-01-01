@@ -120,7 +120,7 @@ from squadron.pipeline.models import (
     prior_output_key,
 )
 from squadron.pipeline.parent_conflict import ParentConflictPause, check_parent_conflict
-from squadron.pipeline.resolver import POOL_PREFIX, asked_models
+from squadron.pipeline.resolver import POOL_PREFIX, asked_model
 from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.run_services import (
     RunServices,
@@ -188,7 +188,6 @@ def _summarize_action_config(
     action_type: str,
     config: dict[str, object],
     resolver: ModelResolver,
-    step_model: str | None,
 ) -> str:
     """One-line summary of action config for verbose logging.
 
@@ -207,10 +206,10 @@ def _summarize_action_config(
                 return f"set_arch({config.get('plan', '?')})"
             return str(op)
         case "dispatch" | "compact":
-            return action_model_label(resolver, action_type, config, step_model)
+            return action_model_label(resolver, action_type, config)
         case "review":
             tmpl = config.get("template", "?")
-            return f"template={tmpl}, {action_model_label(resolver, action_type, config, step_model)}"
+            return f"template={tmpl}, {action_model_label(resolver, action_type, config)}"
         case "checkpoint":
             return f"trigger={config.get('trigger', '?')}"
         case "commit":
@@ -960,13 +959,9 @@ def _claude_candidate(
     from squadron.models.aliases import resolve_model_alias
     from squadron.providers.profiles import is_sdk_profile
 
-    action_model, step_model = asked_models(params)
-    step_action_model = config.get("model")
-    step_step_model = config.get("step_model")
-
+    named = config.get("model")
     candidates = resolver.cascade_candidates(
-        action_model=str(step_action_model) if isinstance(step_action_model, str) else action_model,
-        step_model=str(step_step_model) if isinstance(step_step_model, str) else step_model,
+        action_model=named if isinstance(named, str) else asked_model(params)
     )
     candidate = next((c for c in candidates if c is not None), None)
     if candidate is None or candidate.startswith("pool:"):
@@ -1284,8 +1279,6 @@ async def _execute_step_once(
         named_config = with_model_param(action_type, resolved_action_config, merged_params)
         merged_action_params = {**merged_params, **named_config}
 
-        # Same read the actions make, so the label matches what they resolve.
-        _, step_model = asked_models(merged_action_params)
         _logger.info(
             "  action %d/%d: %s %s",
             action_index + 1,
@@ -1295,7 +1288,6 @@ async def _execute_step_once(
                 action_type,
                 named_config,
                 resolver,
-                step_model,
             ),
         )
 

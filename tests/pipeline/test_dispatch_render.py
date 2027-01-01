@@ -114,7 +114,6 @@ def test_render_dispatch_internal_params_excluded() -> None:
         "prompt",
         "system_prompt",
         "model",
-        "step_model",
         "profile",
     ]
     params: dict[str, object] = {k: "val" for k in internal_keys}

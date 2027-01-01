@@ -7,7 +7,7 @@ any pool-selection side effects.
 Side-effect-freeness contract (slice 243 §8):
 - ``resolve_model_alias`` is a pure dict lookup; no mutation.
 - ``ModelResolver.cascade_candidates`` is a pure read of resolver config
-  plus the two per-call inputs; no alias resolution, no pool selection.
+  plus the per-call input; no alias resolution, no pool selection.
 - ``ModelPool.models`` is static data on a frozen dataclass.
 - ``pool_backend.get_pool()`` returns the static pool definition; it does
   NOT call ``select()``.
@@ -475,7 +475,6 @@ def action_model_candidate(
     resolver: ModelResolver,
     action_type: str,
     action_config: dict[str, object],
-    step_model: str | None,
 ) -> str | None:
     """The first model candidate an action would resolve, or ``None`` when it has none.
 
@@ -485,7 +484,7 @@ def action_model_candidate(
     """
     action_model_raw = action_config.get(_MODEL_KEY)
     action_model = action_model_raw if isinstance(action_model_raw, str) else None
-    candidates = resolver.cascade_candidates(action_model=action_model, step_model=step_model)
+    candidates = resolver.cascade_candidates(action_model=action_model)
     candidate = next((c for c in candidates if c is not None), None)
     if candidate is None:
         candidate = _review_template_model_fallback(action_type, action_config)
@@ -496,7 +495,6 @@ def action_model_label(
     resolver: ModelResolver,
     action_type: str,
     action_config: dict[str, object],
-    step_model: str | None,
 ) -> str:
     """The ``model=…`` label for verbose logs: the candidate the resolver picks (#179).
 
@@ -504,7 +502,7 @@ def action_model_label(
     reuse the live session shows ``session``; any other action with no candidate
     shows ``unresolved`` (classification rejects that pipeline before it runs).
     """
-    candidate = action_model_candidate(resolver, action_type, action_config, step_model)
+    candidate = action_model_candidate(resolver, action_type, action_config)
     if candidate is not None:
         return f"model={candidate}"
     if action_type in _SESSION_MODEL_ACTION_TYPES:
@@ -658,7 +656,7 @@ def _classify_container_inner(
             continue
         _collect_unknown_template(action_type, resolved_cfg, alias_errors)
 
-        candidate = action_model_candidate(resolver, action_type, resolved_cfg, None)
+        candidate = action_model_candidate(resolver, action_type, resolved_cfg)
         if candidate is None and action_type in _SESSION_MODEL_ACTION_TYPES:
             continue
 
@@ -828,12 +826,6 @@ def classify_pipeline(
                 )
             continue
 
-        step_model_raw = step.config.get("step_model")
-        step_model = step_model_raw if isinstance(step_model_raw, str) else None
-        if step_model is not None:
-            step_model = resolve_placeholders({"v": step_model}, classify_params)["v"]
-            step_model = step_model if isinstance(step_model, str) else None
-
         for action_type, action_cfg in actions:
             if action_type not in _MODEL_DISPATCHING_ACTION_TYPES:
                 continue
@@ -846,7 +838,7 @@ def classify_pipeline(
             if calls_no_new_model(action_type, resolved_cfg):
                 continue
             _collect_unknown_template(action_type, resolved_cfg, alias_errors)
-            candidate = action_model_candidate(resolver, action_type, resolved_cfg, step_model)
+            candidate = action_model_candidate(resolver, action_type, resolved_cfg)
             if candidate is None and action_type in _SESSION_MODEL_ACTION_TYPES:
                 continue
 
@@ -854,7 +846,7 @@ def classify_pipeline(
                 raise ClassificationError(
                     f"Step {step.name!r} (index {step_index}) action "
                     f"{action_type!r} has no model at any cascade level. "
-                    "Set a pipeline model, step model, or config default."
+                    "Set a model on the step, a pipeline model, or a config default."
                 )
 
             if candidate.startswith("pool:"):

@@ -167,7 +167,7 @@ class _Walk:
                 config = resolve_placeholders(action_config, params)
                 if action_type not in _EFFORT_ACTIONS or calls_no_new_model(action_type, config):
                     continue
-                models = self._models(step, action_type, config, params)
+                models = self._models(action_type, config, params)
                 yield _ModelCall(name, action_type, config, models, branch_model)
 
             body = body_steps(step_type, step)
@@ -187,7 +187,6 @@ class _Walk:
 
     def _models(
         self,
-        step: StepConfig,
         action_type: str,
         config: dict[str, object],
         params: dict[str, object],
@@ -195,14 +194,10 @@ class _Walk:
         """The models the action may run on, as the action itself finds them."""
         if self.prompt_only:
             # The rendered instruction names the step's own model or none.
-            candidate = action_model_candidate(ModelResolver(), action_type, config, None)
+            candidate = action_model_candidate(ModelResolver(), action_type, config)
         else:
             config = with_model_param(action_type, config, params)
-            step_model = resolve_placeholders({_MODEL_KEY: step.config.get("step_model")}, params)
-            raw = step_model[_MODEL_KEY]
-            candidate = action_model_candidate(
-                self.resolver, action_type, config, raw if isinstance(raw, str) else None
-            )
+            candidate = action_model_candidate(self.resolver, action_type, config)
             if candidate and action_type == ActionType.SUMMARY and not config.get(_MODEL_KEY):
                 # The action reads no other place for a model: without one the session writes
                 # the summary, so another provider's model named elsewhere is not used. That

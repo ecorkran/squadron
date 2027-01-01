@@ -91,9 +91,9 @@ async def test_execute_happy_path(action: DispatchAction) -> None:
 
 @pytest.mark.asyncio
 async def test_execute_model_resolution(action: DispatchAction) -> None:
-    """Resolver called with action_model and step_model from params."""
+    """Resolver called with the model from params."""
     ctx = _make_context(
-        params={"prompt": "test", "model": "opus", "step_model": "sonnet"},
+        params={"prompt": "test", "model": "opus"},
     )
     mock_agent = _make_agent_mock("ok")
     mock_registry = _make_registry(mock_agent)
@@ -107,7 +107,7 @@ async def test_execute_model_resolution(action: DispatchAction) -> None:
 
     # resolve is called once for the guard check (no session path) and once
     # inside _dispatch_via_agent — both with the same args.
-    ctx.resolver.resolve_full.assert_called_with("opus", "sonnet")
+    ctx.resolver.resolve_full.assert_called_with("opus")
     assert ctx.resolver.resolve.call_count + ctx.resolver.resolve_full.call_count == 2
 
 
