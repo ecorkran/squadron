@@ -23,7 +23,7 @@ from squadron.pipeline.emit import (
     resolve_optional_clipboard,
 )
 from squadron.pipeline.failure_kind import cost_cap_stamp, usage_limit_stamp
-from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
+from squadron.pipeline.models import SKIPPED_KEY, ActionContext, ActionResult, ValidationError
 from squadron.pipeline.resolver import ResolvedModel
 from squadron.pipeline.step_effort import require_session_effort, step_effort_argument
 from squadron.pipeline.summary_artifacts import (
@@ -266,7 +266,7 @@ async def _execute_summary(
         return ActionResult(
             success=True,
             action_type=action_type,
-            outputs={"skipped": "no SDK session to rotate"},
+            outputs={SKIPPED_KEY: "no SDK session to rotate"},
         )
 
     capture = require_capture(context.usage_capture, action_type)

@@ -15,7 +15,7 @@ from squadron.events import EventType, register_event_action
 from squadron.events.contexts import EventContext, PostActionContext
 from squadron.pipeline.branch_ops import slice_facts
 from squadron.pipeline.git_ops import branch_work_count, parse_slice_index, read_integration_target
-from squadron.pipeline.models import SKIPPED_KEY, ActionResult, ValidationError
+from squadron.pipeline.models import ActionResult, ValidationError, is_skipped
 from squadron.pipeline.steps import StepTypeName
 from squadron.pipeline.text_tail import tail_text
 
@@ -41,7 +41,7 @@ class DispatchBranchWorkAction:
             or not context.result.success
             or slice_param is None
             # A step that kept existing branch work dispatched nothing this run.
-            or context.result.outputs.get(SKIPPED_KEY)
+            or is_skipped(context.result.outputs)
         ):
             return ActionResult(success=True, action_type=self.name, outputs={})
 

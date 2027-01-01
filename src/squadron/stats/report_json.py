@@ -25,6 +25,7 @@ def run_report_json(report: RunUsageReport) -> dict[str, object]:
                 "round": row.round,
                 "action": row.action_type,
                 "unreadable": row.unreadable,
+                "skipped": row.skipped,
                 "usage": None if row.record is None else row.record.to_dict(),
             }
             for row in report.rows

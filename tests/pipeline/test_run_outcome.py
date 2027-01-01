@@ -14,7 +14,7 @@ from squadron.cli.app import app
 from squadron.pipeline.background_review import BackgroundReviewStore, PostState, ReviewType
 from squadron.pipeline.executor import ExecutionStatus, StepResult
 from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
-from squadron.pipeline.models import ActionResult, PipelineDefinition
+from squadron.pipeline.models import SKIPPED_KEY, ActionResult, PipelineDefinition
 from squadron.pipeline.parent_conflict import ParentConflictPause
 from squadron.pipeline.pause_kind import CheckpointKind, checkpoint_kind
 from squadron.pipeline.run_document import usage_limit_resets_at
@@ -221,6 +221,18 @@ async def test_a_completed_run_lists_every_review_in_order(tmp_path: Path) -> No
             "counts": {"fail": 0, "concern": 0, "note": 0, "pass": 0},
         },
     ]
+
+
+@pytest.mark.asyncio
+async def test_a_skipped_review_is_not_listed(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """Issue 476: a caller reading the last review of a clean merge saw no verdict."""
+    skipped = ActionResult(success=True, action_type="review", outputs={SKIPPED_KEY: "no changes"})
+    sm, run_id = await run_pipeline(tmp_path, single("merge", "review"), {"review": action([skipped])})
+
+    doc = run_outcome(run_id, WaitOutcome.COMPLETED, sm.load(run_id), runs_dir=sm.runs_dir)
+
+    assert doc["reviews"] == []
+    assert "no findings list" not in caplog.text
 
 
 @pytest.mark.asyncio

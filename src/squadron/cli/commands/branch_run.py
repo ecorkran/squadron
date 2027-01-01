@@ -19,7 +19,7 @@ from squadron.pipeline.actions.branch import BranchAction
 from squadron.pipeline.branch_ops import MERGED_OUTPUT
 from squadron.pipeline.commit_plan import SLICE_PARAM
 from squadron.pipeline.git_ops import GitEnvironmentError
-from squadron.pipeline.models import SKIPPED_KEY, ActionContext
+from squadron.pipeline.models import ActionContext, is_skipped
 from squadron.pipeline.resolver import ModelResolver
 from squadron.pipeline.steps.branch import ACCEPT_PARAM, OP_PARAM, WHEN_PARAM, BranchOp
 
@@ -68,7 +68,7 @@ def branch_run(
 
 def _describe(op: BranchOp, outputs: dict[str, object]) -> str:
     """What the action did, for the harness to read."""
-    if outputs.get(SKIPPED_KEY):
+    if is_skipped(outputs):
         return f"skipped branch {op} (when is false)"
     match op:
         case BranchOp.ENTER:

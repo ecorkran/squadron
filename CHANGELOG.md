@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- A dispatch or review that was skipped because there was nothing to do, as in the first round of a clean merge, no longer counts as a real one. `sq stats` shows it as `skipped` and does not report it as having no usage recorded, `sq runs wait --json` leaves it out of `reviews`, the producer report leaves out a phase that kept its existing document, and a batch report no longer loses the unsaved parts of the review before the skipped one (#476).
 - `sq runs list` no longer fails for every run when the pipeline file of one paused or failed `--producer-only` run now has an unknown step type. That run is listed as having a changed pipeline, and `--resume` names the step instead of ending in a traceback (#475).
 - `sq run --resume <run-id> --flagged` and `--item` work for a batch run started with `--until` on a pipeline with a second `each` step after it. The command was offered and then refused (#475).
 - Resuming a batch item keeps the run's `--until`, `--max-cost` and `--io-dir`. They were dropped, so the item's rerun went on into later steps and had no cost cap. A `--max-cost` or `--io-dir` given with `--item` or `--flagged` replaces the run's; both were refused as reserved (#475).
