@@ -17,6 +17,8 @@ from typing import cast
 from squadron.core.usage import TokenUsage, UsageRecord, add_optional, add_optional_float
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.executor import ExecutionStatus
+from squadron.pipeline.models import is_skipped
+from squadron.pipeline.pause_kind import action_outputs
 from squadron.pipeline.state import (
     RunState,
     SchemaVersionError,
@@ -68,6 +70,12 @@ class ActionUsageRow:
     unreadable: bool = False
     #: 1-based loop round (the final round is the highest); ``None`` outside a loop step.
     round: int | None = None
+    skipped: bool = False  # the action had nothing to do, so it called no model
+
+    @property
+    def calls_model(self) -> bool:
+        """Whether the action ran an LLM call, and so should have a usage record."""
+        return self.action_type in LLM_ACTION_TYPES and not self.skipped
 
 
 @dataclass(frozen=True)
@@ -85,12 +93,12 @@ class RunUsageReport:
 
     @property
     def llm_actions(self) -> int:
-        return sum(1 for row in self.rows if row.action_type in LLM_ACTION_TYPES)
+        return sum(1 for row in self.rows if row.calls_model)
 
     @property
     def unrecorded(self) -> int:
         """LLM actions with no usable record: pre-slice, nothing reported, or unreadable."""
-        return sum(1 for row in self.rows if row.action_type in LLM_ACTION_TYPES and row.record is None)
+        return sum(1 for row in self.rows if row.calls_model and row.record is None)
 
     @property
     def any_partial(self) -> bool:
@@ -192,7 +200,8 @@ def action_usage_row(run_id: str, step: str, action: Mapping[str, object]) -> Ac
         cast("Mapping[str, object]", metadata).get(USAGE_KEY) if isinstance(metadata, Mapping) else None
     )
     if raw is None:
-        return ActionUsageRow(step=step, action_type=action_type, record=None)
+        skipped = is_skipped(action_outputs(action))
+        return ActionUsageRow(step=step, action_type=action_type, record=None, skipped=skipped)
     try:
         if not isinstance(raw, Mapping):
             raise ValueError(f"usage is not a mapping: {raw!r:.200}")
@@ -259,7 +268,7 @@ def runs_usage_report(
                 slice=run_slice(state),
                 status=state.status,
                 started_at=state.started_at,
-                llm_actions=sum(row.action_type in LLM_ACTION_TYPES for row in run_rows),
+                llm_actions=sum(row.calls_model for row in run_rows),
                 recorded=len(run_records),
                 totals=usage_totals(run_records),
                 partial_loop=is_partial_loop(state),

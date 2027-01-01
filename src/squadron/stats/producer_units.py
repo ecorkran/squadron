@@ -14,11 +14,12 @@ from squadron.core.usage import UsageRecord
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.loop_config import LoopCondition
+from squadron.pipeline.models import is_skipped
+from squadron.pipeline.pause_kind import action_outputs
 from squadron.pipeline.state import RunState, StepState
 from squadron.pipeline.steps import StepTypeName
 from squadron.pipeline.usage_capture import action_effort_sent
 from squadron.stats.usage_report import (
-    LLM_ACTION_TYPES,
     action_usage_row,
     is_partial_loop,
     run_slice,
@@ -158,10 +159,20 @@ def _reviewer(review: Mapping[str, object]) -> str | None:
 
 
 def first_action(step: StepState | None, action_type: ActionType) -> Mapping[str, object] | None:
-    """The step's first action of *action_type*, ``None`` when there is none (or no step)."""
+    """The step's first action of *action_type* that ran, ``None`` when none did (or no step).
+
+    A skipped one did no work: a phase that kept its existing document produced nothing.
+    """
     if step is None:
         return None
-    return next((a for a in step.action_results if a.get("action_type") == action_type), None)
+    return next(
+        (
+            action
+            for action in step.action_results
+            if action.get("action_type") == action_type and not is_skipped(action_outputs(action))
+        ),
+        None,
+    )
 
 
 def action_metadata(action: Mapping[str, object] | None) -> Mapping[str, object]:
@@ -245,7 +256,7 @@ def unit_usage(run_id: str, phase_step: StepState, loop_step: StepState | None) 
     for actions in steps:
         for action in actions:
             row = action_usage_row(run_id, phase_step.step_name, action)
-            llm_actions += row.action_type in LLM_ACTION_TYPES
+            llm_actions += row.calls_model
             if row.record is not None:
                 records.append(row.record)
     return StepUsage(records, llm_actions)

@@ -26,6 +26,11 @@ REQUIRED_PARAM = "required"
 SKIPPED_KEY = "skipped"
 
 
+def is_skipped(outputs: Mapping[str, object]) -> bool:
+    """Whether an action with these ``outputs`` succeeded without doing its work (#476)."""
+    return bool(outputs.get(SKIPPED_KEY))
+
+
 @dataclass
 class ValidationError:
     """A single validation failure from an action or step-type validator."""

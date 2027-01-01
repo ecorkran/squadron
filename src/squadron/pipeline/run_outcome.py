@@ -23,7 +23,7 @@ from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.failure_kind import (
     AGENT_TEXT_KEY,
 )
-from squadron.pipeline.models import SKIPPED_KEY
+from squadron.pipeline.models import is_skipped
 from squadron.pipeline.owned_record import RecordKind
 from squadron.pipeline.pause_kind import (
     action_metadata,
@@ -206,17 +206,15 @@ def _checks(state: RunState) -> dict[str, object] | None:
             if action.get("action_type") == ActionType.BRANCH:
                 named = action_outputs(action).get(BRANCH_OUTPUT)
                 branch = named if isinstance(named, str) else branch
-            elif action.get("action_type") == ActionType.CHECKS and not _was_skipped(action):
+            elif action.get("action_type") == ActionType.CHECKS and not is_skipped(
+                action_outputs(action)
+            ):
                 round_number = first_round + offset if step.step_type == StepTypeName.LOOP else None
                 latest.pop(branch, None)  # so that the order is that of the latest checks
                 latest[branch] = _checks_entry(step, action, branch, round_number)
     entries = list(latest.values())
     held = [entry for entry in entries if entry["status"] != ChecksStatus.PASSED.value]
     return next(reversed(held or entries), None)
-
-
-def _was_skipped(action: dict[str, object]) -> bool:
-    return bool(action_outputs(action).get(SKIPPED_KEY))
 
 
 def _checks_entry(
@@ -249,7 +247,8 @@ def _command_entry(result: CommandResult) -> dict[str, object]:
 
 
 def _is_review(action: dict[str, object]) -> bool:
-    return action.get("action_type") == ActionType.REVIEW
+    """Whether a review ran: a skipped one read nothing and has no verdict (#476)."""
+    return action.get("action_type") == ActionType.REVIEW and not is_skipped(action_outputs(action))
 
 
 def _review_entry(

@@ -2,18 +2,28 @@
 
 from __future__ import annotations
 
+import io
 import json
 import logging
 from pathlib import Path
+from typing import cast
 from unittest.mock import patch
 
 import pytest
+from rich.console import Console
 
+from squadron.cli.stats_views import render_run_report
 from squadron.core.usage import CostBasis, TokenUsage, UsageRecord
+from squadron.pipeline.models import SKIPPED_KEY
 from squadron.pipeline.state import StateManager
 from squadron.pipeline.steps import StepTypeName
 from squadron.providers.base import USAGE_KEY
-from squadron.stats.usage_report import RunUsageLoadError, run_usage_report, usage_totals
+from squadron.stats.usage_report import (
+    RunUsageLoadError,
+    run_usage_report,
+    runs_usage_report,
+    usage_totals,
+)
 
 _RUN = "run-20261014-p4-abcd1234"
 
@@ -99,6 +109,31 @@ def test_mixed_run_totals_priced_count_and_unrecorded(tmp_path: Path) -> None:
     assert report.totals.turns == 4
     assert (report.totals.cost_usd, report.totals.priced) == (0.5, 1)
     assert not report.any_partial
+
+
+def test_a_skipped_action_is_no_llm_call(tmp_path: Path) -> None:
+    """Issue 476: a clean merge reported two actions with no usage recorded."""
+    used = _record(cost=0.5).to_dict()
+    skipped = [{**_action(kind), "outputs": {SKIPPED_KEY: "why"}} for kind in ("dispatch", "review")]
+    _write_run(
+        tmp_path,
+        [
+            {"step_name": "code", "action_results": [_action("dispatch", used)]},
+            {"step_name": "merge", "step_type": StepTypeName.LOOP, "action_results": skipped},
+        ],
+    )
+    manager = StateManager(runs_dir=tmp_path)
+
+    report = run_usage_report(_RUN, manager)
+    [row] = runs_usage_report(slice_index=None, pipeline=None, state_manager=manager).rows
+
+    assert (report.llm_actions, report.unrecorded) == (1, 0)
+    assert [row.skipped for row in report.rows] == [False, True, True]
+    assert (row.recorded, row.llm_actions) == (1, 1)
+    console = Console(width=120, file=io.StringIO())
+    render_run_report(report, console)
+    shown = cast(io.StringIO, console.file).getvalue()
+    assert shown.count("skipped") == 2 and "no usage recorded" not in shown
 
 
 def test_malformed_usage_is_unreadable_with_warning(

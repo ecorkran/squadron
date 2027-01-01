@@ -6,6 +6,7 @@ benchmark all ask these questions, so the answers live in one place.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import StrEnum
 
 from squadron.pipeline.executor import ExecutionStatus
@@ -118,6 +119,6 @@ def action_metadata(action: dict[str, object]) -> dict[str, object]:
     return metadata if isinstance(metadata, dict) else {}  # type: ignore[return-value]
 
 
-def action_outputs(action: dict[str, object]) -> dict[str, object]:
+def action_outputs(action: Mapping[str, object]) -> dict[str, object]:
     outputs = action.get("outputs")
     return outputs if isinstance(outputs, dict) else {}  # type: ignore[return-value]
