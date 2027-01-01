@@ -203,11 +203,15 @@ class _Walk:
             candidate = action_model_candidate(
                 self.resolver, action_type, config, raw if isinstance(raw, str) else None
             )
-            if action_type == ActionType.SUMMARY and not config.get(_MODEL_KEY):
+            if candidate and action_type == ActionType.SUMMARY and not config.get(_MODEL_KEY):
                 # The action reads no other place for a model: without one the session writes
-                # the summary, so another provider's model named elsewhere is not used.
-                on_claude = candidate and is_sdk_profile(resolve_model_alias(candidate)[1])
-                candidate = candidate if on_claude else None
+                # the summary, so another provider's model named elsewhere is not used. That
+                # goes for each member of a pool (#477).
+                return tuple(
+                    name
+                    for name in self._members(candidate)
+                    if is_sdk_profile(resolve_model_alias(name)[1])
+                )
         return () if not candidate else self._members(candidate)
 
     def _branch_models(self, step: StepConfig, params: dict[str, object]) -> list[str]:

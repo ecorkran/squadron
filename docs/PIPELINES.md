@@ -117,7 +117,7 @@ On any other step the key is an error, because nothing would read it. An empty v
 - a step without the key whose level another step's key would change;
 - a Claude `dispatch` two containers deep (a `loop` in an `each`) that asks for a level when no other step opens the session. Such a step cannot open it.
 
-`compact` takes no `effort:`. It runs in the session, at the session's level. Reviews, steps on other providers, `allowed_tools: []` dispatches and the branches of a `fan_out` are not in the session, so each can have any level.
+`compact` takes no `effort:`. It runs in the session, at the session's level, and when a step asks for a level it is not the step that sets it. Reviews, steps on other providers, `allowed_tools: []` dispatches and the branches of a `fan_out` are not in the session, so each can have any level.
 
 **Refused before the run starts**, and by `--dry-run`:
 

@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A `compact` before the first step with an `effort:` no longer makes `sq run` refuse the pipeline. A compact takes no `effort:`, so there was nothing to change. The session now opens at the level of the first dispatch or summary in it (#477).
+- `sq run` refuses a `summary` without a model that another step's `effort:` would change, also when the pipeline's model is a pool of models that do not run on Claude. It was let through and ran at the other step's level (#477).
+
 ## [0.26.18] - 20261231
 
 ### Fixed

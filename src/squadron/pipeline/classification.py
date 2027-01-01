@@ -281,9 +281,10 @@ class PipelineClassification:
     def session_opener(self) -> StepClassification | None:
         """The row whose level the persistent session opens at: its first SDK step (#216).
 
-        When a step that runs in the session asks for a level, one-shot rows are passed
-        over, so they cannot stand in its way. Without one the pick is what it always was
-        (slice 958 D6).
+        When a step that runs in the session asks for a level, one-shot rows and compacts
+        are passed over, so they cannot stand in its way: a compact takes no level of its own
+        and runs at the session's (#477). Without one the pick is what it always was (slice
+        958 D6).
         """
         rows = [
             step
@@ -293,7 +294,7 @@ class PipelineClassification:
         ]
         asking = [row for row in rows if row.asked_effort is not None and not row.one_shot]
         if asking:
-            rows = [row for row in rows if not row.one_shot]
+            rows = [row for row in rows if not row.one_shot and row.action_type != ActionType.COMPACT]
         first = next((row for row in rows if row.classification == StepClass.SDK_REQUIRED), None)
         # Only pools that may pick Claude are left: under STRICT they open a session too.
         return first or next(iter(asking), None)
