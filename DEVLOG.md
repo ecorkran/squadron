@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261231
 
+### Release 0.26.18
+
+- **Contents:** a review that saw too little of the diff can no longer end as PASS, and the pull request judge is sent the same diff whatever the git settings are (#478, PR 484).
+
 ### Release 0.26.17
 
 - **Contents:** slice 365, `/sq:overview` (#247). Fixes: a paused run of another checkout is no longer offered for resume (#474, PR 483), pipeline steps that name no model (#473, PR 480), review outcomes set on a finding the file no longer has (#417, PR 472). Test fakes that match their protocols (#50, PR 479).
