@@ -40,6 +40,14 @@ def test_overrides_apply_on_top() -> None:
     assert (params["model"], params["max-revisions"], params["plan"]) == ("sonnet", "4", "400")
 
 
+@pytest.mark.parametrize("key", [RUN_MAX_COST, RUN_IO_DIR])
+def test_a_resumes_own_cap_and_io_dir_replace_the_runs(key: str) -> None:
+    """Review of PR 485: both flags were refused as reserved."""
+    params = item_params({**_STORED, key: "old"}, _request(param_overrides={key: "new"}))
+
+    assert params[key] == "new"
+
+
 def test_stored_instructions_are_dropped_with_a_warning(caplog: pytest.LogCaptureFixture) -> None:
     stored = {**_STORED, "override_instructions": "from an old checkpoint"}
 

@@ -298,7 +298,8 @@ def item_params(stored: dict[str, object], request: ResumeRequest) -> dict[str, 
             ", ".join(dropped),
         )
     for key, value in request.param_overrides.items():
-        if (reserved := reserved_param_error(key)) is not None:
+        # `sq run` puts a resume's own --max-cost and --io-dir here; `-p` cannot name them.
+        if key not in RUN_WIDE_PARAMS and (reserved := reserved_param_error(key)) is not None:
             raise _Stop(ResumeExit.REJECTED, reserved)
         params[key] = value
     if request.model is not None:
