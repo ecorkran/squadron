@@ -56,6 +56,11 @@ RESERVED_PARAMS: dict[str, str] = {
     STEP_EFFORT_KEY: "an 'effort:' key on the step",
 }
 
+# What ``sq run`` was told for the whole run, so an item resume keeps it too (#475): without
+# ``--until`` the item's rerun goes on into steps the run never had, and without the cap it
+# may spend any amount.
+RUN_WIDE_PARAMS = frozenset({RUN_MAX_COST, RUN_IO_DIR, RUN_PRODUCER_ONLY, RUN_UNTIL})
+
 
 def reserved_param_error(key: str) -> str | None:
     """The rejection message for a reserved *key*; ``None`` when it is not reserved."""

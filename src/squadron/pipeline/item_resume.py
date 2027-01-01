@@ -34,6 +34,7 @@ from squadron.pipeline.control_params import (
     ACCEPT_DECISION,
     OVERRIDE_INSTRUCTIONS,
     RESERVED_PARAMS,
+    RUN_WIDE_PARAMS,
     reserved_param_error,
 )
 from squadron.pipeline.executor import evaluate_each_source
@@ -284,10 +285,12 @@ def item_params(stored: dict[str, object], request: ResumeRequest) -> dict[str, 
     """The run's params with the request's overrides and decision keys (D8).
 
     Reserved keys stored in run state (a checkpoint may have stored instructions) are
-    dropped with a WARNING: an earlier run's instructions never carry into a decision.
+    dropped with a WARNING: an earlier run's instructions never carry into a decision. What
+    the run was told for its whole length stays.
     """
     params = dict(stored)
-    dropped = sorted(key for key in RESERVED_PARAMS if params.pop(key, None) is not None)
+    decided = RESERVED_PARAMS.keys() - RUN_WIDE_PARAMS
+    dropped = sorted(key for key in decided if params.pop(key, None) is not None)
     if dropped:
         _logger.warning(
             "item resume %s: dropped stored %s; a decision sets them",

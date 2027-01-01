@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - `sq runs list` no longer fails for every run when the pipeline file of one paused or failed `--producer-only` run now has an unknown step type. That run is listed as having a changed pipeline, and `--resume` names the step instead of ending in a traceback (#475).
 - `sq run --resume <run-id> --flagged` and `--item` work for a batch run started with `--until` on a pipeline with a second `each` step after it. The command was offered and then refused (#475).
+- Resuming a batch item keeps the run's `--until`, `--max-cost` and `--io-dir`. They were dropped, so the item's rerun went on into later steps and had no cost cap (#475).
 
 ## [0.26.18] - 20261231
 

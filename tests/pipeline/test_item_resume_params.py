@@ -7,6 +7,12 @@ import logging
 import pytest
 
 from squadron.pipeline.batch_report import ItemDecision
+from squadron.pipeline.control_params import (
+    RUN_IO_DIR,
+    RUN_MAX_COST,
+    RUN_PRODUCER_ONLY,
+    RUN_UNTIL,
+)
 from squadron.pipeline.item_resume import ResumeRequest, item_params
 
 _STORED: dict[str, object] = {"plan": "400", "model": "haiku", "review-model": "minimax31-flash"}
@@ -18,6 +24,14 @@ def _request(**kwargs: object) -> ResumeRequest:
 
 def test_run_state_params_and_models_carry_over() -> None:
     assert item_params(_STORED, _request()) == _STORED
+
+
+@pytest.mark.parametrize("key", [RUN_UNTIL, RUN_PRODUCER_ONLY, RUN_MAX_COST, RUN_IO_DIR])
+def test_what_the_run_was_told_for_its_whole_length_stays(key: str) -> None:
+    """Review of PR 485: without ``--until`` the rerun went on into steps the run never had."""
+    stored: dict[str, object] = {**_STORED, key: "value"}
+
+    assert item_params(stored, _request()) == stored
 
 
 def test_overrides_apply_on_top() -> None:
