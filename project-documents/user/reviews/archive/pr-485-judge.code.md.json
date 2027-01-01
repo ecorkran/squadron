@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-485-review.code.md",
+  "review_sha256": "ff9b9342bbe6c53f60dd449e616c7291d559474f449e24ed7fb4253af2cd1dd3",
+  "reviewed_sha": "d898f42d2420fd954b6c1e4ef9a87a41ea0c2465",
+  "judged_at": "2027-01-01T17:52:31Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 5,
+    "prompt_tokens": 54844,
+    "cached_tokens": 39069,
+    "cache_write_tokens": 15769,
+    "completion_tokens": 1152,
+    "reasoning_tokens": null,
+    "duration_seconds": 10.232323166914284,
+    "cost_usd": 0.07921020000000001,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "True: `sq run --resume <id> --item/--flagged` with `--max-cost` or `--io-dir` is rejected as reserved (`item_resume.py:300-302`). That refusal predates the change, but the stored values are now kept, so a run started with them can't replace them on item resume; it only bites if one item's rerun needs more than the whole run's cap (each rerun starts a fresh `RunSpend`) or the I/O directory has moved."
+    }
+  ]
+}

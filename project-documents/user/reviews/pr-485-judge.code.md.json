@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-485-review.code.md",
+  "review_sha256": "609c9f7b62bd722a323983b724455d44c2b4fa126d2c18bb3143ef5097a6d92a",
+  "reviewed_sha": "e03034e2746b5442ffa7ad81609fc4765813dc28",
+  "judged_at": "2027-01-01T18:00:38Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 7,
+    "prompt_tokens": 66267,
+    "cached_tokens": 44800,
+    "cache_write_tokens": 21461,
+    "completion_tokens": 1994,
+    "reasoning_tokens": null,
+    "duration_seconds": 14.034374666051008,
+    "cost_usd": 0.111004,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "True: `sq run --resume <id> --flagged` with `--max-cost` or a stored cap starts a new `RunSpend` for each item, and a cap-failed item returns `FLAGGED`, so the loop carries on and can spend up to about N× the cap (plus overshoot), contrary to `docs/PIPELINES.md`. It doesn't hold the change: only multi-item `--flagged` retries reach it, config and pipeline caps already behaved this way, and the stored cap was previously dropped altogether, though an explicit `--max-cost` was refused before and is now accepted."
+    }
+  ]
+}

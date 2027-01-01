@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-487-review.code.md",
+  "review_sha256": "714b2470a221f7a8cc3bbb54fb4735c85f3aadb908938309f425ee879e4efe46",
+  "reviewed_sha": "0962d9747a1332900505dc60b8d635f8e84f05bd",
+  "judged_at": "2027-01-01T17:59:34Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 6,
+    "prompt_tokens": 118992,
+    "cached_tokens": 93194,
+    "cache_write_tokens": 25790,
+    "completion_tokens": 1620,
+    "reasoning_tokens": null,
+    "duration_seconds": 14.056176624959335,
+    "cost_usd": 0.1306947,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "FIX",
+      "reason": "The claim holds: `asked_models` used to read `params[\"step_model\"]`, so `-p step_model=X` or a pipeline `params:` entry chose the model, and it is now silently ignored, so the run can use a different model with no message. No docs or shipped YAML use this param, so few runs are affected and it need not hold the change; refuse it at both param entry points."
+    }
+  ]
+}

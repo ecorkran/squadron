@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-485-review.code.md",
+  "review_sha256": "488ed23948e3f05dca57fc1f99f506e3fcab24a8d6a7226b283d4878a09a6e50",
+  "reviewed_sha": "01e63618b2b00b24e20b49e79ef2277b78f83570",
+  "judged_at": "2027-01-01T17:47:21Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 12,
+    "prompt_tokens": 104631,
+    "cached_tokens": 69252,
+    "cache_write_tokens": 35371,
+    "completion_tokens": 2686,
+    "reasoning_tokens": null,
+    "duration_seconds": 18.048478542012163,
+    "cost_usd": 0.175846,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "FAIL",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "BLOCK",
+      "reason": "Confirmed: `item_params` drops `run_until`, so `execute_pipeline` runs from the `each` step through every later step. This change newly accepts `--item`/`--flagged` on a custom two-`each` pipeline cut with `--until`, where the excluded second `each` then spends model calls, changes git and overwrites the item's record; keep `run_until` for the body runner (the dropped `run_max_cost_usd` cap and `run_io_dir` predate this change, but are worth fixing alongside)."
+    }
+  ]
+}
