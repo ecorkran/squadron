@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from squadron.pipeline.models import SKIPPED_KEY
 from squadron.stats.producer_units import (
     ExcludedCounts,
     ProducerKey,
@@ -191,6 +192,14 @@ def test_a_phase_step_without_a_dispatch_is_excluded_and_counted() -> None:
     result = extract_units([state])
 
     assert result.units == () and result.excluded.without_dispatch == 1
+
+
+def test_a_phase_step_that_kept_its_document_is_as_one_without_a_dispatch() -> None:
+    kept = action("dispatch", outputs={SKIPPED_KEY: "artifact-exists"})
+    skipped = extract_units([run("r1", [step("design-0", "design", [kept])])])
+    without = extract_units([run("r1", [step("design-0", "design", [])])])
+
+    assert skipped == without and not skipped.units
 
 
 def test_a_paused_phase_step_is_excluded_and_counted() -> None:

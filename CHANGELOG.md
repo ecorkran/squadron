@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
-- A dispatch or review that was skipped because there was nothing to do, as in the first round of a clean merge, no longer counts as a real one. `sq stats` shows it as `skipped` and does not report it as having no usage recorded, `sq runs wait --json` leaves it out of `reviews`, and a batch report no longer loses the unsaved parts of the review before it (#476).
+- A dispatch or review that was skipped because there was nothing to do, as in the first round of a clean merge, no longer counts as a real one. `sq stats` shows it as `skipped` and does not report it as having no usage recorded, `sq runs wait --json` leaves it out of `reviews`, the producer report leaves out a phase that kept its existing document, and a batch report no longer loses the unsaved parts of the review before the skipped one (#476).
 
 ## [0.26.18] - 20261231
 
