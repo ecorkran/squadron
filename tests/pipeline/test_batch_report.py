@@ -22,7 +22,7 @@ from squadron.pipeline.batch_report import (
     report_sibling_paths,
 )
 from squadron.pipeline.executor import ExecutionStatus, StepResult
-from squadron.pipeline.models import ActionResult
+from squadron.pipeline.models import SKIPPED_KEY, ActionResult
 
 _REVIEW_FILE = "project-documents/user/reviews/923-review.slice.isolation.md"
 
@@ -168,6 +168,16 @@ class TestUnsavedParts:
             "- 923 Test Suite Machine-State Isolation — verdict CONCERNS; "
             f"review: {_REVIEW_FILE}; unsaved: {self._PARTS[0]}, {self._PARTS[1]}"
         )
+
+    def test_a_skipped_review_does_not_hide_the_one_before_it(self) -> None:
+        """Issue 476: the merge loop's first round skips its review."""
+        outputs: dict[str, object] = {"review_file": _REVIEW_FILE, "unsaved_parts": self._PARTS}
+        review = ActionResult(success=True, action_type="review", outputs=outputs, verdict="PASS")
+        skipped = ActionResult(success=True, action_type="review", outputs={SKIPPED_KEY: "merged"})
+
+        record = BatchItemRecord.from_item(_ITEM, 0, [_step(review), _step(skipped)])
+
+        assert record.unsaved_parts == self._PARTS
 
     def test_line_without_unsaved_parts_is_unchanged(self) -> None:
         record = BatchItemRecord.from_item(_ITEM, 0, [_step(_review("PASS"))])

@@ -22,7 +22,7 @@ from squadron.events.contexts import EventContext, PostActionContext
 from squadron.integrations.context_forge import ContextForgeError, ContextForgeNotAvailable
 from squadron.pipeline.branch_ops import slice_task_paths
 from squadron.pipeline.git_ops import parse_slice_index
-from squadron.pipeline.models import SKIPPED_KEY, ActionResult, ValidationError
+from squadron.pipeline.models import ActionResult, ValidationError, is_skipped
 from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.steps import StepTypeName
 from squadron.pr.tasks import BLOCKED_MARKER, block_reason, parse_blocked_markers
@@ -51,7 +51,7 @@ class BlockedTasksAction:
             or not context.result.success
             or slice_param is None
             # A step that kept existing branch work dispatched nothing this run.
-            or context.result.outputs.get(SKIPPED_KEY)
+            or is_skipped(context.result.outputs)
         ):
             return ActionResult(success=True, action_type=self.name, outputs={})
 

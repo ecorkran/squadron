@@ -18,7 +18,6 @@ from squadron.stats.reviews_report import (
     row_matches_slice,
 )
 from squadron.stats.usage_report import (
-    LLM_ACTION_TYPES,
     UsageTotals,
     is_partial_loop,
     report_rows,
@@ -59,7 +58,7 @@ def slice_spend(index: int, sources: SpendSources) -> SliceSpend:
         run_count += 1
         partial += is_partial_loop(state)
         for row in report_rows(state):
-            llm_actions += row.action_type in LLM_ACTION_TYPES
+            llm_actions += row.calls_model
             if row.record is not None:
                 records.append(row.record)
     reviews = [row for row in sources.reviews.rows if row_matches_slice(row, str(index))]

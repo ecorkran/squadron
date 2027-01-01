@@ -26,6 +26,8 @@ PARTIAL_FOOTER = "* partial: an interrupted turn's spend is not recorded"
 #: The footer text after the count of run-state files `scan_runs` could not read (176 D9).
 UNREADABLE_RUNS_TEXT = "run file(s) unreadable"
 UNREADABLE = "unreadable"
+#: The model cell of an action that had nothing to do.
+SKIPPED = "skipped"
 #: The ``cost_tier`` that marks a provider cost as API-rate equivalent, not money (D3).
 SUBSCRIPTION_TIER = "subscription"
 API_RATE_EQUIV_LABEL = "api-rate equiv."
@@ -71,7 +73,7 @@ def render_run_report(report: RunUsageReport, console: Console) -> None:
         if record is not None and record.partial:
             step = f"{step}{PARTIAL_MARK}"
         if record is None:
-            blank = UNREADABLE if row.unreadable else UNREPORTED
+            blank = SKIPPED if row.skipped else UNREADABLE if row.unreadable else UNREPORTED
             cells = [step, row.action_type, blank, *[UNREPORTED] * len(_USAGE_COLUMNS), UNREPORTED]
         else:
             cells = [step, row.action_type, _model_cell(record), *_usage_cells(record), _time(record)]

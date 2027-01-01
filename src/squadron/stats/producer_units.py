@@ -18,7 +18,6 @@ from squadron.pipeline.state import RunState, StepState
 from squadron.pipeline.steps import StepTypeName
 from squadron.pipeline.usage_capture import action_effort_sent
 from squadron.stats.usage_report import (
-    LLM_ACTION_TYPES,
     action_usage_row,
     is_partial_loop,
     run_slice,
@@ -245,7 +244,7 @@ def unit_usage(run_id: str, phase_step: StepState, loop_step: StepState | None) 
     for actions in steps:
         for action in actions:
             row = action_usage_row(run_id, phase_step.step_name, action)
-            llm_actions += row.action_type in LLM_ACTION_TYPES
+            llm_actions += row.calls_model
             if row.record is not None:
                 records.append(row.record)
     return StepUsage(records, llm_actions)

@@ -14,7 +14,7 @@ from enum import StrEnum
 from typing import cast
 
 from squadron.pipeline.actions import ActionType
-from squadron.pipeline.models import SKIPPED_KEY, ActionResult
+from squadron.pipeline.models import ActionResult, is_skipped
 from squadron.review.persistence import SliceInfo
 
 
@@ -67,7 +67,7 @@ def latest_review(results: Sequence[ActionResult]) -> ActionResult | None:
     A skipped one read nothing, so the review before it still stands (204 D6).
     """
     for result in reversed(results):
-        if result.action_type == ActionType.REVIEW and not result.outputs.get(SKIPPED_KEY):
+        if result.action_type == ActionType.REVIEW and not is_skipped(result.outputs):
             return result
     return None
 

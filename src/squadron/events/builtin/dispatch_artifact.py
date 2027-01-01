@@ -34,7 +34,7 @@ from squadron.pipeline.failure_kind import (
     FAILURE_KIND_KEY,
     FailureKind,
 )
-from squadron.pipeline.models import SKIPPED_KEY, ActionResult, ValidationError
+from squadron.pipeline.models import ActionResult, ValidationError, is_skipped
 from squadron.pipeline.steps.phase import ArtifactKind
 from squadron.pipeline.text_tail import tail_text
 from squadron.pr.tasks import block_reasons_sentence
@@ -303,7 +303,7 @@ class DispatchArtifactAction:
             context.action_type != ActionType.DISPATCH
             or not context.result.success
             # A step that kept its existing artifact wrote nothing this run, by design.
-            or context.result.outputs.get(SKIPPED_KEY)
+            or is_skipped(context.result.outputs)
         ):
             return ActionResult(success=True, action_type=self.name, outputs={})
         if context.expected_artifact_kind is None:

@@ -20,7 +20,7 @@ import yaml
 
 from squadron.documents.frontmatter import FRONTMATTER_LINE_WIDTH
 from squadron.pipeline.actions import ActionType
-from squadron.pipeline.actions.review_outputs import review_file, unsaved_parts
+from squadron.pipeline.actions.review_outputs import latest_review, review_file, unsaved_parts
 from squadron.pipeline.branch_ops import BRANCH_OUTPUT
 from squadron.pipeline.models import ActionResult
 
@@ -265,7 +265,7 @@ def _last_review_file(actions: list[ActionResult]) -> str | None:
 
 def _last_review_unsaved_parts(actions: list[ActionResult]) -> list[str]:
     """Parts of the item's last review that never reached disk (slice 930)."""
-    last_review = next((r for r in reversed(actions) if r.action_type == ActionType.REVIEW), None)
+    last_review = latest_review(actions)
     return unsaved_parts(last_review) if last_review is not None else []
 
 
