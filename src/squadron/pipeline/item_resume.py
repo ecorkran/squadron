@@ -52,9 +52,12 @@ from squadron.pipeline.item_eligibility import (
 )
 from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.models import StepConfig
+from squadron.pipeline.producer_only import ProducerOnlyError
 from squadron.pipeline.run_lock import RunLockError, project_run_lock
+from squadron.pipeline.run_resume import narrow_for_run
 from squadron.pipeline.sources import CfSliceStatus, source_needs_implemented_dependencies
 from squadron.pipeline.state import SchemaVersionError, StateManager
+from squadron.pipeline.until import UntilError
 from squadron.pr.branch import parse_slice_branch
 
 _logger = logging.getLogger(__name__)
@@ -213,9 +216,13 @@ def _load_run(run_id: str, state_manager: StateManager) -> _Run:
     except SchemaVersionError as exc:
         raise _Stop(ResumeExit.REJECTED, str(exc)) from None
     try:
-        each = single_each_step(load_pipeline(state.load_target))
+        # Cut as the run was, so this agrees with the command `sq runs list` offers (#475).
+        each = single_each_step(narrow_for_run(load_pipeline(state.load_target), state.params))
     except ItemResumeUnsupportedError as exc:
         raise _Stop(ResumeExit.REJECTED, f"run {run_id}'s {exc}") from None
+    except (ProducerOnlyError, UntilError) as exc:
+        message = f"the pipeline changed shape since run {run_id} started: {exc}"
+        raise _Stop(ResumeExit.REJECTED, message) from None
     path = report_json_path(state_manager.runs_dir, run_id, each.name)
     try:
         report = BatchReport.load(path)

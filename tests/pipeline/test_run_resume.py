@@ -201,6 +201,16 @@ class TestRunsCutShortOnPurpose:
 
         assert self._resolve(sm, state) == (None, ResumeProblem.PIPELINE_CHANGED)
 
+    def test_a_producer_only_run_whose_file_has_an_unknown_step_type_has_no_resume_point(
+        self, sm: StateManager, tmp_path: Path, elsewhere: Path
+    ) -> None:
+        pipelines = project_pipelines_dir(tmp_path)
+        pipelines.mkdir(parents=True)
+        (pipelines / "steps.yaml").write_text(_PRODUCER_SECOND.replace("devlog", "devlgo"))
+        state = self._failed(sm, tmp_path, {RUN_PRODUCER_ONLY: True}, "design-1")
+
+        assert self._resolve(sm, state) == (None, ResumeProblem.PIPELINE_CHANGED)
+
 
 @pytest.mark.parametrize("liveness", list(RunLiveness))
 def test_only_an_orphaned_running_run_has_a_resume_point(
