@@ -1,0 +1,31 @@
+{
+  "review_file": "pr-489-review.code.md",
+  "review_sha256": "77977f20c32c4cfd0af0e9cc0beeaa0ab01f5fd40e43f7759396ff08cc9a2ece",
+  "reviewed_sha": "2d35e234638a93c1ba50fed03adb5df4ed6200dd",
+  "judged_at": "2027-01-02T09:02:31Z",
+  "judge": {
+    "alias": "sonnet",
+    "model": "claude-sonnet-5-6"
+  },
+  "cost": {
+    "turns": 3,
+    "prompt_tokens": 37290,
+    "cached_tokens": 20347,
+    "cache_write_tokens": 16939,
+    "completion_tokens": 806,
+    "reasoning_tokens": null,
+    "duration_seconds": 8.442760291974992,
+    "cost_usd": 0.07885729999999999,
+    "cost_basis": "provider"
+  },
+  "duplicate_decisions": 0,
+  "unknown_ids": 0,
+  "verdict": "PASS",
+  "decisions": [
+    {
+      "id": "F001",
+      "answer": "SKIP",
+      "reason": "The wording is inaccurate as described, but the unreadable-record path needs squadron to have written a malformed usage record itself, and the failing step's own error (`cap_error`) already names the unreadable record and steps. The SDK-stop case is a real cap stop, so showing known spend below the cap is only slightly odd wording."
+    }
+  ]
+}
