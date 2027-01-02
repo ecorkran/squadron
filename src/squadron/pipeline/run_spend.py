@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import cast
 
 from squadron.config.keys import COST_CAP_KEY
@@ -19,7 +19,7 @@ from squadron.config.manager import get_config
 from squadron.core.usage import UsageRecord
 from squadron.providers.errors import BudgetExhaustedError
 
-__all__ = ["CostCap", "RunSpend", "read_cost_cap", "remaining_budget"]
+__all__ = ["CostCap", "RunSpend", "SpendTally", "read_cost_cap", "remaining_budget"]
 
 _logger = logging.getLogger(__name__)
 
@@ -83,36 +83,55 @@ def remaining_budget(cap: CostCap | None, spent_usd: float) -> float | None:
     return remainder
 
 
-class RunSpend:
-    """Known LLM spend of one ``sq run`` invocation."""
+@dataclass
+class SpendTally:
+    """What one ``sq run`` command has spent so far.
 
-    def __init__(self, cap: CostCap | None) -> None:
+    A command that runs the pipeline once per item (``--flagged``) passes the same tally to
+    each of those runs, so the cap is for the whole command (#488).
+    """
+
+    known_usd: float = 0.0
+    cap_reached: bool = False  # nothing more may be spent: a further run would have no budget
+    unreadable_steps: list[str] = field(default_factory=lambda: [])
+    unpriced_aliases_warned: set[str | None] = field(default_factory=lambda: set())
+
+
+class RunSpend:
+    """Known LLM spend of one ``sq run`` invocation, kept in *tally*, against its cap."""
+
+    def __init__(self, cap: CostCap | None, tally: SpendTally | None = None) -> None:
         self._cap = cap
-        self._known_usd = 0.0
-        self._unreadable_steps: list[str] = []
-        self._unpriced_aliases_warned: set[str | None] = set()
+        self._tally = tally if tally is not None else SpendTally()
 
     @property
     def known_usd(self) -> float:
         """Total of every action cost seen so far; actions with no cost are not in it."""
-        return self._known_usd
+        return self._tally.known_usd
 
     def cap_error(self) -> str | None:
         """The failure text once known spend exceeds the cap; ``None`` while under it or uncapped."""
         if self._cap is None:
             return None
-        if self._unreadable_steps:
+        if self._tally.unreadable_steps:
             # A capped run must not run on a tally it cannot trust: fail closed.
             return (
                 f"cannot enforce {self._cap.source}: unreadable usage record from step(s) "
-                f"{', '.join(self._unreadable_steps)}"
+                f"{', '.join(self._tally.unreadable_steps)}"
             )
-        if self._known_usd <= self._cap.usd:
+        if self.known_usd <= self._cap.usd:
             return None
         return (
-            f"run spent ${self._known_usd:.2f} this invocation, over {self._cap.source} "
+            f"run spent ${self.known_usd:.2f} this invocation, over {self._cap.source} "
             f"${self._cap.usd:.2f}; raise the cap and resume to continue"
         )
+
+    def mark_cap_reached(self) -> None:
+        """Record that the cap stopped an action.
+
+        The SDK stops a dispatch at its own count, so known spend can still be under the cap.
+        """
+        self._tally.cap_reached = True
 
     def add(self, raw_usage: object, *, step_name: str) -> None:
         """Fold one action's ``metadata[USAGE_KEY]`` into the total.
@@ -133,17 +152,21 @@ class RunSpend:
             # Logged and not counted, the same posture as usage-stamp; a capped run
             # then fails in cap_error rather than running on an undercount.
             _logger.exception("step %s has an unreadable usage record; not counted in spend", step_name)
-            self._unreadable_steps.append(step_name)
+            self._tally.unreadable_steps.append(step_name)
+            if self._cap is not None:
+                self._tally.cap_reached = True
             return
         if record.cost_usd is None:
             self._warn_unpriced(step_name, record.alias)
             return
-        self._known_usd += record.cost_usd
+        self._tally.known_usd += record.cost_usd
+        if self._cap is not None and self.known_usd >= self._cap.usd:
+            self._tally.cap_reached = True
 
     def _warn_unpriced(self, step_name: str, alias: str | None) -> None:
-        if alias in self._unpriced_aliases_warned:
+        if alias in self._tally.unpriced_aliases_warned:
             return
-        self._unpriced_aliases_warned.add(alias)
+        self._tally.unpriced_aliases_warned.add(alias)
         _logger.warning(
             "step %s (alias %s) reported no cost; the run's spend is a lower bound",
             step_name,

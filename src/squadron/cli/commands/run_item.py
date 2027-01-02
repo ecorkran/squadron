@@ -28,6 +28,7 @@ from squadron.pipeline.item_resume import (
     resume_item,
     retryable_indices,
 )
+from squadron.pipeline.run_spend import SpendTally
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.pipeline.state import StateManager
 
@@ -95,7 +96,8 @@ def handle_flagged_resume(
 ) -> None:
     """Retry every flagged and not_run item in report order (#248).
 
-    Stops at the first item that is rejected, halts or pauses; exits with the worst code seen.
+    Stops at the first item that is rejected, halts or pauses, and once the cost cap is
+    reached: the items share one cap (#488). Exits with the worst code seen.
     """
     indices = retryable_indices(run_id, StateManager())
     if isinstance(indices, ResumeOutcome):
@@ -105,7 +107,8 @@ def handle_flagged_resume(
         rprint(f"No flagged or not_run items in {escape(run_id)}.")
         raise typer.Exit(int(ResumeExit.RESOLVED))
     worst = ResumeExit.RESOLVED
-    for index in indices:
+    tally = SpendTally()
+    for position, index in enumerate(indices):
         rprint(f"[bold]Item {escape(index)}[/bold]")
         outcome = _resume_one(
             run_id,
@@ -116,11 +119,20 @@ def handle_flagged_resume(
             overrides,
             strict,
             run_pipeline_sdk,
+            tally,
         )
         worst = max(worst, outcome.exit)
         # A paused item (a used-up usage limit) would pause every item after it too.
         paused = outcome.record is not None and outcome.record.flag_kind == FlagKind.PAUSED
         if paused or outcome.exit in (ResumeExit.REJECTED, ResumeExit.HALTED):
+            break
+        left = indices[position + 1 :]
+        if tally.cap_reached and left:
+            rprint(
+                f"[yellow]Stopped at the cost cap after ${tally.known_usd:.2f}; not retried: "
+                f"{escape(', '.join(left))}. Raise the cap with --max-cost to go on.[/yellow]"
+            )
+            worst = max(worst, ResumeExit.FLAGGED)
             break
     raise typer.Exit(int(worst))
 
@@ -134,6 +146,7 @@ def _resume_one(
     overrides: dict[str, object],
     strict: bool,
     run_pipeline_sdk: Callable[..., Awaitable[object]],
+    spend_tally: SpendTally | None = None,
 ) -> ResumeOutcome:
     """Resume one item, print its outcome and return it."""
     request = ResumeRequest(
@@ -154,6 +167,7 @@ def _resume_one(
             from_step=rerun.report.step_name,
             strict=strict,
             item_rerun=rerun,
+            spend_tally=spend_tally,
         )
 
     try:

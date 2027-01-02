@@ -141,7 +141,7 @@ from squadron.pipeline.run_lock import (
 from squadron.pipeline.run_project import project_root_to_record
 from squadron.pipeline.run_resume import narrow_for_run
 from squadron.pipeline.run_session import classify_for_run, pipeline_session, run_resolver
-from squadron.pipeline.run_spend import read_cost_cap, remaining_budget
+from squadron.pipeline.run_spend import SpendTally, read_cost_cap, remaining_budget
 from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.pipeline.state import (
     STATE_READ_ERRORS,
@@ -433,6 +433,7 @@ async def _run_pipeline(
     pool_backend: PoolBackend | None = None,
     pool_policy: PoolClassificationPolicy = PoolClassificationPolicy.LAZY,
     item_rerun: ItemRerun | None = None,
+    spend_tally: SpendTally | None = None,
     new_run_id: str | None = None,
     replay: bool = False,
     pause_hook: bool = False,
@@ -557,6 +558,7 @@ async def _run_pipeline(
                 observer=state_mgr.observer(run_id, has_pause_command),
                 runs_dir=runs_dir,
                 item_rerun=item_rerun,
+                spend_tally=spend_tally,
                 _action_registry=_action_registry,
             )
         except BaseException as exc:
@@ -587,6 +589,7 @@ async def _run_pipeline_sdk(
     run_id: str | None = None,
     strict: bool = False,
     item_rerun: ItemRerun | None = None,
+    spend_tally: SpendTally | None = None,
     new_run_id: str | None = None,
     replay: bool = False,
     pause_hook: bool = False,
@@ -653,12 +656,13 @@ async def _run_pipeline_sdk(
             step.profile,
         )
 
-    # The SDK stops a dispatch that crosses the run's cap (slice 424 D9); nothing is spent
-    # yet at this point, so the whole cap is the budget. A mistyped cap fails here.
+    # The SDK stops a dispatch that crosses the run's cap (slice 424 D9). Only earlier runs
+    # of the same command (--flagged) can have spent any of it here. A mistyped cap fails here.
     cap = read_cost_cap(
         os.getcwd(), run_override=params.get(RUN_MAX_COST), pipeline_cap=definition.max_cost_usd
     )
-    async with pipeline_session(classification, max_budget_usd=remaining_budget(cap, 0.0)) as session:
+    budget = remaining_budget(cap, 0.0 if spend_tally is None else spend_tally.known_usd)
+    async with pipeline_session(classification, max_budget_usd=budget) as session:
         try:
             result = await _run_pipeline(
                 pipeline_name,
@@ -673,6 +677,7 @@ async def _run_pipeline_sdk(
                 pool_backend=pool_backend,
                 pool_policy=classification.policy,
                 item_rerun=item_rerun,
+                spend_tally=spend_tally,
                 new_run_id=new_run_id,
                 replay=replay,
                 pause_hook=pause_hook,
