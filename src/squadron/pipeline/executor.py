@@ -128,7 +128,7 @@ from squadron.pipeline.run_services import (
     outcome_store_of,
     sink_of,
 )
-from squadron.pipeline.run_spend import RunSpend, read_cost_cap, remaining_budget
+from squadron.pipeline.run_spend import RunSpend, SpendTally, read_cost_cap, remaining_budget
 from squadron.pipeline.sources import (
     FLAG_KIND_KEY,
     FLAG_REASON_KEY,
@@ -535,6 +535,7 @@ async def execute_pipeline(
     observer: RunObserver | None = None,
     runs_dir: Path | None = None,
     item_rerun: ItemRerun | None = None,
+    spend_tally: SpendTally | None = None,
     recipe_sink: RecipeRecordSink | None = None,
     outcome_store: OutcomeStore | None = None,
     _action_registry: dict[str, object] | None = None,
@@ -583,6 +584,9 @@ async def execute_pipeline(
     item_rerun:
         Item resume (slice 197 D8): the ``each`` step runs only this item and updates
         the loaded report in place of building a new one.
+    spend_tally:
+        What the command has spent in earlier runs, counted against this run's cost cap
+        and added to (#488); ``None`` starts at $0.
     _action_registry:
         Internal override for testing; uses the global action registry by default.
     """
@@ -714,7 +718,7 @@ async def execute_pipeline(
         # One per run: its pricing-warning set makes each WARNING once per alias (slice 175).
         usage_capture=UsageCapture(set()),
         # Shared by every step including fan_out branches (slice 947 D4, D6).
-        spend=RunSpend(cost_cap),
+        spend=RunSpend(cost_cap, spend_tally),
         # Where recipe reviews write their records (434 D8); the store opens on first write.
         recipe_sink=recipe_sink if recipe_sink is not None else metrology_recipe_sink(effective_cwd),
         outcome_store=(
@@ -1360,6 +1364,8 @@ async def _execute_step_once(
                 result.success = False
                 result.error = cap_error
                 result.metadata[FAILURE_KIND_KEY] = FailureKind.COST_CAP.value
+            if result.metadata.get(FAILURE_KIND_KEY) == FailureKind.COST_CAP.value:
+                services.spend.mark_cap_reached()
 
         # Slice 955 D3: a revise reply is recorded only once it has passed the checks
         # above, which can still pause or fail the step after the reply.

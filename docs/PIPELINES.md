@@ -1429,7 +1429,7 @@ sq run --resume <run_id> --item 196 --decision accept
 sq run --resume <run_id> --flagged
 ```
 
-`--flagged` retries every flagged and not-run item in report order, one item resume each. It stops at the first item that is rejected, halts or pauses (a used-up usage limit would pause the rest too) and exits with the worst code it saw. To accept an item, use `--item` with `--decision accept`.
+`--flagged` retries every flagged and not-run item in report order, one item resume each. It stops at the first item that is rejected, halts or pauses (a used-up usage limit would pause the rest too) and exits with the worst code it saw. The items share one [cost cap](#cost-cap): once it is reached, the command stops, names the items it did not retry and exits 1 or worse. To accept an item, use `--item` with `--decision accept`.
 
 - `retry` reruns the item's body once, from the top, with the run's own pipeline, params and models (`--model` and `-p` apply on top). Work already on the slice branch is kept, so a retry re-reviews it and revises it. `--instructions` is put at the head of every dispatch prompt in the item, in the "Instructions from checkpoint resolution" block.
 - `accept` does the same, except the revise loop counts as met with no rounds: one code review runs (so the report shows what was accepted), then devlog and the merge loop, and the item is recorded **ACCEPTED**. The checks still have to pass. Only items flagged `review_unresolved` can be accepted. A conflict still flags the item; accept overrides the review, not git and not the checks.
@@ -1627,7 +1627,7 @@ run spent $20.31 this invocation, over pipeline.max_cost_usd $20.00; raise the c
 Know the limits:
 
 - **Best-effort.** The check runs after an action finishes, so a run can overshoot by the cost of the actions that were in flight: one action, or one per branch of a `fan_out` step (its branches run at the same time). The error reports the real total.
-- **Per invocation.** `sq run` and each `sq run --resume` start counting at $0, so a run and its resumes can together spend up to the cap once per invocation. Raise the cap (or pass `--max-cost` on the resume) to continue.
+- **Per invocation.** `sq run` and each `sq run --resume` start counting at $0, so a run and its resumes can together spend up to the cap once per invocation. `--resume <run-id> --flagged` is one invocation: the cap is for all the items it retries, not for each. Raise the cap (or pass `--max-cost` on the resume) to continue.
 - **Known costs only.** An action whose provider reports no cost is not counted, and logs one WARNING per model alias per run saying the total is a lower bound.
 - **`each` batches stop too.** A cap failure ends the `each` step even with `on_item_failure: continue`.
 - `--prompt-only` runs are not capped, and refuse `--max-cost`.

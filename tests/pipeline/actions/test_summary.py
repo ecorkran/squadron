@@ -10,10 +10,12 @@ from squadron.core.models import Effort
 from squadron.core.usage import TokenUsage, UsageRecord
 from squadron.pipeline.actions.summary import SummaryAction
 from squadron.pipeline.emit import EmitDestination, EmitKind, EmitResult
+from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
 from squadron.pipeline.models import ActionContext
 from squadron.pipeline.resolver import ResolvedModel
 from squadron.pipeline.usage_capture import EFFORT_SENT_KEY, UsageCapture
 from squadron.providers.base import TURNS_KEY, USAGE_KEY
+from squadron.providers.errors import BudgetExhaustedError
 from tests.pipeline.conftest import session_reply
 
 
@@ -712,6 +714,22 @@ async def test_restore_injects_prior_summary_via_sdk_session() -> None:
 
     # Raw text: seed_context does the framing (slice 932 D3).
     session.seed_context.assert_awaited_once_with("the prior session summary text", SeedSource.RESTORE)
+
+
+@pytest.mark.asyncio
+async def test_a_restore_with_no_budget_left_is_a_cost_cap_failure() -> None:
+    session = MagicMock()
+    session.seed_context = AsyncMock(side_effect=BudgetExhaustedError("run budget $5.00 is spent"))
+    ctx = _make_context(
+        params={"restore": True},
+        sdk_session=session,
+        prior_outputs={"summary-0": _make_prior_summary_result()},
+    )
+
+    result = await _make_action().execute(ctx)
+
+    assert result.success is False
+    assert result.metadata[FAILURE_KIND_KEY] == FailureKind.COST_CAP.value
 
 
 @pytest.mark.asyncio

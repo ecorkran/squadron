@@ -197,6 +197,7 @@ class SummaryAction:
                     action_type=self.action_type,
                     outputs={},
                     error=str(exc),
+                    metadata=cost_cap_stamp(exc),
                 )
         else:
             # Prompt-only: no SDK session available; log the summary so it

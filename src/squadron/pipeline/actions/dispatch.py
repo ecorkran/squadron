@@ -774,7 +774,9 @@ class DispatchAction:
         except ProviderError as exc:
             alias = action_model or model_id
             named = ProviderError(f"model {alias}: {exc}")
-            return _stamped(self._provider_failure(context, named, None, None), effort_sent)
+            failed = self._provider_failure(context, named, None, None)
+            failed.metadata.update(cost_cap_stamp(exc))  # the renamed error lost its type
+            return _stamped(failed, effort_sent)
 
         started = time.monotonic()
         report = ContextReport()

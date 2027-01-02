@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Resuming a batch item keeps the run's `--until`, `--max-cost` and `--io-dir`. They were dropped, so the item's rerun went on into later steps and had no cost cap. A `--max-cost` or `--io-dir` given with `--item` or `--flagged` replaces the run's; both were refused as reserved (#475).
 - A `compact` before the first step with an `effort:` no longer makes `sq run` refuse the pipeline. A compact takes no `effort:`, so there was nothing to change. The session now opens at the level of the first dispatch or summary in it (#477).
 - `sq run` refuses a `summary` without a model that another step's `effort:` would change, also when the pipeline's model is a pool of models that do not run on Claude. It was let through and ran at the other step's level (#477).
+- `sq run --resume <run-id> --flagged` keeps to the cost cap for the whole command. Each item it retried started again at $0, and an item stopped by the cap was followed by the next one, so ten items could spend ten times the cap. It now stops once the cap is reached and names the items it did not retry (#488).
 
 ### Removed
 - The step key `step_model`. It was accepted and never used: the step ran on the next model in line. A pipeline that has it is now refused with a message that says to use `model:`, or `review.model` for the step's review. The undocumented param of that name (`-p step_model=...`), which did choose a model, is refused too: use `--model` (#481).
