@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from itertools import count
@@ -146,7 +147,7 @@ def test_the_items_share_one_cap_wherever_it_is_set(
     assert budgets == [pytest.approx(1.0), pytest.approx(0.4)]
     assert result.exit_code == int(ResumeExit.FLAGGED)  # type: ignore[attr-defined]
     output = " ".join(result.output.split())  # type: ignore[attr-defined]
-    assert "Stopped at the cost cap after $1.20; not retried: 131, 132." in output
+    assert "Stopped at the cost cap, with $1.20 of known spend; not retried: 131, 132." in output
 
 
 def test_a_cap_spent_exactly_by_a_passing_item_stops_and_is_not_a_success(
@@ -168,6 +169,28 @@ def test_a_dispatch_the_sdk_stopped_ends_the_command_though_known_spend_is_under
     _, action, _ = _run_flagged(_action(0.1, stopped_by_sdk=True), tmp_path, args=["--max-cost", "1"])
 
     assert action.execute.await_count == 1
+
+
+def test_an_unreadable_cost_stops_the_command_and_is_named_as_the_cause(
+    patch_config_paths: dict[str, Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    action = _action(0.1)
+    action.execute.side_effect = None
+    action.execute.return_value = ActionResult(
+        success=True, action_type="dispatch", outputs={}, metadata={USAGE_KEY: "not a record"}
+    )
+
+    with caplog.at_level(logging.WARNING, logger="squadron.cli.commands.run_item"):
+        result, _, _ = _run_flagged(action, tmp_path, args=["--max-cost", "1"])
+
+    assert action.execute.await_count == 1
+    output = " ".join(result.output.split())  # type: ignore[attr-defined]
+    assert "Stopped: the cost of step(s) work could not be read" in output
+    assert "not retried: 130, 131, 132" in caplog.text
 
 
 def test_with_no_cap_every_item_runs(

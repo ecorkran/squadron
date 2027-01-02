@@ -128,13 +128,20 @@ def handle_flagged_resume(
             break
         left = indices[position + 1 :]
         if tally.cap_reached and left:
-            rprint(
-                f"[yellow]Stopped at the cost cap after ${tally.known_usd:.2f}; not retried: "
-                f"{escape(', '.join(left))}. Raise the cap with --max-cost to go on.[/yellow]"
-            )
+            stopped = f"{_cap_stop_reason(tally)}; not retried: {', '.join(left)}."
+            _logger.warning("item resume %s: %s", run_id, stopped)
+            rprint(f"[yellow]{escape(stopped)}[/yellow]")
             worst = max(worst, ResumeExit.FLAGGED)
             break
     raise typer.Exit(int(worst))
+
+
+def _cap_stop_reason(tally: SpendTally) -> str:
+    """Why a capped command may not go on to its next item."""
+    if tally.unreadable_steps:
+        steps = ", ".join(tally.unreadable_steps)
+        return f"Stopped: the cost of step(s) {steps} could not be read, so the cap cannot be kept"
+    return f"Stopped at the cost cap, with ${tally.known_usd:.2f} of known spend"
 
 
 def _resume_one(

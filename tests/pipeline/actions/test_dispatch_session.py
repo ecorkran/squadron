@@ -15,7 +15,7 @@ from squadron.pipeline.resolver import ResolvedModel
 from squadron.pipeline.sdk_session import DispatchStalledError, SDKExecutionSession
 from squadron.pipeline.step_notice import with_pipeline_step_notice
 from squadron.pipeline.usage_capture import UsageCapture
-from squadron.providers.errors import ProviderError
+from squadron.providers.errors import BudgetExhaustedError, ProviderError
 from tests.pipeline.conftest import session_reply
 
 
@@ -209,6 +209,18 @@ async def test_set_model_failure_fails_the_step_with_one_line(
     session.dispatch.assert_not_called()
     assert "step design failed" in caplog.text
     assert all(record.exc_info is None for record in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_a_model_switch_with_no_budget_left_is_a_cost_cap_failure(action: DispatchAction) -> None:
+    """The switch replaces an unusable session first, which the spent cap refuses (#488)."""
+    session = _make_session()
+    session.set_model.side_effect = BudgetExhaustedError("run budget $5.00 is spent")
+
+    result = await action.execute(_make_context(session=session))
+
+    assert result.success is False
+    assert result.metadata["failure_kind"] == FailureKind.COST_CAP.value
 
 
 @pytest.mark.asyncio
