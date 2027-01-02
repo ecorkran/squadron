@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261231
+dateUpdated: 20270102
 ---
 
 # Development Log
@@ -10,6 +10,12 @@ dateUpdated: 20261231
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20270102
+
+### Release 0.26.19
+
+- **Contents:** fixes to runs and resumes. A `--flagged` retry keeps to one cost cap for all its items (#488, PR 489). Batch item resume keeps the run's `--until`, `--max-cost` and `--io-dir`, and one run with a changed pipeline no longer breaks `sq runs list` (#475, PR 485). Skipped actions are not counted as real ones (#476, PR 486). Model and effort checks before a run, and the unused `step_model` key removed (#477, #481, PR 487).
 
 ## 20261231
 
